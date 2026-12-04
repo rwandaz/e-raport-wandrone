@@ -29,7 +29,10 @@ import type {
 import {
   buildEraporTpExcel,
   DAPODIK_SD_SUBJECT_DEFAULTS,
+  getDapodikSubjectRank,
+  inferDapodikSubjectCode,
   parseStudentsFromEraporExcel,
+  sortSubjectsDapodikOrder,
 } from "../utils/eraporSdBridge";
 import { generateTpPreviewFromCp } from "../utils/tpGenerator";
 import { getSupabase, hasSupabaseEnv } from "./supabaseClient";
@@ -713,7 +716,7 @@ export const webApi = {
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true });
     if (error) throw new Error(error.message);
-    return data ?? [];
+    return sortSubjectsDapodikOrder(data ?? []);
   },
 
   async upsertSubject(input: {
@@ -729,19 +732,31 @@ export const webApi = {
     const session = await requireWebSession();
     const sb = getSupabase();
     const upperCode = input.code.trim().toUpperCase();
+    const resolvedDapodik =
+      input.dapodik_code !== undefined
+        ? input.dapodik_code?.trim() || null
+        : inferDapodikSubjectCode({
+            code: upperCode,
+            name: input.name.trim(),
+            dapodik_code: null,
+          }) || DAPODIK_SD_SUBJECT_DEFAULTS[upperCode] || null;
+    const canonicalSortOrder = getDapodikSubjectRank({
+      code: upperCode,
+      name: input.name.trim(),
+      dapodik_code: resolvedDapodik,
+      subject_group: input.subject_group,
+      sort_order: input.sort_order,
+    });
     const payload = {
       ...(input.id ? { id: input.id } : {}),
       school_id: session.school_id,
       code: upperCode,
-      dapodik_code:
-        input.dapodik_code !== undefined
-          ? input.dapodik_code?.trim() || null
-          : DAPODIK_SD_SUBJECT_DEFAULTS[upperCode] ?? null,
+      dapodik_code: resolvedDapodik,
       name: input.name.trim(),
       short_name: input.short_name?.trim() || null,
       subject_group: input.subject_group,
       education_level_code: session.education_level_code,
-      sort_order: input.sort_order,
+      sort_order: canonicalSortOrder,
       is_active: input.is_active,
     };
     const { data, error } = await sb

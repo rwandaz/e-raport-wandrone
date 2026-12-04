@@ -16,7 +16,7 @@ export const DAPODIK_SD_SUBJECT_DEFAULTS: Record<string, string> = {
   SBD: "843020100",
 };
 
-export function inferDapodikSubjectCode(subject: Subject): string {
+export function inferDapodikSubjectCode(subject: Pick<Subject, "code" | "name" | "dapodik_code">): string {
   if (subject.dapodik_code?.trim()) return subject.dapodik_code.trim();
   const code = subject.code.toUpperCase();
   if (DAPODIK_SD_SUBJECT_DEFAULTS[code]) return DAPODIK_SD_SUBJECT_DEFAULTS[code];
@@ -28,6 +28,92 @@ export function inferDapodikSubjectCode(subject: Subject): string {
   if (n.includes("ipas") || (n.includes("alam") && n.includes("sosial"))) return "401900000";
   if (n.includes("seni")) return "843020100";
   return "";
+}
+
+/**
+ * Urutan kanonik mata pelajaran SD Kurikulum Merdeka sesuai struktur Dapodik & e-Rapor SD.
+ */
+export function getDapodikSubjectRank(
+  subject: Pick<Subject, "code" | "name" | "dapodik_code" | "subject_group" | "sort_order">
+): number {
+  const code = subject.code.trim().toUpperCase();
+  const dap = inferDapodikSubjectCode(subject);
+  const name = subject.name.trim().toLowerCase();
+  const grp = (subject.subject_group || "").trim().toUpperCase();
+
+  if (
+    grp === "AGAMA" ||
+    code === "PAI" ||
+    code === "PABP" ||
+    name.includes("pendidikan agama") ||
+    name.startsWith("agama")
+  ) {
+    return 10;
+  }
+  if (dap === "200010000" || code === "PPKN" || code === "PKN" || name.includes("pancasila")) {
+    return 20;
+  }
+  if (dap === "300110000" || code === "BIND" || name.includes("bahasa indonesia")) {
+    return 30;
+  }
+  if (dap === "401000000" || code === "MTK" || name.includes("matematika")) {
+    return 40;
+  }
+  if (
+    dap === "401900000" ||
+    code === "IPAS" ||
+    (name.includes("alam") && name.includes("sosial"))
+  ) {
+    return 50;
+  }
+  if (
+    code === "PJOK" ||
+    code === "PENJAS" ||
+    name.includes("jasmani") ||
+    name.includes("olahraga")
+  ) {
+    return 60;
+  }
+  if (
+    dap === "843020100" ||
+    code === "SBD" ||
+    code === "SBDP" ||
+    name.includes("seni")
+  ) {
+    return 70;
+  }
+  if (code === "BING" || name.includes("bahasa inggris")) {
+    return 80;
+  }
+  if (
+    grp === "MUATAN_LOKAL" ||
+    code === "MULOK" ||
+    name.includes("muatan lokal") ||
+    name.includes("bahasa daerah") ||
+    name.includes("bahasa sunda") ||
+    name.includes("bahasa jawa")
+  ) {
+    return 90;
+  }
+  if (dap === "200040000" || code === "PBP" || name.includes("berbasis projek")) {
+    return 100;
+  }
+  if (grp === "PILIHAN") return 110;
+  return 95;
+}
+
+export function sortSubjectsDapodikOrder<
+  T extends Pick<Subject, "code" | "name" | "dapodik_code" | "subject_group" | "sort_order">
+>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    const rankDiff = getDapodikSubjectRank(a) - getDapodikSubjectRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    const dapA = inferDapodikSubjectCode(a);
+    const dapB = inferDapodikSubjectCode(b);
+    if (dapA && dapB && dapA !== dapB) return dapA.localeCompare(dapB);
+    if (a.sort_order !== b.sort_order) return (a.sort_order || 999) - (b.sort_order || 999);
+    return a.name.localeCompare(b.name, "id");
+  });
 }
 
 export function condenseForEraporTp(desc: string): string {

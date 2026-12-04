@@ -1406,9 +1406,9 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
-              {subjects.map((s) => (
-                <tr key={s.id} className="hover:bg-wan-mist/30">
-                  <td className="px-4 py-3 font-mono">{s.sort_order}</td>
+              {subjects.map((s, idx) => (
+                <tr key={s.id} className="even:bg-slate-50/60 hover:bg-wan-mist/30">
+                  <td className="px-4 py-3 font-mono font-semibold text-slate-700">{idx + 1}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
                   <td className={`px-4 py-3 font-mono ${!s.dapodik_code?.trim() ? "bg-rose-50/75 text-rose-700 font-semibold" : "text-slate-600"}`}>
                     {s.dapodik_code || "Belum diisi"}
