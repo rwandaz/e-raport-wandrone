@@ -266,16 +266,13 @@ export function TpGeneratorPanel({
           </div>
           <div>
             <h3 className="font-display font-bold text-lg tracking-wide text-white">
-              Asisten Pembuat Tujuan Pembelajaran (TP) Otomatis
+              Asisten Pembuat Tujuan Pembelajaran (TP)
             </h3>
             <p className="text-xs text-wan-mutedDark">
-              Ikuti 4 langkah mudah di bawah ini untuk membuat TP dari kurikulum resmi (100% offline, tanpa perlu internet).
+              Ikuti 4 langkah berikut untuk menyusun Tujuan Pembelajaran dari kurikulum resmi.
             </p>
           </div>
         </div>
-        <span className="font-mono text-[11px] px-2.5 py-1 rounded bg-white/10 text-wan-teal border border-wan-teal/30">
-          PANDUAN LANGKAH DEMI LANGKAH
-        </span>
       </div>
 
       {/* Stepper Visual */}

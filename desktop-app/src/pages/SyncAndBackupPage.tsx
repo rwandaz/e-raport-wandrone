@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Database, HardDriveDownload, ShieldCheck } from "lucide-react";
+import { Database, HardDriveDownload } from "lucide-react";
 import { api } from "../api/tauri";
 import type { AuditLogItem } from "../types";
 
@@ -19,7 +19,7 @@ export function SyncAndBackupPage({ onRefresh }: { onRefresh: () => void }) {
   async function handleBackup() {
     const path = await api.backupSqliteDb();
     if (path) {
-      setMsg(`Backup database SQLite berhasil disimpan ke: ${path}`);
+      setMsg(`Backup database berhasil disimpan ke: ${path}`);
       await loadAll();
       onRefresh();
     }
@@ -38,18 +38,12 @@ export function SyncAndBackupPage({ onRefresh }: { onRefresh: () => void }) {
           <div>
             <div className="flex items-center gap-2 font-display font-bold text-lg text-wan-ink mb-2">
               <Database className="w-5 h-5 text-wan-tealDeep" />
-              <h3>Backup Database Lokal (SQLite)</h3>
+              <h3>Backup Database</h3>
             </div>
             <p className="text-xs text-wan-slate leading-relaxed">
-              Aplikasi saat ini beroperasi penuh dalam mode <strong>Offline Desktop</strong>.
               Seluruh data siswa, TP, nilai intrakurikuler, projek P5, dan snapshot rapor tersimpan
-              dalam satu berkas database SQLite lokal. Lakukan backup berkala ke folder aman atau
-              flashdisk sekolah.
+              dalam satu berkas database lokal. Lakukan backup berkala ke folder aman atau flashdisk sekolah.
             </p>
-            <div className="mt-4 rounded-md bg-wan-mist border border-wan-line p-3 flex items-center gap-2 text-xs text-wan-tealDeep font-medium">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Data aman tersimpan lokal tanpa ketergantungan koneksi cloud.</span>
-            </div>
           </div>
 
           <button

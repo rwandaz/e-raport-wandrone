@@ -87,7 +87,7 @@ export function App() {
         <div className="wan-boot-logo">ER</div>
         <div className="text-center">
           <div className="wan-boot-title">E-RAPORT By WanDrone APP</div>
-          <div className="wan-boot-sub">Menyiapkan ruang kerja offline SQLite...</div>
+          <div className="wan-boot-sub">Menyiapkan ruang kerja...</div>
         </div>
         <div className="wan-boot-bar">
           <div className="wan-boot-bar-fill" />

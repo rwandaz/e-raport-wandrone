@@ -8,7 +8,6 @@ import {
   FileSpreadsheet,
   FileText,
   GraduationCap,
-  HardDrive,
   LayoutDashboard,
   School as SchoolIcon,
   Sparkles,
@@ -147,7 +146,7 @@ export function Layout({
         </nav>
 
         <div className="p-3.5 border-t border-white/10 flex items-center justify-between text-[11px] text-wan-mutedDark">
-          <span>Offline SQLite Engine</span>
+          <span>WanDrone APP</span>
           <span className="font-mono text-wan-teal">v0.1</span>
         </div>
       </aside>
@@ -184,15 +183,6 @@ export function Layout({
               <option value="TENGAH_SEMESTER">Tengah Semester</option>
               <option value="AKHIR_SEMESTER">Akhir Semester</option>
             </select>
-
-            <button
-              onClick={() => onSelectPage("backup_lokal")}
-              className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border bg-teal-50 border-teal-200 text-wan-tealDeep hover:bg-teal-100 transition-colors"
-              title="Database SQLite Lokal (Mode Offline)"
-            >
-              <HardDrive className="w-3.5 h-3.5" />
-              <span>Offline · SQLite Lokal</span>
-            </button>
 
             <div className="text-xs text-wan-ink font-semibold px-2.5 py-1 rounded-md bg-wan-mist border border-wan-line">
               {session.school_name}

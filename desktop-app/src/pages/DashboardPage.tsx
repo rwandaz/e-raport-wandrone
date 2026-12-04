@@ -54,15 +54,14 @@ export function DashboardPage({ session, stats, onNavigate }: DashboardPageProps
       <div className="bg-wan-ink text-wan-inkDark rounded-lg p-6 border border-white/10 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-wider text-wan-teal mb-1">
-            E-RAPORT By WanDrone APP · Mode Offline Penuh
+            E-RAPORT By WanDrone APP
           </div>
           <h1 className="font-display text-2xl font-bold text-white">
             Panel Manajemen — {session.school_name}
           </h1>
           <p className="text-sm text-wan-mutedDark mt-1">
             Ringkasan progres penilaian Kurikulum Merdeka jenjang{" "}
-            <span className="font-semibold text-white">{session.education_level_code}</span>{" "}
-            secara lokal tanpa ketergantungan internet.
+            <span className="font-semibold text-white">{session.education_level_code}</span>.
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs">
@@ -140,12 +139,11 @@ export function DashboardPage({ session, stats, onNavigate }: DashboardPageProps
           <div>
             <div className="flex items-center gap-2 font-display font-bold text-lg text-wan-ink mb-2">
               <HardDrive className="w-5 h-5 text-wan-tealDeep" />
-              <h3>Penyimpanan Lokal SQLite (Offline)</h3>
+              <h3>Database &amp; Backup</h3>
             </div>
             <p className="text-sm text-wan-slate leading-relaxed">
-              Seluruh data sekolah, Capaian Pembelajaran, TP, nilai siswa, hingga arsip rapor
-              disimpan langsung pada database <strong>SQLite lokal</strong> di perangkat Anda
-              sehingga dapat bekerja penuh tanpa koneksi internet.
+              Seluruh data sekolah, TP, nilai siswa, dan arsip rapor tersimpan di perangkat Anda.
+              Lakukan backup berkala untuk keamanan data.
             </p>
             <div className="mt-4 rounded-md bg-wan-mist border border-wan-line p-3.5 text-xs space-y-1.5 text-wan-slate">
               <div>
@@ -156,10 +154,6 @@ export function DashboardPage({ session, stats, onNavigate }: DashboardPageProps
                 <span className="font-semibold text-wan-ink">Ukuran DB:</span>{" "}
                 <span className="font-mono">{dbSizeKb} KB</span>
               </div>
-              <div>
-                <span className="font-semibold text-wan-ink">Status Mode:</span>{" "}
-                <span className="font-semibold text-wan-tealDeep">Offline Desktop Aktif</span>
-              </div>
             </div>
           </div>
 
@@ -169,7 +163,7 @@ export function DashboardPage({ session, stats, onNavigate }: DashboardPageProps
               className="inline-flex items-center gap-2 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-xs font-semibold transition-colors"
             >
               <Database className="w-4 h-4" />
-              <span>Kelola Backup DB &amp; Log Lokal</span>
+              <span>Kelola Backup &amp; Log</span>
             </button>
           </div>
         </div>

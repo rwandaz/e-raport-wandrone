@@ -36,7 +36,7 @@ export function SchoolSettingsPage({ onRefresh }: { onRefresh: () => void }) {
     try {
       const updated = await api.updateSchoolProfile(school);
       setSchool(updated);
-      setMsg("Data sekolah tersimpan ke database SQLite lokal.");
+      setMsg("Data sekolah berhasil disimpan.");
       onRefresh();
     } catch (err) {
       setMsg(String(err));
@@ -773,7 +773,7 @@ export function CpTpPage({
           className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-wan-mist/50 transition-colors"
         >
           <span className="text-xs font-semibold text-wan-ink">
-            Mode Lanjutan: Tambah 1 Tujuan Pembelajaran Secara Manual
+            Tambah 1 Tujuan Pembelajaran Secara Manual
           </span>
           {showManualForm ? (
             <ChevronUp className="w-4 h-4 text-wan-slate" />
