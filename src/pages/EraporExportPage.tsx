@@ -1144,14 +1144,14 @@ export function EraporExportPage({
                               {r.matchedBy}
                             </span>
                           </td>
-                          <td className="px-2.5 py-1.5 text-center">
+                          <td className={`px-2.5 py-1.5 text-center ${r.score === null ? "bg-rose-50/60" : ""}`}>
                             <input
                               type="number"
                               min={1}
                               max={100}
                               value={r.score ?? ""}
                               onChange={(e) => updateMatchedNilaiScore(idx, e.target.value)}
-                              className="w-16 h-8 rounded border border-slate-300 text-center font-mono font-bold"
+                              className={`w-16 h-8 rounded border text-center font-mono font-bold ${r.score === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
                             />
                           </td>
                           {activeNilaiTemplate.parsed.tpColumns.map((col) => {
@@ -1166,7 +1166,7 @@ export function EraporExportPage({
                                       ? "bg-emerald-100 border-emerald-500 text-emerald-950"
                                       : flag === "R"
                                       ? "bg-amber-100 border-amber-500 text-amber-950"
-                                      : "bg-white border-slate-300 text-slate-400"
+                                      : "bg-rose-50 border-rose-300 text-rose-400"
                                   }`}
                                 >
                                   {flag || "-"}

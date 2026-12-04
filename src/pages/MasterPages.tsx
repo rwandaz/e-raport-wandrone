@@ -149,7 +149,7 @@ export function SchoolAndClassPage({
             <input
               value={teacherName}
               onChange={(e) => setTeacherName(e.target.value)}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherName.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -161,7 +161,7 @@ export function SchoolAndClassPage({
               value={teacherNip}
               onChange={(e) => setTeacherNip(e.target.value)}
               placeholder="NIP 18 digit"
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherNip.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -195,7 +195,7 @@ export function SchoolAndClassPage({
               value={className}
               onChange={(e) => setClassName(e.target.value)}
               placeholder="Mis: 4A atau Kelas 4"
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!className.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -238,7 +238,7 @@ export function SchoolAndClassPage({
             <input
               value={school.npsn ?? ""}
               onChange={(e) => setSchool({ ...school, npsn: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.npsn ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -246,7 +246,7 @@ export function SchoolAndClassPage({
             <input
               value={school.nss ?? ""}
               onChange={(e) => setSchool({ ...school, nss: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.nss ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -254,7 +254,7 @@ export function SchoolAndClassPage({
             <input
               value={school.email ?? ""}
               onChange={(e) => setSchool({ ...school, email: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.email ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div className="md:col-span-3">
@@ -262,7 +262,7 @@ export function SchoolAndClassPage({
             <input
               value={school.address}
               onChange={(e) => setSchool({ ...school, address: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!school.address.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -271,7 +271,7 @@ export function SchoolAndClassPage({
             <input
               value={school.village ?? ""}
               onChange={(e) => setSchool({ ...school, village: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.village ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -279,7 +279,7 @@ export function SchoolAndClassPage({
             <input
               value={school.district ?? ""}
               onChange={(e) => setSchool({ ...school, district: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.district ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -287,7 +287,7 @@ export function SchoolAndClassPage({
             <input
               value={school.city}
               onChange={(e) => setSchool({ ...school, city: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!school.city.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -296,7 +296,7 @@ export function SchoolAndClassPage({
             <input
               value={school.province}
               onChange={(e) => setSchool({ ...school, province: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!school.province.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -305,7 +305,7 @@ export function SchoolAndClassPage({
             <input
               value={school.principal_name ?? ""}
               onChange={(e) => setSchool({ ...school, principal_name: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_name ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -313,7 +313,7 @@ export function SchoolAndClassPage({
             <input
               value={school.principal_nip ?? ""}
               onChange={(e) => setSchool({ ...school, principal_nip: e.target.value })}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm"
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_nip ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             />
           </div>
         </div>
@@ -913,25 +913,25 @@ export function StudentsPage({
             placeholder="No Absen"
             type="number"
             min={1}
-            className="md:col-span-1 h-9 rounded-lg border border-wan-line px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className={`md:col-span-1 h-9 rounded-lg border px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuAbsen.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
           />
           <input
             value={stuNis}
             onChange={(e) => setStuNis(e.target.value)}
             placeholder="NIS"
-            className="md:col-span-2 h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className={`md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNis.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
           />
           <input
             value={stuNisn}
             onChange={(e) => setStuNisn(e.target.value)}
             placeholder="NISN"
-            className="col-span-2 md:col-span-2 h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className={`col-span-2 md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNisn.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
           />
           <input
             value={stuName}
             onChange={(e) => setStuName(e.target.value)}
             placeholder="Nama Lengkap Siswa"
-            className="col-span-2 md:col-span-4 h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className={`col-span-2 md:col-span-4 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuName.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
             required
           />
           <select
@@ -988,10 +988,18 @@ export function StudentsPage({
               </thead>
               <tbody className="divide-y divide-wan-line">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="hover:bg-wan-mist/30">
-                    <td className="px-4 py-2.5 font-mono">{s.attendance_number ?? "-"}</td>
-                    <td className="px-4 py-2.5 font-mono text-slate-600">
-                      {s.nis || "-"} / {s.nisn || "-"}
+                  <tr key={s.id} className="even:bg-slate-50/60 hover:bg-wan-mist/30">
+                    <td className={`px-4 py-2.5 font-mono ${s.attendance_number ? "" : "bg-rose-50/80 text-rose-700 font-semibold"}`}>
+                      {s.attendance_number ?? "Kosong"}
+                    </td>
+                    <td className={`px-4 py-2.5 font-mono ${!s.nis?.trim() || !s.nisn?.trim() ? "bg-rose-50/75" : "text-slate-600"}`}>
+                      <span className={!s.nis?.trim() ? "text-rose-700 font-semibold" : ""}>
+                        {s.nis || "Belum diisi"}
+                      </span>
+                      {" / "}
+                      <span className={!s.nisn?.trim() ? "text-rose-700 font-semibold" : ""}>
+                        {s.nisn || "Belum diisi"}
+                      </span>
                     </td>
                     <td className="px-4 py-2.5 font-semibold text-wan-ink">{s.full_name}</td>
                     <td className="px-4 py-2.5 text-center">{s.gender}</td>
@@ -1280,7 +1288,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="Mis: B.SUNDA / MULOK"
-                className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none"
+                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
                 required
               />
             </div>
@@ -1290,7 +1298,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 value={dapodikCode}
                 onChange={(e) => setDapodikCode(e.target.value)}
                 placeholder="Mis: 200040000"
-                className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
+                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none ${!dapodikCode.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
               />
             </div>
             <div className="sm:col-span-2">
@@ -1301,7 +1309,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
-                className="w-full h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
                 required
               />
             </div>
@@ -1402,8 +1410,8 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 <tr key={s.id} className="hover:bg-wan-mist/30">
                   <td className="px-4 py-3 font-mono">{s.sort_order}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
-                  <td className="px-4 py-3 font-mono text-slate-600">
-                    {s.dapodik_code || "-"}
+                  <td className={`px-4 py-3 font-mono ${!s.dapodik_code?.trim() ? "bg-rose-50/75 text-rose-700 font-semibold" : "text-slate-600"}`}>
+                    {s.dapodik_code || "Belum diisi"}
                   </td>
                   <td className="px-4 py-3 font-semibold text-wan-ink">{s.name}</td>
                   <td className="px-4 py-3 text-wan-slate">{s.subject_group}</td>

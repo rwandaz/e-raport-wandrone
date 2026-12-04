@@ -134,19 +134,19 @@ export function Layout({
   }
 
   const sidebarContent = (
-    <div className="w-60 h-full flex flex-col bg-gradient-to-b from-[#DFF3F0] via-[#E8F6F4] to-[#E4F0FB] text-slate-700 border-r border-teal-200/90">
-      <div className="px-4 py-3 bg-white/55 border-b border-teal-200/80 flex items-center justify-between gap-2.5 shrink-0">
+    <div className="w-60 h-full flex flex-col bg-[#D5EFEA] text-slate-800 border-r border-teal-300">
+      <div className="px-4 py-3 bg-[#C3E6DF] border-b border-teal-300 flex items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src="/favicon.png"
             alt="Logo E-RAPORT"
-            className="w-8 h-8 rounded-lg object-cover shrink-0 shadow-sm"
+            className="w-8 h-8 rounded-lg object-cover shrink-0"
           />
           <div className="min-w-0">
             <h1 className="font-display font-bold text-slate-900 text-sm tracking-tight leading-tight truncate">
               E-RAPORT
             </h1>
-            <p className="text-[10px] font-bold text-teal-700 tracking-wide truncate">
+            <p className="text-[10px] font-bold text-teal-800 tracking-wide truncate">
               WanDrone APP · SD
             </p>
           </div>
@@ -154,7 +154,7 @@ export function Layout({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-white/70"
+          className="lg:hidden p-1 rounded text-slate-600 hover:text-slate-900 hover:bg-white/70"
           aria-label="Tutup menu"
         >
           <X className="w-4 h-4" />
@@ -205,11 +205,11 @@ export function Layout({
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all ${
                         isSpecialItem
                           ? active
-                            ? "bg-gradient-to-r from-sky-600 to-blue-600 text-white font-bold shadow-sm"
-                            : "bg-white/95 border border-sky-300 text-sky-900 hover:bg-sky-50 font-semibold shadow-sm"
+                            ? "bg-blue-600 text-white font-bold shadow-sm"
+                            : "bg-white border-2 border-blue-400 text-blue-900 hover:bg-blue-50 font-semibold"
                           : active
-                          ? "bg-teal-600 text-white font-semibold shadow-sm"
-                          : "font-medium text-slate-700 hover:bg-white/80 hover:text-teal-900"
+                          ? "bg-teal-700 text-white font-semibold shadow-sm"
+                          : "font-medium text-slate-800 hover:bg-white/80 hover:text-teal-950"
                       }`}
                     >
                       <span className="flex items-center gap-2 truncate">
@@ -248,7 +248,7 @@ export function Layout({
         )}
       </nav>
 
-      <div className="p-3 border-t border-teal-200/80 bg-white/65 text-xs space-y-2 shrink-0">
+      <div className="p-3 border-t border-teal-300 bg-[#C7E9E2] text-xs space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="font-semibold text-slate-900 truncate">{session.full_name}</div>

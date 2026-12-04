@@ -346,7 +346,7 @@ export function InputNilaiPage({
                         NISN: {r.nisn || "-"} · NIS: {r.nis || "-"}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 space-y-1">
+                    <td className={`px-3 py-2.5 space-y-1 ${scoreNum === null ? "bg-rose-50/55" : ""}`}>
                       <input
                         type="number"
                         min={0}
@@ -360,7 +360,7 @@ export function InputNilaiPage({
                             lowest_tp_id: val === 100 ? null : r.lowest_tp_id,
                           });
                         }}
-                        className="w-20 h-9 rounded border border-wan-line px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none"
+                        className={`w-20 h-9 rounded border px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none ${scoreNum === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
                       />
                       {isValidErapor !== null && (
                         <div
@@ -376,7 +376,7 @@ export function InputNilaiPage({
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className={`px-3 py-2.5 ${tps.length > 0 && optIds.length === 0 ? "bg-rose-50/55" : ""}`}>
                       {tps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : (
@@ -866,7 +866,7 @@ export function KokurikulerPage({
                           <option value="SB">SB — Sangat Berkembang</option>
                         </select>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className={`px-3 py-2.5 ${!(r.process_note ?? "").trim() ? "bg-rose-50/55" : ""}`}>
                         <input
                           value={r.process_note ?? ""}
                           placeholder="Deskripsi perkembangan yang terlihat..."
@@ -877,7 +877,7 @@ export function KokurikulerPage({
                               )
                             )
                           }
-                          className="w-full h-9 rounded border border-wan-line px-2.5"
+                          className={`w-full h-9 rounded border px-2.5 ${!(r.process_note ?? "").trim() ? "border-rose-400 bg-rose-50/80" : "border-slate-300 bg-white"}`}
                         />
                       </td>
                     </tr>
@@ -1128,7 +1128,7 @@ export function EkstrakurikulerPage({
                   value={desc}
                   onChange={(e) => setDesc(e.target.value)}
                   placeholder="Keterangan keaktifan siswa dalam ekstrakurikuler..."
-                  className="flex-1 h-10 rounded border border-wan-line px-3"
+                  className={`flex-1 h-10 rounded border px-3 ${!desc.trim() ? "border-rose-400 bg-rose-50/75" : "border-slate-300 bg-white"}`}
                 />
                 <button
                   type="submit"
@@ -1348,7 +1348,7 @@ export function KehadiranNotesPage({
                       />
                     </td>
                   ))}
-                  <td className="px-3 py-2.5">
+                  <td className={`px-3 py-2.5 ${!(r.teacher_note ?? "").trim() ? "bg-rose-50/55" : ""}`}>
                     <input
                       value={r.teacher_note ?? ""}
                       placeholder="Pertahankan semangat belajarnya..."
@@ -1359,10 +1359,10 @@ export function KehadiranNotesPage({
                           )
                         )
                       }
-                      className="w-full h-9 rounded border border-wan-line px-2.5"
+                      className={`w-full h-9 rounded border px-2.5 ${!(r.teacher_note ?? "").trim() ? "border-rose-400 bg-rose-50/80" : "border-slate-300 bg-white"}`}
                     />
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className={`px-3 py-2.5 ${!(r.promotion_status ?? "").trim() ? "bg-rose-50/55" : ""}`}>
                     <select
                       value={r.promotion_status ?? ""}
                       onChange={(e) =>
@@ -1374,7 +1374,7 @@ export function KehadiranNotesPage({
                           )
                         )
                       }
-                      className="w-full h-9 rounded border border-wan-line px-2 bg-white"
+                      className={`w-full h-9 rounded border px-2 ${!(r.promotion_status ?? "").trim() ? "border-rose-400 bg-rose-50/80" : "border-slate-300 bg-white"}`}
                     >
                       <option value="">-- Semester 1 / Belum --</option>
                       <option value="NAIK_KELAS">Naik Kelas</option>
