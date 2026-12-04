@@ -5,18 +5,16 @@ export type PageId =
   | "students"
   | "subjects"
   | "cp_tp"
-  | "tp_tersimpan"
   | "input_nilai"
   | "kokurikuler"
   | "ekstrakurikuler"
   | "kehadiran"
-  | "rapor_tengah"
   | "rapor_semester"
   | "buku_induk"
   | "rekap_nilai"
   | "admin_users";
 
-export type PeriodType = "TENGAH_SEMESTER" | "AKHIR_SEMESTER";
+export type PeriodType = "AKHIR_SEMESTER";
 
 export interface UserSession {
   user_id: string;
@@ -116,6 +114,9 @@ export interface TujuanPembelajaran {
   grade_level_id: number;
   grade_label?: string | null;
   cp_id?: string | null;
+  cp_code?: string | null;
+  cp_element?: string | null;
+  cp_description?: string | null;
   tp_code: string;
   description: string;
   target_semester: number;
@@ -247,6 +248,7 @@ export interface P5Project {
   academic_year_id: string;
   grade_level_id: number;
   grade_label?: string | null;
+  activity_form?: string | null;
   theme_name: string;
   project_title: string;
   description?: string | null;
@@ -316,6 +318,7 @@ export interface StudentReportCard {
     final_description?: string | null;
   }[];
   p5_assessments: {
+    activity_form?: string | null;
     project_title: string;
     theme_name: string;
     dimension_name: string;

@@ -1,169 +1,331 @@
-import { FormEvent, useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Lock, Plus, Save, Trash2, Unlock } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Edit3,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+  Unlock,
+  Upload,
+  X,
+} from "lucide-react";
 import { api } from "../api/webApi";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
 import type {
   AcademicYear,
   CapaianPembelajaran,
   ClassGroup,
-  EducationLevel,
+  ExcelImportResult,
   GradeLevel,
   PageId,
   School,
-  StaffMember,
   Student,
   Subject,
   TujuanPembelajaran,
+  UserSession,
 } from "../types";
 
-export function SchoolSettingsPage({ onRefresh }: { onRefresh: () => void }) {
+export function SchoolAndClassPage({
+  session,
+  academicYearId,
+  activeClass,
+  onRefresh,
+}: {
+  session: UserSession;
+  academicYearId: string;
+  activeClass: ClassGroup | null;
+  onRefresh: () => void;
+}) {
   const [school, setSchool] = useState<School | null>(null);
-  const [levels, setLevels] = useState<EducationLevel[]>([]);
+  const [grades, setGrades] = useState<GradeLevel[]>([]);
+  const [teacherName, setTeacherName] = useState(session.full_name);
+  const [teacherNip, setTeacherNip] = useState(session.nip ?? "");
+  const [gradeId, setGradeId] = useState<number>(activeClass?.grade_level_id ?? 0);
+  const [className, setClassName] = useState(activeClass?.name ?? "");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.getSchoolProfile(), api.listEducationLevels()]).then(([s, l]) => {
+    Promise.all([api.getSchoolProfile(), api.listGradeLevels()]).then(([s, g]) => {
       setSchool(s);
-      setLevels(l);
+      setGrades(g);
+      if (!gradeId) {
+        setGradeId(
+          activeClass?.grade_level_id ?? g.find((x) => x.grade_number === 4)?.id ?? g[0]?.id ?? 0
+        );
+      }
+      if (!className && activeClass?.name) {
+        setClassName(activeClass.name);
+      }
     });
-  }, []);
+  }, [activeClass?.id]);
+
+  const selectedGrade = grades.find((g) => g.id === gradeId);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     if (!school) return;
     setSaving(true);
     setMsg(null);
+    setErr(null);
     try {
-      const updated = await api.updateSchoolProfile(school);
+      await api.updateTeacherAccount(teacherName, teacherNip);
+      const updated = await api.updateSchoolProfile({ ...school, education_level_code: "SD" });
       setSchool(updated);
-      setMsg("Data sekolah berhasil disimpan.");
+      if (academicYearId && gradeId) {
+        await api.updateActiveClass({
+          id: activeClass?.id,
+          academic_year_id: academicYearId,
+          grade_level_id: gradeId,
+          name: className.trim() || selectedGrade?.label || "Kelas SD",
+        });
+      }
+      setMsg("Profil guru, satuan pendidikan SD, dan kelas aktif berhasil disimpan.");
       onRefresh();
-    } catch (err) {
-      setMsg(String(err));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
   }
 
-  if (!school) return <div className="text-sm text-slate-500">Memuat data sekolah...</div>;
+  if (!school) {
+    return (
+      <div className="bg-white rounded-xl border border-wan-line p-8 text-center text-sm text-slate-500">
+        Memuat profil guru &amp; satuan pendidikan...
+      </div>
+    );
+  }
 
   return (
-    <form onSubmit={handleSave} className="max-w-4xl bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <h3 className="font-bold text-slate-900">Identitas Satuan Pendidikan</h3>
-        {msg && <span className="text-xs text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full">{msg}</span>}
+    <form onSubmit={handleSave} className="w-full space-y-6">
+      {msg && (
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs font-medium text-emerald-800">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-medium text-rose-700">
+          {err}
+        </div>
+      )}
+
+      {/* Bagian 1: Identitas Guru & Kelas Aktif */}
+      <div className="bg-white rounded-xl border border-wan-line p-6 space-y-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-wan-line">
+          <div>
+            <h3 className="font-display font-bold text-base text-wan-ink">
+              Identitas Guru &amp; Kelas yang Diampu (Mode Guru Individu)
+            </h3>
+            <p className="text-xs text-wan-slate">
+              Kelas dan Fase di bawah ini otomatis terdeteksi di seluruh menu TP Generator, Input
+              Nilai, Kokurikuler, dan Cetak Rapor.
+            </p>
+          </div>
+          <span className="inline-flex items-center rounded-lg bg-teal-50 border border-teal-200 px-3 py-1.5 text-xs font-semibold text-wan-tealDeep">
+            Jenjang: SD · {selectedGrade ? `${selectedGrade.label} (Fase ${selectedGrade.phase_code})` : "Memuat..."}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Nama Wali Kelas / Guru
+            </label>
+            <input
+              value={teacherName}
+              onChange={(e) => setTeacherName(e.target.value)}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              NIP Guru (Opsional)
+            </label>
+            <input
+              value={teacherNip}
+              onChange={(e) => setTeacherNip(e.target.value)}
+              placeholder="NIP 18 digit"
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Tingkat Kelas SD
+            </label>
+            <select
+              value={gradeId}
+              onChange={(e) => {
+                const nextId = Number(e.target.value);
+                setGradeId(nextId);
+                const found = grades.find((g) => g.id === nextId);
+                if (found && (!className || className.startsWith("Kelas "))) {
+                  setClassName(found.label);
+                }
+              }}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+            >
+              {grades.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label} (Fase {g.phase_code})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Nama Kelas / Rombel Anda
+            </label>
+            <input
+              value={className}
+              onChange={(e) => setClassName(e.target.value)}
+              placeholder="Mis: 4A atau Kelas 4"
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              required
+            />
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Nama Sekolah</label>
-          <input
-            value={school.name}
-            onChange={(e) => setSchool({ ...school, name: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-            required
-          />
+      {/* Bagian 2: Identitas Sekolah */}
+      <div className="bg-white rounded-xl border border-wan-line p-6 space-y-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-wan-line">
+          <h3 className="font-display font-bold text-base text-wan-ink">
+            Identitas Satuan Pendidikan (Kop Rapor)
+          </h3>
+          <span className="text-xs font-mono text-wan-slate">Jenjang Terdaftar: SD</span>
         </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Jenjang Pendidikan</label>
-          <select
-            value={school.education_level_code}
-            onChange={(e) => setSchool({ ...school, education_level_code: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Nama Sekolah Dasar
+            </label>
+            <input
+              value={school.name}
+              onChange={(e) => setSchool({ ...school, name: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Jenjang Pendidikan
+            </label>
+            <input
+              value="SD - Sekolah Dasar"
+              disabled
+              className="w-full h-10 rounded-lg border border-wan-line bg-wan-mist px-3 text-sm text-wan-slate font-medium"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">NPSN</label>
+            <input
+              value={school.npsn ?? ""}
+              onChange={(e) => setSchool({ ...school, npsn: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">NSS / Kode Sekolah</label>
+            <input
+              value={school.nss ?? ""}
+              onChange={(e) => setSchool({ ...school, nss: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Email Sekolah</label>
+            <input
+              value={school.email ?? ""}
+              onChange={(e) => setSchool({ ...school, email: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Alamat Sekolah</label>
+            <input
+              value={school.address}
+              onChange={(e) => setSchool({ ...school, address: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Desa / Kelurahan</label>
+            <input
+              value={school.village ?? ""}
+              onChange={(e) => setSchool({ ...school, village: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Kecamatan</label>
+            <input
+              value={school.district ?? ""}
+              onChange={(e) => setSchool({ ...school, district: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Kabupaten / Kota</label>
+            <input
+              value={school.city}
+              onChange={(e) => setSchool({ ...school, city: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Provinsi</label>
+            <input
+              value={school.province}
+              onChange={(e) => setSchool({ ...school, province: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Nama Kepala Sekolah</label>
+            <input
+              value={school.principal_name ?? ""}
+              onChange={(e) => setSchool({ ...school, principal_name: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">NIP Kepala Sekolah</label>
+            <input
+              value={school.principal_nip ?? ""}
+              onChange={(e) => setSchool({ ...school, principal_nip: e.target.value })}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="pt-2 flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-6 text-sm font-bold transition-colors disabled:opacity-60"
           >
-            {levels.map((lv) => (
-              <option key={lv.code} value={lv.code}>
-                {lv.code} - {lv.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">NPSN</label>
-          <input
-            value={school.npsn ?? ""}
-            onChange={(e) => setSchool({ ...school, npsn: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">NSS</label>
-          <input
-            value={school.nss ?? ""}
-            onChange={(e) => setSchool({ ...school, nss: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-          />
-        </div>
-        <div className="md:col-span-2">
-          <label className="block font-medium text-slate-700 mb-1">Alamat</label>
-          <input
-            value={school.address}
-            onChange={(e) => setSchool({ ...school, address: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-            required
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Desa / Kelurahan</label>
-          <input
-            value={school.village ?? ""}
-            onChange={(e) => setSchool({ ...school, village: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Kecamatan</label>
-          <input
-            value={school.district ?? ""}
-            onChange={(e) => setSchool({ ...school, district: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Kabupaten / Kota</label>
-          <input
-            value={school.city}
-            onChange={(e) => setSchool({ ...school, city: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-            required
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Provinsi</label>
-          <input
-            value={school.province}
-            onChange={(e) => setSchool({ ...school, province: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-            required
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">Nama Kepala Sekolah</label>
-          <input
-            value={school.principal_name ?? ""}
-            onChange={(e) => setSchool({ ...school, principal_name: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-          />
-        </div>
-        <div>
-          <label className="block font-medium text-slate-700 mb-1">NIP Kepala Sekolah</label>
-          <input
-            value={school.principal_nip ?? ""}
-            onChange={(e) => setSchool({ ...school, principal_nip: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
-          />
+            <Save className="w-4 h-4" />
+            <span>{saving ? "Menyimpan..." : "Simpan Profil Guru & Sekolah"}</span>
+          </button>
         </div>
       </div>
-
-      <button
-        type="submit"
-        disabled={saving}
-        className="inline-flex items-center gap-2 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-sm font-semibold transition-colors"
-      >
-        <Save className="w-4 h-4" />
-        <span>{saving ? "Menyimpan..." : "Simpan Data Sekolah"}</span>
-      </button>
     </form>
   );
 }
@@ -172,8 +334,17 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [yearLabel, setYearLabel] = useState("2026/2027");
   const [semester, setSemester] = useState(2);
-  const [midDate, setMidDate] = useState("2027-03-20");
-  const [finDate, setFinDate] = useState("2027-06-18");
+  const [finDate, setFinDate] = useState("2027-06-19");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: "danger" | "warning" | "primary";
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   async function load() {
     setYears(await api.listAcademicYears());
@@ -185,94 +356,209 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
-    await api.createAcademicYear({
-      year_label: yearLabel,
-      semester,
-      midterm_report_date: midDate,
-      final_report_date: finDate,
-      set_active: true,
-    });
-    await load();
-    onRefresh();
+    setMsg(null);
+    setErr(null);
+    try {
+      await api.createAcademicYear({
+        year_label: yearLabel,
+        semester,
+        final_report_date: finDate || undefined,
+        set_active: true,
+      });
+      setMsg(`Tahun Ajaran ${yearLabel} Semester ${semester} berhasil ditambahkan dan diaktifkan.`);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function runConfirmed() {
+    if (!confirmState) return;
+    setConfirmBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      await confirmState.onConfirm();
+      setConfirmState(null);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmState(null);
+    } finally {
+      setConfirmBusy(false);
+    }
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <form onSubmit={handleAdd} className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap gap-3 items-end">
+    <div className="space-y-5 w-full">
+      {years.length === 0 && (
+        <EmptyStateBanner
+          title="Belum Ada Tahun Ajaran Terdaftar"
+          description="Tambahkan minimal satu Tahun Ajaran dan Semester aktif di formulir di bawah agar dapat mengelola siswa, TP, dan penilaian."
+        />
+      )}
+
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleAdd}
+        className="bg-white rounded-xl border border-wan-line p-5 grid grid-cols-1 sm:grid-cols-4 gap-4 items-end shadow-sm"
+      >
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Tahun Ajaran</label>
-          <input value={yearLabel} onChange={(e) => setYearLabel(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" required />
+          <label className="block text-xs font-semibold text-wan-ink mb-1">Tahun Ajaran</label>
+          <input
+            value={yearLabel}
+            onChange={(e) => setYearLabel(e.target.value)}
+            placeholder="2026/2027"
+            className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+            required
+          />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Semester</label>
-          <select value={semester} onChange={(e) => setSemester(Number(e.target.value))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+          <label className="block text-xs font-semibold text-wan-ink mb-1">Semester</label>
+          <select
+            value={semester}
+            onChange={(e) => {
+              const s = Number(e.target.value);
+              setSemester(s);
+              setFinDate(s === 1 ? "2026-12-18" : "2027-06-19");
+            }}
+            className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+          >
             <option value={1}>Semester 1 (Ganjil)</option>
             <option value={2}>Semester 2 (Genap)</option>
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Tgl Rapor Tengah Sem</label>
-          <input type="date" value={midDate} onChange={(e) => setMidDate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+          <label className="block text-xs font-semibold text-wan-ink mb-1">
+            Tanggal Pembagian Rapor
+          </label>
+          <input
+            type="date"
+            value={finDate}
+            onChange={(e) => setFinDate(e.target.value)}
+            className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+          />
         </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Tgl Rapor Akhir Sem</label>
-          <input type="date" value={finDate} onChange={(e) => setFinDate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
-        </div>
-        <button type="submit" className="inline-flex items-center gap-1.5 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-sm font-semibold">
+        <button
+          type="submit"
+          className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
+        >
           <Plus className="w-4 h-4" /> Tambah &amp; Aktifkan
         </button>
       </form>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-600 text-xs">
+          <thead className="bg-wan-mist/70 text-wan-slate text-xs border-b border-wan-line">
             <tr>
               <th className="text-left px-4 py-3">Tahun Ajaran</th>
               <th className="text-left px-4 py-3">Semester</th>
+              <th className="text-left px-4 py-3">Tanggal Rapor</th>
               <th className="text-left px-4 py-3">Status</th>
-              <th className="text-left px-4 py-3">Kunci PTS</th>
-              <th className="text-left px-4 py-3">Kunci PAS/SAS</th>
+              <th className="text-left px-4 py-3">Kunci Nilai Akhir Semester</th>
               <th className="text-right px-4 py-3">Aksi</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-wan-line">
             {years.map((y) => (
-              <tr key={y.id}>
-                <td className="px-4 py-3 font-medium">{y.year_label}</td>
-                <td className="px-4 py-3">Semester {y.semester}</td>
+              <tr key={y.id} className="hover:bg-wan-mist/30">
+                <td className="px-4 py-3 font-semibold text-wan-ink">{y.year_label}</td>
+                <td className="px-4 py-3">
+                  Semester {y.semester} ({y.semester === 1 ? "Ganjil" : "Genap"})
+                </td>
+                <td className="px-4 py-3 font-mono text-xs text-wan-slate">
+                  {y.final_report_date || "-"}
+                </td>
                 <td className="px-4 py-3">
                   {y.is_active ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">Aktif</span>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                      Aktif
+                    </span>
                   ) : (
                     <span className="text-xs text-slate-400">Non-aktif</span>
                   )}
                 </td>
                 <td className="px-4 py-3">
                   <button
-                    onClick={() => api.toggleAcademicYearLock(y.id, "midterm", !y.is_midterm_locked).then(load)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs ${y.is_midterm_locked ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700"}`}
+                    type="button"
+                    onClick={() =>
+                      setConfirmState({
+                        title: y.is_final_locked
+                          ? "Buka Kunci Nilai Semester"
+                          : "Kunci Nilai Semester",
+                        message: y.is_final_locked
+                          ? `Buka kembali pengeditan nilai untuk ${y.year_label} Semester ${y.semester}?`
+                          : `Kunci pengeditan nilai akhir untuk ${y.year_label} Semester ${y.semester} agar tidak berubah saat cetak rapor?`,
+                        confirmLabel: y.is_final_locked ? "Ya, Buka Kunci" : "Ya, Kunci Nilai",
+                        tone: "warning",
+                        onConfirm: async () => {
+                          await api.toggleAcademicYearLock(y.id, "final", !y.is_final_locked);
+                          setMsg("Status kunci nilai berhasil diperbarui.");
+                        },
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium ${
+                      y.is_final_locked
+                        ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                   >
-                    {y.is_midterm_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                    {y.is_midterm_locked ? "Terkunci" : "Terbuka"}
-                  </button>
-                </td>
-                <td className="px-4 py-3">
-                  <button
-                    onClick={() => api.toggleAcademicYearLock(y.id, "final", !y.is_final_locked).then(load)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs ${y.is_final_locked ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700"}`}
-                  >
-                    {y.is_final_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                    {y.is_final_locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                     {y.is_final_locked ? "Terkunci" : "Terbuka"}
                   </button>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                   {!y.is_active && (
-                    <button
-                      onClick={() => api.setActiveAcademicYear(y.id).then(() => { load(); onRefresh(); })}
-                      className="text-xs font-semibold text-wan-tealDeep hover:underline"
-                    >
-                      Aktifkan
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmState({
+                            title: "Aktifkan Tahun Ajaran",
+                            message: `Pindahkan workspace aktif ke ${y.year_label} Semester ${y.semester}?`,
+                            confirmLabel: "Ya, Aktifkan",
+                            tone: "primary",
+                            onConfirm: async () => {
+                              await api.setActiveAcademicYear(y.id);
+                              setMsg(`Tahun Ajaran ${y.year_label} Sem ${y.semester} kini aktif.`);
+                            },
+                          })
+                        }
+                        className="rounded-lg bg-teal-50 hover:bg-teal-100 text-wan-tealDeep px-3 py-1.5 text-xs font-semibold"
+                      >
+                        Aktifkan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmState({
+                            title: "Hapus Tahun Ajaran",
+                            message: `Hapus tahun ajaran ${y.year_label} Semester ${y.semester} beserta data kelas & nilai di semester tersebut? Tindakan ini tidak dapat dibatalkan.`,
+                            confirmLabel: "Ya, Hapus",
+                            tone: "danger",
+                            onConfirm: async () => {
+                              await api.deleteAcademicYear(y.id);
+                              setMsg(`Tahun Ajaran ${y.year_label} Sem ${y.semester} dihapus.`);
+                            },
+                          })
+                        }
+                        className="rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1.5 text-xs font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 inline" />
+                      </button>
+                    </>
                   )}
                 </td>
               </tr>
@@ -280,235 +566,394 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
           </tbody>
         </table>
       </div>
+
+      {confirmState && (
+        <ConfirmDialog
+          open={true}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          tone={confirmState.tone}
+          busy={confirmBusy}
+          onConfirm={runConfirmed}
+          onCancel={() => setConfirmState(null)}
+        />
+      )}
     </div>
   );
 }
 
-export function StudentsAndClassesPage({
+export function StudentsPage({
   academicYearId,
+  activeClass,
+  onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
-  const [grades, setGrades] = useState<GradeLevel[]>([]);
-  const [staff, setStaff] = useState<StaffMember[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [selectedClass, setSelectedClass] = useState<string>("");
-
-  const [className, setClassName] = useState("");
-  const [gradeId, setGradeId] = useState<number>(0);
-
+  const [search, setSearch] = useState("");
   const [stuName, setStuName] = useState("");
   const [stuNis, setStuNis] = useState("");
   const [stuNisn, setStuNisn] = useState("");
   const [stuGender, setStuGender] = useState<"L" | "P">("L");
   const [stuAbsen, setStuAbsen] = useState<string>("");
 
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Student | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const classGroupId = activeClass?.id ?? "";
+
   async function loadAll() {
-    const [cg, gl, stf] = await Promise.all([
-      api.listClassGroups(academicYearId),
-      api.listGradeLevels(),
-      api.listStaffMembers(),
-    ]);
-    setClasses(cg);
-    setGrades(gl);
-    setStaff(stf);
-    if (gl.length > 0 && gradeId === 0) setGradeId(gl[0].id);
-    const cls = selectedClass || cg[0]?.id || "";
-    if (!selectedClass && cg[0]) setSelectedClass(cg[0].id);
-    setStudents(await api.listStudents(academicYearId, cls || undefined));
+    if (!classGroupId) {
+      setStudents([]);
+      return;
+    }
+    setStudents(await api.listStudents(academicYearId, classGroupId));
   }
 
   useEffect(() => {
     loadAll();
-  }, [academicYearId]);
+  }, [academicYearId, classGroupId]);
 
-  useEffect(() => {
-    api.listStudents(academicYearId, selectedClass || undefined).then(setStudents);
-  }, [selectedClass, academicYearId]);
-
-  async function handleAddClass(e: FormEvent) {
+  async function handleSaveStudent(e: FormEvent) {
     e.preventDefault();
-    if (!className.trim() || !gradeId) return;
-    await api.upsertClassGroup({
-      academic_year_id: academicYearId,
-      grade_level_id: gradeId,
-      name: className,
-      homeroom_teacher_id: staff[0]?.user_id,
-      capacity: 36,
-    });
-    setClassName("");
-    await loadAll();
-    onRefresh();
+    if (!stuName.trim() || !classGroupId) return;
+    setErr(null);
+    setMsg(null);
+    try {
+      await api.upsertStudent({
+        id: editingStudent?.id,
+        academic_year_id: academicYearId,
+        class_group_id: classGroupId,
+        attendance_number: stuAbsen ? Number(stuAbsen) : undefined,
+        nis: stuNis || undefined,
+        nisn: stuNisn || undefined,
+        full_name: stuName,
+        gender: stuGender,
+      });
+      setMsg(
+        editingStudent
+          ? `Data siswa "${stuName}" berhasil diperbarui.`
+          : `Siswa "${stuName}" berhasil ditambahkan ke ${activeClass?.name ?? "kelas aktif"}.`
+      );
+      setEditingStudent(null);
+      setStuName("");
+      setStuNis("");
+      setStuNisn("");
+      setStuAbsen("");
+      await loadAll();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   }
 
-  async function handleAddStudent(e: FormEvent) {
-    e.preventDefault();
-    if (!stuName.trim()) return;
-    await api.upsertStudent({
-      academic_year_id: academicYearId,
-      class_group_id: selectedClass || classes[0]?.id,
-      attendance_number: stuAbsen ? Number(stuAbsen) : undefined,
-      nis: stuNis || undefined,
-      nisn: stuNisn || undefined,
-      full_name: stuName,
-      gender: stuGender,
-    });
-    setStuName("");
+  function startEdit(s: Student) {
+    setEditingStudent(s);
+    setStuAbsen(s.attendance_number ? String(s.attendance_number) : "");
+    setStuNis(s.nis ?? "");
+    setStuNisn(s.nisn ?? "");
+    setStuName(s.full_name);
+    setStuGender(s.gender);
+    setMsg(null);
+    setErr(null);
+  }
+
+  function cancelEdit() {
+    setEditingStudent(null);
+    setStuAbsen("");
     setStuNis("");
     setStuNisn("");
-    setStuAbsen("");
-    await loadAll();
-    onRefresh();
+    setStuName("");
+    setStuGender("L");
+  }
+
+  async function handleDownloadTemplate() {
+    setErr(null);
+    try {
+      const file = await api.exportStudentsTemplateExcel();
+      setMsg(`Template Excel siswa berhasil diunduh (${file}).`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleImportExcel() {
+    if (!classGroupId) return;
+    setImporting(true);
+    setErr(null);
+    setMsg(null);
+    setImportResult(null);
+    try {
+      const res = await api.importStudentsExcel(academicYearId, classGroupId);
+      if (res) {
+        setImportResult(res);
+        setMsg(
+          `Import Excel selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil disimpan.`
+        );
+        await loadAll();
+        onRefresh();
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function confirmDeleteStudent() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await api.deleteStudent(confirmDelete.id);
+      setMsg(`Siswa "${confirmDelete.full_name}" telah dihapus.`);
+      setConfirmDelete(null);
+      await loadAll();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.full_name.toLowerCase().includes(q) ||
+        (s.nis ?? "").toLowerCase().includes(q) ||
+        (s.nisn ?? "").toLowerCase().includes(q)
+    );
+  }, [students, search]);
+
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Ditemukan"
+        description="Atur tingkat kelas dan nama kelas Anda terlebih dahulu pada menu Profil Guru & Kelas."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
   }
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <h3 className="font-bold text-slate-900">Rombongan Belajar (Kelas)</h3>
-          <form onSubmit={handleAddClass} className="space-y-2.5 text-sm">
-            <select
-              value={gradeId}
-              onChange={(e) => setGradeId(Number(e.target.value))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
-            >
-              {grades.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.label} (Fase {g.phase_code})
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-2">
-              <input
-                value={className}
-                onChange={(e) => setClassName(e.target.value)}
-                placeholder="Nama rombel, mis: 4B"
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5"
-              />
-              <button type="submit" className="rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-3 py-1.5 font-semibold">
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-
-          <div className="space-y-1.5">
-            <button
-              onClick={() => setSelectedClass("")}
-              className={`w-full text-left px-3 py-2 rounded-md text-sm ${
-                selectedClass === "" ? "bg-teal-50 text-wan-tealDeep font-semibold border border-teal-200" : "hover:bg-wan-mist"
-              }`}
-            >
-              Semua Rombel
-            </button>
-            {classes.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setSelectedClass(c.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm ${
-                  selectedClass === c.id ? "bg-teal-50 text-wan-tealDeep font-semibold border border-teal-200" : "hover:bg-wan-mist"
-                }`}
-              >
-                <span>
-                  {c.name} · {c.grade_label}
-                </span>
-                <span className="text-xs text-slate-500">{c.student_count} siswa</span>
-              </button>
-            ))}
-          </div>
+    <div className="space-y-5 w-full">
+      {/* Header Bar + Excel Actions */}
+      <div className="bg-white rounded-xl border border-wan-line p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <div>
+          <h3 className="font-display font-bold text-base text-wan-ink">
+            Peserta Didik — {activeClass.name} ({activeClass.grade_label} · Fase{" "}
+            {activeClass.phase_code})
+          </h3>
+          <p className="text-xs text-wan-slate mt-0.5">
+            Tambahkan siswa satu per satu atau unggah massal melalui file Excel (.xlsx).
+          </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleDownloadTemplate}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-3.5 text-xs font-semibold text-wan-ink"
+          >
+            <Download className="w-3.5 h-3.5 text-wan-tealDeep" />
+            <span>Unduh Template Excel (.xlsx)</span>
+          </button>
+          <button
+            type="button"
+            disabled={importing}
+            onClick={handleImportExcel}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 text-xs font-semibold disabled:opacity-60"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{importing ? "Mengimpor..." : "Import Excel Siswa (.xlsx)"}</span>
+          </button>
+        </div>
+      </div>
 
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <h3 className="font-bold text-slate-900">Tambah Peserta Didik</h3>
-          <form onSubmit={handleAddStudent} className="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-sm">
-            <input
-              value={stuAbsen}
-              onChange={(e) => setStuAbsen(e.target.value)}
-              placeholder="No"
-              type="number"
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5"
-            />
-            <input
-              value={stuNis}
-              onChange={(e) => setStuNis(e.target.value)}
-              placeholder="NIS"
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5"
-            />
-            <input
-              value={stuNisn}
-              onChange={(e) => setStuNisn(e.target.value)}
-              placeholder="NISN"
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5"
-            />
-            <input
-              value={stuName}
-              onChange={(e) => setStuName(e.target.value)}
-              placeholder="Nama Lengkap Siswa"
-              className="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5"
-              required
-            />
-            <div className="flex gap-1.5">
-              <select
-                value={stuGender}
-                onChange={(e) => setStuGender(e.target.value as "L" | "P")}
-                className="rounded-lg border border-slate-300 px-2 py-1.5"
-              >
-                <option value="L">L</option>
-                <option value="P">P</option>
-              </select>
-              <button type="submit" className="flex-1 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-3 py-1.5 font-semibold">
-                Tambah
-              </button>
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
+
+      {importResult && importResult.failed_rows > 0 && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 space-y-1">
+          <div className="font-semibold">
+            {importResult.failed_rows} baris gagal diimpor dari Excel:
+          </div>
+          <ul className="list-disc list-inside space-y-0.5">
+            {importResult.errors.slice(0, 8).map((er, i) => (
+              <li key={i}>{er}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Form Tambah / Edit Siswa */}
+      <form
+        onSubmit={handleSaveStudent}
+        className="bg-white rounded-xl border border-wan-line p-5 space-y-3 shadow-sm"
+      >
+        <div className="flex items-center justify-between">
+          <h4 className="font-display font-bold text-sm text-wan-ink">
+            {editingStudent
+              ? `Ubah Data Siswa: ${editingStudent.full_name}`
+              : "Tambah 1 Peserta Didik Secara Langsung"}
+          </h4>
+          {editingStudent && (
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="text-xs text-slate-500 hover:text-wan-ink inline-flex items-center gap-1"
+            >
+              <X className="w-3.5 h-3.5" /> Batal Edit
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-3 text-sm items-center">
+          <input
+            value={stuAbsen}
+            onChange={(e) => setStuAbsen(e.target.value)}
+            placeholder="No Absen"
+            type="number"
+            min={1}
+            className="md:col-span-1 h-10 rounded-lg border border-wan-line px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+          />
+          <input
+            value={stuNis}
+            onChange={(e) => setStuNis(e.target.value)}
+            placeholder="NIS"
+            className="md:col-span-2 h-10 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+          />
+          <input
+            value={stuNisn}
+            onChange={(e) => setStuNisn(e.target.value)}
+            placeholder="NISN"
+            className="md:col-span-2 h-10 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+          />
+          <input
+            value={stuName}
+            onChange={(e) => setStuName(e.target.value)}
+            placeholder="Nama Lengkap Siswa"
+            className="col-span-2 md:col-span-4 h-10 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            required
+          />
+          <select
+            value={stuGender}
+            onChange={(e) => setStuGender(e.target.value as "L" | "P")}
+            className="md:col-span-1 h-10 rounded-lg border border-wan-line px-2.5 text-xs bg-white"
+          >
+            <option value="L">L</option>
+            <option value="P">P</option>
+          </select>
+          <button
+            type="submit"
+            className="md:col-span-2 h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
+          >
+            {editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}
+          </button>
+        </div>
+      </form>
+
+      {students.length === 0 ? (
+        <EmptyStateBanner
+          tone="info"
+          title="Daftar Siswa Masih Kosong"
+          description="Tambahkan siswa melalui formulir di atas atau gunakan tombol Unduh Template Excel lalu Import Excel Siswa (.xlsx) untuk mengisi daftar siswa dengan cepat."
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
+          <div className="px-5 py-3 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-wan-ink inline-flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-wan-tealDeep" />
+              Total Siswa Terdaftar: {students.length}
+            </span>
+            <div className="relative w-full sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama, NIS, atau NISN..."
+                className="w-full h-9 rounded-lg border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+              />
             </div>
-          </form>
+          </div>
 
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-600">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
                 <tr>
-                  <th className="px-3 py-2 text-left">No</th>
-                  <th className="px-3 py-2 text-left">NIS / NISN</th>
-                  <th className="px-3 py-2 text-left">Nama Lengkap</th>
-                  <th className="px-3 py-2 text-left">L/P</th>
-                  <th className="px-3 py-2 text-left">Kelas</th>
-                  <th className="px-3 py-2 text-right">Hapus</th>
+                  <th className="px-4 py-3 text-left w-16">No</th>
+                  <th className="px-4 py-3 text-left w-44">NIS / NISN</th>
+                  <th className="px-4 py-3 text-left">Nama Lengkap</th>
+                  <th className="px-4 py-3 text-center w-20">L/P</th>
+                  <th className="px-4 py-3 text-right w-28">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {students.map((s) => (
-                  <tr key={s.id}>
-                    <td className="px-3 py-2">{s.attendance_number ?? "-"}</td>
-                    <td className="px-3 py-2 text-xs text-slate-600">
+              <tbody className="divide-y divide-wan-line">
+                {filtered.map((s) => (
+                  <tr key={s.id} className="hover:bg-wan-mist/30">
+                    <td className="px-4 py-2.5 font-mono">{s.attendance_number ?? "-"}</td>
+                    <td className="px-4 py-2.5 font-mono text-slate-600">
                       {s.nis || "-"} / {s.nisn || "-"}
                     </td>
-                    <td className="px-3 py-2 font-medium">{s.full_name}</td>
-                    <td className="px-3 py-2">{s.gender}</td>
-                    <td className="px-3 py-2">{s.class_name ?? "-"}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-4 py-2.5 font-semibold text-wan-ink">{s.full_name}</td>
+                    <td className="px-4 py-2.5 text-center">{s.gender}</td>
+                    <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       <button
-                        onClick={() => api.deleteStudent(s.id).then(() => { loadAll(); onRefresh(); })}
-                        className="text-rose-500 hover:text-rose-700"
+                        type="button"
+                        onClick={() => startEdit(s)}
+                        className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist"
+                        title="Edit siswa"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(s)}
+                        className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
                         title="Hapus siswa"
                       >
-                        <Trash2 className="w-4 h-4 inline" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
                 ))}
-                {students.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-6 text-center text-slate-400">
-                      Belum ada siswa pada filter ini.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Hapus Peserta Didik"
+        message={`Yakin ingin menghapus "${confirmDelete?.full_name ?? ""}"? Seluruh nilai, kokurikuler, ekskul, dan absensi siswa ini pada semester aktif juga akan terhapus.`}
+        confirmLabel="Ya, Hapus Siswa"
+        tone="danger"
+        busy={deleting}
+        onConfirm={confirmDeleteStudent}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }
@@ -518,6 +963,10 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [group, setGroup] = useState("UMUM");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Subject | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function load() {
     setSubjects(await api.listSubjects());
@@ -529,99 +978,203 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
-    await api.upsertSubject({
-      code,
-      name,
-      short_name: code,
-      subject_group: group,
-      sort_order: subjects.length + 1,
-      is_active: true,
-    });
-    setCode("");
-    setName("");
-    await load();
-    onRefresh();
+    setMsg(null);
+    setErr(null);
+    try {
+      await api.upsertSubject({
+        code,
+        name,
+        short_name: code.toUpperCase(),
+        subject_group: group,
+        sort_order: subjects.length + 1,
+        is_active: true,
+      });
+      setMsg(`Mata pelajaran "${name}" (${code.toUpperCase()}) berhasil disimpan.`);
+      setCode("");
+      setName("");
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleDelete() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    setErr(null);
+    try {
+      await api.deleteSubject(confirmDelete.id);
+      setMsg(`Mata pelajaran "${confirmDelete.name}" berhasil dihapus.`);
+      setConfirmDelete(null);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      <form onSubmit={handleAdd} className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap gap-3 items-end text-sm">
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Kode</label>
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="MULOK" className="rounded-lg border border-slate-300 px-3 py-1.5 w-28" required />
+    <div className="space-y-5 w-full">
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
         </div>
-        <div className="flex-1 min-w-[200px]">
-          <label className="block text-xs font-medium text-slate-600 mb-1">Nama Mata Pelajaran</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bahasa Sunda" className="w-full rounded-lg border border-slate-300 px-3 py-1.5" required />
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
         </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">Kelompok</label>
-          <select value={group} onChange={(e) => setGroup(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5">
+      )}
+
+      <form
+        onSubmit={handleAdd}
+        className="bg-white rounded-xl border border-wan-line p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end text-sm shadow-sm"
+      >
+        <div className="md:col-span-2">
+          <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Mapel</label>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="MULOK"
+            className="w-full h-10 rounded-lg border border-wan-line px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none"
+            required
+          />
+        </div>
+        <div className="md:col-span-5">
+          <label className="block text-xs font-semibold text-wan-ink mb-1">
+            Nama Mata Pelajaran
+          </label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
+            className="w-full h-10 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            required
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="block text-xs font-semibold text-wan-ink mb-1">Kelompok</label>
+          <select
+            value={group}
+            onChange={(e) => setGroup(e.target.value)}
+            className="w-full h-10 rounded-lg border border-wan-line px-3 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
+          >
             <option value="UMUM">UMUM</option>
             <option value="AGAMA">AGAMA</option>
-            <option value="MUATAN_LOKAL">MUATAN_LOKAL</option>
+            <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
             <option value="PILIHAN">PILIHAN</option>
           </select>
         </div>
-        <button type="submit" className="rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 font-semibold">
-          Tambah Mapel
+        <button
+          type="submit"
+          className="md:col-span-2 h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
+        >
+          <Plus className="w-4 h-4" /> Tambah Mapel
         </button>
       </form>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
-            <tr>
-              <th className="px-4 py-3 text-left">Urutan</th>
-              <th className="px-4 py-3 text-left">Kode</th>
-              <th className="px-4 py-3 text-left">Nama Mata Pelajaran</th>
-              <th className="px-4 py-3 text-left">Kelompok</th>
-              <th className="px-4 py-3 text-left">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {subjects.map((s) => (
-              <tr key={s.id}>
-                <td className="px-4 py-2.5">{s.sort_order}</td>
-                <td className="px-4 py-2.5 font-mono text-xs">{s.code}</td>
-                <td className="px-4 py-2.5 font-medium">{s.name}</td>
-                <td className="px-4 py-2.5 text-xs">{s.subject_group}</td>
-                <td className="px-4 py-2.5">
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs">
-                    {s.is_active ? "Aktif" : "Non-aktif"}
-                  </span>
-                </td>
+      {subjects.length === 0 ? (
+        <EmptyStateBanner
+          title="Belum Ada Mata Pelajaran"
+          description="Tambahkan mata pelajaran SD pada formulir di atas sebelum menyusun Tujuan Pembelajaran dan menginput nilai."
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
+          <table className="w-full text-xs">
+            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+              <tr>
+                <th className="px-4 py-3 text-left w-16">No</th>
+                <th className="px-4 py-3 text-left w-28">Kode</th>
+                <th className="px-4 py-3 text-left">Nama Mata Pelajaran</th>
+                <th className="px-4 py-3 text-left w-36">Kelompok</th>
+                <th className="px-4 py-3 text-left w-24">Status</th>
+                <th className="px-4 py-3 text-right w-24">Aksi</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-wan-line">
+              {subjects.map((s) => (
+                <tr key={s.id} className="hover:bg-wan-mist/30">
+                  <td className="px-4 py-3 font-mono">{s.sort_order}</td>
+                  <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
+                  <td className="px-4 py-3 font-semibold text-wan-ink">{s.name}</td>
+                  <td className="px-4 py-3 text-wan-slate">{s.subject_group}</td>
+                  <td className="px-4 py-3">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                      {s.is_active ? "Aktif" : "Non-aktif"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(s)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 font-medium"
+                      title="Hapus mata pelajaran"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Hapus
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Hapus Mata Pelajaran"
+        message={`Yakin ingin menghapus mata pelajaran "${confirmDelete?.name ?? ""}" (${confirmDelete?.code ?? ""})? Seluruh TP dan nilai siswa pada mata pelajaran ini juga akan terhapus.`}
+        confirmLabel="Ya, Hapus Mapel"
+        tone="danger"
+        busy={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }
 
 export function CpTpPage({
   academicYearId,
+  activeClass,
   onRefresh,
   onNavigate,
 }: {
   academicYearId: string;
+  activeClass: ClassGroup | null;
   onRefresh: () => void;
-  onNavigate?: (page: PageId) => void;
+  onNavigate: (page: PageId) => void;
 }) {
   const [cps, setCps] = useState<CapaianPembelajaran[]>([]);
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
 
+  const [activeSubjectId, setActiveSubjectId] = useState<string>("");
   const [showManualForm, setShowManualForm] = useState(false);
 
-  const [subjectId, setSubjectId] = useState("");
-  const [gradeId, setGradeId] = useState<number>(0);
+  // Manual form
   const [cpId, setCpId] = useState("");
   const [tpCode, setTpCode] = useState("");
   const [desc, setDesc] = useState("");
   const [targetSemester, setTargetSemester] = useState<number>(1);
+
+  // Inline edit saved TP
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCode, setEditCode] = useState("");
+  const [editSemester, setEditSemester] = useState<number>(1);
+  const [editDesc, setEditDesc] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const [expandedCpId, setExpandedCpId] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmDeleteTp, setConfirmDeleteTp] = useState<TujuanPembelajaran | null>(null);
+  const [deletingTp, setDeletingTp] = useState(false);
 
   async function load() {
     const [cList, tList, sList, gList] = await Promise.all([
@@ -634,38 +1187,389 @@ export function CpTpPage({
     setTps(tList);
     setSubjects(sList);
     setGrades(gList);
-    if (!subjectId && sList[0]) setSubjectId(sList[0].id);
-    if (gradeId === 0 && gList[0]) setGradeId(gList[0].id);
+    if (!activeSubjectId && sList[0]) {
+      setActiveSubjectId(sList[0].id);
+    }
   }
 
   useEffect(() => {
     load();
   }, [academicYearId]);
 
-  async function handleAddTp(e: FormEvent) {
+  const activeGrade = useMemo(() => {
+    if (!grades.length) return null;
+    if (activeClass) {
+      const found = grades.find((g) => g.id === activeClass.grade_level_id);
+      if (found) return found;
+    }
+    return grades.find((g) => g.grade_number === 4) ?? grades[0];
+  }, [grades, activeClass]);
+
+  const activeSubject = useMemo(
+    () => subjects.find((s) => s.id === activeSubjectId) ?? subjects[0] ?? null,
+    [subjects, activeSubjectId]
+  );
+
+  const tpCountBySubject = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tp of tps) {
+      if (activeGrade && tp.grade_level_id !== activeGrade.id) continue;
+      map.set(tp.subject_id, (map.get(tp.subject_id) ?? 0) + 1);
+    }
+    return map;
+  }, [tps, activeGrade]);
+
+  const currentSubjectTps = useMemo(() => {
+    if (!activeSubject) return [];
+    return tps.filter(
+      (tp) =>
+        tp.subject_id === activeSubject.id &&
+        (!activeGrade || tp.grade_level_id === activeGrade.id)
+    );
+  }, [tps, activeSubject, activeGrade]);
+
+  const subjectCpsForManual = useMemo(() => {
+    if (!activeSubject || !activeGrade) return [];
+    const sc = activeSubject.code.toUpperCase();
+    return cps.filter(
+      (c) =>
+        c.phase_code === activeGrade.phase_code &&
+        (c.subject_code.toUpperCase() === sc ||
+          (sc === "SBD" && c.subject_code.toUpperCase().startsWith("SBD")))
+    );
+  }, [cps, activeSubject, activeGrade]);
+
+  async function handleAddManualTp(e: FormEvent) {
     e.preventDefault();
-    if (!subjectId || !gradeId) return;
-    await api.upsertTujuanPembelajaran({
-      academic_year_id: academicYearId,
-      subject_id: subjectId,
-      grade_level_id: gradeId,
-      cp_id: cpId || undefined,
-      tp_code: tpCode,
-      description: desc,
-      target_semester: targetSemester,
-    });
-    setTpCode("");
-    setDesc("");
-    await load();
-    onRefresh();
+    if (!activeSubject || !activeGrade) return;
+    setErr(null);
+    setMsg(null);
+    try {
+      await api.upsertTujuanPembelajaran({
+        academic_year_id: academicYearId,
+        subject_id: activeSubject.id,
+        grade_level_id: activeGrade.id,
+        cp_id: cpId || undefined,
+        tp_code: tpCode,
+        description: desc,
+        target_semester: targetSemester,
+      });
+      setTpCode("");
+      setDesc("");
+      setMsg(`TP manual berhasil ditambahkan ke ${activeSubject.name}.`);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function startEditTp(tp: TujuanPembelajaran) {
+    setEditingId(tp.id);
+    setEditCode(tp.tp_code);
+    setEditSemester(tp.target_semester);
+    setEditDesc(tp.description);
+  }
+
+  async function saveEditTp(tp: TujuanPembelajaran) {
+    if (!editCode.trim() || !editDesc.trim()) return;
+    setSavingEdit(true);
+    setErr(null);
+    try {
+      await api.upsertTujuanPembelajaran({
+        id: tp.id,
+        academic_year_id: academicYearId,
+        subject_id: tp.subject_id,
+        grade_level_id: tp.grade_level_id,
+        cp_id: tp.cp_id ?? undefined,
+        tp_code: editCode.trim(),
+        description: editDesc.trim(),
+        target_semester: editSemester,
+      });
+      setEditingId(null);
+      setMsg(`TP ${editCode.trim()} berhasil diperbarui.`);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteTp() {
+    if (!confirmDeleteTp) return;
+    setDeletingTp(true);
+    try {
+      await api.deleteTujuanPembelajaran(confirmDeleteTp.id);
+      setMsg(`TP "${confirmDeleteTp.tp_code}" berhasil dihapus.`);
+      setConfirmDeleteTp(null);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDeleteTp(null);
+    } finally {
+      setDeletingTp(false);
+    }
+  }
+
+  if (subjects.length === 0) {
+    return (
+      <EmptyStateBanner
+        title="Belum Ada Mata Pelajaran Aktif"
+        description="Tambahkan mata pelajaran terlebih dahulu agar Anda dapat menyusun Tujuan Pembelajaran per mata pelajaran."
+        actionLabel="Atur Mata Pelajaran"
+        targetPage="subjects"
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (!activeGrade || !activeSubject) {
+    return (
+      <div className="bg-white rounded-xl border border-wan-line p-8 text-center text-xs text-slate-500">
+        Memuat kelas aktif &amp; katalog Capaian Pembelajaran...
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6 max-w-6xl">
+    <div className="space-y-5 w-full">
+      {/* Header Auto-Detected Class & Phase */}
+      <div className="bg-white rounded-xl border border-wan-line p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <div>
+          <h3 className="font-display font-bold text-base text-wan-ink">
+            Tujuan Pembelajaran (TP) Terintegrasi per Mata Pelajaran
+          </h3>
+          <p className="text-xs text-wan-slate mt-0.5">
+            Pilih tab mata pelajaran di bawah untuk melihat TP tersimpan beserta dasar CP-nya dan
+            membuat TP baru secara otomatis.
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <div className="rounded-lg bg-teal-50 border border-teal-200 px-3.5 py-2 text-xs font-semibold text-wan-tealDeep">
+            Terdeteksi: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
+            {activeGrade.phase_code})
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("school")}
+            className="h-9 rounded-lg border border-wan-line hover:bg-wan-mist px-3 text-xs font-semibold text-wan-slate"
+          >
+            Ubah Kelas
+          </button>
+        </div>
+      </div>
+
+      {/* Subject Tabs */}
+      <div className="bg-white rounded-xl border border-wan-line p-2 shadow-sm overflow-x-auto">
+        <div className="flex items-center gap-1.5 min-w-max">
+          {subjects.map((sub) => {
+            const active = sub.id === activeSubject.id;
+            const count = tpCountBySubject.get(sub.id) ?? 0;
+            return (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => {
+                  setActiveSubjectId(sub.id);
+                  setEditingId(null);
+                  setCpId("");
+                }}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  active
+                    ? "bg-wan-ink text-wan-teal shadow-sm"
+                    : "text-wan-slate hover:bg-wan-mist hover:text-wan-ink"
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>{sub.name}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-mono ${
+                    active
+                      ? "bg-wan-teal text-wan-ink"
+                      : count > 0
+                      ? "bg-teal-50 text-wan-tealDeep"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
+
+      {/* Daftar TP Tersimpan untuk Tab Mapel Aktif */}
+      <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
+        <div className="px-5 py-3.5 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-wan-tealDeep" />
+            <h4 className="font-display font-bold text-sm text-wan-ink">
+              TP Tersimpan — {activeSubject.name} ({activeGrade.label} · Fase{" "}
+              {activeGrade.phase_code})
+            </h4>
+          </div>
+          <span className="text-xs font-mono text-wan-slate">
+            {currentSubjectTps.length} TP tersimpan
+          </span>
+        </div>
+
+        {currentSubjectTps.length === 0 ? (
+          <div className="p-6">
+            <EmptyStateBanner
+              tone="info"
+              title={`Belum Ada TP untuk ${activeSubject.name}`}
+              description={`Gunakan Asisten TP Generator di bawah ini untuk membuat Tujuan Pembelajaran dari Capaian Pembelajaran resmi Fase ${activeGrade.phase_code}.`}
+            />
+          </div>
+        ) : (
+          <div className="divide-y divide-wan-line">
+            {currentSubjectTps.map((tp) => {
+              const isEditing = editingId === tp.id;
+              const cpExpanded = expandedCpId === tp.id;
+              return (
+                <div key={tp.id} className="p-4 hover:bg-wan-mist/20 transition-colors space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex-1 min-w-[260px] space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isEditing ? (
+                          <input
+                            value={editCode}
+                            onChange={(e) => setEditCode(e.target.value)}
+                            className="h-8 w-36 rounded-lg border border-wan-tealDeep px-2.5 font-mono text-xs font-bold"
+                          />
+                        ) : (
+                          <span className="font-mono text-xs font-bold text-wan-ink bg-wan-mist px-2.5 py-1 rounded-md border border-wan-line">
+                            {tp.tp_code}
+                          </span>
+                        )}
+
+                        {isEditing ? (
+                          <select
+                            value={editSemester}
+                            onChange={(e) => setEditSemester(Number(e.target.value))}
+                            className="h-8 rounded-lg border border-wan-tealDeep px-2 text-xs bg-white"
+                          >
+                            <option value={1}>Semester 1</option>
+                            <option value={2}>Semester 2</option>
+                          </select>
+                        ) : (
+                          <span className="rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 text-[11px] font-semibold text-wan-tealDeep">
+                            Semester {tp.target_semester}
+                          </span>
+                        )}
+
+                        {tp.cp_code ? (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedCpId(cpExpanded ? null : tp.id)}
+                            className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-medium text-indigo-800 hover:bg-indigo-100"
+                          >
+                            <span>
+                              Dasar CP: <strong className="font-mono">{tp.cp_code}</strong> (
+                              {tp.cp_element})
+                            </span>
+                            {cpExpanded ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600">
+                            CP Kustom / Input Manual
+                          </span>
+                        )}
+                      </div>
+
+                      {isEditing ? (
+                        <textarea
+                          value={editDesc}
+                          onChange={(e) => setEditDesc(e.target.value)}
+                          rows={2}
+                          className="w-full rounded-lg border border-wan-tealDeep px-3 py-2 text-xs"
+                        />
+                      ) : (
+                        <p className="text-xs text-wan-ink leading-relaxed">{tp.description}</p>
+                      )}
+
+                      {cpExpanded && tp.cp_description && (
+                        <div className="rounded-lg bg-indigo-50/70 border border-indigo-200 px-3.5 py-2.5 text-[11px] text-indigo-950 leading-relaxed">
+                          <div className="font-bold mb-0.5">
+                            Naskah Dasar Capaian Pembelajaran ({tp.cp_code} · {tp.cp_element}):
+                          </div>
+                          {tp.cp_description}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={savingEdit}
+                            onClick={() => saveEditTp(tp)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-3 py-1.5 text-xs font-bold"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Simpan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-wan-line px-2.5 py-1.5 text-xs text-slate-600 hover:bg-wan-mist"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => startEditTp(tp)}
+                            className="p-2 rounded-lg border border-wan-line text-slate-600 hover:bg-wan-mist"
+                            title="Edit kalimat TP"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTp(tp)}
+                            className="p-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                            title="Hapus TP"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* TP Generator Otomatis terintegrasi dalam Tab Mapel */}
       <TpGeneratorPanel
         academicYearId={academicYearId}
-        subjects={subjects}
-        grades={grades}
+        subject={activeSubject}
+        activeGrade={activeGrade}
         cps={cps}
         onSaved={async () => {
           await load();
@@ -673,34 +1577,15 @@ export function CpTpPage({
         }}
       />
 
-      <div className="bg-white rounded-lg border border-wan-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-display font-bold text-base text-wan-ink">
-            Sudah punya {tps.length} Tujuan Pembelajaran tersimpan
-          </h3>
-          <p className="text-xs text-wan-slate">
-            Buka halaman <strong>TP Tersimpan</strong> untuk meninjau, menyaring, mengedit, atau menghapus TP yang sudah dibuat.
-          </p>
-        </div>
-        {onNavigate && (
-          <button
-            type="button"
-            onClick={() => onNavigate("tp_tersimpan")}
-            className="rounded-md bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 py-2 text-xs font-semibold transition-colors"
-          >
-            Review TP Tersimpan ({tps.length})
-          </button>
-        )}
-      </div>
-
-      <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
+      {/* Tambah Manual 1 TP (Opsional) */}
+      <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
         <button
           type="button"
           onClick={() => setShowManualForm((v) => !v)}
-          className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-wan-mist/50 transition-colors"
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-wan-mist/50 transition-colors"
         >
           <span className="text-xs font-semibold text-wan-ink">
-            Tambah 1 Tujuan Pembelajaran Secara Manual
+            + Tambah 1 Tujuan Pembelajaran Manual ({activeSubject.name} · {activeGrade.label})
           </span>
           {showManualForm ? (
             <ChevronUp className="w-4 h-4 text-wan-slate" />
@@ -709,34 +1594,12 @@ export function CpTpPage({
           )}
         </button>
         {showManualForm && (
-          <form onSubmit={handleAddTp} className="p-5 pt-2 border-t border-wan-line space-y-3 text-sm">
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-              <select
-                value={subjectId}
-                onChange={(e) => setSubjectId(e.target.value)}
-                className="rounded-md border border-wan-line px-3 py-2 text-xs"
-              >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={gradeId}
-                onChange={(e) => setGradeId(Number(e.target.value))}
-                className="rounded-md border border-wan-line px-3 py-2 text-xs"
-              >
-                {grades.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
+          <form onSubmit={handleAddManualTp} className="p-5 pt-2 border-t border-wan-line space-y-3 text-sm">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <select
                 value={targetSemester}
                 onChange={(e) => setTargetSemester(Number(e.target.value))}
-                className="rounded-md border border-wan-line px-3 py-2 text-xs"
+                className="h-10 rounded-lg border border-wan-line px-3 text-xs bg-white"
               >
                 <option value={1}>Semester 1</option>
                 <option value={2}>Semester 2</option>
@@ -744,34 +1607,34 @@ export function CpTpPage({
               <select
                 value={cpId}
                 onChange={(e) => setCpId(e.target.value)}
-                className="rounded-md border border-wan-line px-3 py-2 text-xs"
+                className="h-10 rounded-lg border border-wan-line px-3 text-xs bg-white"
               >
-                <option value="">(Opsional) CP Induk</option>
-                {cps.map((c) => (
+                <option value="">(Opsional) Kaitkan ke CP Induk</option>
+                {subjectCpsForManual.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.cp_code} - {c.subject_name}
+                    {c.cp_code} - {c.element_name}
                   </option>
                 ))}
               </select>
               <input
                 value={tpCode}
                 onChange={(e) => setTpCode(e.target.value)}
-                placeholder="Kode TP, mis: TP.MTK.4.1"
-                className="rounded-md border border-wan-line px-3 py-2 font-mono text-xs"
+                placeholder={`Kode TP, mis: TP.${activeSubject.code}.${activeGrade.grade_number}.1`}
+                className="h-10 rounded-lg border border-wan-line px-3 font-mono text-xs"
                 required
               />
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-col sm:flex-row gap-3">
               <input
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
                 placeholder="Deskripsi Tujuan Pembelajaran..."
-                className="flex-1 rounded-md border border-wan-line px-3 py-2 text-xs"
+                className="flex-1 h-10 rounded-lg border border-wan-line px-3 text-xs"
                 required
               />
               <button
                 type="submit"
-                className="rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 py-2 text-xs font-semibold"
+                className="h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 text-xs font-bold"
               >
                 Simpan TP Manual
               </button>
@@ -779,6 +1642,17 @@ export function CpTpPage({
           </form>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTp)}
+        title="Hapus Tujuan Pembelajaran"
+        message={`Yakin ingin menghapus TP "${confirmDeleteTp?.tp_code ?? ""}"? Nilai siswa yang merujuk TP ini akan melepas kaitannya secara aman.`}
+        confirmLabel="Ya, Hapus TP"
+        tone="danger"
+        busy={deletingTp}
+        onConfirm={handleDeleteTp}
+        onCancel={() => setConfirmDeleteTp(null)}
+      />
     </div>
   );
 }

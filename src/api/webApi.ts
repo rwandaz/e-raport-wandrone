@@ -155,13 +155,17 @@ export const webApi = {
     phone?: string;
     password: string;
     school_name: string;
-    education_level_code: string;
+    education_level_code?: string;
+    grade_number?: number;
+    class_name?: string;
   }): Promise<UserSession> {
     const sb = getSupabase();
     const fullName = input.full_name.trim();
     const rawEmail = input.email?.trim().toLowerCase() ?? "";
     const normPhone = input.phone?.trim() ? normalizePhoneId(input.phone) : "";
-    const schoolName = input.school_name.trim() || "Satuan Pendidikan";
+    const schoolName = input.school_name.trim() || "SDN Nusantara";
+    const gradeNum = input.grade_number && input.grade_number >= 1 && input.grade_number <= 6 ? input.grade_number : 4;
+    const className = input.class_name?.trim() || `Kelas ${gradeNum}`;
 
     if (!fullName) throw new Error("Nama lengkap wajib diisi.");
     if (!rawEmail && !normPhone) {
@@ -181,7 +185,9 @@ export const webApi = {
           full_name: fullName,
           phone: normPhone || null,
           school_name: schoolName,
-          education_level_code: input.education_level_code || "SD",
+          education_level_code: "SD",
+          grade_number: gradeNum,
+          class_name: className,
         },
       },
     });
@@ -315,13 +321,15 @@ export const webApi = {
     const sb = getSupabase();
     const sid = session.school_id;
 
-    const [enrRes, clsRes, subRes, tpRes, sumRes, p5Res, eksRes, attRes, schRes, snapRes] =
+    const { data: enrRows } = await sb
+      .from("student_enrollments")
+      .select("id")
+      .eq("school_id", sid)
+      .eq("academic_year_id", academicYearId);
+    const activeEnrIds = new Set((enrRows ?? []).map((e) => e.id));
+
+    const [clsRes, subRes, tpRes, sumRes, p5Res, eksRes, attRes, schRes, snapRes] =
       await Promise.all([
-        sb
-          .from("student_enrollments")
-          .select("id", { count: "exact", head: true })
-          .eq("school_id", sid)
-          .eq("academic_year_id", academicYearId),
         sb
           .from("class_groups")
           .select("id", { count: "exact", head: true })
@@ -368,19 +376,26 @@ export const webApi = {
           .select("id", { count: "exact", head: true })
           .eq("school_id", sid)
           .eq("academic_year_id", academicYearId)
+          .eq("report_type", periodType)
           .eq("is_finalized", true),
       ]);
 
-    const studentCount = enrRes.count ?? 0;
+    const studentCount = activeEnrIds.size;
     const classCount = clsRes.count ?? 0;
     const subjectCount = subRes.count ?? 0;
     const tpCount = tpRes.count ?? 0;
     const intraTotal = studentCount * subjectCount;
     const intraFilled = sumRes.count ?? 0;
 
-    const p5Filled = new Set((p5Res.data ?? []).map((r) => r.student_enrollment_id)).size;
-    const eksFilled = new Set((eksRes.data ?? []).map((r) => r.student_enrollment_id)).size;
-    const hadirFilled = new Set((attRes.data ?? []).map((r) => r.student_enrollment_id)).size;
+    const p5Filled = new Set(
+      (p5Res.data ?? []).map((r) => r.student_enrollment_id).filter((id) => activeEnrIds.has(id))
+    ).size;
+    const eksFilled = new Set(
+      (eksRes.data ?? []).map((r) => r.student_enrollment_id).filter((id) => activeEnrIds.has(id))
+    ).size;
+    const hadirFilled = new Set(
+      (attRes.data ?? []).map((r) => r.student_enrollment_id).filter((id) => activeEnrIds.has(id))
+    ).size;
     const raporFinalized = snapRes.count ?? 0;
     const schoolFilled =
       Boolean(schRes.data?.npsn?.trim()) && Boolean(schRes.data?.principal_name?.trim());
@@ -403,29 +418,29 @@ export const webApi = {
       workflow_steps: [
         {
           key: "school_students",
-          title: "Isi Data Sekolah & cek kelengkapan Data Siswa",
-          description: `${classCount} rombel, ${studentCount} siswa terdaftar`,
+          title: "Lengkapi Profil Guru/Sekolah & Daftar Siswa Kelas Anda",
+          description: `${studentCount} siswa terdaftar di kelas aktif`,
           completed: schoolFilled && studentCount > 0,
           target_page: "students",
         },
         {
           key: "subjects_tp",
-          title: "Atur Mata Pelajaran lalu buat TP di TP Generator",
+          title: "Atur Mata Pelajaran & Susun Tujuan Pembelajaran (TP)",
           description: `${subjectCount} mapel aktif, ${tpCount} tujuan pembelajaran`,
           completed: subjectCount > 0 && tpCount > 0,
           target_page: "cp_tp",
         },
         {
           key: "grades",
-          title: "Lakukan pengisian di Input Nilai (manual atau Import Excel)",
-          description: `${intraFilled} dari ${intraTotal} data nilai terisi`,
+          title: "Input Nilai Intrakurikuler & Pilih TP Tertinggi/Terendah",
+          description: `${intraFilled} dari ${intraTotal} nilai terisi`,
           completed: intraTotal > 0 && intraFilled >= intraTotal,
           target_page: "input_nilai",
         },
         {
           key: "extras",
-          title: "Lengkapi Kokurikuler (P5), Ekstrakurikuler & Kehadiran",
-          description: `P5: ${p5Filled}/${studentCount}, Ekskul: ${eksFilled}/${studentCount}, Kehadiran: ${hadirFilled}/${studentCount}`,
+          title: "Lengkapi Kokurikuler (8 Dimensi), Ekstrakurikuler & Kehadiran",
+          description: `Kokurikuler: ${p5Filled}/${studentCount}, Ekskul: ${eksFilled}/${studentCount}, Kehadiran: ${hadirFilled}/${studentCount}`,
           completed: studentCount > 0 && hadirFilled >= studentCount && p5Filled > 0,
           target_page: "kehadiran",
         },
@@ -445,20 +460,18 @@ export const webApi = {
     const { data, error } = await sb
       .from("education_levels")
       .select("*")
-      .order("min_grade", { ascending: true })
-      .order("code", { ascending: true });
+      .eq("code", "SD")
+      .order("min_grade", { ascending: true });
     if (error) throw new Error(error.message);
     return data ?? [];
   },
 
-  async listGradeLevels(educationLevelCode?: string): Promise<GradeLevel[]> {
-    const session = await requireWebSession();
-    const edu = educationLevelCode || session.education_level_code;
+  async listGradeLevels(): Promise<GradeLevel[]> {
     const sb = getSupabase();
     const { data, error } = await sb
       .from("grade_levels")
       .select("*")
-      .eq("education_level_code", edu)
+      .eq("education_level_code", "SD")
       .order("grade_number", { ascending: true });
     if (error) throw new Error(error.message);
     return data ?? [];
@@ -485,7 +498,7 @@ export const webApi = {
         npsn: payload.npsn || null,
         nss: payload.nss || null,
         name: payload.name?.trim(),
-        education_level_code: payload.education_level_code,
+        education_level_code: "SD",
         email: payload.email || null,
         phone: payload.phone || null,
         website: payload.website || null,
@@ -504,6 +517,19 @@ export const webApi = {
       .single();
     if (error) throw new Error(error.message);
     return data;
+  },
+
+  async updateTeacherAccount(fullName: string, nip?: string | null): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("users")
+      .update({
+        full_name: fullName.trim() || session.full_name,
+        nip: nip?.trim() || null,
+      })
+      .eq("id", session.user_id);
+    if (error) throw new Error(error.message);
   },
 
   async listAcademicYears(): Promise<AcademicYear[]> {
@@ -571,17 +597,55 @@ export const webApi = {
 
   async toggleAcademicYearLock(
     academicYearId: string,
-    lockType: "midterm" | "final",
+    _lockType: "midterm" | "final",
     locked: boolean
   ): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();
-    const col = lockType === "midterm" ? "is_midterm_locked" : "is_final_locked";
     const { error } = await sb
       .from("academic_years")
-      .update({ [col]: locked })
+      .update({ is_final_locked: locked })
       .eq("id", academicYearId)
       .eq("school_id", session.school_id);
+    if (error) throw new Error(error.message);
+  },
+
+  async updateAcademicYear(
+    academicYearId: string,
+    input: {
+      year_label: string;
+      semester: number;
+      start_date?: string;
+      end_date?: string;
+      final_report_date?: string;
+    }
+  ): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("academic_years")
+      .update({
+        year_label: input.year_label.trim(),
+        semester: input.semester,
+        start_date: input.start_date || null,
+        end_date: input.end_date || null,
+        final_report_date: input.final_report_date || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", academicYearId)
+      .eq("school_id", session.school_id);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteAcademicYear(academicYearId: string): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("academic_years")
+      .delete()
+      .eq("id", academicYearId)
+      .eq("school_id", session.school_id)
+      .eq("is_active", false);
     if (error) throw new Error(error.message);
   },
 
@@ -629,17 +693,27 @@ export const webApi = {
     return data;
   },
 
+  async deleteSubject(subjectId: string): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("subjects")
+      .delete()
+      .eq("id", subjectId)
+      .eq("school_id", session.school_id);
+    if (error) throw new Error(error.message);
+  },
+
   async listCapaianPembelajaran(
     phaseCode?: string,
-    educationLevelCode?: string
+    _educationLevelCode?: string
   ): Promise<CapaianPembelajaran[]> {
-    const session = await requireWebSession();
-    const edu = educationLevelCode || session.education_level_code;
+    await requireWebSession();
     const sb = getSupabase();
     let q = sb
       .from("capaian_pembelajaran")
       .select("*, regulation_versions(code)")
-      .eq("education_level_code", edu)
+      .eq("education_level_code", "SD")
       .order("sort_order", { ascending: true })
       .order("cp_code", { ascending: true });
     if (phaseCode) q = q.eq("phase_code", phaseCode);
@@ -669,7 +743,7 @@ export const webApi = {
     const sb = getSupabase();
     let q = sb
       .from("tujuan_pembelajaran")
-      .select("*, subjects(name, sort_order), grade_levels(label)")
+      .select("*, subjects(name, sort_order), grade_levels(label), capaian_pembelajaran(cp_code, element_name, description)")
       .eq("school_id", session.school_id)
       .eq("academic_year_id", academicYearId)
       .order("tp_code", { ascending: true });
@@ -677,20 +751,31 @@ export const webApi = {
     if (gradeLevelId) q = q.eq("grade_level_id", gradeLevelId);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      school_id: row.school_id,
-      academic_year_id: row.academic_year_id,
-      subject_id: row.subject_id,
-      subject_name: (row.subjects as { name?: string } | null)?.name ?? null,
-      grade_level_id: row.grade_level_id,
-      grade_label: (row.grade_levels as { label?: string } | null)?.label ?? null,
-      cp_id: row.cp_id,
-      tp_code: row.tp_code,
-      description: row.description,
-      target_semester: row.target_semester,
-      is_active: row.is_active,
-    }));
+    return (data ?? []).map((row) => {
+      const cp = unwrapOne(
+        row.capaian_pembelajaran as unknown as
+          | { cp_code?: string; element_name?: string; description?: string }
+          | { cp_code?: string; element_name?: string; description?: string }[]
+          | null
+      );
+      return {
+        id: row.id,
+        school_id: row.school_id,
+        academic_year_id: row.academic_year_id,
+        subject_id: row.subject_id,
+        subject_name: (row.subjects as { name?: string } | null)?.name ?? null,
+        grade_level_id: row.grade_level_id,
+        grade_label: (row.grade_levels as { label?: string } | null)?.label ?? null,
+        cp_id: row.cp_id,
+        cp_code: cp?.cp_code ?? null,
+        cp_element: cp?.element_name ?? null,
+        cp_description: cp?.description ?? null,
+        tp_code: row.tp_code,
+        description: row.description,
+        target_semester: row.target_semester,
+        is_active: row.is_active,
+      };
+    });
   },
 
   async upsertTujuanPembelajaran(input: {
@@ -943,6 +1028,221 @@ export const webApi = {
     return { ...data, student_count: 0 };
   },
 
+  async ensureActiveClass(academicYearId: string): Promise<ClassGroup> {
+    const existing = await webApi.listClassGroups(academicYearId);
+    if (existing.length > 0) return existing[0];
+
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const grades = await webApi.listGradeLevels();
+
+    // Cek kelas dari tahun ajaran sebelumnya agar preferensi kelas guru ikut terbawa
+    const { data: prevClass } = await sb
+      .from("class_groups")
+      .select("grade_level_id, name")
+      .eq("school_id", session.school_id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const defaultGrade =
+      grades.find((g) => g.id === prevClass?.grade_level_id) ??
+      grades.find((g) => g.grade_number === 4) ??
+      grades[0];
+
+    if (!defaultGrade) {
+      throw new Error("Master tingkat kelas SD belum tersedia di database.");
+    }
+
+    const created = await webApi.upsertClassGroup({
+      academic_year_id: academicYearId,
+      grade_level_id: defaultGrade.id,
+      name: prevClass?.name || defaultGrade.label,
+      homeroom_teacher_id: session.user_id,
+      capacity: 36,
+    });
+    return {
+      ...created,
+      grade_label: defaultGrade.label,
+      phase_code: defaultGrade.phase_code,
+    };
+  },
+
+  async updateActiveClass(input: {
+    id?: string;
+    academic_year_id: string;
+    grade_level_id: number;
+    name: string;
+  }): Promise<ClassGroup> {
+    const updated = await webApi.upsertClassGroup({
+      id: input.id,
+      academic_year_id: input.academic_year_id,
+      grade_level_id: input.grade_level_id,
+      name: input.name,
+      capacity: 36,
+    });
+    const grades = await webApi.listGradeLevels();
+    const gl = grades.find((g) => g.id === updated.grade_level_id);
+    return {
+      ...updated,
+      grade_label: gl?.label ?? null,
+      phase_code: gl?.phase_code ?? null,
+    };
+  },
+
+  async exportStudentsTemplateExcel(): Promise<string> {
+    await requireWebSession();
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Data Siswa");
+    ws.addRow([
+      "No Absen",
+      "NIS",
+      "NISN",
+      "Nama Lengkap Siswa",
+      "L/P",
+      "Tempat Lahir",
+      "Tanggal Lahir (YYYY-MM-DD)",
+      "Agama",
+      "Alamat",
+      "Nama Ayah",
+      "Nama Ibu",
+      "No HP Wali",
+    ]);
+    ws.addRow([
+      1,
+      "2026001",
+      "0123456789",
+      "Contoh: Ahmad Fauzan",
+      "L",
+      "Bandung",
+      "2016-05-14",
+      "Islam",
+      "Jl. Pendidikan No. 10",
+      "Budi Santoso",
+      "Siti Aminah",
+      "081234567890",
+    ]);
+    ws.columns.forEach((col) => {
+      col.width = 22;
+    });
+
+    const guide = wb.addWorksheet("Panduan");
+    guide.addRow(["Petunjuk Pengisian Template Siswa SD"]);
+    guide.addRow(["1. Kolom wajib diisi: Nama Lengkap Siswa dan L/P (isi huruf L atau P)."]);
+    guide.addRow(["2. Hapus atau timpa baris contoh (baris 2 di sheet Data Siswa) sebelum mengunggah."]);
+    guide.addRow(["3. Format Tanggal Lahir: YYYY-MM-DD, misalnya 2016-05-14 (opsional)."]);
+    guide.addRow(["4. Jika NISN sudah terdaftar pada sekolah Anda, unggah ulang akan memperbarui data siswa tersebut."]);
+
+    const buf = await wb.xlsx.writeBuffer();
+    const fileName = "template_import_siswa_sd.xlsx";
+    downloadBlob(
+      new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      fileName
+    );
+    return fileName;
+  },
+
+  async importStudentsExcel(
+    academicYearId: string,
+    classGroupId: string
+  ): Promise<ExcelImportResult | null> {
+    const file = await pickExcelFileFromBrowser();
+    if (!file) return null;
+
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    const ws = wb.worksheets[0];
+    if (!ws) throw new Error("Sheet Excel tidak ditemukan.");
+
+    const cellStr = (val: unknown): string => {
+      if (val === null || val === undefined) return "";
+      if (val instanceof Date) return val.toISOString().slice(0, 10);
+      if (typeof val === "object" && "text" in (val as Record<string, unknown>)) {
+        return String((val as { text?: unknown }).text ?? "").trim();
+      }
+      return String(val).trim();
+    };
+
+    const { data: existingStudents } = await sb
+      .from("students")
+      .select("id, nis, nisn")
+      .eq("school_id", session.school_id);
+
+    const byNisn = new Map<string, string>();
+    const byNis = new Map<string, string>();
+    for (const s of existingStudents ?? []) {
+      if (s.nisn) byNisn.set(String(s.nisn).trim(), s.id);
+      if (s.nis) byNis.set(String(s.nis).trim(), s.id);
+    }
+
+    const errors: string[] = [];
+    let totalRows = 0;
+    let successRows = 0;
+
+    const rowCount = ws.rowCount;
+    for (let r = 2; r <= rowCount; r++) {
+      const row = ws.getRow(r);
+      const fullNameRaw = cellStr(row.getCell(4).value);
+      const nis = cellStr(row.getCell(2).value);
+      const nisn = cellStr(row.getCell(3).value);
+      const absenRaw = cellStr(row.getCell(1).value);
+      const genderRaw = cellStr(row.getCell(5).value).toUpperCase();
+
+      if (!fullNameRaw && !nis && !nisn && !absenRaw) continue;
+      if (fullNameRaw.startsWith("Contoh:")) continue;
+
+      totalRows++;
+      if (!fullNameRaw) {
+        errors.push(`Baris ${r}: Nama Lengkap Siswa wajib diisi.`);
+        continue;
+      }
+      const gender: "L" | "P" = genderRaw === "P" || genderRaw === "PEREMPUAN" ? "P" : "L";
+      const attendanceNumber = absenRaw && !Number.isNaN(Number(absenRaw)) ? Number(absenRaw) : undefined;
+      const birthDateRaw = cellStr(row.getCell(7).value);
+      const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(birthDateRaw) ? birthDateRaw : undefined;
+
+      const matchedId = (nisn ? byNisn.get(nisn) : undefined) ?? (nis ? byNis.get(nis) : undefined);
+
+      try {
+        const saved = await webApi.upsertStudent({
+          id: matchedId,
+          academic_year_id: academicYearId,
+          class_group_id: classGroupId,
+          attendance_number: attendanceNumber,
+          nis: nis || undefined,
+          nisn: nisn || undefined,
+          full_name: fullNameRaw,
+          gender,
+          birth_place: cellStr(row.getCell(6).value) || undefined,
+          birth_date: birthDate,
+          religion: cellStr(row.getCell(8).value) || undefined,
+          address: cellStr(row.getCell(9).value) || undefined,
+          father_name: cellStr(row.getCell(10).value) || undefined,
+          mother_name: cellStr(row.getCell(11).value) || undefined,
+          guardian_phone: cellStr(row.getCell(12).value) || undefined,
+        });
+        if (nisn) byNisn.set(nisn, saved.id);
+        if (nis) byNis.set(nis, saved.id);
+        successRows++;
+      } catch (err) {
+        errors.push(`Baris ${r} (${fullNameRaw}): ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    return {
+      total_rows: totalRows,
+      success_rows: successRows,
+      failed_rows: errors.length,
+      errors,
+    };
+  },
+
   async listStudents(academicYearId: string, classGroupId?: string): Promise<Student[]> {
     const session = await requireWebSession();
     const sb = getSupabase();
@@ -1066,6 +1366,7 @@ export const webApi = {
         .from("student_subject_summaries")
         .select("*")
         .eq("school_id", session.school_id)
+        .eq("academic_year_id", academicYearId)
         .eq("subject_id", subjectId)
         .eq("period_type", periodType),
     ]);
@@ -1174,7 +1475,11 @@ export const webApi = {
 
   async listP5Dimensions(): Promise<P5Dimension[]> {
     const sb = getSupabase();
-    const { data, error } = await sb.from("p5_dimensions").select("*").order("code");
+    const { data, error } = await sb
+      .from("p5_dimensions")
+      .select("*")
+      .eq("is_active", true)
+      .order("code");
     if (error) throw new Error(error.message);
     return data ?? [];
   },
@@ -1186,7 +1491,8 @@ export const webApi = {
       .from("p5_projects")
       .select("*, grade_levels(label), p5_project_targets(p5_dimension_id)")
       .eq("school_id", session.school_id)
-      .eq("academic_year_id", academicYearId);
+      .eq("academic_year_id", academicYearId)
+      .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return (data ?? []).map((p) => ({
       id: p.id,
@@ -1194,6 +1500,7 @@ export const webApi = {
       academic_year_id: p.academic_year_id,
       grade_level_id: p.grade_level_id,
       grade_label: (p.grade_levels as { label?: string } | null)?.label ?? null,
+      activity_form: (p as { activity_form?: string | null }).activity_form ?? null,
       theme_name: p.theme_name,
       project_title: p.project_title,
       description: p.description,
@@ -1206,6 +1513,7 @@ export const webApi = {
   async createP5Project(input: {
     academic_year_id: string;
     grade_level_id: number;
+    activity_form?: string;
     theme_name: string;
     project_title: string;
     description?: string;
@@ -1219,6 +1527,8 @@ export const webApi = {
         school_id: session.school_id,
         academic_year_id: input.academic_year_id,
         grade_level_id: input.grade_level_id,
+        activity_form:
+          input.activity_form?.trim() || "Pembelajaran Kolaboratif Lintas Disiplin Ilmu",
         theme_name: input.theme_name.trim(),
         project_title: input.project_title.trim(),
         description: input.description || null,
@@ -1228,15 +1538,27 @@ export const webApi = {
     if (error) throw new Error(error.message);
 
     if (input.target_dimension_ids.length > 0) {
-      await sb.from("p5_project_targets").insert(
+      const { error: tgtErr } = await sb.from("p5_project_targets").insert(
         input.target_dimension_ids.map((dimId) => ({
           school_id: session.school_id,
           p5_project_id: proj.id,
           p5_dimension_id: dimId,
         }))
       );
+      if (tgtErr) throw new Error(tgtErr.message);
     }
     return { ...proj, target_dimension_ids: input.target_dimension_ids };
+  },
+
+  async deleteP5Project(projectId: string): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("p5_projects")
+      .delete()
+      .eq("id", projectId)
+      .eq("school_id", session.school_id);
+    if (error) throw new Error(error.message);
   },
 
   async listP5Assessments(
@@ -1248,9 +1570,10 @@ export const webApi = {
     const [{ data: enrs }, { data: targets }, { data: existing }] = await Promise.all([
       sb
         .from("student_enrollments")
-        .select("id, students(nis, full_name)")
+        .select("id, attendance_number, students(nis, full_name)")
         .eq("school_id", session.school_id)
-        .eq("class_group_id", classGroupId),
+        .eq("class_group_id", classGroupId)
+        .order("attendance_number", { ascending: true }),
       sb
         .from("p5_project_targets")
         .select("p5_dimension_id, p5_dimensions(dimension_name)")
@@ -1538,7 +1861,7 @@ export const webApi = {
           .eq("period_type", periodType),
         sb
           .from("p5_student_assessments")
-          .select("*, p5_projects(project_title, theme_name), p5_dimensions(dimension_name, sub_element_name)")
+          .select("*, p5_projects(activity_form, project_title, theme_name), p5_dimensions(dimension_name, sub_element_name)")
           .eq("student_enrollment_id", studentEnrollmentId),
         sb
           .from("student_extracurriculars")
@@ -1593,9 +1916,14 @@ export const webApi = {
         };
       }),
       p5_assessments: (p5Rows.data ?? []).map((p) => {
-        const pr = p.p5_projects as { project_title?: string; theme_name?: string } | null;
+        const pr = p.p5_projects as {
+          activity_form?: string | null;
+          project_title?: string;
+          theme_name?: string;
+        } | null;
         const dm = p.p5_dimensions as { dimension_name?: string; sub_element_name?: string } | null;
         return {
+          activity_form: pr?.activity_form ?? null,
           project_title: pr?.project_title ?? "-",
           theme_name: pr?.theme_name ?? "-",
           dimension_name: dm?.dimension_name ?? "-",
@@ -1713,9 +2041,17 @@ export const webApi = {
       };
     });
 
-    const sortedByAvg = [...rows].sort((a, b) => b.average_score - a.average_score);
-    sortedByAvg.forEach((r, idx) => {
-      r.rank = idx + 1;
+    const gradedRows = [...rows]
+      .filter((r) => Object.keys(r.scores).length > 0)
+      .sort((a, b) => b.average_score - a.average_score);
+    let currentRank = 0;
+    let lastAvg: number | null = null;
+    gradedRows.forEach((r, idx) => {
+      if (lastAvg === null || r.average_score < lastAvg) {
+        currentRank = idx + 1;
+        lastAvg = r.average_score;
+      }
+      r.rank = currentRank;
     });
     return rows.sort((a, b) => (a.attendance_number ?? 999) - (b.attendance_number ?? 999));
   },

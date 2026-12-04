@@ -1,15 +1,17 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Download, Plus, Save, Trash2, Upload } from "lucide-react";
+import { Download, Info, Layers, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
   AttendanceAndNoteRow,
   ClassGroup,
+  ExcelImportResult,
   Extracurricular,
-  GradeLevel,
   P5AssessmentRow,
   P5Dimension,
   P5Project,
-  PeriodType,
+  PageId,
   Student,
   StudentExtracurricularRow,
   Subject,
@@ -19,38 +21,42 @@ import type {
 
 export function InputNilaiPage({
   academicYearId,
-  periodType,
+  activeClass,
+  onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
-  periodType: PeriodType;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
-  const [classId, setClassId] = useState("");
   const [subjectId, setSubjectId] = useState("");
+  const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [importRes, setImportRes] = useState<ExcelImportResult | null>(null);
+
+  const classId = activeClass?.id ?? "";
 
   useEffect(() => {
-    Promise.all([api.listClassGroups(academicYearId), api.listSubjects()]).then(
-      ([cg, sb]) => {
-        setClasses(cg);
-        setSubjects(sb);
-        if (!classId && cg[0]) setClassId(cg[0].id);
-        if (!subjectId && sb[0]) setSubjectId(sb[0].id);
-      }
-    );
+    api.listSubjects().then((sList) => {
+      setSubjects(sList);
+      if (sList[0] && !subjectId) setSubjectId(sList[0].id);
+    });
   }, [academicYearId]);
 
   async function loadGrades() {
-    if (!classId || !subjectId) return;
+    if (!classId || !subjectId) {
+      setRows([]);
+      setTps([]);
+      return;
+    }
     const [gradeRows, tpList] = await Promise.all([
-      api.listSubjectGrades(academicYearId, classId, subjectId, periodType),
-      api.listTujuanPembelajaran(academicYearId, subjectId),
+      api.listSubjectGrades(academicYearId, classId, subjectId, "AKHIR_SEMESTER"),
+      api.listTujuanPembelajaran(academicYearId, subjectId, activeClass?.grade_level_id),
     ]);
     setRows(gradeRows);
     setTps(tpList);
@@ -58,23 +64,22 @@ export function InputNilaiPage({
 
   useEffect(() => {
     loadGrades();
-  }, [academicYearId, classId, subjectId, periodType]);
+  }, [academicYearId, classId, subjectId, activeClass?.grade_level_id]);
 
   function updateRow(idx: number, patch: Partial<SubjectGradeRow>) {
-    setRows((prev) =>
-      prev.map((r, i) => (i === idx ? { ...r, ...patch } : r))
-    );
+    setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   }
 
   async function handleSave() {
     if (!subjectId) return;
     setSaving(true);
-    setStatusMsg(null);
+    setMsg(null);
+    setErr(null);
     try {
       const count = await api.saveSubjectGrades(
         academicYearId,
         subjectId,
-        periodType,
+        "AKHIR_SEMESTER",
         rows.map((r) => ({
           student_enrollment_id: r.student_enrollment_id,
           final_score: r.final_score,
@@ -84,11 +89,11 @@ export function InputNilaiPage({
           is_manual_override: r.is_manual_override,
         }))
       );
-      setStatusMsg(`${count} nilai siswa berhasil disimpan ke database lokal.`);
+      setMsg(`${count} nilai siswa berhasil disimpan & deskripsi rapor otomatis diperbarui.`);
       await loadGrades();
       onRefresh();
-    } catch (err) {
-      setStatusMsg(String(err));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
@@ -96,633 +101,1136 @@ export function InputNilaiPage({
 
   async function handleExportExcel() {
     if (!classId || !subjectId) return;
-    const path = await api.exportGradesExcel(
-      academicYearId,
-      classId,
-      subjectId,
-      periodType
-    );
-    if (path) {
-      setStatusMsg(`Template Excel diekspor ke: ${path}`);
+    setErr(null);
+    try {
+      const path = await api.exportGradesExcel(
+        academicYearId,
+        classId,
+        subjectId,
+        "AKHIR_SEMESTER"
+      );
+      if (path) setMsg(`Template Excel berhasil diunduh: ${path}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function handleImportExcel() {
     if (!subjectId) return;
-    const res = await api.importGradesExcel(academicYearId, subjectId, periodType);
-    if (res) {
-      setStatusMsg(
-        `Import Excel selesai: ${res.success_rows}/${res.total_rows} berhasil, ${res.failed_rows} gagal.`
-      );
-      await loadGrades();
-      onRefresh();
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api.importGradesExcel(academicYearId, subjectId, "AKHIR_SEMESTER");
+      if (res) {
+        setImportRes(res);
+        setMsg(`Import selesai: ${res.success_rows} berhasil, ${res.failed_rows} gagal.`);
+        await loadGrades();
+        onRefresh();
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
     }
   }
 
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Tentukan kelas yang Anda ajar terlebih dahulu di Profil Guru & Kelas."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (subjects.length === 0) {
+    return (
+      <EmptyStateBanner
+        title="Belum Ada Mata Pelajaran"
+        description="Tambahkan mata pelajaran terlebih dahulu agar dapat menginput nilai siswa."
+        actionLabel="Kelola Mata Pelajaran"
+        targetPage="subjects"
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-4 max-w-6xl">
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-3 text-sm">
-          <select
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 font-medium"
-          >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                Kelas {c.name} ({c.grade_label})
-              </option>
-            ))}
-          </select>
+    <div className="space-y-4 w-full">
+      {/* Toolbar */}
+      <div className="bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="h-9 inline-flex items-center rounded-lg bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
+            {activeClass.name} ({activeClass.grade_label})
+          </span>
           <select
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 font-medium"
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink min-w-[220px]"
           >
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {s.name} ({s.code})
               </option>
             ))}
           </select>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            disabled={rows.length === 0}
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line px-3 text-xs font-semibold text-slate-700 hover:bg-wan-mist disabled:opacity-50"
           >
-            <Download className="w-4 h-4" /> Export Excel
+            <Download className="w-3.5 h-3.5" /> Template Excel
           </button>
           <button
+            type="button"
+            disabled={rows.length === 0}
             onClick={handleImportExcel}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-2 text-xs font-semibold text-emerald-800"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line px-3 text-xs font-semibold text-slate-700 hover:bg-wan-mist disabled:opacity-50"
           >
-            <Upload className="w-4 h-4" /> Import Excel
+            <Upload className="w-3.5 h-3.5" /> Import Excel
           </button>
           <button
+            type="button"
+            disabled={saving || rows.length === 0}
             onClick={handleSave}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-xs font-semibold"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
           >
-            <Save className="w-4 h-4" /> {saving ? "Menyimpan..." : "Simpan Nilai & Hitung Deskripsi"}
+            <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
           </button>
         </div>
       </div>
 
-      {statusMsg && (
-        <div className="rounded-lg bg-teal-50 border border-teal-200 px-4 py-2.5 text-xs text-teal-900">
-          {statusMsg}
+      {rows.length > 0 && tps.length === 0 && (
+        <EmptyStateBanner
+          tone="info"
+          title="Belum Ada Tujuan Pembelajaran (TP) untuk Mapel & Kelas Ini"
+          description={`Agar kolom Deskripsi Capaian otomatis terisi sesuai kompetensi, buat TP terlebih dahulu untuk ${subjects.find((s) => s.id === subjectId)?.name ?? "mapel ini"} (${activeClass.grade_label}).`}
+          actionLabel="Buat TP Sekarang"
+          targetPage="cp_tp"
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
-            <tr>
-              <th className="px-3 py-3 text-left">No</th>
-              <th className="px-3 py-3 text-left">Siswa</th>
-              <th className="px-3 py-3 text-left w-24">Nilai (0-100)</th>
-              <th className="px-3 py-3 text-left w-16">Pred</th>
-              <th className="px-3 py-3 text-left">TP Tertinggi</th>
-              <th className="px-3 py-3 text-left">TP Terendah</th>
-              <th className="px-3 py-3 text-left min-w-[260px]">Deskripsi Rapor</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r, idx) => (
-              <tr key={r.student_enrollment_id} className="align-top">
-                <td className="px-3 py-3 text-xs">{r.attendance_number ?? idx + 1}</td>
-                <td className="px-3 py-3">
-                  <div className="font-medium text-slate-900">{r.student_name}</div>
-                  <div className="text-[11px] text-slate-500">NIS: {r.nis || "-"}</div>
-                </td>
-                <td className="px-3 py-3">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.5"
-                    value={r.final_score ?? ""}
-                    onChange={(e) =>
-                      updateRow(idx, {
-                        final_score: e.target.value === "" ? null : Number(e.target.value),
-                      })
-                    }
-                    className="w-20 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold"
-                  />
-                </td>
-                <td className="px-3 py-3 font-bold text-wan-tealDeep">{r.predicate ?? "-"}</td>
-                <td className="px-3 py-3">
-                  <select
-                    value={r.highest_tp_id ?? ""}
-                    onChange={(e) =>
-                      updateRow(idx, { highest_tp_id: e.target.value || null })
-                    }
-                    className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
-                  >
-                    <option value="">-- Otomatis --</option>
-                    {tps.map((tp) => (
-                      <option key={tp.id} value={tp.id}>
-                        {tp.tp_code} - {tp.description.slice(0, 32)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-3 py-3">
-                  <select
-                    value={r.lowest_tp_id ?? ""}
-                    onChange={(e) =>
-                      updateRow(idx, { lowest_tp_id: e.target.value || null })
-                    }
-                    className="w-40 rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
-                  >
-                    <option value="">-- Otomatis --</option>
-                    {tps.map((tp) => (
-                      <option key={tp.id} value={tp.id}>
-                        {tp.tp_code} - {tp.description.slice(0, 32)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-3 py-3 space-y-1">
-                  <textarea
-                    rows={2}
-                    value={r.final_description ?? ""}
-                    onChange={(e) =>
-                      updateRow(idx, {
-                        final_description: e.target.value,
-                        is_manual_override: true,
-                      })
-                    }
-                    placeholder="Otomatis terisi saat disimpan..."
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                  />
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <input
-                      type="checkbox"
-                      checked={r.is_manual_override}
-                      onChange={(e) =>
-                        updateRow(idx, { is_manual_override: e.target.checked })
-                      }
-                    />
-                    Override manual deskripsi
-                  </label>
-                </td>
+      {importRes && importRes.failed_rows > 0 && (
+        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
+          {importRes.errors.map((er, i) => (
+            <div key={i}>• {er}</div>
+          ))}
+        </div>
+      )}
+
+      {rows.length === 0 ? (
+        <EmptyStateBanner
+          title="Daftar Siswa pada Kelas Aktif Masih Kosong"
+          description={`Tambahkan peserta didik ke ${activeClass.name} terlebih dahulu (manual atau import Excel) sebelum menginput nilai.`}
+          actionLabel="Isi Daftar Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-wan-line overflow-x-auto shadow-sm">
+          <table className="w-full text-xs">
+            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+              <tr>
+                <th className="px-3 py-3 text-left w-10">No</th>
+                <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
+                <th className="px-3 py-3 text-left w-24">Nilai (0–100)</th>
+                <th className="px-3 py-3 text-left min-w-[200px]">TP Tertinggi (Dikuasai)</th>
+                <th className="px-3 py-3 text-left min-w-[200px]">TP Perlu Bimbingan</th>
+                <th className="px-3 py-3 text-left min-w-[260px]">Deskripsi Rapor</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-wan-line">
+              {rows.map((r, idx) => (
+                <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist/20">
+                  <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? idx + 1}</td>
+                  <td className="px-3 py-2.5">
+                    <div className="font-semibold text-wan-ink">{r.student_name}</div>
+                    <div className="text-[11px] text-slate-400 font-mono">
+                      NIS: {r.nis || "-"}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={r.final_score ?? ""}
+                      onChange={(e) =>
+                        updateRow(idx, {
+                          final_score:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                      className="w-20 h-9 rounded-lg border border-wan-line px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <select
+                      value={r.highest_tp_id ?? ""}
+                      onChange={(e) =>
+                        updateRow(idx, {
+                          highest_tp_id: e.target.value || null,
+                          is_manual_override: false,
+                        })
+                      }
+                      className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white"
+                    >
+                      <option value="">-- Pilih TP Tertinggi --</option>
+                      {tps.map((tp) => (
+                        <option key={tp.id} value={tp.id}>
+                          {tp.tp_code}: {tp.description.slice(0, 60)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <select
+                      value={r.lowest_tp_id ?? ""}
+                      onChange={(e) =>
+                        updateRow(idx, {
+                          lowest_tp_id: e.target.value || null,
+                          is_manual_override: false,
+                        })
+                      }
+                      className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white"
+                    >
+                      <option value="">-- Pilih TP Terendah --</option>
+                      {tps.map((tp) => (
+                        <option key={tp.id} value={tp.id}>
+                          {tp.tp_code}: {tp.description.slice(0, 60)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2.5 space-y-1.5">
+                    <textarea
+                      rows={2}
+                      value={r.final_description ?? ""}
+                      placeholder="Otomatis terisi saat nilai & TP disimpan, atau ubah manual..."
+                      onChange={(e) =>
+                        updateRow(idx, {
+                          final_description: e.target.value,
+                          is_manual_override: true,
+                        })
+                      }
+                      className="w-full rounded-lg border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none"
+                    />
+                    {r.is_manual_override && (
+                      <button
+                        type="button"
+                        onClick={() => updateRow(idx, { is_manual_override: false })}
+                        className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
+                      >
+                        Reset ke Deskripsi Otomatis
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
 
-export function KokurikulerP5Page({
+const KOKURIKULER_FORMS = [
+  "Pembelajaran Kolaboratif Lintas Disiplin Ilmu",
+  "Gerakan 7 Kebiasaan Anak Indonesia Hebat",
+  "Kegiatan Kokurikuler Kontekstual Sekolah",
+];
+
+const KOKURIKULER_THEMES = [
+  "Lingkungan Bersih dan Sehat",
+  "Sekolah Hijau & Kebun Sekolah",
+  "Pangan Sehat",
+  "Budaya Daerah & Kearifan Lokal",
+  "Hidup Hemat Air dan Energi",
+  "Aku Anak Mandiri",
+  "7 Kebiasaan Anak Indonesia Hebat",
+];
+
+export function KokurikulerPage({
   academicYearId,
+  activeClass,
+  onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
-  const [grades, setGrades] = useState<GradeLevel[]>([]);
   const [dims, setDims] = useState<P5Dimension[]>([]);
   const [projects, setProjects] = useState<P5Project[]>([]);
-  const [classId, setClassId] = useState("");
-  const [projectId, setProjectId] = useState("");
+  const [selectedProj, setSelectedProj] = useState("");
   const [rows, setRows] = useState<P5AssessmentRow[]>([]);
 
-  const [theme, setTheme] = useState("Gaya Hidup Berkelanjutan");
+  const [activityForm, setActivityForm] = useState(KOKURIKULER_FORMS[0]);
+  const [theme, setTheme] = useState(KOKURIKULER_THEMES[0]);
   const [title, setTitle] = useState("");
-  const [selectedDim, setSelectedDim] = useState("");
+  const [targetDims, setTargetDims] = useState<string[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  async function loadInit() {
-    const [cg, gl, dm, pj] = await Promise.all([
-      api.listClassGroups(academicYearId),
-      api.listGradeLevels(),
+  const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
+  const [deletingProj, setDeletingProj] = useState(false);
+
+  const classId = activeClass?.id ?? "";
+
+  async function loadMaster() {
+    const [d, p] = await Promise.all([
       api.listP5Dimensions(),
       api.listP5Projects(academicYearId),
     ]);
-    setClasses(cg);
-    setGrades(gl);
-    setDims(dm);
-    setProjects(pj);
-    if (!classId && cg[0]) setClassId(cg[0].id);
-    if (!projectId && pj[0]) setProjectId(pj[0].id);
-    if (!selectedDim && dm[0]) setSelectedDim(dm[0].id);
+    setDims(d);
+    setProjects(p);
+    if (d.length > 0 && targetDims.length === 0) {
+      setTargetDims([d[0].id, d[4]?.id].filter(Boolean));
+    }
+    if (p.length > 0 && (!selectedProj || !p.some((x) => x.id === selectedProj))) {
+      setSelectedProj(p[0].id);
+    }
   }
 
   useEffect(() => {
-    loadInit();
+    loadMaster();
   }, [academicYearId]);
 
   useEffect(() => {
-    if (classId && projectId) {
-      api.listP5Assessments(classId, projectId).then(setRows);
+    if (classId && selectedProj) {
+      api.listP5Assessments(classId, selectedProj).then(setRows);
+    } else {
+      setRows([]);
     }
-  }, [classId, projectId]);
+  }, [classId, selectedProj]);
 
-  async function handleAddProject(e: FormEvent) {
+  async function handleCreateProject(e: FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !selectedDim || !grades[0]) return;
-    const p = await api.createP5Project({
-      academic_year_id: academicYearId,
-      grade_level_id: grades[0].id,
-      theme_name: theme,
-      project_title: title,
-      target_dimension_ids: [selectedDim],
-    });
-    setTitle("");
-    await loadInit();
-    setProjectId(p.id);
+    if (!title.trim() || targetDims.length === 0 || !activeClass) {
+      setErr("Isi nama kegiatan dan pilih minimal 1 Dimensi Profil Lulusan.");
+      return;
+    }
+    setErr(null);
+    setMsg(null);
+    try {
+      const created = await api.createP5Project({
+        academic_year_id: academicYearId,
+        grade_level_id: activeClass.grade_level_id,
+        activity_form: activityForm,
+        theme_name: theme,
+        project_title: title,
+        target_dimension_ids: targetDims,
+      });
+      setTitle("");
+      setMsg(`Program kokurikuler "${created.project_title}" berhasil ditambahkan.`);
+      await loadMaster();
+      setSelectedProj(created.id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   }
 
-  async function handleSave() {
-    const count = await api.saveP5Assessments(
-      rows.map((r) => ({
-        student_enrollment_id: r.student_enrollment_id,
-        p5_project_id: r.p5_project_id,
-        p5_dimension_id: r.p5_dimension_id,
-        achievement_level: r.achievement_level,
-        process_note: r.process_note,
-      }))
-    );
-    setMsg(`${count} penilaian P5 tersimpan.`);
-    onRefresh();
+  async function handleDeleteProject() {
+    if (!confirmDeleteProj) return;
+    setDeletingProj(true);
+    try {
+      await api.deleteP5Project(confirmDeleteProj.id);
+      setMsg(`Kegiatan "${confirmDeleteProj.project_title}" berhasil dihapus.`);
+      setConfirmDeleteProj(null);
+      await loadMaster();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDeleteProj(null);
+    } finally {
+      setDeletingProj(false);
+    }
   }
+
+  async function handleSaveScores() {
+    if (rows.length === 0) return;
+    setSaving(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      await api.saveP5Assessments(
+        rows.map((r) => ({
+          student_enrollment_id: r.student_enrollment_id,
+          p5_project_id: r.p5_project_id,
+          p5_dimension_id: r.p5_dimension_id,
+          achievement_level: r.achievement_level,
+          process_note: r.process_note ?? null,
+        }))
+      );
+      setMsg("Asesmen kokurikuler siswa berhasil disimpan ke rapor.");
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Tentukan kelas SD Anda di Profil Guru & Kelas terlebih dahulu."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  const activeProject = projects.find((p) => p.id === selectedProj) ?? null;
 
   return (
-    <div className="space-y-5 max-w-6xl">
-      <form onSubmit={handleAddProject} className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap gap-3 items-end text-sm">
+    <div className="space-y-5 w-full">
+      {/* Panduan Acuan Kemendikdasmen 2025/2026 */}
+      <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 flex items-start gap-3 text-xs text-teal-950">
+        <Info className="w-4 h-4 text-wan-tealDeep mt-0.5 shrink-0" />
         <div>
-          <label className="block text-xs text-slate-600 mb-1">Tema P5</label>
-          <input value={theme} onChange={(e) => setTheme(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5" required />
+          <strong>Kokurikuler SD — Panduan BSKAP Kemendikdasmen 2025/2026:</strong> Berfokus pada{" "}
+          <strong>8 Dimensi Profil Lulusan</strong> (Keimanan &amp; Ketakwaan, Kewargaan,
+          Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi) melalui
+          Pembelajaran Kolaboratif Lintas Disiplin, Gerakan 7 Kebiasaan Anak Indonesia Hebat, atau
+          Kegiatan Kontekstual Sekolah.
         </div>
-        <div className="flex-1 min-w-[200px]">
-          <label className="block text-xs text-slate-600 mb-1">Judul Projek Baru</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Mis: Kebun Sekolah Hijau" className="w-full rounded-lg border border-slate-300 px-3 py-1.5" required />
+      </div>
+
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
         </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
+
+      {/* Buat Kegiatan Kokurikuler Baru */}
+      <form
+        onSubmit={handleCreateProject}
+        className="bg-white rounded-xl border border-wan-line p-5 space-y-4 text-xs shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display font-bold text-sm text-wan-ink flex items-center gap-2">
+            <Layers className="w-4 h-4 text-wan-tealDeep" />
+            <span>Tambah Kegiatan Kokurikuler ({activeClass.name} · {activeClass.grade_label})</span>
+          </h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="block font-semibold text-wan-ink mb-1">Bentuk Kegiatan</label>
+            <select
+              value={activityForm}
+              onChange={(e) => setActivityForm(e.target.value)}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 bg-white"
+            >
+              {KOKURIKULER_FORMS.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block font-semibold text-wan-ink mb-1">Tema Kegiatan</label>
+            <select
+              value={theme}
+              onChange={(e) => setTheme(e.target.value)}
+              className="w-full h-10 rounded-lg border border-wan-line px-3 bg-white"
+            >
+              {KOKURIKULER_THEMES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block font-semibold text-wan-ink mb-1">Nama Kegiatan Kokurikuler</label>
+            <div className="flex gap-2">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Mis: Kebun Sekolah (Cabai & Ubi)"
+                className="flex-1 h-10 rounded-lg border border-wan-line px-3"
+                required
+              />
+              <button
+                type="submit"
+                className="h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 font-bold shrink-0"
+              >
+                + Buat
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div>
-          <label className="block text-xs text-slate-600 mb-1">Dimensi Target</label>
-          <select value={selectedDim} onChange={(e) => setSelectedDim(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-1.5 max-w-xs">
-            {dims.map((d) => (
-              <option key={d.id} value={d.id}>{d.code} - {d.dimension_name}</option>
-            ))}
-          </select>
+          <div className="font-semibold text-wan-ink mb-2">
+            Pilih Dimensi Profil Lulusan yang Difokuskan (tidak harus semua 8 dimensi):
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {dims.map((d) => {
+              const checked = targetDims.includes(d.id);
+              return (
+                <label
+                  key={d.id}
+                  className={`flex items-start gap-2 rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                    checked
+                      ? "bg-teal-50 border-wan-tealDeep text-wan-ink"
+                      : "bg-wan-mist/30 border-wan-line text-wan-slate hover:bg-wan-mist"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) =>
+                      setTargetDims((prev) =>
+                        e.target.checked
+                          ? [...prev, d.id]
+                          : prev.filter((x) => x !== d.id)
+                      )
+                    }
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <div>
+                    <div className="font-bold text-[11px]">{d.dimension_name}</div>
+                    <div className="text-[10px] opacity-80 leading-tight">{d.element_name}</div>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
         </div>
-        <button type="submit" className="inline-flex items-center gap-1 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 font-semibold">
-          <Plus className="w-4 h-4" /> Buat Projek
-        </button>
       </form>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-3 text-sm">
-          <select value={classId} onChange={(e) => setClassId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
-            {classes.map((c) => <option key={c.id} value={c.id}>Kelas {c.name}</option>)}
-          </select>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.project_title}</option>)}
-          </select>
+      {/* Asesmen Siswa */}
+      {projects.length === 0 ? (
+        <EmptyStateBanner
+          tone="info"
+          title="Belum Ada Kegiatan Kokurikuler Terdaftar"
+          description="Buat minimal 1 kegiatan kokurikuler pada formulir di atas (misalnya Kebun Sekolah, Pemilahan Sampah, atau 7 Kebiasaan Anak Indonesia Hebat) untuk menilai dimensi profil lulusan siswa."
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-wan-line p-5 space-y-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={selectedProj}
+                onChange={(e) => setSelectedProj(e.target.value)}
+                className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold min-w-[260px]"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_title} — {p.theme_name}
+                  </option>
+                ))}
+              </select>
+              {activeProject && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteProj(activeProject)}
+                  className="h-9 inline-flex items-center gap-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus Kegiatan
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={saving || rows.length === 0}
+              onClick={handleSaveScores}
+              className="h-9 rounded-lg bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 text-xs font-bold disabled:opacity-50"
+            >
+              {saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}
+            </button>
+          </div>
+
+          {activeProject && (
+            <div className="rounded-lg bg-wan-mist/60 border border-wan-line px-4 py-2.5 text-xs flex flex-wrap gap-4">
+              <span>
+                Bentuk: <strong>{activeProject.activity_form || "-"}</strong>
+              </span>
+              <span>
+                Tema: <strong>{activeProject.theme_name}</strong>
+              </span>
+              <span className="text-slate-500">
+                Rubrik: <strong>MB</strong> (Mulai Berkembang) · <strong>BSH</strong> (Berkembang
+                Sesuai Harapan) · <strong>SB</strong> (Sangat Berkembang)
+              </span>
+            </div>
+          )}
+
+          {rows.length === 0 ? (
+            <EmptyStateBanner
+              title="Belum Ada Siswa Terdaftar di Kelas Aktif"
+              description="Tambahkan peserta didik terlebih dahulu pada menu Data Siswa sebelum mengisi asesmen kokurikuler."
+              actionLabel="Buka Data Siswa"
+              targetPage="students"
+              onNavigate={onNavigate}
+            />
+          ) : (
+            <div className="overflow-x-auto border border-wan-line rounded-xl">
+              <table className="w-full text-xs">
+                <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+                  <tr>
+                    <th className="px-3 py-3 text-left">Nama Siswa</th>
+                    <th className="px-3 py-3 text-left">Dimensi Profil Lulusan</th>
+                    <th className="px-3 py-3 text-left w-56">Capaian Rubrik</th>
+                    <th className="px-3 py-3 text-left">Catatan / Deskripsi Perkembangan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-wan-line">
+                  {rows.map((r, i) => (
+                    <tr key={`${r.student_enrollment_id}-${r.p5_dimension_id}`}>
+                      <td className="px-3 py-2.5 font-semibold text-wan-ink">
+                        {r.student_name}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-wan-tealDeep">
+                        {r.dimension_name}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <select
+                          value={r.achievement_level}
+                          onChange={(e) => {
+                            const val = e.target.value as P5AssessmentRow["achievement_level"];
+                            setRows((prev) =>
+                              prev.map((x, idx) =>
+                                idx === i ? { ...x, achievement_level: val } : x
+                              )
+                            );
+                          }}
+                          className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white font-medium"
+                        >
+                          <option value="MB">MB — Mulai Berkembang</option>
+                          <option value="BSH">BSH — Berkembang Sesuai Harapan</option>
+                          <option value="SB">SB — Sangat Berkembang</option>
+                        </select>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <input
+                          value={r.process_note ?? ""}
+                          placeholder="Deskripsi perkembangan yang terlihat..."
+                          onChange={(e) =>
+                            setRows((prev) =>
+                              prev.map((x, idx) =>
+                                idx === i ? { ...x, process_note: e.target.value } : x
+                              )
+                            )
+                          }
+                          className="w-full h-9 rounded-lg border border-wan-line px-2.5"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-        <button onClick={handleSave} className="inline-flex items-center gap-1.5 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-xs font-semibold">
-          <Save className="w-4 h-4" /> Simpan Penilaian P5
-        </button>
-      </div>
+      )}
 
-      {msg && <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs text-emerald-800">{msg}</div>}
-
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
-            <tr>
-              <th className="px-4 py-3 text-left">Siswa</th>
-              <th className="px-4 py-3 text-left">Dimensi P5</th>
-              <th className="px-4 py-3 text-left">Capaian (MB/SB/BSH/SAB)</th>
-              <th className="px-4 py-3 text-left">Catatan Proses</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r, i) => (
-              <tr key={`${r.student_enrollment_id}-${r.p5_dimension_id}`}>
-                <td className="px-4 py-2.5 font-medium">{r.student_name}</td>
-                <td className="px-4 py-2.5 text-xs">{r.dimension_name}</td>
-                <td className="px-4 py-2.5">
-                  <select
-                    value={r.achievement_level}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((x, idx) =>
-                          idx === i
-                            ? { ...x, achievement_level: e.target.value as P5AssessmentRow["achievement_level"] }
-                            : x
-                        )
-                      )
-                    }
-                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold"
-                  >
-                    <option value="MB">MB (Mulai Berkembang)</option>
-                    <option value="SB">SB (Sedang Berkembang)</option>
-                    <option value="BSH">BSH (Berkembang Sesuai Harapan)</option>
-                    <option value="SAB">SAB (Sangat Berkembang)</option>
-                  </select>
-                </td>
-                <td className="px-4 py-2.5">
-                  <input
-                    value={r.process_note ?? ""}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((x, idx) => (idx === i ? { ...x, process_note: e.target.value } : x))
-                      )
-                    }
-                    placeholder="Catatan proses..."
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ConfirmDialog
+        open={Boolean(confirmDeleteProj)}
+        title="Hapus Kegiatan Kokurikuler"
+        message={`Yakin ingin menghapus kegiatan "${confirmDeleteProj?.project_title ?? ""}"? Seluruh asesmen siswa untuk kegiatan ini juga akan dihapus.`}
+        confirmLabel="Ya, Hapus Kegiatan"
+        tone="danger"
+        busy={deletingProj}
+        onConfirm={handleDeleteProject}
+        onCancel={() => setConfirmDeleteProj(null)}
+      />
     </div>
   );
 }
 
 export function EkstrakurikulerPage({
   academicYearId,
+  activeClass,
+  onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [ekskuls, setEkskuls] = useState<Extracurricular[]>([]);
   const [rows, setRows] = useState<StudentExtracurricularRow[]>([]);
-  const [classId, setClassId] = useState("");
-  const [newEkskul, setNewEkskul] = useState("");
-
-  const [enrId, setEnrId] = useState("");
+  const [newEksName, setNewEksName] = useState("");
+  const [stuEnrId, setStuEnrId] = useState("");
   const [eksId, setEksId] = useState("");
-  const [predicate, setPredicate] = useState("Baik");
+  const [predicate, setPredicate] = useState("Sangat Baik");
   const [desc, setDesc] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<StudentExtracurricularRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const classId = activeClass?.id ?? "";
 
   async function loadAll() {
-    const [cg, ex] = await Promise.all([
-      api.listClassGroups(academicYearId),
+    if (!classId) return;
+    const [eks, stList, rList] = await Promise.all([
       api.listExtracurriculars(),
+      api.listStudents(academicYearId, classId),
+      api.listStudentExtracurriculars(classId),
     ]);
-    setClasses(cg);
-    setEkskuls(ex);
-    const cid = classId || cg[0]?.id || "";
-    if (!classId && cg[0]) setClassId(cg[0].id);
-    if (!eksId && ex[0]) setEksId(ex[0].id);
-    if (cid) {
-      const [st, sx] = await Promise.all([
-        api.listStudents(academicYearId, cid),
-        api.listStudentExtracurriculars(cid),
-      ]);
-      setStudents(st);
-      setRows(sx);
-      if (!enrId && st[0]?.enrollment_id) setEnrId(st[0].enrollment_id);
-    }
+    setEkskuls(eks);
+    setStudents(stList);
+    setRows(rList);
+    if (eks[0] && !eksId) setEksId(eks[0].id);
+    if (stList[0]?.enrollment_id && !stuEnrId) setStuEnrId(stList[0].enrollment_id);
   }
 
   useEffect(() => {
     loadAll();
   }, [academicYearId, classId]);
 
-  async function handleSave(e: FormEvent) {
+  async function handleAddMasterEkskul(e: FormEvent) {
     e.preventDefault();
-    if (!enrId || !eksId) return;
-    await api.saveStudentExtracurricular({
-      student_enrollment_id: enrId,
-      extracurricular_id: eksId,
-      predicate,
-      description: desc || undefined,
-    });
-    setDesc("");
-    await loadAll();
-    onRefresh();
+    if (!newEksName.trim()) return;
+    setErr(null);
+    try {
+      const created = await api.createExtracurricular(newEksName);
+      setNewEksName("");
+      setMsg(`Ekstrakurikuler "${created.name}" ditambahkan.`);
+      await loadAll();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleSaveScore(e: FormEvent) {
+    e.preventDefault();
+    if (!stuEnrId || !eksId) return;
+    setErr(null);
+    try {
+      await api.saveStudentExtracurricular({
+        student_enrollment_id: stuEnrId,
+        extracurricular_id: eksId,
+        predicate,
+        description: desc,
+      });
+      setDesc("");
+      setMsg("Nilai ekstrakurikuler berhasil disimpan.");
+      await loadAll();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleDeleteRow() {
+    if (!confirmDelete?.id) return;
+    setDeleting(true);
+    try {
+      await api.deleteStudentExtracurricular(confirmDelete.id);
+      setMsg(`Nilai ekskul ${confirmDelete.student_name} berhasil dihapus.`);
+      setConfirmDelete(null);
+      await loadAll();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Atur kelas Anda di Profil Guru & Kelas terlebih dahulu."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
   }
 
   return (
-    <div className="space-y-5 max-w-6xl">
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap gap-3 items-center justify-between text-sm">
-        <select value={classId} onChange={(e) => setClassId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 font-medium">
-          {classes.map((c) => <option key={c.id} value={c.id}>Kelas {c.name}</option>)}
-        </select>
-
-        <div className="flex gap-2">
-          <input value={newEkskul} onChange={(e) => setNewEkskul(e.target.value)} placeholder="Tambah Ekskul baru..." className="rounded-lg border border-slate-300 px-3 py-1.5" />
-          <button
-            type="button"
-            onClick={() => {
-              if (!newEkskul.trim()) return;
-              api.createExtracurricular(newEkskul).then(() => { setNewEkskul(""); loadAll(); });
-            }}
-            className="rounded-xl bg-slate-800 text-white px-3.5 py-1.5 text-xs font-semibold"
-          >
-            + Ekskul
-          </button>
+    <div className="space-y-5 w-full">
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
         </div>
-      </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
 
-      <form onSubmit={handleSave} className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-5 gap-3 text-sm">
-        <select value={enrId} onChange={(e) => setEnrId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
-          {students.filter((s) => s.enrollment_id).map((s) => (
-            <option key={s.enrollment_id!} value={s.enrollment_id!}>{s.full_name}</option>
-          ))}
-        </select>
-        <select value={eksId} onChange={(e) => setEksId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
-          {ekskuls.map((ex) => <option key={ex.id} value={ex.id}>{ex.name}</option>)}
-        </select>
-        <select value={predicate} onChange={(e) => setPredicate(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2">
-          <option value="Sangat Baik">Sangat Baik</option>
-          <option value="Baik">Baik</option>
-          <option value="Cukup">Cukup</option>
-          <option value="Kurang">Kurang</option>
-        </select>
-        <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Keterangan kegiatan..." className="rounded-lg border border-slate-300 px-3 py-2" />
-        <button type="submit" className="rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 font-semibold">Simpan Nilai Ekskul</button>
-      </form>
+      {students.length === 0 ? (
+        <EmptyStateBanner
+          title="Belum Ada Siswa di Kelas Aktif"
+          description="Tambahkan peserta didik terlebih dahulu agar dapat mencatat kegiatan ekstrakurikuler."
+          actionLabel="Buka Data Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <form
+              onSubmit={handleAddMasterEkskul}
+              className="bg-white rounded-xl border border-wan-line p-5 space-y-3 shadow-sm"
+            >
+              <h3 className="font-display font-bold text-sm text-wan-ink">
+                Master Ekstrakurikuler
+              </h3>
+              <div className="flex gap-2">
+                <input
+                  value={newEksName}
+                  onChange={(e) => setNewEksName(e.target.value)}
+                  placeholder="Mis: Tari / Pencak Silat"
+                  className="flex-1 h-10 rounded-lg border border-wan-line px-3 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="h-10 rounded-lg bg-wan-ink text-wan-teal px-3 font-semibold"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {ekskuls.map((ex) => (
+                  <span
+                    key={ex.id}
+                    className="rounded-full bg-wan-mist border border-wan-line px-2.5 py-1 text-[11px] font-medium text-wan-ink"
+                  >
+                    {ex.name}
+                  </span>
+                ))}
+              </div>
+            </form>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
-            <tr>
-              <th className="px-4 py-3 text-left">Siswa</th>
-              <th className="px-4 py-3 text-left">Ekstrakurikuler</th>
-              <th className="px-4 py-3 text-left">Predikat</th>
-              <th className="px-4 py-3 text-left">Keterangan</th>
-              <th className="px-4 py-3 text-right">Hapus</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r) => (
-              <tr key={r.id ?? `${r.student_enrollment_id}-${r.extracurricular_id}`}>
-                <td className="px-4 py-2.5 font-medium">{r.student_name}</td>
-                <td className="px-4 py-2.5">{r.extracurricular_name}</td>
-                <td className="px-4 py-2.5 font-semibold text-wan-tealDeep">{r.predicate}</td>
-                <td className="px-4 py-2.5 text-xs text-slate-600">{r.description || "-"}</td>
-                <td className="px-4 py-2.5 text-right">
-                  {r.id && (
-                    <button onClick={() => api.deleteStudentExtracurricular(r.id!).then(() => { loadAll(); onRefresh(); })} className="text-rose-500">
-                      <Trash2 className="w-4 h-4 inline" />
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            <form
+              onSubmit={handleSaveScore}
+              className="lg:col-span-2 bg-white rounded-xl border border-wan-line p-5 space-y-3 text-xs shadow-sm"
+            >
+              <h3 className="font-display font-bold text-sm text-wan-ink">
+                Input Nilai Ekstrakurikuler ({activeClass.name})
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <select
+                  value={stuEnrId}
+                  onChange={(e) => setStuEnrId(e.target.value)}
+                  className="h-10 rounded-lg border border-wan-line px-3 bg-white"
+                >
+                  {students.map((s) => (
+                    <option key={s.id} value={s.enrollment_id ?? ""}>
+                      {s.full_name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={eksId}
+                  onChange={(e) => setEksId(e.target.value)}
+                  className="h-10 rounded-lg border border-wan-line px-3 bg-white"
+                >
+                  {ekskuls.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={predicate}
+                  onChange={(e) => setPredicate(e.target.value)}
+                  className="h-10 rounded-lg border border-wan-line px-3 bg-white"
+                >
+                  <option>Sangat Baik</option>
+                  <option>Baik</option>
+                  <option>Cukup</option>
+                  <option>Kurang</option>
+                </select>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  value={desc}
+                  onChange={(e) => setDesc(e.target.value)}
+                  placeholder="Keterangan keaktifan siswa dalam ekstrakurikuler..."
+                  className="flex-1 h-10 rounded-lg border border-wan-line px-3"
+                />
+                <button
+                  type="submit"
+                  className="h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 font-bold"
+                >
+                  Simpan Nilai Ekskul
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
+            {rows.length === 0 ? (
+              <div className="p-6">
+                <EmptyStateBanner
+                  tone="info"
+                  title="Belum Ada Nilai Ekstrakurikuler Tercatat"
+                  description="Gunakan formulir di atas untuk menambahkan predikat dan catatan ekstrakurikuler bagi siswa kelas Anda."
+                />
+              </div>
+            ) : (
+              <table className="w-full text-xs">
+                <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Siswa</th>
+                    <th className="px-4 py-3 text-left">Ekstrakurikuler</th>
+                    <th className="px-4 py-3 text-left">Predikat</th>
+                    <th className="px-4 py-3 text-left">Keterangan</th>
+                    <th className="px-4 py-3 text-right">Hapus</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-wan-line">
+                  {rows.map((r) => (
+                    <tr key={r.id ?? `${r.student_enrollment_id}-${r.extracurricular_id}`}>
+                      <td className="px-4 py-3 font-semibold text-wan-ink">{r.student_name}</td>
+                      <td className="px-4 py-3">{r.extracurricular_name}</td>
+                      <td className="px-4 py-3">
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-wan-tealDeep font-semibold">
+                          {r.predicate}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-wan-slate">{r.description || "-"}</td>
+                      <td className="px-4 py-3 text-right">
+                        {r.id && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(r)}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
+                            title="Hapus nilai ekskul"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Hapus Nilai Ekstrakurikuler"
+        message={`Hapus catatan ekstrakurikuler "${confirmDelete?.extracurricular_name ?? ""}" milik ${confirmDelete?.student_name ?? ""}?`}
+        confirmLabel="Ya, Hapus"
+        tone="danger"
+        busy={deleting}
+        onConfirm={handleDeleteRow}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }
 
 export function KehadiranNotesPage({
   academicYearId,
-  periodType,
+  activeClass,
+  onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
-  periodType: PeriodType;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
-  const [classId, setClassId] = useState("");
   const [rows, setRows] = useState<AttendanceAndNoteRow[]>([]);
+  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.listClassGroups(academicYearId).then((cg) => {
-      setClasses(cg);
-      if (!classId && cg[0]) setClassId(cg[0].id);
-    });
-  }, [academicYearId]);
+  const classId = activeClass?.id ?? "";
 
   useEffect(() => {
     if (classId) {
-      api.listAttendanceAndNotes(classId, periodType).then(setRows);
+      api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER").then(setRows);
+    } else {
+      setRows([]);
     }
-  }, [classId, periodType]);
+  }, [classId, academicYearId]);
 
   async function handleSave() {
+    if (rows.length === 0) return;
+    setSaving(true);
+    setMsg(null);
+    setErr(null);
     try {
-      const count = await api.saveAttendanceAndNotes(
-        academicYearId,
-        periodType,
-        rows.map((r) => ({
-          student_enrollment_id: r.student_enrollment_id,
-          sick_days: r.sick_days,
-          permission_days: r.permission_days,
-          absent_days: r.absent_days,
-          teacher_note: r.teacher_note,
-          promotion_status: r.promotion_status,
-          next_grade_label: r.next_grade_label,
-        }))
-      );
-      setMsg(`${count} data kehadiran & catatan wali kelas tersimpan.`);
+      await api.saveAttendanceAndNotes(academicYearId, "AKHIR_SEMESTER", rows);
+      setMsg("Ketidakhadiran & catatan wali kelas berhasil disimpan.");
       onRefresh();
-    } catch (err) {
-      setMsg(String(err));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
     }
   }
 
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Atur kelas Anda di Profil Guru & Kelas terlebih dahulu."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-4 max-w-6xl">
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
-        <select value={classId} onChange={(e) => setClassId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium">
-          {classes.map((c) => <option key={c.id} value={c.id}>Kelas {c.name}</option>)}
-        </select>
-        <button onClick={handleSave} className="inline-flex items-center gap-1.5 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-xs font-semibold">
-          <Save className="w-4 h-4" /> Simpan Kehadiran & Catatan
+    <div className="space-y-4 w-full">
+      <div className="bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div>
+          <h3 className="font-display font-bold text-sm text-wan-ink">
+            Kehadiran &amp; Catatan Wali Kelas — {activeClass.name}
+          </h3>
+          <p className="text-xs text-wan-slate">
+            Isi rekap Sakit, Izin, Tanpa Keterangan (Alpa), Catatan Wali Kelas, serta Status Kenaikan
+            Kelas / Kelulusan.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={saving || rows.length === 0}
+          onClick={handleSave}
+          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
+        >
+          <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}
         </button>
       </div>
 
-      {msg && <div className="rounded-lg bg-teal-50 border border-teal-200 px-4 py-2 text-xs text-teal-900">{msg}</div>}
+      {msg && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+          {msg}
+        </div>
+      )}
+      {err && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-600">
-            <tr>
-              <th className="px-3 py-3 text-left">Siswa</th>
-              <th className="px-3 py-3 text-left w-20">Sakit</th>
-              <th className="px-3 py-3 text-left w-20">Izin</th>
-              <th className="px-3 py-3 text-left w-20">Alpa</th>
-              <th className="px-3 py-3 text-left">Catatan Wali Kelas</th>
-              <th className="px-3 py-3 text-left">Keputusan</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r, i) => (
-              <tr key={r.student_enrollment_id}>
-                <td className="px-3 py-2.5 font-medium">{r.student_name}</td>
-                <td className="px-3 py-2.5">
-                  <input
-                    type="number"
-                    min={0}
-                    value={r.sick_days}
-                    onChange={(e) =>
-                      setRows((prev) => prev.map((x, idx) => (idx === i ? { ...x, sick_days: Number(e.target.value) } : x)))
-                    }
-                    className="w-16 rounded-lg border border-slate-300 px-2 py-1"
-                  />
-                </td>
-                <td className="px-3 py-2.5">
-                  <input
-                    type="number"
-                    min={0}
-                    value={r.permission_days}
-                    onChange={(e) =>
-                      setRows((prev) => prev.map((x, idx) => (idx === i ? { ...x, permission_days: Number(e.target.value) } : x)))
-                    }
-                    className="w-16 rounded-lg border border-slate-300 px-2 py-1"
-                  />
-                </td>
-                <td className="px-3 py-2.5">
-                  <input
-                    type="number"
-                    min={0}
-                    value={r.absent_days}
-                    onChange={(e) =>
-                      setRows((prev) => prev.map((x, idx) => (idx === i ? { ...x, absent_days: Number(e.target.value) } : x)))
-                    }
-                    className="w-16 rounded-lg border border-slate-300 px-2 py-1"
-                  />
-                </td>
-                <td className="px-3 py-2.5">
-                  <input
-                    value={r.teacher_note ?? ""}
-                    onChange={(e) =>
-                      setRows((prev) => prev.map((x, idx) => (idx === i ? { ...x, teacher_note: e.target.value } : x)))
-                    }
-                    placeholder="Tingkatkan semangat belajar..."
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
-                  />
-                </td>
-                <td className="px-3 py-2.5">
-                  <select
-                    value={r.promotion_status ?? ""}
-                    onChange={(e) =>
-                      setRows((prev) => prev.map((x, idx) => (idx === i ? { ...x, promotion_status: e.target.value || null } : x)))
-                    }
-                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs"
-                  >
-                    <option value="">-- Belum ditentukan --</option>
-                    <option value="NAIK_KELAS">Naik Kelas</option>
-                    <option value="TINGGAL_KELAS">Tinggal Kelas</option>
-                    <option value="LULUS">Lulus</option>
-                    <option value="TIDAK_LULUS">Tidak Lulus</option>
-                  </select>
-                </td>
+      {rows.length === 0 ? (
+        <EmptyStateBanner
+          title="Belum Ada Siswa Terdaftar di Kelas Aktif"
+          description="Tambahkan peserta didik terlebih dahulu di menu Data Siswa untuk mengisi kehadiran dan catatan rapor."
+          actionLabel="Buka Data Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-wan-line overflow-x-auto shadow-sm">
+          <table className="w-full text-xs">
+            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+              <tr>
+                <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
+                <th className="px-3 py-3 text-center w-20">Sakit</th>
+                <th className="px-3 py-3 text-center w-20">Izin</th>
+                <th className="px-3 py-3 text-center w-20">Alpa</th>
+                <th className="px-3 py-3 text-left min-w-[260px]">Catatan Wali Kelas</th>
+                <th className="px-3 py-3 text-left w-40">Status Kenaikan</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-wan-line">
+              {rows.map((r, i) => (
+                <tr key={r.student_enrollment_id} className="hover:bg-wan-mist/20">
+                  <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
+                  {(["sick_days", "permission_days", "absent_days"] as const).map((field) => (
+                    <td key={field} className="px-3 py-2.5 text-center">
+                      <input
+                        type="number"
+                        min={0}
+                        value={r[field]}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((x, idx) =>
+                              idx === i
+                                ? { ...x, [field]: Math.max(0, Number(e.target.value)) }
+                                : x
+                            )
+                          )
+                        }
+                        className="w-16 h-9 rounded-lg border border-wan-line px-2 text-center font-mono"
+                      />
+                    </td>
+                  ))}
+                  <td className="px-3 py-2.5">
+                    <input
+                      value={r.teacher_note ?? ""}
+                      placeholder="Pertahankan semangat belajarnya..."
+                      onChange={(e) =>
+                        setRows((prev) =>
+                          prev.map((x, idx) =>
+                            idx === i ? { ...x, teacher_note: e.target.value } : x
+                          )
+                        )
+                      }
+                      className="w-full h-9 rounded-lg border border-wan-line px-2.5"
+                    />
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <select
+                      value={r.promotion_status ?? ""}
+                      onChange={(e) =>
+                        setRows((prev) =>
+                          prev.map((x, idx) =>
+                            idx === i
+                              ? { ...x, promotion_status: e.target.value || null }
+                              : x
+                          )
+                        )
+                      }
+                      className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white"
+                    >
+                      <option value="">-- Semester 1 / Belum --</option>
+                      <option value="NAIK_KELAS">Naik Kelas</option>
+                      <option value="TINGGAL_KELAS">Tinggal Kelas</option>
+                      <option value="LULUS">Lulus (Kelas 6)</option>
+                      <option value="TIDAK_LULUS">Belum Lulus</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

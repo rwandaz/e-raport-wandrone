@@ -6,7 +6,6 @@ import {
   Check,
   CheckCircle2,
   FileEdit,
-  HelpCircle,
   Search,
   Sparkles,
   Wand2,
@@ -25,30 +24,26 @@ interface EditableGeneratedTp extends GeneratedTpItem {
 
 interface TpGeneratorPanelProps {
   academicYearId: string;
-  subjects: Subject[];
-  grades: GradeLevel[];
+  subject: Subject;
+  activeGrade: GradeLevel;
   cps: CapaianPembelajaran[];
   onSaved: () => Promise<void> | void;
 }
 
 const STEPS = [
-  { num: 1, title: "Mapel & Kelas", short: "Pilih mapel dan kelas tujuan" },
-  { num: 2, title: "Sumber Materi (CP)", short: "Pilih CP resmi atau ketik sendiri" },
-  { num: 3, title: "Atur & Buat TP", short: "Pilih semester dan gaya bahasa" },
-  { num: 4, title: "Periksa & Simpan", short: "Cek hasil lalu simpan ke daftar" },
+  { num: 1, title: "Pilih Sumber Materi (CP)", short: "CP resmi otomatis sesuai mapel & fase" },
+  { num: 2, title: "Atur Semester & Buat TP", short: "Pilih target semester dan gaya kalimat" },
+  { num: 3, title: "Periksa & Simpan", short: "Edit seperlunya lalu simpan ke daftar" },
 ];
 
 export function TpGeneratorPanel({
   academicYearId,
-  subjects,
-  grades,
+  subject,
+  activeGrade,
   cps,
   onSaved,
 }: TpGeneratorPanelProps) {
   const [step, setStep] = useState<number>(1);
-  const [subjectId, setSubjectId] = useState("");
-  const [selectedGradeIds, setSelectedGradeIds] = useState<number[]>([]);
-
   const [cpMode, setCpMode] = useState<"CATALOG" | "CUSTOM">("CATALOG");
   const [cpId, setCpId] = useState("");
   const [cpSearch, setCpSearch] = useState("");
@@ -65,39 +60,13 @@ export function TpGeneratorPanel({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!subjectId && subjects[0]) {
-      setSubjectId(subjects[0].id);
-    }
-  }, [subjects, subjectId]);
-
-  useEffect(() => {
-    if (selectedGradeIds.length === 0 && grades[0]) {
-      setSelectedGradeIds([grades[0].id]);
-    }
-  }, [grades, selectedGradeIds.length]);
-
-  const activeSubject = useMemo(
-    () => subjects.find((s) => s.id === subjectId) ?? null,
-    [subjects, subjectId]
-  );
-
-  const activePhases = useMemo(() => {
-    const ph = new Set<string>();
-    grades.forEach((g) => {
-      if (selectedGradeIds.includes(g.id)) ph.add(g.phase_code);
-    });
-    return ph;
-  }, [grades, selectedGradeIds]);
-
-  // Filter CP catalog automatically based on chosen subject & phase(s) from Step 1
+  // Filter CP catalog automatically using active Subject & active Grade's Phase!
   const matchingCps = useMemo(() => {
-    const subCode = activeSubject?.code.toUpperCase() ?? "";
-    const subName = activeSubject?.name.toLowerCase() ?? "";
+    const subCode = subject.code.toUpperCase();
+    const subName = subject.name.toLowerCase();
 
-    const byPhase = cps.filter((c) => activePhases.size === 0 || activePhases.has(c.phase_code));
+    const byPhase = cps.filter((c) => c.phase_code === activeGrade.phase_code);
     const bySubject = byPhase.filter((c) => {
-      if (!activeSubject) return true;
       const cpCode = c.subject_code.toUpperCase();
       const cpName = c.subject_name.toLowerCase();
       if (cpCode === subCode) return true;
@@ -111,13 +80,30 @@ export function TpGeneratorPanel({
     const q = cpSearch.toLowerCase();
     return pool.filter(
       (c) =>
+        c.cp_code.toLowerCase().includes(q) ||
         c.subject_name.toLowerCase().includes(q) ||
         c.element_name.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q)
     );
-  }, [cps, activeSubject, activePhases, cpSearch]);
+  }, [cps, subject, activeGrade.phase_code, cpSearch]);
 
-  // Reset selected CP if it is no longer in matching pool when changing Step 1
+  // Reset state cleanly whenever user switches Subject tab
+  useEffect(() => {
+    setStep(1);
+    setDrafts([]);
+    setMsg(null);
+    setErr(null);
+    setCpSearch("");
+    if (matchingCps.length > 0) {
+      setCpId(matchingCps[0].id);
+      setCustomCpText(matchingCps[0].description);
+    } else {
+      setCpId("");
+      setCustomCpText("");
+    }
+  }, [subject.id, activeGrade.id]);
+
+  // Keep selected CP valid inside pool
   useEffect(() => {
     if (cpMode === "CATALOG" && matchingCps.length > 0) {
       const stillExists = matchingCps.some((c) => c.id === cpId);
@@ -128,12 +114,6 @@ export function TpGeneratorPanel({
     }
   }, [matchingCps, cpMode, cpId]);
 
-  function toggleGrade(gid: number) {
-    setSelectedGradeIds((prev) =>
-      prev.includes(gid) ? prev.filter((x) => x !== gid) : [...prev, gid]
-    );
-  }
-
   function handleSelectCpCard(cp: CapaianPembelajaran) {
     setCpId(cp.id);
     setCustomCpText(cp.description);
@@ -142,22 +122,18 @@ export function TpGeneratorPanel({
 
   function goToStep(target: number) {
     setErr(null);
-    if (target >= 2 && (!subjectId || selectedGradeIds.length === 0)) {
-      setErr("Silakan pilih Mata Pelajaran dan minimal satu Kelas terlebih dahulu.");
-      return;
-    }
-    if (target >= 3) {
+    if (target >= 2) {
       if (cpMode === "CATALOG" && !cpId && !customCpText.trim()) {
-        setErr("Silakan klik salah satu materi Capaian Pembelajaran (CP) di Langkah 2.");
+        setErr("Pilih salah satu Capaian Pembelajaran (CP) di Langkah 1 terlebih dahulu.");
         return;
       }
       if (cpMode === "CUSTOM" && customCpText.trim().length < 15) {
-        setErr("Masukkan teks CP minimal beberapa kata agar bisa dipecah menjadi TP.");
+        setErr("Masukkan teks CP minimal beberapa kata agar dapat dipecah menjadi TP.");
         return;
       }
     }
-    if (target === 4 && drafts.length === 0) {
-      setErr("Klik tombol 'Buat Draf TP Otomatis' di Langkah 3 terlebih dahulu.");
+    if (target === 3 && drafts.length === 0) {
+      setErr("Klik 'Buat Draf TP Otomatis' di Langkah 2 terlebih dahulu.");
       return;
     }
     setStep(target);
@@ -166,20 +142,15 @@ export function TpGeneratorPanel({
   async function handleGenerate() {
     setErr(null);
     setMsg(null);
-    if (!subjectId || selectedGradeIds.length === 0) {
-      setErr("Pilih mata pelajaran dan minimal satu kelas target.");
-      setStep(1);
-      return;
-    }
     const textToUse = customCpText.trim();
     if (cpMode === "CATALOG" && !cpId && !textToUse) {
       setErr("Pilih salah satu Capaian Pembelajaran terlebih dahulu.");
-      setStep(2);
+      setStep(1);
       return;
     }
     if (cpMode === "CUSTOM" && textToUse.length < 10) {
       setErr("Tuliskan atau tempel teks CP terlebih dahulu.");
-      setStep(2);
+      setStep(1);
       return;
     }
 
@@ -187,10 +158,10 @@ export function TpGeneratorPanel({
     try {
       const preview = await api.generateTpFromCp({
         academic_year_id: academicYearId,
-        subject_id: subjectId,
+        subject_id: subject.id,
         cp_id: cpMode === "CATALOG" && cpId ? cpId : undefined,
         custom_cp_text: textToUse || undefined,
-        grade_level_ids: selectedGradeIds,
+        grade_level_ids: [activeGrade.id],
         semester_mode: semesterMode,
         max_chars: maxChars,
         style,
@@ -200,10 +171,10 @@ export function TpGeneratorPanel({
       if (preview.items.length === 0) {
         setErr("Teks CP terlalu pendek untuk dipecah menjadi TP. Coba lengkapi kalimat CP.");
       } else {
-        setStep(4);
+        setStep(3);
       }
     } catch (e) {
-      setErr(typeof e === "string" ? e : String(e));
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -233,8 +204,8 @@ export function TpGeneratorPanel({
       const saved = await api.batchUpsertTujuanPembelajaran(
         selected.map((d) => ({
           academic_year_id: academicYearId,
-          subject_id: subjectId,
-          grade_level_id: d.grade_level_id,
+          subject_id: subject.id,
+          grade_level_id: activeGrade.id,
           cp_id: cpMode === "CATALOG" && cpId ? cpId : undefined,
           tp_code: d.tp_code.trim(),
           description: d.description.trim(),
@@ -242,13 +213,13 @@ export function TpGeneratorPanel({
         }))
       );
       setMsg(
-        `Berhasil! ${saved.length} Tujuan Pembelajaran telah disimpan ke daftar di bawah dan siap dipakai untuk penilaian rapor.`
+        `Berhasil menyimpan ${saved.length} Tujuan Pembelajaran untuk ${subject.name} (${activeGrade.label} · Fase ${activeGrade.phase_code}).`
       );
       setDrafts([]);
       setStep(1);
       await onSaved();
     } catch (e) {
-      setErr(typeof e === "string" ? e : String(e));
+      setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
@@ -257,7 +228,7 @@ export function TpGeneratorPanel({
   const selectedCount = drafts.filter((d) => d.selected).length;
 
   return (
-    <div className="bg-white rounded-lg border border-wan-line overflow-hidden shadow-sm">
+    <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
       {/* Header Dark WanDrone */}
       <div className="bg-wan-ink text-wan-inkDark px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
         <div className="flex items-center gap-3">
@@ -265,28 +236,31 @@ export function TpGeneratorPanel({
             <Wand2 className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-display font-bold text-lg tracking-wide text-white">
-              Asisten Pembuat Tujuan Pembelajaran (TP)
+            <h3 className="font-display font-bold text-base tracking-wide text-white">
+              TP Generator Otomatis — {subject.name}
             </h3>
             <p className="text-xs text-wan-mutedDark">
-              Ikuti 4 langkah berikut untuk menyusun Tujuan Pembelajaran dari kurikulum resmi.
+              Otomatis mendeteksi <strong>{activeGrade.label}</strong> (<strong>Fase {activeGrade.phase_code}</strong>) &amp; menyertakan dasar CP resmi pada setiap TP yang dibuat.
             </p>
           </div>
         </div>
+        <span className="inline-flex items-center rounded-lg bg-wan-inkSoft border border-wan-teal/30 px-3 py-1.5 text-xs font-mono text-wan-teal">
+          {subject.code} · {activeGrade.label} · Fase {activeGrade.phase_code}
+        </span>
       </div>
 
-      {/* Stepper Visual */}
+      {/* Stepper 3 Langkah */}
       <div className="bg-wan-mist/70 border-b border-wan-line px-6 py-3">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
           {STEPS.map((s) => {
             const isActive = step === s.num;
-            const isDone = step > s.num || (s.num === 4 && drafts.length > 0 && step === 4);
+            const isDone = step > s.num;
             return (
               <button
                 key={s.num}
                 type="button"
                 onClick={() => goToStep(s.num)}
-                className={`flex items-center gap-2.5 p-2.5 rounded-md border text-left transition-all ${
+                className={`flex items-center gap-2.5 p-2.5 rounded-lg border text-left transition-all ${
                   isActive
                     ? "bg-white border-wan-tealDeep shadow-sm"
                     : isDone
@@ -303,7 +277,7 @@ export function TpGeneratorPanel({
                       : "bg-slate-200 text-slate-600"
                   }`}
                 >
-                  {step > s.num ? <Check className="w-4 h-4" /> : s.num}
+                  {isDone ? <Check className="w-4 h-4" /> : s.num}
                 </div>
                 <div className="min-w-0">
                   <div
@@ -311,7 +285,7 @@ export function TpGeneratorPanel({
                       isActive ? "text-wan-ink" : "text-wan-slate"
                     }`}
                   >
-                    Langkah {s.num}: {s.title}
+                    {s.title}
                   </div>
                   <div className="text-[11px] text-slate-500 truncate">{s.short}</div>
                 </div>
@@ -321,252 +295,184 @@ export function TpGeneratorPanel({
         </div>
       </div>
 
-      <div className="p-6 space-y-5 text-sm">
+      <div className="p-6 space-y-5">
         {err && (
-          <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-800 font-medium">
+          <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700 font-medium">
             {err}
           </div>
         )}
         {msg && (
-          <div className="rounded-lg bg-teal-50 border border-teal-200 px-4 py-3 text-xs text-teal-900 font-medium flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-wan-tealDeep shrink-0" />
+          <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-800 font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{msg}</span>
           </div>
         )}
 
-        {/* LANGKAH 1 */}
+        {/* LANGKAH 1: PILIH CP */}
         {step === 1 && (
-          <div className="space-y-5">
-            <div className="rounded-lg bg-teal-50/70 border border-teal-200 p-3.5 flex items-start gap-2.5 text-xs text-teal-950">
-              <HelpCircle className="w-4 h-4 text-wan-tealDeep shrink-0 mt-0.5" />
-              <div>
-                <strong>Petunjuk Langkah 1:</strong> Pilih mata pelajaran yang Anda ajarkan, lalu klik
-                kelas yang akan dibuatkan TP-nya. Anda boleh memilih lebih dari 1 kelas (misalnya Kelas 3 dan Kelas 4 sekaligus).
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wide text-wan-ink mb-2">
-                1. Pilih Mata Pelajaran
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                {subjects.map((s) => {
-                  const selected = subjectId === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setSubjectId(s.id)}
-                      className={`p-3 rounded-md border text-left transition-all ${
-                        selected
-                          ? "bg-wan-ink text-white border-wan-ink shadow-sm"
-                          : "bg-white text-wan-ink border-wan-line hover:border-wan-tealDeep"
-                      }`}
-                    >
-                      <div
-                        className={`font-mono text-[10px] font-bold ${
-                          selected ? "text-wan-teal" : "text-wan-tealDeep"
-                        }`}
-                      >
-                        {s.code}
-                      </div>
-                      <div className="text-xs font-semibold mt-0.5 line-clamp-2">{s.name}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wide text-wan-ink mb-2">
-                2. Pilih Kelas Target (Bisa lebih dari satu)
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {grades.map((g) => {
-                  const active = selectedGradeIds.includes(g.id);
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => toggleGrade(g.id)}
-                      className={`px-3.5 py-2 rounded-md text-xs font-semibold border flex items-center gap-2 transition-colors ${
-                        active
-                          ? "bg-wan-teal text-wan-ink border-wan-tealHover shadow-sm"
-                          : "bg-white text-wan-slate border-wan-line hover:border-wan-tealDeep"
-                      }`}
-                    >
-                      {active && <Check className="w-3.5 h-3.5" />}
-                      <span>{g.label}</span>
-                      <span className="font-mono text-[10px] opacity-75">Fase {g.phase_code}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-wan-line">
-              <button
-                type="button"
-                onClick={() => goToStep(2)}
-                className="inline-flex items-center gap-2 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink font-semibold px-5 py-2.5 text-sm"
-              >
-                <span>Lanjut: Pilih Materi CP</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* LANGKAH 2 */}
-        {step === 2 && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-teal-50/70 border border-teal-200 p-3.5 flex items-start gap-2.5 text-xs text-teal-950">
-              <HelpCircle className="w-4 h-4 text-wan-tealDeep shrink-0 mt-0.5" />
-              <div>
-                <strong>Petunjuk Langkah 2:</strong> Kami sudah menyaring Capaian Pembelajaran (CP) resmi
-                yang cocok untuk{" "}
-                <strong>
-                  {activeSubject?.name || "mapel pilihan"} (Fase{" "}
-                  {Array.from(activePhases).join(", ") || "-"})
-                </strong>
-                . Klik salah satu kartu materi CP di bawah, atau pilih tab <em>Tulis Teks CP Sendiri</em> jika ingin mengetik manual.
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setCpMode("CATALOG")}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                className={`p-4 rounded-xl border text-left flex items-start gap-3 transition-all ${
                   cpMode === "CATALOG"
-                    ? "bg-wan-ink text-wan-teal border-wan-ink"
-                    : "bg-white text-wan-slate border-wan-line hover:border-wan-tealDeep"
+                    ? "border-wan-tealDeep bg-teal-50/60 shadow-sm"
+                    : "border-wan-line hover:bg-wan-mist/50"
                 }`}
               >
-                <BookOpenCheck className="w-4 h-4" />
-                Ambil dari Kurikulum Resmi ({matchingCps.length} CP cocok)
+                <BookOpenCheck
+                  className={`w-5 h-5 mt-0.5 shrink-0 ${
+                    cpMode === "CATALOG" ? "text-wan-tealDeep" : "text-slate-400"
+                  }`}
+                />
+                <div>
+                  <div className="text-xs font-bold text-wan-ink">
+                    Gunakan Katalog CP Resmi Kemendikdasmen
+                  </div>
+                  <div className="text-[11px] text-wan-slate mt-0.5">
+                    Menampilkan elemen CP {subject.name} untuk Fase {activeGrade.phase_code} ({matchingCps.length} CP cocok).
+                  </div>
+                </div>
               </button>
+
               <button
                 type="button"
-                onClick={() => setCpMode("CUSTOM")}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                onClick={() => {
+                  setCpMode("CUSTOM");
+                  setCpId("");
+                }}
+                className={`p-4 rounded-xl border text-left flex items-start gap-3 transition-all ${
                   cpMode === "CUSTOM"
-                    ? "bg-wan-ink text-wan-teal border-wan-ink"
-                    : "bg-white text-wan-slate border-wan-line hover:border-wan-tealDeep"
+                    ? "border-wan-tealDeep bg-teal-50/60 shadow-sm"
+                    : "border-wan-line hover:bg-wan-mist/50"
                 }`}
               >
-                <FileEdit className="w-4 h-4" />
-                Tulis / Tempel Teks CP Sendiri
+                <FileEdit
+                  className={`w-5 h-5 mt-0.5 shrink-0 ${
+                    cpMode === "CUSTOM" ? "text-wan-tealDeep" : "text-slate-400"
+                  }`}
+                />
+                <div>
+                  <div className="text-xs font-bold text-wan-ink">Tulis atau Tempel CP Sendiri</div>
+                  <div className="text-[11px] text-wan-slate mt-0.5">
+                    Untuk Muatan Lokal atau penyesuaian redaksi CP mandiri.
+                  </div>
+                </div>
               </button>
             </div>
 
             {cpMode === "CATALOG" ? (
               <div className="space-y-3">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={cpSearch}
-                    onChange={(e) => setCpSearch(e.target.value)}
-                    placeholder="Cari elemen atau kata kunci materi (misal: Bilangan, Menyimak, Pancasila)..."
-                    className="w-full rounded-md border border-wan-line pl-9 pr-3 py-2 text-xs focus:border-wan-tealDeep focus:outline-none"
-                  />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-wan-ink">
+                    Elemen Capaian Pembelajaran ({subject.name} · Fase {activeGrade.phase_code})
+                  </div>
+                  <div className="relative w-full sm:w-72">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={cpSearch}
+                      onChange={(e) => setCpSearch(e.target.value)}
+                      placeholder="Cari elemen atau topik CP..."
+                      className="w-full h-9 rounded-lg border border-wan-line pl-8 pr-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+                    />
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
-                  {matchingCps.map((cp) => {
-                    const selected = cpId === cp.id;
-                    return (
-                      <button
-                        key={cp.id}
-                        type="button"
-                        onClick={() => handleSelectCpCard(cp)}
-                        className={`text-left rounded-md border p-3.5 transition-all space-y-1.5 ${
-                          selected
-                            ? "bg-teal-50/70 border-wan-tealDeep ring-1 ring-wan-tealDeep"
-                            : "bg-white border-wan-line hover:border-wan-tealDeep"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-xs text-wan-ink">
-                            {cp.element_name}
-                          </span>
-                          <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-wan-mist border border-wan-line text-wan-tealDeep">
-                            Fase {cp.phase_code} · {cp.subject_name}
-                          </span>
-                        </div>
-                        <p className="text-xs text-wan-slate leading-relaxed line-clamp-3">
-                          {cp.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                  {matchingCps.length === 0 && (
-                    <div className="col-span-2 p-6 text-center text-xs text-wan-slate border border-dashed border-wan-line rounded-md">
-                      Tidak ada CP yang cocok dengan pencarian tersebut. Coba hapus kata kunci atau gunakan tab{" "}
-                      <strong>Tulis / Tempel Teks CP Sendiri</strong>.
+                {matchingCps.length === 0 ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                    Katalog CP bawaan belum memiliki entri yang cocok dengan kode mapel{" "}
+                    <strong>{subject.code}</strong> di Fase {activeGrade.phase_code}. Anda bisa
+                    memilih mode <strong>Tulis atau Tempel CP Sendiri</strong>.
+                  </div>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3 pr-1">
+                    {matchingCps.map((cp) => {
+                      const active = cp.id === cpId;
+                      return (
+                        <button
+                          key={cp.id}
+                          type="button"
+                          onClick={() => handleSelectCpCard(cp)}
+                          className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                            active
+                              ? "border-wan-tealDeep bg-teal-50/70 ring-1 ring-wan-tealDeep"
+                              : "border-wan-line hover:bg-wan-mist/50"
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="font-mono text-[11px] font-bold text-wan-tealDeep">
+                                {cp.cp_code} · Fase {cp.phase_code}
+                              </span>
+                              {active && (
+                                <span className="inline-flex items-center gap-1 rounded bg-wan-tealDeep text-white px-2 py-0.5 text-[10px] font-semibold">
+                                  <Check className="w-3 h-3" /> Dipilih
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-wan-ink">
+                              Elemen: {cp.element_name}
+                            </div>
+                            <p className="text-[11px] text-wan-slate line-clamp-3 mt-1 leading-relaxed">
+                              {cp.description}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {cpId && (
+                  <div className="rounded-xl bg-wan-mist border border-wan-line p-4 space-y-1.5">
+                    <div className="text-[11px] font-bold text-wan-slate uppercase tracking-wider">
+                      Isi Teks CP Terpilih (Dapat Disunting Sebelum Dipecah):
                     </div>
-                  )}
-                </div>
+                    <textarea
+                      value={customCpText}
+                      onChange={(e) => setCustomCpText(e.target.value)}
+                      rows={3}
+                      className="w-full rounded-lg border border-wan-line bg-white px-3 py-2 text-xs text-wan-ink focus:border-wan-tealDeep focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
             ) : (
-              <div>
-                <label className="block text-xs font-semibold text-wan-ink mb-1.5">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-wan-ink">
                   Tempel atau ketik kalimat Capaian Pembelajaran (CP):
                 </label>
                 <textarea
-                  rows={4}
                   value={customCpText}
                   onChange={(e) => setCustomCpText(e.target.value)}
-                  placeholder="Contoh: Memahami ide pokok suatu pesan lisan; membaca kata-kata sederhana dengan fasih; serta menulis kalimat sederhana dengan ejaan yang tepat."
-                  className="w-full rounded-md border border-wan-line p-3 text-xs leading-relaxed focus:border-wan-tealDeep focus:outline-none"
+                  rows={4}
+                  placeholder="Contoh: Peserta didik mampu membaca, menulis, dan membandingkan bilangan cacah sampai 10.000 serta menyelesaikan masalah yang berkaitan dengan uang..."
+                  className="w-full rounded-lg border border-wan-line px-3.5 py-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
                 />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Tips: Pisahkan tiap kompetensi dengan tanda titik (.) atau titik koma (;) agar sistem otomatis memecahnya menjadi beberapa butir TP.
-                </p>
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-wan-line">
+            <div className="flex justify-end pt-2 border-t border-wan-line">
               <button
                 type="button"
-                onClick={() => goToStep(1)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-wan-line hover:bg-wan-mist px-4 py-2 text-xs font-semibold text-wan-ink"
+                onClick={() => goToStep(2)}
+                className="inline-flex items-center gap-2 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 py-2.5 text-xs font-bold transition-colors"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Kembali
-              </button>
-              <button
-                type="button"
-                onClick={() => goToStep(3)}
-                className="inline-flex items-center gap-2 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink font-semibold px-5 py-2.5 text-sm"
-              >
-                <span>Lanjut: Atur &amp; Buat TP</span>
+                <span>Lanjut ke Pengaturan Semester</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* LANGKAH 3 */}
-        {step === 3 && (
+        {/* LANGKAH 2: ATUR & GENERATE */}
+        {step === 2 && (
           <div className="space-y-5">
-            <div className="rounded-lg bg-teal-50/70 border border-teal-200 p-3.5 flex items-start gap-2.5 text-xs text-teal-950">
-              <HelpCircle className="w-4 h-4 text-wan-tealDeep shrink-0 mt-0.5" />
-              <div>
-                <strong>Petunjuk Langkah 3:</strong> Pilih cara pembagian semester dan gaya bahasa TP.
-                Jika bingung, Anda tidak perlu mengubah apa pun—pengaturan bawaan sudah disesuaikan dengan standar e-Rapor. Langsung klik{" "}
-                <strong>Buat Draf TP Otomatis</strong>.
-              </div>
-            </div>
-
-            <div className="rounded-md bg-wan-mist border border-wan-line p-3.5 text-xs space-y-1">
-              <div className="font-semibold text-wan-ink">Ringkasan Materi yang Dipilih:</div>
-              <div className="text-wan-slate leading-relaxed line-clamp-2">{customCpText}</div>
-            </div>
-
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-3.5 rounded-md border border-wan-line space-y-2">
+              <div className="p-4 rounded-xl border border-wan-line bg-wan-mist/40 space-y-2">
                 <label className="block text-xs font-bold text-wan-ink">
-                  1. Pembagian Semester
+                  Distribusi Semester
                 </label>
                 <select
                   value={semesterMode}
@@ -575,205 +481,174 @@ export function TpGeneratorPanel({
                       e.target.value as "SEMESTER_1" | "SEMESTER_2" | "AUTO_SPLIT"
                     )
                   }
-                  className="w-full rounded-md border border-wan-line bg-white px-2.5 py-2 text-xs font-medium"
+                  className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs font-medium"
                 >
-                  <option value="AUTO_SPLIT">Bagi Rata Sem 1 &amp; 2 (Disarankan)</option>
-                  <option value="SEMESTER_1">Semua Masuk Semester 1</option>
-                  <option value="SEMESTER_2">Semua Masuk Semester 2</option>
+                  <option value="AUTO_SPLIT">Bagi Rata Otomatis (Sem 1 &amp; Sem 2)</option>
+                  <option value="SEMESTER_1">Semua untuk Semester 1 (Ganjil)</option>
+                  <option value="SEMESTER_2">Semua untuk Semester 2 (Genap)</option>
                 </select>
-                <p className="text-[11px] text-slate-500">
-                  Otomatis membagi materi secara seimbang untuk semester ganjil dan genap.
+                <p className="text-[11px] text-wan-slate">
+                  Separuh pertama TP masuk Semester 1, sisanya Semester 2 jika Auto Split.
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-md border border-wan-line space-y-2">
+              <div className="p-4 rounded-xl border border-wan-line bg-wan-mist/40 space-y-2">
                 <label className="block text-xs font-bold text-wan-ink">
-                  2. Gaya Kalimat TP
+                  Gaya Kalimat TP
                 </label>
                 <select
                   value={style}
                   onChange={(e) => setStyle(e.target.value as "RAPOR" | "ATP")}
-                  className="w-full rounded-md border border-wan-line bg-white px-2.5 py-2 text-xs font-medium"
+                  className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs font-medium"
                 >
-                  <option value="RAPOR">Ringkas untuk Rapor (Disarankan)</option>
-                  <option value="ATP">Kalimat Lengkap ("Peserta didik mampu...")</option>
+                  <option value="RAPOR">Ringkas Siap Cetak Rapor (Direkomendasikan)</option>
+                  <option value="ATP">Lengkap untuk Alur Tujuan Pembelajaran</option>
                 </select>
-                <p className="text-[11px] text-slate-500">
-                  Format ringkas langsung cocok masuk ke kalimat deskripsi rapor siswa.
+                <p className="text-[11px] text-wan-slate">
+                  Format Rapor menghasilkan kalimat padat agar tabel rapor tetap rapi.
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-md border border-wan-line space-y-2">
+              <div className="p-4 rounded-xl border border-wan-line bg-wan-mist/40 space-y-2">
                 <label className="block text-xs font-bold text-wan-ink">
-                  3. Batas Panjang Teks
+                  Batas Panjang Karakter
                 </label>
                 <select
                   value={maxChars}
                   onChange={(e) => setMaxChars(Number(e.target.value))}
-                  className="w-full rounded-md border border-wan-line bg-white px-2.5 py-2 text-xs font-medium"
+                  className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs font-medium"
                 >
-                  <option value={140}>Standar e-Rapor (Maks. 140 huruf)</option>
-                  <option value={100}>Singkat (Maks. 100 huruf)</option>
-                  <option value={200}>Lebih Lengkap (Maks. 200 huruf)</option>
+                  <option value={100}>Maks. 100 Karakter (Sangat Ringkas)</option>
+                  <option value={140}>Maks. 140 Karakter (Standar Rapor)</option>
+                  <option value={220}>Maks. 220 Karakter (Deskriptif)</option>
                 </select>
-                <p className="text-[11px] text-slate-500">
-                  Menjaga deskripsi rapor tetap padat, jelas, dan muat di cetakan A4.
+                <p className="text-[11px] text-wan-slate">
+                  Menjaga deskripsi otomatis tetap nyaman dibaca orang tua siswa.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-wan-line">
+            <div className="flex items-center justify-between pt-3 border-t border-wan-line">
               <button
                 type="button"
-                onClick={() => goToStep(2)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-wan-line hover:bg-wan-mist px-4 py-2 text-xs font-semibold text-wan-ink"
+                onClick={() => setStep(1)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-wan-line px-4 py-2 text-xs font-semibold text-wan-slate hover:bg-wan-mist"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Kembali
+                <ArrowLeft className="w-4 h-4" /> Kembali
               </button>
               <button
                 type="button"
-                onClick={handleGenerate}
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-md bg-wan-teal hover:bg-wan-tealHover active:bg-wan-tealDown text-wan-ink font-bold px-6 py-2.5 text-sm shadow-sm transition-colors"
+                onClick={handleGenerate}
+                className="inline-flex items-center gap-2 rounded-lg bg-wan-ink hover:bg-slate-800 text-wan-teal px-6 py-2.5 text-xs font-bold transition-colors disabled:opacity-60"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>{busy ? "Sedang Menyusun TP..." : "Buat Draf TP Otomatis"}</span>
+                <span>{busy ? "Menyusun TP..." : "Buat Draf TP Otomatis"}</span>
               </button>
             </div>
           </div>
         )}
 
-        {/* LANGKAH 4 */}
-        {step === 4 && (
+        {/* LANGKAH 3: REVIEW & SIMPAN */}
+        {step === 3 && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-teal-50/70 border border-teal-200 p-3.5 flex items-start gap-2.5 text-xs text-teal-950">
-              <HelpCircle className="w-4 h-4 text-wan-tealDeep shrink-0 mt-0.5" />
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-wan-mist/70 border border-wan-line rounded-xl px-4 py-3 text-xs">
               <div>
-                <strong>Petunjuk Langkah 4:</strong> Sistem telah menyusun{" "}
-                <strong>{drafts.length} draf TP</strong>
-                {sourceInfo?.element ? ` dari elemen "${sourceInfo.element}"` : ""}. Anda bebas
-                mengedit kalimatnya, mengganti kelas/semester, atau hilangkan centang bila tidak
-                dipakai. Terakhir, klik tombol <strong>Simpan TP Terpilih</strong>.
+                <strong>{drafts.length} Draf TP siap disimpan</strong> untuk{" "}
+                <span className="font-semibold text-wan-tealDeep">{subject.name}</span> (
+                {activeGrade.label})
+                {sourceInfo?.code && (
+                  <span className="ml-2 text-slate-600">
+                    · Dasar CP: <strong className="font-mono">{sourceInfo.code}</strong> (
+                    {sourceInfo.element})
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDrafts((prev) => prev.map((d) => ({ ...d, selected: true })))
+                  }
+                  className="text-wan-tealDeep font-semibold hover:underline"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDrafts((prev) => prev.map((d) => ({ ...d, selected: false })))
+                  }
+                  className="text-slate-500 hover:underline"
+                >
+                  Kosongkan
+                </button>
               </div>
             </div>
 
-            <div className="border border-wan-line rounded-lg overflow-hidden">
-              <div className="bg-wan-mist px-4 py-2.5 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-wan-ink">
-                  {selectedCount} dari {drafts.length} TP dipilih untuk disimpan
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDrafts((prev) => prev.map((d) => ({ ...d, selected: true })))}
-                    className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
-                  >
-                    Pilih Semua
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    type="button"
-                    onClick={() => setDrafts((prev) => prev.map((d) => ({ ...d, selected: false })))}
-                    className="text-[11px] font-semibold text-slate-500 hover:underline"
-                  >
-                    Batal Semua
-                  </button>
-                </div>
-              </div>
-
-              <div className="divide-y divide-wan-line max-h-96 overflow-y-auto bg-white">
-                {drafts.map((d, idx) => {
-                  const overLimit = d.char_count > maxChars;
-                  return (
-                    <div
-                      key={`${d.tp_code}-${idx}`}
-                      className={`p-4 space-y-2 transition-colors ${
-                        d.selected ? "bg-white" : "bg-slate-50/70 opacity-65"
-                      }`}
+            <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+              {drafts.map((d, idx) => (
+                <div
+                  key={`${d.tp_code}-${idx}`}
+                  className={`rounded-xl border p-3.5 transition-colors ${
+                    d.selected
+                      ? "bg-white border-wan-tealDeep/40"
+                      : "bg-slate-50 border-slate-200 opacity-60"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <input
+                      type="checkbox"
+                      checked={d.selected}
+                      onChange={(e) => updateDraft(idx, { selected: e.target.checked })}
+                      className="rounded border-slate-300 text-wan-tealDeep"
+                    />
+                    <input
+                      value={d.tp_code}
+                      onChange={(e) => updateDraft(idx, { tp_code: e.target.value })}
+                      className="w-36 h-8 rounded-lg border border-wan-line px-2.5 font-mono text-xs font-semibold"
+                    />
+                    <select
+                      value={d.target_semester}
+                      onChange={(e) =>
+                        updateDraft(idx, { target_semester: Number(e.target.value) })
+                      }
+                      className="h-8 rounded-lg border border-wan-line px-2.5 text-xs bg-white"
                     >
-                      <div className="flex flex-wrap items-center gap-2 justify-between">
-                        <label className="flex flex-wrap items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={d.selected}
-                            onChange={(e) => updateDraft(idx, { selected: e.target.checked })}
-                            className="w-4 h-4 rounded border-wan-line accent-teal-600"
-                          />
-                          <span className="text-xs font-bold text-wan-ink">TP #{idx + 1}</span>
-                        </label>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            value={d.tp_code}
-                            onChange={(e) => updateDraft(idx, { tp_code: e.target.value })}
-                            title="Kode TP"
-                            className="w-28 rounded border border-wan-line px-2 py-1 font-mono text-xs font-semibold text-wan-ink"
-                          />
-                          <select
-                            value={d.grade_level_id}
-                            onChange={(e) =>
-                              updateDraft(idx, { grade_level_id: Number(e.target.value) })
-                            }
-                            className="rounded border border-wan-line px-2 py-1 text-xs"
-                          >
-                            {grades.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                {g.label}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={d.target_semester}
-                            onChange={(e) =>
-                              updateDraft(idx, { target_semester: Number(e.target.value) })
-                            }
-                            className="rounded border border-wan-line px-2 py-1 text-xs"
-                          >
-                            <option value={1}>Semester 1</option>
-                            <option value={2}>Semester 2</option>
-                          </select>
-                          <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-wan-tealDeep text-[11px] font-medium">
-                            Fokus: {d.competency}
-                          </span>
-                          <span
-                            className={`font-mono text-[11px] font-medium ${
-                              overLimit ? "text-amber-700" : "text-wan-tealDeep"
-                            }`}
-                          >
-                            {d.char_count}/{maxChars} huruf
-                          </span>
-                        </div>
-                      </div>
-
-                      <textarea
-                        rows={2}
-                        value={d.description}
-                        onChange={(e) => updateDraft(idx, { description: e.target.value })}
-                        className="w-full rounded-md border border-wan-line px-3 py-2 text-xs text-wan-ink focus:border-wan-tealDeep focus:outline-none"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+                      <option value={1}>Semester 1</option>
+                      <option value={2}>Semester 2</option>
+                    </select>
+                    <span className="ml-auto text-[11px] font-mono text-slate-400">
+                      {d.char_count} karakter
+                    </span>
+                  </div>
+                  <textarea
+                    value={d.description}
+                    onChange={(e) => updateDraft(idx, { description: e.target.value })}
+                    rows={2}
+                    className="w-full rounded-lg border border-wan-line px-3 py-2 text-xs text-wan-ink focus:border-wan-tealDeep focus:outline-none"
+                  />
+                </div>
+              ))}
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-wan-line">
+            <div className="flex items-center justify-between pt-3 border-t border-wan-line">
               <button
                 type="button"
-                onClick={() => goToStep(3)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-wan-line hover:bg-wan-mist px-4 py-2 text-xs font-semibold text-wan-ink"
+                onClick={() => setStep(2)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-wan-line px-4 py-2 text-xs font-semibold text-wan-slate hover:bg-wan-mist"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Ubah Pengaturan
+                <ArrowLeft className="w-4 h-4" /> Atur Ulang
               </button>
               <button
                 type="button"
-                onClick={handleSaveSelected}
                 disabled={saving || selectedCount === 0}
-                className="inline-flex items-center gap-2 rounded-md bg-wan-ink hover:bg-slate-800 disabled:opacity-50 text-wan-teal font-bold px-6 py-2.5 text-sm shadow-sm transition-colors"
+                onClick={handleSaveSelected}
+                className="inline-flex items-center gap-2 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-6 py-2.5 text-xs font-bold transition-colors disabled:opacity-50"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  {saving ? "Menyimpan..." : `Simpan ${selectedCount} TP ke Daftar Sekolah`}
+                  {saving ? "Menyimpan..." : `Simpan ${selectedCount} TP ke Daftar`}
                 </span>
               </button>
             </div>

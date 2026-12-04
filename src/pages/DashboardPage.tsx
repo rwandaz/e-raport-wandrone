@@ -1,188 +1,272 @@
-import { useState } from "react";
-import { ArrowRight, CheckCircle2, Circle, HardDriveDownload, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardCheck,
+  DatabaseBackup,
+  FileText,
+  GraduationCap,
+  Layers,
+  Users,
+} from "lucide-react";
 import { api } from "../api/webApi";
-import type { DashboardStats, PageId, UserSession } from "../types";
+import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import type { ClassGroup, DashboardStats, PageId } from "../types";
 
 interface DashboardPageProps {
-  session: UserSession;
-  stats: DashboardStats | null;
+  academicYearId: string;
+  activeClass: ClassGroup | null;
   onNavigate: (page: PageId) => void;
 }
 
-export function DashboardPage({ session, stats, onNavigate }: DashboardPageProps) {
+export function DashboardPage({ academicYearId, activeClass, onNavigate }: DashboardPageProps) {
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  if (!stats) {
-    return <div className="text-sm text-wan-slate">Memuat ringkasan dashboard...</div>;
+  useEffect(() => {
+    if (!academicYearId) return;
+    setLoading(true);
+    api
+      .getDashboardStats(academicYearId, "AKHIR_SEMESTER")
+      .then(setStats)
+      .finally(() => setLoading(false));
+  }, [academicYearId, activeClass?.id]);
+
+  async function handleBackup() {
+    setBackupMsg(null);
+    const path = await api.exportSchoolBackupJson();
+    if (path) {
+      setBackupMsg(`Cadangan data JSON berhasil diunduh: ${path}`);
+    }
+  }
+
+  if (loading || !stats) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="h-32 rounded-xl bg-white border border-wan-line animate-pulse"
+          />
+        ))}
+      </div>
+    );
   }
 
   const cards = [
     {
-      title: "Progres Nilai Intrakurikuler",
+      label: "Penilaian Intrakurikuler",
       metric: stats.intrakurikuler,
-      unit: "data terisi",
-      accent: "border-l-4 border-l-wan-teal",
+      icon: ClipboardCheck,
+      accent: "text-wan-tealDeep bg-teal-50 border-teal-200",
       bar: "bg-wan-tealDeep",
-      page: "input_nilai" as PageId,
+      target: "input_nilai" as PageId,
     },
     {
-      title: "Progres Kokurikuler (P5)",
+      label: "Kokurikuler SD (8 Dimensi)",
       metric: stats.kokurikuler,
-      unit: "siswa terisi",
-      accent: "border-l-4 border-l-emerald-500",
-      bar: "bg-emerald-600",
-      page: "kokurikuler" as PageId,
+      icon: Layers,
+      accent: "text-sky-700 bg-sky-50 border-sky-200",
+      bar: "bg-sky-600",
+      target: "kokurikuler" as PageId,
     },
     {
-      title: "Progres Ekstrakurikuler",
+      label: "Nilai Ekstrakurikuler",
       metric: stats.ekstrakurikuler,
-      unit: "siswa terisi",
-      accent: "border-l-4 border-l-amber-500",
+      icon: GraduationCap,
+      accent: "text-amber-700 bg-amber-50 border-amber-200",
       bar: "bg-amber-500",
-      page: "ekstrakurikuler" as PageId,
+      target: "ekstrakurikuler" as PageId,
     },
     {
-      title: "Progres Kehadiran",
+      label: "Kehadiran & Catatan Guru",
       metric: stats.kehadiran,
-      unit: "siswa terisi",
-      accent: "border-l-4 border-l-wan-ink",
-      bar: "bg-wan-ink",
-      page: "kehadiran" as PageId,
+      icon: Users,
+      accent: "text-emerald-700 bg-emerald-50 border-emerald-200",
+      bar: "bg-emerald-600",
+      target: "kehadiran" as PageId,
     },
   ];
 
-  async function handleExportBackup() {
-    const file = await api.exportSchoolBackupJson();
-    if (file) {
-      setBackupMsg(`Cadangan data sekolah diekspor ke ${file}.`);
-    }
-  }
-
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="bg-wan-ink text-wan-inkDark rounded-lg p-6 border border-white/10 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="font-mono text-[11px] uppercase tracking-wider text-wan-teal mb-1">
-            E-RAPORT By WanDrone APP
+    <div className="space-y-6 w-full">
+      {stats.student_count === 0 && (
+        <EmptyStateBanner
+          title="Langkah Pertama: Tambahkan Peserta Didik Kelas Anda"
+          description={`Kelas aktif saat ini adalah ${activeClass?.name ?? "Kelas SD"}. Masukkan daftar siswa atau unggah lewat Template Excel agar siap dinilai.`}
+          actionLabel="Kelola Data Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {stats.student_count > 0 && stats.tp_count === 0 && (
+        <EmptyStateBanner
+          tone="info"
+          title="Susun Tujuan Pembelajaran (TP) Terlebih Dahulu"
+          description="Anda sudah memiliki daftar siswa. Sekarang buka menu Tujuan Pembelajaran untuk menyusun TP per mata pelajaran dari database CP resmi SD."
+          actionLabel="Buka Tujuan Pembelajaran"
+          targetPage="cp_tp"
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {/* Ringkasan Kelas Individu */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+          <div className="text-xs text-wan-slate">Kelas Aktif</div>
+          <div className="font-display font-bold text-xl text-wan-ink mt-1 truncate">
+            {activeClass?.name ?? "-"}
           </div>
-          <h1 className="font-display text-2xl font-bold text-white">
-            Panel Manajemen — {session.school_name}
-          </h1>
-          <p className="text-sm text-wan-mutedDark mt-1">
-            Ringkasan progres penilaian Kurikulum Merdeka jenjang{" "}
-            <span className="font-semibold text-white">{session.education_level_code}</span>.
-          </p>
+          <div className="text-[11px] font-medium text-wan-tealDeep mt-0.5">
+            {activeClass?.grade_label ?? "SD"} · Fase {activeClass?.phase_code ?? "-"}
+          </div>
         </div>
-        <div className="flex items-center gap-3 text-xs">
-          <div className="rounded-md bg-white/10 border border-white/15 px-3.5 py-2 text-center">
-            <div className="font-mono text-lg font-bold text-wan-teal">{stats.student_count}</div>
-            <div className="text-[11px] text-wan-mutedDark">Siswa</div>
+        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+          <div className="text-xs text-wan-slate">Jumlah Peserta Didik</div>
+          <div className="font-display font-bold text-xl text-wan-ink mt-1">
+            {stats.student_count} Siswa
           </div>
-          <div className="rounded-md bg-white/10 border border-white/15 px-3.5 py-2 text-center">
-            <div className="font-mono text-lg font-bold text-white">{stats.class_count}</div>
-            <div className="text-[11px] text-wan-mutedDark">Rombel</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Terdaftar di semester aktif</div>
+        </div>
+        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+          <div className="text-xs text-wan-slate">Mata Pelajaran Aktif</div>
+          <div className="font-display font-bold text-xl text-wan-ink mt-1">
+            {stats.subject_count} Mapel
           </div>
-          <div className="rounded-md bg-white/10 border border-white/15 px-3.5 py-2 text-center">
-            <div className="font-mono text-lg font-bold text-white">{stats.tp_count}</div>
-            <div className="text-[11px] text-wan-mutedDark">TP Aktif</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Kurikulum Merdeka SD</div>
+        </div>
+        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+          <div className="text-xs text-wan-slate">Tujuan Pembelajaran (TP)</div>
+          <div className="font-display font-bold text-xl text-wan-ink mt-1">
+            {stats.tp_count} TP
           </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Siap untuk deskripsi rapor</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {cards.map((c) => (
-          <button
-            key={c.title}
-            onClick={() => onNavigate(c.page)}
-            className={`text-left bg-white rounded-lg border border-wan-line p-5 transition-all hover:border-wan-tealDeep hover:shadow-md ${c.accent}`}
-          >
-            <div className="text-xs font-semibold uppercase tracking-wide text-wan-slate">
-              {c.title}
-            </div>
-            <div className="font-display text-3xl font-bold text-wan-ink mt-1.5">
-              {c.metric.percent}%
-            </div>
-            <div className="w-full h-2 rounded-full bg-wan-mist mt-3 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${c.bar}`}
-                style={{ width: `${c.metric.percent}%` }}
-              />
-            </div>
-            <div className="text-xs text-wan-slate mt-2">
-              {c.metric.filled} dari {c.metric.total} {c.unit}
-            </div>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-lg border border-wan-line p-5">
-          <h3 className="font-display font-bold text-lg text-wan-ink mb-3">
-            Alur Kerja Pengolahan E-Rapor
-          </h3>
-          <div className="space-y-2">
-            {stats.workflow_steps.map((step, idx) => (
-              <button
-                key={step.key}
-                onClick={() => onNavigate(step.target_page)}
-                className="w-full flex items-start gap-3 p-2.5 rounded-md border border-transparent hover:border-wan-line hover:bg-wan-mist/70 text-left transition-colors group"
-              >
-                {step.completed ? (
-                  <CheckCircle2 className="w-5 h-5 text-wan-tealDeep shrink-0 mt-0.5" />
-                ) : (
-                  <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-wan-ink">
-                    {idx + 1}. {step.title}
+      {/* 4 Kartu Progres Penilaian Simetris */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <button
+              key={c.label}
+              type="button"
+              onClick={() => onNavigate(c.target)}
+              className="text-left bg-white rounded-xl border border-wan-line p-5 hover:border-wan-tealDeep/50 hover:shadow-md transition-all flex flex-col justify-between"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-medium text-wan-slate">{c.label}</div>
+                  <div className="font-display font-bold text-2xl text-wan-ink mt-1">
+                    {c.metric.percent}%
                   </div>
-                  <div className="text-xs text-wan-slate mt-0.5">{step.description}</div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-wan-tealDeep shrink-0 mt-1" />
-              </button>
+                <div className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${c.accent}`}>
+                  <Icon className="w-5 h-5" />
+                </div>
+              </div>
+              <div className="mt-4">
+                <div className="h-2 w-full rounded-full bg-wan-mist overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${c.bar}`}
+                    style={{ width: `${c.metric.percent}%` }}
+                  />
+                </div>
+                <div className="text-[11px] text-wan-slate mt-2 flex items-center justify-between">
+                  <span>
+                    Terisi {c.metric.filled} / {c.metric.total}
+                  </span>
+                  <span className="font-semibold text-wan-tealDeep">Buka →</span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Alur Pengerjaan Rapor & Cadangan Data */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-white rounded-xl border border-wan-line p-6 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between border-b border-wan-line pb-3">
+            <div>
+              <h3 className="font-display font-bold text-base text-wan-ink">
+                Panduan Alur Penyusunan Rapor SD
+              </h3>
+              <p className="text-xs text-wan-slate">
+                Ikuti 5 tahap berurutan berikut hingga rapor siap dicetak dan diarsipkan.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {stats.workflow_steps.map((step, i) => (
+              <div
+                key={step.key}
+                className="flex items-center justify-between gap-3 rounded-xl border border-wan-line px-4 py-3 hover:bg-wan-mist/40 transition-colors"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  {step.completed ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-wan-ink">
+                      {i + 1}. {step.title}
+                    </div>
+                    <div className="text-[11px] text-wan-slate mt-0.5">{step.description}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(step.target_page)}
+                  className="shrink-0 h-8 rounded-lg border border-wan-line bg-white hover:bg-wan-ink hover:text-wan-teal px-3 text-xs font-semibold transition-colors"
+                >
+                  Kerjakan
+                </button>
+              </div>
             ))}
           </div>
         </div>
 
-        <div className="bg-white rounded-lg border border-wan-line p-5 flex flex-col justify-between space-y-4">
-          <div>
-            <div className="flex items-center gap-2 font-display font-bold text-lg text-wan-ink mb-2">
-              <ShieldCheck className="w-5 h-5 text-wan-tealDeep" />
-              <h3>Akun Sekolah &amp; Cadangan Data</h3>
+        <div className="bg-white rounded-xl border border-wan-line p-6 flex flex-col justify-between space-y-4 shadow-sm">
+          <div className="space-y-3">
+            <div className="w-10 h-10 rounded-lg bg-wan-ink text-wan-teal flex items-center justify-center">
+              <FileText className="w-5 h-5" />
             </div>
-            <p className="text-sm text-wan-slate leading-relaxed">
-              Seluruh data sekolah, TP, nilai siswa, dan arsip rapor tersimpan aman pada ruang data
-              pribadi akun Anda di cloud.
+            <h3 className="font-display font-bold text-base text-wan-ink">
+              Siap Cetak &amp; Arsip Lokal
+            </h3>
+            <p className="text-xs text-wan-slate leading-relaxed">
+              Seluruh nilai tersimpan otomatis secara cloud di Supabase dan terisolasi khusus untuk
+              akun guru Anda. Anda juga dapat mengunduh cadangan JSON profil &amp; tahun ajaran
+              kapan saja.
             </p>
-            <div className="mt-4 rounded-md bg-wan-mist border border-wan-line p-3.5 text-xs space-y-1.5 text-wan-slate">
-              <div>
-                <span className="font-semibold text-wan-ink">Pengguna Aktif:</span>{" "}
-                <span>{session.full_name}</span>
-              </div>
-              <div>
-                <span className="font-semibold text-wan-ink">Identitas Login:</span>{" "}
-                <span className="font-mono text-[11px]">{session.username || session.email}</span>
-              </div>
-              <div>
-                <span className="font-semibold text-wan-ink">Mata Pelajaran Aktif:</span>{" "}
-                <span className="font-mono">{stats.subject_count}</span>
-              </div>
-            </div>
             {backupMsg && (
-              <div className="mt-3 rounded-md bg-teal-50 border border-teal-200 px-3 py-2 text-xs text-teal-900">
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-800">
                 {backupMsg}
               </div>
             )}
           </div>
 
-          <div className="flex gap-2">
+          <div className="space-y-2.5 pt-2">
             <button
               type="button"
-              onClick={handleExportBackup}
-              className="inline-flex items-center gap-2 rounded-md bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 py-2 text-xs font-semibold transition-colors"
+              onClick={() => onNavigate("rapor_semester")}
+              className="w-full h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink text-xs font-bold transition-colors"
             >
-              <HardDriveDownload className="w-4 h-4" />
-              <span>Ekspor Backup Profil (.json)</span>
+              Buka Pratinjau &amp; Cetak Rapor →
+            </button>
+            <button
+              type="button"
+              onClick={handleBackup}
+              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-wan-line hover:bg-wan-mist text-xs font-semibold text-wan-slate transition-colors"
+            >
+              <DatabaseBackup className="w-4 h-4" />
+              <span>Unduh Cadangan JSON</span>
             </button>
           </div>
         </div>

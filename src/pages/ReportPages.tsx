@@ -1,150 +1,249 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Lock, Printer } from "lucide-react";
+import { CheckCircle2, FileCheck, Printer } from "lucide-react";
 import { api } from "../api/webApi";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
   BukuIndukRecord,
   ClassGroup,
   ClassRecapRow,
-  PeriodType,
+  PageId,
   Student,
   StudentReportCard,
   Subject,
 } from "../types";
 
+const KOKURIKULER_LABEL: Record<string, string> = {
+  MB: "Mulai Berkembang",
+  SB: "Sangat Berkembang",
+  BSH: "Berkembang Sesuai Harapan",
+  SAB: "Sangat Berkembang",
+};
+
 export function RaporViewPage({
   academicYearId,
-  periodType,
-  onRefresh,
+  activeClass,
+  onNavigate,
 }: {
   academicYearId: string;
-  periodType: PeriodType;
-  onRefresh: () => void;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [classId, setClassId] = useState("");
-  const [enrollmentId, setEnrollmentId] = useState("");
+  const [selectedEnr, setSelectedEnr] = useState("");
   const [card, setCard] = useState<StudentReportCard | null>(null);
+  const [finalizing, setFinalizing] = useState(false);
+  const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const classId = activeClass?.id ?? "";
 
   useEffect(() => {
-    api.listClassGroups(academicYearId).then((cg) => {
-      setClasses(cg);
-      if (!classId && cg[0]) setClassId(cg[0].id);
-    });
-  }, [academicYearId]);
-
-  useEffect(() => {
-    if (!classId) return;
+    if (!classId) {
+      setStudents([]);
+      setSelectedEnr("");
+      return;
+    }
     api.listStudents(academicYearId, classId).then((st) => {
       setStudents(st);
-      const firstEnr = st.find((s) => s.enrollment_id)?.enrollment_id ?? "";
-      setEnrollmentId(firstEnr);
+      if (st[0]?.enrollment_id) {
+        setSelectedEnr(st[0].enrollment_id);
+      } else {
+        setSelectedEnr("");
+        setCard(null);
+      }
     });
-  }, [classId, academicYearId]);
+  }, [academicYearId, classId]);
 
   useEffect(() => {
-    if (enrollmentId) {
-      api.getStudentReportCard(enrollmentId, periodType).then(setCard);
+    if (selectedEnr) {
+      setMsg(null);
+      setErr(null);
+      api.getStudentReportCard(selectedEnr, "AKHIR_SEMESTER").then(setCard);
     } else {
       setCard(null);
     }
-  }, [enrollmentId, periodType]);
+  }, [selectedEnr, academicYearId]);
 
-  async function handleFinalize() {
-    if (!enrollmentId) return;
-    const updated = await api.finalizeReportCardSnapshot(enrollmentId, periodType);
-    setCard(updated);
-    setMsg("Snapshot Rapor permanen disimpan ke arsip lokal.");
-    onRefresh();
+  async function handleConfirmFinalize() {
+    if (!selectedEnr) return;
+    setFinalizing(true);
+    setErr(null);
+    try {
+      const res = await api.finalizeReportCardSnapshot(selectedEnr, "AKHIR_SEMESTER");
+      setCard(res);
+      setShowConfirmFinalize(false);
+      setMsg(`Rapor "${res.student.full_name}" telah difinalisasi dan dikunci sebagai arsip resmi.`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setShowConfirmFinalize(false);
+    } finally {
+      setFinalizing(false);
+    }
+  }
+
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Atur kelas SD Anda di menu Profil Guru & Kelas sebelum mencetak rapor."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
   }
 
   return (
-    <div className="space-y-4 max-w-5xl">
-      <div className="no-print bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-3 text-sm">
-          <select value={classId} onChange={(e) => setClassId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 font-medium">
-            {classes.map((c) => <option key={c.id} value={c.id}>Kelas {c.name}</option>)}
-          </select>
-          <select value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 font-medium">
-            {students.filter((s) => s.enrollment_id).map((s) => (
-              <option key={s.enrollment_id!} value={s.enrollment_id!}>
-                {s.full_name} ({s.nis || "-"})
-              </option>
-            ))}
+    <div className="space-y-4 w-full">
+      {/* Toolbar */}
+      <div className="no-print bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="h-9 inline-flex items-center rounded-lg bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
+            {activeClass.name} ({activeClass.grade_label})
+          </span>
+          <select
+            value={selectedEnr}
+            onChange={(e) => setSelectedEnr(e.target.value)}
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold min-w-[240px]"
+            disabled={students.length === 0}
+          >
+            {students.length === 0 ? (
+              <option value="">-- Belum Ada Siswa --</option>
+            ) : (
+              students.map((s) => (
+                <option key={s.id} value={s.enrollment_id ?? ""}>
+                  {s.attendance_number ? `${s.attendance_number}. ` : ""}
+                  {s.full_name}
+                </option>
+              ))
+            )}
           </select>
         </div>
-        <div className="flex gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handleFinalize}
-            disabled={!card}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-semibold"
+            type="button"
+            disabled={!card || finalizing}
+            onClick={() => setShowConfirmFinalize(true)}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold disabled:opacity-50"
           >
-            <Lock className="w-4 h-4" /> Finalisasi Snapshot
+            <FileCheck className="w-3.5 h-3.5" />
+            {card?.is_finalized ? "Sudah Difinalisasi" : "Finalisasi Rapor"}
           </button>
           <button
-            onClick={() => window.print()}
+            type="button"
             disabled={!card}
-            className="inline-flex items-center gap-1.5 rounded-md bg-wan-ink text-wan-teal px-4 py-2 text-xs font-semibold"
+            onClick={() => window.print()}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
           >
-            <Printer className="w-4 h-4" /> Cetak / PDF A4
+            <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
         </div>
       </div>
 
       {msg && (
-        <div className="no-print rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs text-emerald-800">
+        <div className="no-print rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
+      {err && (
+        <div className="no-print rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+          {err}
+        </div>
+      )}
 
+      {students.length === 0 && (
+        <EmptyStateBanner
+          title="Belum Ada Peserta Didik untuk Dicetak"
+          description={`Tambahkan peserta didik ke ${activeClass.name} dan isi nilai terlebih dahulu sebelum membuka pratinjau rapor.`}
+          actionLabel="Kelola Data Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {/* Kertas Rapor A4 */}
       {card && (
-        <div className="print-container bg-white rounded-2xl border border-slate-200 p-8 shadow-sm text-sm text-slate-900 space-y-6">
-          {card.is_finalized && (
-            <div className="no-print inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Terfinalisasi ({card.finalized_at})
-            </div>
-          )}
-
-          <div className="text-center border-b-2 border-slate-800 pb-4">
-            <h1 className="text-lg font-bold uppercase">
-              LAPORAN HASIL BELAJAR ({periodType === "TENGAH_SEMESTER" ? "TENGAH SEMESTER" : "AKHIR SEMESTER"})
-            </h1>
-            <div className="font-semibold text-base mt-0.5">{card.school.name}</div>
+        <div className="bg-white rounded-xl border border-wan-line shadow-sm p-8 print:border-0 print:shadow-none print:p-0 text-slate-900 space-y-6">
+          <div className="text-center border-b-2 border-slate-800 pb-3">
+            <h2 className="text-base font-bold uppercase tracking-wide">
+              LAPORAN HASIL BELAJAR (RAPOR AKHIR SEMESTER)
+            </h2>
+            <div className="text-sm font-semibold">{card.school.name}</div>
             <div className="text-xs text-slate-600">
               {card.school.address}, {card.school.city}, {card.school.province}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 text-xs">
-            <div className="flex justify-between"><span>Nama Peserta Didik</span><span className="font-semibold">: {card.student.full_name}</span></div>
-            <div className="flex justify-between"><span>Kelas / Fase</span><span className="font-semibold">: {card.class_name} / Fase {card.phase_code}</span></div>
-            <div className="flex justify-between"><span>NIS / NISN</span><span>: {card.student.nis || "-"} / {card.student.nisn || "-"}</span></div>
-            <div className="flex justify-between"><span>Semester</span><span>: {card.academic_year.semester}</span></div>
-            <div className="flex justify-between"><span>Sekolah</span><span>: {card.school.name}</span></div>
-            <div className="flex justify-between"><span>Tahun Pelajaran</span><span>: {card.academic_year.year_label}</span></div>
+          <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-xs">
+            <div className="flex">
+              <span className="w-32 text-slate-600">Nama Peserta Didik</span>
+              <span className="font-semibold">: {card.student.full_name}</span>
+            </div>
+            <div className="flex">
+              <span className="w-32 text-slate-600">Kelas / Fase</span>
+              <span className="font-semibold">
+                : {card.class_name} ({card.grade_label} · Fase {card.phase_code})
+              </span>
+            </div>
+            <div className="flex">
+              <span className="w-32 text-slate-600">NIS / NISN</span>
+              <span>
+                : {card.student.nis || "-"} / {card.student.nisn || "-"}
+              </span>
+            </div>
+            <div className="flex">
+              <span className="w-32 text-slate-600">Semester</span>
+              <span>
+                : {card.academic_year.semester} (
+                {card.academic_year.semester === 1 ? "Ganjil" : "Genap"})
+              </span>
+            </div>
+            <div className="flex">
+              <span className="w-32 text-slate-600">Sekolah</span>
+              <span>: {card.school.name}</span>
+            </div>
+            <div className="flex">
+              <span className="w-32 text-slate-600">Tahun Ajaran</span>
+              <span>: {card.academic_year.year_label}</span>
+            </div>
           </div>
 
+          {/* A. Intrakurikuler */}
           <div>
-            <h3 className="font-bold text-xs uppercase mb-2">A. Nilai Intrakurikuler</h3>
-            <table className="w-full border-collapse border border-slate-400 text-xs">
+            <h3 className="text-xs font-bold uppercase mb-2 text-slate-800">
+              A. Nilai dan Capaian Kompetensi Intrakurikuler
+            </h3>
+            <table className="w-full border-collapse border border-slate-700 text-xs">
               <thead>
                 <tr className="bg-slate-100">
-                  <th className="border border-slate-400 px-2 py-1.5 w-10">No</th>
-                  <th className="border border-slate-400 px-2 py-1.5 text-left">Mata Pelajaran</th>
-                  <th className="border border-slate-400 px-2 py-1.5 w-20">Nilai Akhir</th>
-                  <th className="border border-slate-400 px-2 py-1.5 text-left">Capaian Kompetensi</th>
+                  <th className="border border-slate-700 px-2 py-1.5 w-8">No</th>
+                  <th className="border border-slate-700 px-2 py-1.5 text-left w-48">
+                    Mata Pelajaran
+                  </th>
+                  <th className="border border-slate-700 px-2 py-1.5 w-20 text-center">
+                    Nilai Akhir
+                  </th>
+                  <th className="border border-slate-700 px-2 py-1.5 text-left">
+                    Capaian Kompetensi
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {card.subjects.map((sub, i) => (
+                {card.subjects.map((sub, idx) => (
                   <tr key={sub.subject_code}>
-                    <td className="border border-slate-400 px-2 py-1.5 text-center">{i + 1}</td>
-                    <td className="border border-slate-400 px-2 py-1.5 font-medium">{sub.subject_name}</td>
-                    <td className="border border-slate-400 px-2 py-1.5 text-center font-bold">
+                    <td className="border border-slate-700 px-2 py-2 text-center">
+                      {idx + 1}
+                    </td>
+                    <td className="border border-slate-700 px-2 py-2 font-medium">
+                      {sub.subject_name}
+                    </td>
+                    <td className="border border-slate-700 px-2 py-2 text-center font-bold">
                       {sub.final_score ?? "-"}
                     </td>
-                    <td className="border border-slate-400 px-2 py-1.5">
+                    <td className="border border-slate-700 px-2 py-2 leading-relaxed">
                       {sub.final_description || "-"}
                     </td>
                   </tr>
@@ -153,189 +252,332 @@ export function RaporViewPage({
             </table>
           </div>
 
-          {periodType === "AKHIR_SEMESTER" && card.p5_assessments.length > 0 && (
-            <div>
-              <h3 className="font-bold text-xs uppercase mb-2">B. Kokurikuler (Projek Penguatan Profil Pelajar Pancasila)</h3>
-              <table className="w-full border-collapse border border-slate-400 text-xs">
+          {/* B. Kokurikuler SD */}
+          <div>
+            <h3 className="text-xs font-bold uppercase mb-2 text-slate-800">
+              B. Laporan Kokurikuler (Dimensi Profil Lulusan)
+            </h3>
+            {card.p5_assessments.length === 0 ? (
+              <div className="border border-slate-400 rounded px-3 py-2 text-xs text-slate-500">
+                Belum ada asesmen kegiatan kokurikuler pada semester ini.
+              </div>
+            ) : (
+              <table className="w-full border-collapse border border-slate-700 text-xs">
                 <thead>
                   <tr className="bg-slate-100">
-                    <th className="border border-slate-400 px-2 py-1.5 text-left">Projek / Dimensi</th>
-                    <th className="border border-slate-400 px-2 py-1.5 w-24">Capaian</th>
-                    <th className="border border-slate-400 px-2 py-1.5 text-left">Catatan</th>
+                    <th className="border border-slate-700 px-2 py-1.5 text-left w-52">
+                      Kegiatan &amp; Tema Kokurikuler
+                    </th>
+                    <th className="border border-slate-700 px-2 py-1.5 text-left w-40">
+                      Dimensi Profil Lulusan
+                    </th>
+                    <th className="border border-slate-700 px-2 py-1.5 text-center w-36">
+                      Capaian
+                    </th>
+                    <th className="border border-slate-700 px-2 py-1.5 text-left">
+                      Deskripsi Perkembangan
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {card.p5_assessments.map((p, i) => (
-                    <tr key={i}>
-                      <td className="border border-slate-400 px-2 py-1.5">
+                  {card.p5_assessments.map((p, idx) => (
+                    <tr key={idx}>
+                      <td className="border border-slate-700 px-2 py-1.5">
                         <div className="font-semibold">{p.project_title}</div>
-                        <div className="text-slate-600">{p.dimension_name} — {p.sub_element_name}</div>
+                        <div className="text-[10px] text-slate-600">{p.theme_name}</div>
                       </td>
-                      <td className="border border-slate-400 px-2 py-1.5 text-center font-bold">{p.achievement_level}</td>
-                      <td className="border border-slate-400 px-2 py-1.5">{p.process_note || "-"}</td>
+                      <td className="border border-slate-700 px-2 py-1.5 font-medium">
+                        {p.dimension_name}
+                      </td>
+                      <td className="border border-slate-700 px-2 py-1.5 text-center font-semibold">
+                        {KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level}
+                      </td>
+                      <td className="border border-slate-700 px-2 py-1.5">
+                        {p.process_note || "-"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-4 text-xs">
-            <div>
-              <h3 className="font-bold uppercase mb-1.5">Ekstrakurikuler</h3>
-              <table className="w-full border-collapse border border-slate-400">
-                <tbody>
-                  {card.extracurriculars.length === 0 ? (
-                    <tr><td className="border border-slate-400 px-2 py-1.5 text-slate-500">Belum ada data ekstrakurikuler</td></tr>
-                  ) : (
-                    card.extracurriculars.map((ex, i) => (
-                      <tr key={i}>
-                        <td className="border border-slate-400 px-2 py-1.5 font-medium">{ex.name}</td>
-                        <td className="border border-slate-400 px-2 py-1.5 w-24">{ex.predicate}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div>
-              <h3 className="font-bold uppercase mb-1.5">Ketidakhadiran</h3>
-              <table className="w-full border-collapse border border-slate-400">
-                <tbody>
-                  <tr><td className="border border-slate-400 px-2 py-1">Sakit</td><td className="border border-slate-400 px-2 py-1 w-24 text-center">{card.sick_days} hari</td></tr>
-                  <tr><td className="border border-slate-400 px-2 py-1">Izin</td><td className="border border-slate-400 px-2 py-1 text-center">{card.permission_days} hari</td></tr>
-                  <tr><td className="border border-slate-400 px-2 py-1">Tanpa Keterangan</td><td className="border border-slate-400 px-2 py-1 text-center">{card.absent_days} hari</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="border border-slate-400 p-3 text-xs">
-            <div className="font-bold mb-1">Catatan Wali Kelas:</div>
-            <p>{card.teacher_note || "-"}</p>
-            {card.promotion_status && (
-              <div className="mt-2 font-semibold">
-                Keputusan: {card.promotion_status.replace("_", " ")} {card.next_grade_label ?? ""}
-              </div>
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-6 pt-6 text-xs text-center">
+          {/* C. Ekstrakurikuler */}
+          <div>
+            <h3 className="text-xs font-bold uppercase mb-2 text-slate-800">
+              C. Ekstrakurikuler
+            </h3>
+            <table className="w-full border-collapse border border-slate-700 text-xs">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-700 px-2 py-1.5 w-8">No</th>
+                  <th className="border border-slate-700 px-2 py-1.5 text-left w-48">
+                    Kegiatan Ekstrakurikuler
+                  </th>
+                  <th className="border border-slate-700 px-2 py-1.5 w-28 text-center">
+                    Predikat
+                  </th>
+                  <th className="border border-slate-700 px-2 py-1.5 text-left">
+                    Keterangan
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {card.extracurriculars.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={4}
+                      className="border border-slate-700 px-2 py-2 text-center text-slate-500"
+                    >
+                      Tidak mengikuti kegiatan ekstrakurikuler tercatat
+                    </td>
+                  </tr>
+                ) : (
+                  card.extracurriculars.map((e, i) => (
+                    <tr key={i}>
+                      <td className="border border-slate-700 px-2 py-1.5 text-center">
+                        {i + 1}
+                      </td>
+                      <td className="border border-slate-700 px-2 py-1.5 font-medium">
+                        {e.name}
+                      </td>
+                      <td className="border border-slate-700 px-2 py-1.5 text-center">
+                        {e.predicate}
+                      </td>
+                      <td className="border border-slate-700 px-2 py-1.5">
+                        {e.description || "-"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* D. Ketidakhadiran & Catatan */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div>
+              <h3 className="text-xs font-bold uppercase mb-2 text-slate-800">
+                D. Ketidakhadiran
+              </h3>
+              <table className="w-full border-collapse border border-slate-700 text-xs">
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-700 px-3 py-1.5">Sakit</td>
+                    <td className="border border-slate-700 px-3 py-1.5 w-28 text-right">
+                      {card.sick_days} hari
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-700 px-3 py-1.5">Izin</td>
+                    <td className="border border-slate-700 px-3 py-1.5 w-28 text-right">
+                      {card.permission_days} hari
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-700 px-3 py-1.5">Tanpa Keterangan</td>
+                    <td className="border border-slate-700 px-3 py-1.5 w-28 text-right">
+                      {card.absent_days} hari
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-bold uppercase mb-2 text-slate-800">
+                E. Catatan Wali Kelas
+              </h3>
+              <div className="border border-slate-700 p-3 text-xs min-h-[78px] leading-relaxed">
+                {card.teacher_note || "Terus tingkatkan semangat belajar dan kedisiplinan."}
+                {card.promotion_status && (
+                  <div className="mt-2 pt-2 border-t border-slate-300 font-bold">
+                    Keputusan: {card.promotion_status.replace(/_/g, " ")}{" "}
+                    {card.next_grade_label || ""}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Tanda Tangan 3 Pihak */}
+          <div className="grid grid-cols-3 gap-6 pt-8 text-xs text-center">
+            <div>
+              <div>Mengetahui,</div>
               <div>Orang Tua / Wali</div>
               <div className="h-16" />
-              <div className="border-t border-slate-500 pt-1">( ............................ )</div>
+              <div className="font-semibold">........................................</div>
             </div>
             <div>
-              <div>Mengetahui, Kepala Sekolah</div>
+              <div>{card.school.city || "Kota"}, Tanggal Pembagian Rapor</div>
+              <div>Wali Kelas / Guru</div>
               <div className="h-16" />
-              <div className="font-bold underline">{card.school.principal_name || "........................"}</div>
-              <div>NIP. {card.school.principal_nip || "-"}</div>
+              <div className="font-bold underline">
+                {card.homeroom_teacher_name || "Guru Kelas"}
+              </div>
+              <div>NIP. {card.homeroom_teacher_nip || "-"}</div>
             </div>
             <div>
-              <div>
-                {card.school.city},{" "}
-                {(periodType === "TENGAH_SEMESTER"
-                  ? card.academic_year.midterm_report_date
-                  : card.academic_year.final_report_date) || "-"}
+              <div>Mengetahui,</div>
+              <div>Kepala Sekolah</div>
+              <div className="h-16" />
+              <div className="font-bold underline">
+                {card.school.principal_name || "Kepala Sekolah"}
               </div>
-              <div>Wali Kelas {card.class_name}</div>
-              <div className="h-12" />
-              <div className="font-bold underline">{card.homeroom_teacher_name || "........................"}</div>
-              <div>NIP. {card.homeroom_teacher_nip || "-"}</div>
+              <div>NIP. {card.school.principal_nip || "-"}</div>
             </div>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={showConfirmFinalize}
+        title="Finalisasi & Kunci Arsip Rapor"
+        message={`Finalisasi rapor untuk "${card?.student.full_name ?? ""}"? Snapshot nilai, kokurikuler, ekskul, dan kehadiran saat ini akan disimpan sebagai arsip resmi pada Buku Induk.`}
+        confirmLabel="Ya, Finalisasi Rapor"
+        tone="primary"
+        busy={finalizing}
+        onConfirm={handleConfirmFinalize}
+        onCancel={() => setShowConfirmFinalize(false)}
+      />
     </div>
   );
 }
 
 export function RekapNilaiPage({
   academicYearId,
-  periodType,
+  activeClass,
+  onNavigate,
 }: {
   academicYearId: string;
-  periodType: PeriodType;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
 }) {
-  const [classes, setClasses] = useState<ClassGroup[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [classId, setClassId] = useState("");
   const [rows, setRows] = useState<ClassRecapRow[]>([]);
+  const classId = activeClass?.id ?? "";
 
   useEffect(() => {
-    Promise.all([api.listClassGroups(academicYearId), api.listSubjects()]).then(
-      ([cg, sb]) => {
-        setClasses(cg);
-        setSubjects(sb);
-        if (!classId && cg[0]) setClassId(cg[0].id);
-      }
-    );
-  }, [academicYearId]);
+    api.listSubjects().then(setSubjects);
+  }, []);
 
   useEffect(() => {
     if (classId) {
-      api.getClassRecap(academicYearId, classId, periodType).then(setRows);
+      api.getClassRecap(academicYearId, classId, "AKHIR_SEMESTER").then(setRows);
+    } else {
+      setRows([]);
     }
-  }, [classId, academicYearId, periodType]);
+  }, [academicYearId, classId]);
+
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Atur kelas SD Anda pada Profil Guru & Kelas terlebih dahulu."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
+  }
 
   return (
-    <div className="space-y-4 max-w-6xl">
-      <div className="no-print bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
-        <select value={classId} onChange={(e) => setClassId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium">
-          {classes.map((c) => <option key={c.id} value={c.id}>Kelas {c.name}</option>)}
-        </select>
-        <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-md bg-wan-ink text-wan-teal px-4 py-2 text-xs font-semibold">
-          <Printer className="w-4 h-4" /> Cetak Rekap Nilai
+    <div className="space-y-4 w-full">
+      <div className="bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div>
+          <h3 className="font-display font-bold text-sm text-wan-ink">
+            Leger &amp; Rekapitulasi Nilai — {activeClass.name} ({activeClass.grade_label})
+          </h3>
+          <p className="text-xs text-wan-slate">
+            Menampilkan seluruh nilai akhir per mata pelajaran, rata-rata kelas, dan peringkat siswa.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="no-print h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-ink text-wan-teal px-4 text-xs font-bold"
+        >
+          <Printer className="w-3.5 h-3.5" /> Cetak Leger
         </button>
       </div>
 
-      <div className="print-container bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-slate-700">
-            <tr>
-              <th className="px-3 py-2.5 text-left">No</th>
-              <th className="px-3 py-2.5 text-left">Nama Siswa</th>
-              {subjects.map((s) => (
-                <th key={s.id} className="px-2 py-2.5 text-center">{s.short_name || s.code}</th>
-              ))}
-              <th className="px-3 py-2.5 text-center">Rata-rata</th>
-              <th className="px-3 py-2.5 text-center">Peringkat</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r, i) => (
-              <tr key={r.student_enrollment_id}>
-                <td className="px-3 py-2">{r.attendance_number ?? i + 1}</td>
-                <td className="px-3 py-2 font-medium">{r.student_name}</td>
+      {rows.length === 0 ? (
+        <EmptyStateBanner
+          title="Belum Ada Siswa atau Nilai pada Kelas Ini"
+          description="Tambahkan peserta didik dan input nilai intrakurikuler terlebih dahulu agar rekapitulasi leger kelas dapat ditampilkan."
+          actionLabel="Input Nilai"
+          targetPage="input_nilai"
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <div className="bg-white rounded-xl border border-wan-line overflow-x-auto shadow-sm">
+          <table className="w-full text-xs">
+            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+              <tr>
+                <th className="px-3 py-3 text-left w-12">No</th>
+                <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
                 {subjects.map((s) => (
-                  <td key={s.id} className="px-2 py-2 text-center">
-                    {r.scores[s.code] ?? "-"}
-                  </td>
+                  <th key={s.id} className="px-2 py-3 text-center font-mono">
+                    {s.short_name || s.code}
+                  </th>
                 ))}
-                <td className="px-3 py-2 text-center font-bold text-wan-tealDeep">{r.average_score}</td>
-                <td className="px-3 py-2 text-center font-semibold">{r.rank}</td>
+                <th className="px-3 py-3 text-center bg-teal-50 text-wan-tealDeep">
+                  Rata-rata
+                </th>
+                <th className="px-3 py-3 text-center bg-teal-50 text-wan-tealDeep">
+                  Peringkat
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-wan-line">
+              {rows.map((r, i) => (
+                <tr key={r.student_enrollment_id} className="hover:bg-wan-mist/20">
+                  <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? i + 1}</td>
+                  <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
+                  {subjects.map((s) => (
+                    <td key={s.id} className="px-2 py-2.5 text-center font-mono">
+                      {r.scores[s.code] ?? "-"}
+                    </td>
+                  ))}
+                  <td className="px-3 py-2.5 text-center font-mono font-bold text-wan-tealDeep">
+                    {Object.keys(r.scores).length > 0 ? r.average_score : "-"}
+                  </td>
+                  <td className="px-3 py-2.5 text-center font-bold">
+                    {r.rank > 0 ? `#${r.rank}` : "-"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
 
-export function BukuIndukPage({ academicYearId }: { academicYearId: string }) {
+export function BukuIndukPage({
+  academicYearId,
+  activeClass,
+  onNavigate,
+}: {
+  academicYearId: string;
+  activeClass: ClassGroup | null;
+  onNavigate: (page: PageId) => void;
+}) {
   const [students, setStudents] = useState<Student[]>([]);
   const [studentId, setStudentId] = useState("");
   const [record, setRecord] = useState<BukuIndukRecord | null>(null);
 
   useEffect(() => {
-    api.listStudents(academicYearId).then((list) => {
-      setStudents(list);
-      if (!studentId && list[0]) setStudentId(list[0].id);
+    api.listStudents(academicYearId, activeClass?.id).then((st) => {
+      setStudents(st);
+      if (st[0]) setStudentId(st[0].id);
+      else {
+        setStudentId("");
+        setRecord(null);
+      }
     });
-  }, [academicYearId]);
+  }, [academicYearId, activeClass?.id]);
 
   useEffect(() => {
     if (studentId) {
@@ -344,52 +586,112 @@ export function BukuIndukPage({ academicYearId }: { academicYearId: string }) {
   }, [studentId]);
 
   return (
-    <div className="space-y-4 max-w-5xl">
-      <div className="no-print bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
-        <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium">
-          {students.map((s) => (
-            <option key={s.id} value={s.id}>{s.full_name} ({s.nis || "-"})</option>
-          ))}
+    <div className="space-y-4 w-full">
+      <div className="bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div>
+          <h3 className="font-display font-bold text-sm text-wan-ink">
+            Buku Induk &amp; Riwayat Rapor Peserta Didik
+          </h3>
+          <p className="text-xs text-wan-slate">
+            Rekam jejak nilai rata-rata, status finalisasi rapor, dan ketidakhadiran lintas
+            semester.
+          </p>
+        </div>
+        <select
+          value={studentId}
+          onChange={(e) => setStudentId(e.target.value)}
+          disabled={students.length === 0}
+          className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold min-w-[260px]"
+        >
+          {students.length === 0 ? (
+            <option value="">-- Belum Ada Siswa --</option>
+          ) : (
+            students.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
+              </option>
+            ))
+          )}
         </select>
-        <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-md bg-wan-ink text-wan-teal px-4 py-2 text-xs font-semibold">
-          <Printer className="w-4 h-4" /> Cetak Buku Induk
-        </button>
       </div>
 
+      {students.length === 0 && (
+        <EmptyStateBanner
+          title="Belum Ada Peserta Didik Terdaftar"
+          description="Tambahkan peserta didik terlebih dahulu pada menu Data Siswa untuk melihat arsip Buku Induknya."
+          actionLabel="Buka Data Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      )}
+
       {record && (
-        <div className="print-container bg-white rounded-2xl border border-slate-200 p-6 space-y-5 text-sm">
-          <h3 className="font-bold text-base border-b pb-2">BUKU INDUK PESERTA DIDIK — {record.student.full_name}</h3>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>NIS / NISN: <strong>{record.student.nis || "-"} / {record.student.nisn || "-"}</strong></div>
-            <div>Jenis Kelamin: <strong>{record.student.gender}</strong></div>
-            <div>TTL: <strong>{record.student.birth_place || "-"}, {record.student.birth_date || "-"}</strong></div>
-            <div>Agama: <strong>{record.student.religion || "-"}</strong></div>
-            <div>Orang Tua: <strong>{record.student.father_name || "-"} / {record.student.mother_name || "-"}</strong></div>
-            <div>Status: <strong>{record.student.status}</strong></div>
+        <div className="bg-white rounded-xl border border-wan-line p-6 space-y-5 shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs pb-4 border-b border-wan-line">
+            <div>
+              <span className="text-wan-slate block">Nama Lengkap</span>
+              <span className="font-bold text-sm text-wan-ink">{record.student.full_name}</span>
+            </div>
+            <div>
+              <span className="text-wan-slate block">NIS / NISN</span>
+              <span className="font-mono font-semibold text-wan-ink">
+                {record.student.nis || "-"} / {record.student.nisn || "-"}
+              </span>
+            </div>
+            <div>
+              <span className="text-wan-slate block">Jenis Kelamin</span>
+              <span className="font-semibold text-wan-ink">
+                {record.student.gender === "L" ? "Laki-laki" : "Perempuan"}
+              </span>
+            </div>
+            <div>
+              <span className="text-wan-slate block">Status Siswa</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+                {record.student.status}
+              </span>
+            </div>
           </div>
 
-          <table className="w-full border-collapse border border-slate-300 text-xs">
-            <thead className="bg-slate-50">
-              <tr>
-                <th className="border border-slate-300 px-3 py-2 text-left">Tahun Ajaran</th>
-                <th className="border border-slate-300 px-3 py-2 text-left">Kelas</th>
-                <th className="border border-slate-300 px-3 py-2 text-center">Rata-rata Nilai</th>
-                <th className="border border-slate-300 px-3 py-2 text-center">S / I / A</th>
-                <th className="border border-slate-300 px-3 py-2 text-center">Arsip Rapor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {record.history.map((h, i) => (
-                <tr key={i}>
-                  <td className="border border-slate-300 px-3 py-2">{h.year_label} - Sem {h.semester}</td>
-                  <td className="border border-slate-300 px-3 py-2">{h.class_name} ({h.grade_label})</td>
-                  <td className="border border-slate-300 px-3 py-2 text-center font-semibold">{h.average_score ?? "-"}</td>
-                  <td className="border border-slate-300 px-3 py-2 text-center">{h.sick_days} / {h.permission_days} / {h.absent_days}</td>
-                  <td className="border border-slate-300 px-3 py-2 text-center">{h.is_finalized ? "Final" : "Draft"}</td>
+          <div className="overflow-x-auto border border-wan-line rounded-xl">
+            <table className="w-full text-xs">
+              <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+                <tr>
+                  <th className="px-4 py-3 text-left">Tahun Ajaran</th>
+                  <th className="px-4 py-3 text-left">Semester</th>
+                  <th className="px-4 py-3 text-left">Kelas</th>
+                  <th className="px-4 py-3 text-center">Rata-rata</th>
+                  <th className="px-4 py-3 text-center">S / I / A</th>
+                  <th className="px-4 py-3 text-left">Arsip Rapor</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-wan-line">
+                {record.history.map((h, i) => (
+                  <tr key={i}>
+                    <td className="px-4 py-3 font-semibold">{h.year_label}</td>
+                    <td className="px-4 py-3">Semester {h.semester}</td>
+                    <td className="px-4 py-3">
+                      {h.class_name} ({h.grade_label})
+                    </td>
+                    <td className="px-4 py-3 text-center font-mono font-bold text-wan-tealDeep">
+                      {h.average_score ?? "-"}
+                    </td>
+                    <td className="px-4 py-3 text-center font-mono">
+                      {h.sick_days} / {h.permission_days} / {h.absent_days}
+                    </td>
+                    <td className="px-4 py-3">
+                      {h.is_finalized ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Difinalisasi
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Draft</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
