@@ -1053,7 +1053,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
 }> = [
   {
     code: "PAI",
-    dapodik_code: "",
+    dapodik_code: "100011070",
     name: "Pendidikan Agama dan Budi Pekerti",
     short_name: "Agama",
     subject_group: "AGAMA",
@@ -1093,7 +1093,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   },
   {
     code: "PJOK",
-    dapodik_code: "",
+    dapodik_code: "500010000",
     name: "Pendidikan Jasmani, Olahraga, dan Kesehatan",
     short_name: "PJOK",
     subject_group: "UMUM",
@@ -1135,6 +1135,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
 
 export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
   const [code, setCode] = useState("");
   const [dapodikCode, setDapodikCode] = useState("");
   const [name, setName] = useState("");
@@ -1153,24 +1154,45 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     load();
   }, []);
 
-  async function handleAdd(e: FormEvent) {
+  function startEditSubject(s: Subject) {
+    setEditingSubject(s);
+    setCode(s.code);
+    setDapodikCode(s.dapodik_code ?? "");
+    setName(s.name);
+    setGroup(s.subject_group || "UMUM");
+    setMsg(null);
+    setErr(null);
+  }
+
+  function cancelEditSubject() {
+    setEditingSubject(null);
+    setCode("");
+    setDapodikCode("");
+    setName("");
+    setGroup("UMUM");
+  }
+
+  async function handleSaveSubject(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
     setErr(null);
     try {
       await api.upsertSubject({
+        id: editingSubject?.id,
         code,
-        dapodik_code: dapodikCode.trim() || undefined,
+        dapodik_code: dapodikCode.trim() || (editingSubject ? null : undefined),
         name,
-        short_name: code.toUpperCase(),
+        short_name: editingSubject?.short_name ?? code.toUpperCase(),
         subject_group: group,
-        sort_order: subjects.length + 1,
-        is_active: true,
+        sort_order: editingSubject?.sort_order ?? subjects.length + 1,
+        is_active: editingSubject?.is_active ?? true,
       });
-      setMsg(`Mata pelajaran "${name}" (${code.toUpperCase()}) berhasil disimpan.`);
-      setCode("");
-      setDapodikCode("");
-      setName("");
+      setMsg(
+        editingSubject
+          ? `Mata pelajaran "${name}" (${code.toUpperCase()}) berhasil diperbarui.`
+          : `Mata pelajaran "${name}" (${code.toUpperCase()}) berhasil disimpan.`
+      );
+      cancelEditSubject();
       await load();
       onRefresh();
     } catch (e) {
@@ -1270,16 +1292,30 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       {/* Form Manual + Panel Template Otomatis Bersebelahan */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         <form
-          onSubmit={handleAdd}
+          onSubmit={handleSaveSubject}
           className={`${
             availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
-          } bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 space-y-3 text-sm`}
+          } bg-white rounded-lg border ${
+            editingSubject ? "border-[#0072BC] ring-1 ring-[#0072BC]/20" : "border-slate-300"
+          } shadow-xs p-3.5 sm:p-4 space-y-3 text-sm`}
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
             <h3 className="font-display font-bold text-sm text-wan-ink">
-              Ketik Mata Pelajaran Sendiri (Custom)
+              {editingSubject
+                ? `Ubah Mata Pelajaran: ${editingSubject.name}`
+                : "Ketik Mata Pelajaran Sendiri (Custom)"}
             </h3>
-            <span className="text-[11px] text-wan-slate">Atau pilih template di samping</span>
+            {editingSubject ? (
+              <button
+                type="button"
+                onClick={cancelEditSubject}
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" /> Batal Edit
+              </button>
+            ) : (
+              <span className="text-[11px] text-wan-slate">Atau pilih template di samping</span>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -1331,7 +1367,15 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 type="submit"
                 className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
               >
-                <Plus className="w-4 h-4" /> Tambah Mapel
+                {editingSubject ? (
+                  <>
+                    <Save className="w-4 h-4" /> Simpan Perubahan
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-4 h-4" /> Tambah Mapel
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -1402,12 +1446,19 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 <th className="px-4 py-3 text-left w-32">Kode Dapodik</th>
                 <th className="px-4 py-3 text-left">Nama Mata Pelajaran</th>
                 <th className="px-4 py-3 text-left w-32">Kelompok</th>
-                <th className="px-4 py-3 text-right w-24">Aksi</th>
+                <th className="px-4 py-3 text-right w-36">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
               {subjects.map((s, idx) => (
-                <tr key={s.id} className="even:bg-slate-50/60 hover:bg-wan-mist/30">
+                <tr
+                  key={s.id}
+                  className={`${
+                    editingSubject?.id === s.id
+                      ? "bg-sky-50/90"
+                      : "even:bg-slate-50/60 hover:bg-wan-mist/30"
+                  }`}
+                >
                   <td className="px-4 py-3 font-mono font-semibold text-slate-700">{idx + 1}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
                   <td className={`px-4 py-3 font-mono ${!s.dapodik_code?.trim() ? "bg-rose-50/75 text-rose-700 font-semibold" : "text-slate-600"}`}>
@@ -1415,7 +1466,15 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   </td>
                   <td className="px-4 py-3 font-semibold text-wan-ink">{s.name}</td>
                   <td className="px-4 py-3 text-wan-slate">{s.subject_group}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                    <button
+                      type="button"
+                      onClick={() => startEditSubject(s)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 font-medium"
+                      title="Edit mata pelajaran"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> Edit
+                    </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(s)}

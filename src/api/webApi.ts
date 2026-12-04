@@ -716,7 +716,11 @@ export const webApi = {
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true });
     if (error) throw new Error(error.message);
-    return sortSubjectsDapodikOrder(data ?? []);
+    const enriched = (data ?? []).map((row) => ({
+      ...row,
+      dapodik_code: row.dapodik_code?.trim() || inferDapodikSubjectCode(row) || null,
+    }));
+    return sortSubjectsDapodikOrder(enriched);
   },
 
   async upsertSubject(input: {

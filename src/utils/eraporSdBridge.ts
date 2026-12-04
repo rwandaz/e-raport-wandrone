@@ -8,11 +8,13 @@ import type {
 import { condenseGrammarSafe } from "./tpGenerator";
 
 export const DAPODIK_SD_SUBJECT_DEFAULTS: Record<string, string> = {
+  PAI: "100011070",
   PPKN: "200010000",
   PBP: "200040000",
   BIND: "300110000",
   MTK: "401000000",
   IPAS: "401900000",
+  PJOK: "500010000",
   SBD: "843020100",
 };
 
@@ -21,11 +23,15 @@ export function inferDapodikSubjectCode(subject: Pick<Subject, "code" | "name" |
   const code = subject.code.toUpperCase();
   if (DAPODIK_SD_SUBJECT_DEFAULTS[code]) return DAPODIK_SD_SUBJECT_DEFAULTS[code];
   const n = subject.name.toLowerCase();
+  if (n.includes("agama") || code === "PAI" || code === "PABP") return "100011070";
   if (n.includes("pancasila") || n.includes("ppkn")) return "200010000";
   if (n.includes("projek")) return "200040000";
   if (n.includes("indonesia")) return "300110000";
   if (n.includes("matematika")) return "401000000";
   if (n.includes("ipas") || (n.includes("alam") && n.includes("sosial"))) return "401900000";
+  if (n.includes("jasmani") || n.includes("pjok") || n.includes("penjas") || n.includes("olahraga")) {
+    return "500010000";
+  }
   if (n.includes("seni")) return "843020100";
   return "";
 }
@@ -43,6 +49,7 @@ export function getDapodikSubjectRank(
 
   if (
     grp === "AGAMA" ||
+    dap === "100011070" ||
     code === "PAI" ||
     code === "PABP" ||
     name.includes("pendidikan agama") ||
@@ -67,6 +74,7 @@ export function getDapodikSubjectRank(
     return 50;
   }
   if (
+    dap === "500010000" ||
     code === "PJOK" ||
     code === "PENJAS" ||
     name.includes("jasmani") ||
