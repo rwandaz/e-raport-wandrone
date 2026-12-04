@@ -4,7 +4,6 @@ export type PageId =
   | "academic_years"
   | "students"
   | "subjects"
-  | "cp_explore"
   | "cp_tp"
   | "input_nilai"
   | "kokurikuler"
@@ -13,6 +12,7 @@ export type PageId =
   | "rapor_semester"
   | "buku_induk"
   | "rekap_nilai"
+  | "erapor_export"
   | "admin_users";
 
 export type PeriodType = "AKHIR_SEMESTER";
@@ -84,6 +84,7 @@ export interface Subject {
   id: string;
   school_id: string;
   code: string;
+  dapodik_code?: string | null;
   name: string;
   short_name?: string | null;
   subject_group: string;
@@ -228,6 +229,10 @@ export interface SubjectGradeRow {
   predicate?: string | null;
   highest_tp_id?: string | null;
   lowest_tp_id?: string | null;
+  optimal_tp_ids: string[];
+  improvement_tp_ids: string[];
+  highest_description?: string | null;
+  lowest_description?: string | null;
   auto_description?: string | null;
   final_description?: string | null;
   is_manual_override: boolean;

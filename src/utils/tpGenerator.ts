@@ -403,7 +403,7 @@ function extractCompetencyAndScope(clause: string): {
  * Memadatkan kalimat secara gramatikal tanpa memotong kata/klausa di tengah jalan.
  * Menghapus keterangan contoh tambahan terlebih dahulu, bukan memotong objek utama.
  */
-function condenseGrammarSafe(sentence: string, maxChars: number): string {
+export function condenseGrammarSafe(sentence: string, maxChars: number): string {
   let cleaned = sentence.trim().replace(/[.;,]+$/, "").trim();
   if (cleaned.length <= maxChars) return cleaned;
 

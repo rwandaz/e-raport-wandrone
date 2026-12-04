@@ -1,13 +1,12 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   BookOpen,
   BookOpenText,
   Check,
-  ChevronDown,
-  ChevronUp,
+  CheckCircle2,
   Download,
   Edit3,
-  FileEdit,
   FileSpreadsheet,
   Lock,
   Plus,
@@ -720,6 +719,29 @@ export function StudentsPage({
     }
   }
 
+  async function handleImportEraporSd() {
+    if (!classGroupId) return;
+    setImporting(true);
+    setErr(null);
+    setMsg(null);
+    setImportResult(null);
+    try {
+      const res = await api.importStudentsFromEraporExcel(academicYearId, classGroupId);
+      if (res) {
+        setImportResult(res);
+        setMsg(
+          `Sinkron siswa dari file e-Rapor SD selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil dimuat.`
+        );
+        await loadAll();
+        onRefresh();
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function confirmDeleteStudent() {
     if (!confirmDelete) return;
     setDeleting(true);
@@ -773,14 +795,23 @@ export function StudentsPage({
             Tambahkan siswa satu per satu atau unggah massal melalui file Excel (.xlsx).
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={importing}
+            onClick={handleImportEraporSd}
+            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-tealDeep bg-teal-50 hover:bg-teal-100 px-3.5 text-xs font-semibold text-wan-tealDeep disabled:opacity-60"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Impor dari File e-Rapor SD</span>
+          </button>
           <button
             type="button"
             onClick={handleDownloadTemplate}
             className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist px-3.5 text-xs font-semibold text-wan-ink"
           >
             <Download className="w-3.5 h-3.5 text-wan-tealDeep" />
-            <span>Unduh Template Excel (.xlsx)</span>
+            <span>Template Excel</span>
           </button>
           <button
             type="button"
@@ -789,7 +820,7 @@ export function StudentsPage({
             className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 text-xs font-semibold disabled:opacity-60"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>{importing ? "Mengimpor..." : "Import Excel Siswa (.xlsx)"}</span>
+            <span>{importing ? "Mengimpor..." : "Import Excel (.xlsx)"}</span>
           </button>
         </div>
       </div>
@@ -971,6 +1002,7 @@ export function StudentsPage({
 export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [code, setCode] = useState("");
+  const [dapodikCode, setDapodikCode] = useState("");
   const [name, setName] = useState("");
   const [group, setGroup] = useState("UMUM");
   const [msg, setMsg] = useState<string | null>(null);
@@ -993,6 +1025,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     try {
       await api.upsertSubject({
         code,
+        dapodik_code: dapodikCode.trim() || undefined,
         name,
         short_name: code.toUpperCase(),
         subject_group: group,
@@ -1001,7 +1034,29 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       });
       setMsg(`Mata pelajaran "${name}" (${code.toUpperCase()}) berhasil disimpan.`);
       setCode("");
+      setDapodikCode("");
       setName("");
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleAddPbpPreset() {
+    setMsg(null);
+    setErr(null);
+    try {
+      await api.upsertSubject({
+        code: "PBP",
+        dapodik_code: "200040000",
+        name: "Pembelajaran Berbasis Projek",
+        short_name: "Projek",
+        subject_group: "PILIHAN",
+        sort_order: subjects.length + 1,
+        is_active: true,
+      });
+      setMsg('Mata pelajaran "Pembelajaran Berbasis Projek" (200040000) berhasil ditambahkan.');
       await load();
       onRefresh();
     } catch (e) {
@@ -1027,6 +1082,10 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     }
   }
 
+  const hasPbp = subjects.some(
+    (s) => s.code.toUpperCase() === "PBP" || s.dapodik_code === "200040000"
+  );
+
   return (
     <div className="space-y-5 w-full">
       {msg && (
@@ -1042,49 +1101,75 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
 
       <form
         onSubmit={handleAdd}
-        className="bg-white rounded border border-wan-line p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end text-sm"
+        className="bg-white rounded border border-wan-line p-5 space-y-3 text-sm"
       >
-        <div className="md:col-span-2">
-          <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Mapel</label>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="MULOK"
-            className="w-full h-10 rounded border border-wan-line px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none"
-            required
-          />
-        </div>
-        <div className="md:col-span-5">
-          <label className="block text-xs font-semibold text-wan-ink mb-1">
-            Nama Mata Pelajaran
-          </label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
-            className="w-full h-10 rounded border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
-            required
-          />
-        </div>
-        <div className="md:col-span-3">
-          <label className="block text-xs font-semibold text-wan-ink mb-1">Kelompok</label>
-          <select
-            value={group}
-            onChange={(e) => setGroup(e.target.value)}
-            className="w-full h-10 rounded border border-wan-line px-3 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Singkat</label>
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="MULOK"
+              className="w-full h-9 rounded border border-wan-line px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none"
+              required
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Dapodik</label>
+            <input
+              value={dapodikCode}
+              onChange={(e) => setDapodikCode(e.target.value)}
+              placeholder="Mis: 200040000"
+              className="w-full h-9 rounded border border-wan-line px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
+            />
+          </div>
+          <div className="md:col-span-4">
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Nama Mata Pelajaran
+            </label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
+              className="w-full h-9 rounded border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+              required
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Kelompok</label>
+            <select
+              value={group}
+              onChange={(e) => setGroup(e.target.value)}
+              className="w-full h-9 rounded border border-wan-line px-2.5 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
+            >
+              <option value="UMUM">UMUM</option>
+              <option value="AGAMA">AGAMA</option>
+              <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
+              <option value="PILIHAN">PILIHAN</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            className="md:col-span-2 h-9 inline-flex items-center justify-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
           >
-            <option value="UMUM">UMUM</option>
-            <option value="AGAMA">AGAMA</option>
-            <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
-            <option value="PILIHAN">PILIHAN</option>
-          </select>
+            <Plus className="w-4 h-4" /> Tambah Mapel
+          </button>
         </div>
-        <button
-          type="submit"
-          className="md:col-span-2 h-10 inline-flex items-center justify-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Tambah Mapel
-        </button>
+
+        {!hasPbp && (
+          <div className="pt-2 border-t border-wan-line flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-wan-slate">
+              Butuh mapel <strong>Pembelajaran Berbasis Projek</strong> sesuai e-Rapor SD 2025.1?
+            </span>
+            <button
+              type="button"
+              onClick={handleAddPbpPreset}
+              className="h-8 inline-flex items-center gap-1.5 rounded border border-wan-tealDeep bg-teal-50 hover:bg-teal-100 text-wan-tealDeep px-3 font-semibold"
+            >
+              <Plus className="w-3.5 h-3.5" /> Tambah Pembelajaran Berbasis Projek (200040000)
+            </button>
+          </div>
+        )}
       </form>
 
       {subjects.length === 0 ? (
@@ -1097,11 +1182,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
           <table className="w-full text-xs">
             <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
               <tr>
-                <th className="px-4 py-3 text-left w-16">No</th>
-                <th className="px-4 py-3 text-left w-28">Kode</th>
+                <th className="px-4 py-3 text-left w-14">No</th>
+                <th className="px-4 py-3 text-left w-24">Kode</th>
+                <th className="px-4 py-3 text-left w-32">Kode Dapodik</th>
                 <th className="px-4 py-3 text-left">Nama Mata Pelajaran</th>
-                <th className="px-4 py-3 text-left w-36">Kelompok</th>
-                <th className="px-4 py-3 text-left w-24">Status</th>
+                <th className="px-4 py-3 text-left w-32">Kelompok</th>
                 <th className="px-4 py-3 text-right w-24">Aksi</th>
               </tr>
             </thead>
@@ -1110,13 +1195,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 <tr key={s.id} className="hover:bg-wan-mist/30">
                   <td className="px-4 py-3 font-mono">{s.sort_order}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
+                  <td className="px-4 py-3 font-mono text-slate-600">
+                    {s.dapodik_code || "-"}
+                  </td>
                   <td className="px-4 py-3 font-semibold text-wan-ink">{s.name}</td>
                   <td className="px-4 py-3 text-wan-slate">{s.subject_group}</td>
-                  <td className="px-4 py-3">
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
-                      {s.is_active ? "Aktif" : "Non-aktif"}
-                    </span>
-                  </td>
                   <td className="px-4 py-3 text-right">
                     <button
                       type="button"
@@ -1151,17 +1234,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
 export function CpTpPage({
   academicYearId,
   activeClass,
-  preselectedSubjectCode,
-  preselectedCpId,
-  onClearPreselect,
   onRefresh,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
-  preselectedSubjectCode?: string | null;
-  preselectedCpId?: string | null;
-  onClearPreselect?: () => void;
   onRefresh: () => void;
   onNavigate: (page: PageId) => void;
 }) {
@@ -1171,12 +1248,17 @@ export function CpTpPage({
   const [grades, setGrades] = useState<GradeLevel[]>([]);
 
   const [activeSubjectId, setActiveSubjectId] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<"LIST" | "COMPOSE" | "CATALOG">("LIST");
+  const [preselectedCpId, setPreselectedCpId] = useState<string | null>(null);
   const [selectedTp, setSelectedTp] = useState<TujuanPembelajaran | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
-  const [builderOpenTick, setBuilderOpenTick] = useState(0);
-  const generatorRef = useRef<HTMLDivElement | null>(null);
 
-  // Manual form
+  // Katalog CP filter (Tab 3)
+  const [catPhaseFilter, setCatPhaseFilter] = useState<string>("ALL");
+  const [catSearch, setCatSearch] = useState("");
+  const [selectedCatCp, setSelectedCatCp] = useState<CapaianPembelajaran | null>(null);
+
+  // Manual 1 TP form
   const [cpId, setCpId] = useState("");
   const [tpCode, setTpCode] = useState("");
   const [desc, setDesc] = useState("");
@@ -1205,25 +1287,17 @@ export function CpTpPage({
     setTps(tList);
     setSubjects(sList);
     setGrades(gList);
-
-    if (preselectedSubjectCode) {
-      const targetSub = sList.find(
-        (s) => s.code.toUpperCase() === preselectedSubjectCode.toUpperCase()
-      );
-      if (targetSub) {
-        setActiveSubjectId(targetSub.id);
-        return;
-      }
-    }
-
     if (!activeSubjectId && sList[0]) {
       setActiveSubjectId(sList[0].id);
+    }
+    if (cList[0] && !selectedCatCp) {
+      setSelectedCatCp(cList[0]);
     }
   }
 
   useEffect(() => {
     load();
-  }, [academicYearId, preselectedSubjectCode]);
+  }, [academicYearId]);
 
   const activeGrade = useMemo(() => {
     if (!grades.length) return null;
@@ -1277,11 +1351,51 @@ export function CpTpPage({
     );
   }, [cps, activeSubject, activeGrade]);
 
-  function handleOpenInteractiveCpBuilder() {
-    setBuilderOpenTick((t) => t + 1);
-    setTimeout(() => {
-      generatorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
+  const filteredCatalogCps = useMemo(() => {
+    const q = catSearch.trim().toLowerCase();
+    return cps.filter((c) => {
+      if (catPhaseFilter !== "ALL" && c.phase_code !== catPhaseFilter) return false;
+      if (q) {
+        const hay = `${c.cp_code} ${c.subject_name} ${c.element_name} ${c.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [cps, catPhaseFilter, catSearch]);
+
+  async function handleDownloadEraporTp() {
+    if (!activeSubject || !activeGrade) return;
+    setErr(null);
+    try {
+      const res = await api.downloadEraporTpExcel({
+        subject: activeSubject,
+        tps: currentSubjectTps,
+        activeGrade,
+      });
+      setMsg(
+        `Format TP e-Rapor SD diunduh: ${res.fileName} (${res.exportedCount} TP${
+          res.truncatedCount > 0 ? `, ${res.truncatedCount} dipadatkan ≤100 kar` : ""
+        }).`
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function handleUseCatalogCp(cp: CapaianPembelajaran) {
+    const codeUpper = cp.subject_code.toUpperCase();
+    const matchedSub = subjects.find(
+      (s) =>
+        s.code.toUpperCase() === codeUpper ||
+        (s.code.toUpperCase() === "SBD" && codeUpper.startsWith("SBD")) ||
+        s.name.toLowerCase().includes(cp.subject_name.toLowerCase()) ||
+        cp.subject_name.toLowerCase().includes(s.name.toLowerCase())
+    );
+    if (matchedSub) {
+      setActiveSubjectId(matchedSub.id);
+    }
+    setPreselectedCpId(cp.id);
+    setActiveTab("COMPOSE");
   }
 
   async function handleAddManualTp(e: FormEvent) {
@@ -1301,6 +1415,7 @@ export function CpTpPage({
       });
       setTpCode("");
       setDesc("");
+      setShowManualForm(false);
       setMsg(`TP manual berhasil ditambahkan ke ${activeSubject.name}.`);
       await load();
       onRefresh();
@@ -1363,7 +1478,7 @@ export function CpTpPage({
     return (
       <EmptyStateBanner
         title="Belum Ada Mata Pelajaran Aktif"
-        description="Tambahkan mata pelajaran terlebih dahulu agar Anda dapat menyusun Tujuan Pembelajaran per mata pelajaran."
+        description="Tambahkan mata pelajaran terlebih dahulu agar Anda dapat menyusun Tujuan Pembelajaran."
         actionLabel="Atur Mata Pelajaran"
         targetPage="subjects"
         onNavigate={onNavigate}
@@ -1383,80 +1498,83 @@ export function CpTpPage({
     selectedTp?.cp_id ? cps.find((c) => c.id === selectedTp.cp_id) ?? null : null;
 
   return (
-    <div className="space-y-5 w-full">
-      {/* Header Auto-Detected Class & Action Buttons Flat */}
-      <div className="bg-white rounded border border-wan-line p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 className="font-display font-bold text-base text-wan-ink">
-            Tujuan Pembelajaran (TP) Terintegrasi per Mata Pelajaran
-          </h3>
-          <p className="text-xs text-wan-slate mt-0.5">
-            Klik baris TP untuk melihat kalimat TP beserta <strong>CP asalnya</strong>, atau susun
-            CP baru secara step-by-step.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-4 w-full">
+      {/* Bar Kontrol Tunggal: Dropdown Mapel + Badge Kelas/Fase + 3 Tab Atas */}
+      <div className="bg-white rounded border border-wan-line p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+            <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
+            <label className="text-xs font-bold text-wan-ink shrink-0">Mata Pelajaran:</label>
+            <select
+              value={activeSubject.id}
+              onChange={(e) => {
+                setActiveSubjectId(e.target.value);
+                setPreselectedCpId(null);
+                setEditingId(null);
+                setCpId("");
+              }}
+              className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink min-w-[260px] flex-1 sm:flex-none"
+            >
+              {subjects.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name} ({tpCountBySubject.get(sub.id) ?? 0} TP)
+                </option>
+              ))}
+            </select>
+          </div>
+
           <span className="h-9 inline-flex items-center rounded bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
-            {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
+            Otomatis: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
             {activeGrade.phase_code})
           </span>
-          <button
-            type="button"
-            onClick={() => onNavigate("cp_explore")}
-            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 text-xs font-semibold text-wan-ink"
-          >
-            <BookOpenText className="w-3.5 h-3.5 text-wan-tealDeep" />
-            <span>Eksplorasi CP</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenInteractiveCpBuilder}
-            className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-3.5 text-xs font-bold transition-colors"
-          >
-            <FileEdit className="w-3.5 h-3.5" />
-            <span>Buat CP Interaktif</span>
-          </button>
         </div>
-      </div>
 
-      {/* Tab Mata Pelajaran */}
-      <div className="bg-white rounded border border-wan-line p-2 overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          {subjects.map((sub) => {
-            const active = sub.id === activeSubject.id;
-            const count = tpCountBySubject.get(sub.id) ?? 0;
-            return (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => {
-                  setActiveSubjectId(sub.id);
-                  setEditingId(null);
-                  setCpId("");
-                  onClearPreselect?.();
-                }}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded text-xs font-semibold transition-colors ${
-                  active
-                    ? "bg-wan-ink text-wan-teal"
-                    : "text-wan-slate hover:bg-wan-mist hover:text-wan-ink"
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>{sub.name}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
-                    active
-                      ? "bg-wan-teal text-wan-ink"
-                      : count > 0
-                      ? "bg-teal-50 text-wan-tealDeep"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+        {/* 3 Tab Atas Satu Arah */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-wan-line text-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab("LIST")}
+            className={`h-9 inline-flex items-center gap-2 px-4 rounded font-semibold transition-colors ${
+              activeTab === "LIST"
+                ? "bg-wan-ink text-wan-teal"
+                : "bg-wan-mist text-wan-slate hover:text-wan-ink"
+            }`}
+          >
+            <span>Daftar TP Tersimpan</span>
+            <span
+              className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                activeTab === "LIST" ? "bg-wan-teal text-wan-ink" : "bg-white text-wan-ink"
+              }`}
+            >
+              {currentSubjectTps.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("COMPOSE")}
+            className={`h-9 inline-flex items-center gap-1.5 px-4 rounded font-semibold transition-colors ${
+              activeTab === "COMPOSE"
+                ? "bg-wan-ink text-wan-teal"
+                : "bg-wan-mist text-wan-slate hover:text-wan-ink"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Susun TP dari CP</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("CATALOG")}
+            className={`h-9 inline-flex items-center gap-1.5 px-4 rounded font-semibold transition-colors ${
+              activeTab === "CATALOG"
+                ? "bg-wan-ink text-wan-teal"
+                : "bg-wan-mist text-wan-slate hover:text-wan-ink"
+            }`}
+          >
+            <BookOpenText className="w-3.5 h-3.5" />
+            <span>Eksplorasi Katalog CP ({cps.length})</span>
+          </button>
         </div>
       </div>
 
@@ -1471,303 +1589,445 @@ export function CpTpPage({
         </div>
       )}
 
-      {/* Tabel Multi-Kolom TP Tersimpan + Panel Detail Klik (TP vs CP Asal) */}
-      <div className="bg-white rounded border border-wan-line overflow-hidden">
-        <div className="px-5 py-3 border-b border-wan-line bg-wan-mist/60 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-wan-tealDeep" />
-            <h4 className="font-display font-bold text-sm text-wan-ink">
-              TP Tersimpan — {activeSubject.name} ({activeGrade.label} · Fase{" "}
-              {activeGrade.phase_code})
-            </h4>
-          </div>
-          <span className="text-xs font-mono text-wan-slate">
-            {currentSubjectTps.length} TP · Klik baris untuk detail TP &amp; CP asal
-          </span>
-        </div>
-
-        {currentSubjectTps.length === 0 ? (
-          <div className="p-5">
-            <EmptyStateBanner
-              tone="info"
-              title={`Belum Ada TP untuk ${activeSubject.name}`}
-              description={`Gunakan Generator TP di bawah atau klik "Buat CP Interaktif" untuk menyusun Tujuan Pembelajaran sesuai kaidah bahasa Indonesia.`}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-wan-line">
-            {/* Kolom Kiri: Tabel TP Multi-Kolom */}
-            <div className="lg:col-span-7 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-wan-mist/50 text-wan-slate border-b border-wan-line">
-                  <tr>
-                    <th className="px-3.5 py-2.5 text-left w-32">Kode TP</th>
-                    <th className="px-2.5 py-2.5 text-center w-20">Sem</th>
-                    <th className="px-3 py-2.5 text-left">Rumusan Tujuan Pembelajaran</th>
-                    <th className="px-3 py-2.5 text-left w-32">Dasar CP</th>
-                    <th className="px-3 py-2.5 text-right w-20">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-wan-line">
-                  {currentSubjectTps.map((tp) => {
-                    const isSelected = selectedTp?.id === tp.id;
-                    const isEditing = editingId === tp.id;
-                    return (
-                      <tr
-                        key={tp.id}
-                        onClick={() => {
-                          if (!isEditing) setSelectedTp(tp);
-                        }}
-                        className={`cursor-pointer transition-colors align-top ${
-                          isSelected ? "bg-teal-50/70" : "hover:bg-wan-mist/40"
-                        }`}
-                      >
-                        <td className="px-3.5 py-3 font-mono font-bold text-wan-ink whitespace-nowrap">
-                          {isEditing ? (
-                            <input
-                              value={editCode}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => setEditCode(e.target.value)}
-                              className="w-28 h-8 rounded border border-wan-tealDeep px-2 text-xs font-mono"
-                            />
-                          ) : (
-                            tp.tp_code
-                          )}
-                        </td>
-                        <td className="px-2.5 py-3 text-center">
-                          {isEditing ? (
-                            <select
-                              value={editSemester}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => setEditSemester(Number(e.target.value))}
-                              className="h-8 rounded border border-wan-tealDeep px-1.5 text-xs bg-white"
-                            >
-                              <option value={1}>Sem 1</option>
-                              <option value={2}>Sem 2</option>
-                            </select>
-                          ) : (
-                            <span className="rounded bg-wan-mist border border-wan-line px-2 py-0.5 text-[11px] font-mono">
-                              S{tp.target_semester}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-wan-ink leading-relaxed">
-                          {isEditing ? (
-                            <textarea
-                              value={editDesc}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => setEditDesc(e.target.value)}
-                              rows={3}
-                              className="w-full rounded border border-wan-tealDeep px-2.5 py-1.5 text-xs"
-                            />
-                          ) : (
-                            <div className="line-clamp-2">{tp.description}</div>
-                          )}
-                        </td>
-                        <td className="px-3 py-3">
-                          {tp.cp_code ? (
-                            <span className="inline-block font-mono text-[10px] font-semibold text-wan-tealDeep bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
-                              {tp.cp_code}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">Manual / Kustom</span>
-                          )}
-                        </td>
-                        <td
-                          className="px-3 py-3 text-right whitespace-nowrap space-x-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {isEditing ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={savingEdit}
-                                onClick={() => saveEditTp(tp)}
-                                className="p-1.5 rounded bg-wan-teal text-wan-ink"
-                                title="Simpan"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingId(null)}
-                                className="p-1.5 rounded border border-wan-line text-slate-600"
-                                title="Batal"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => startEditTp(tp)}
-                                className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600"
-                                title="Edit kalimat TP"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteTp(tp)}
-                                className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
-                                title="Hapus TP"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+      {/* TAB 1: DAFTAR TP TERSIMPAN */}
+      {activeTab === "LIST" && (
+        <div className="space-y-4">
+          <div className="bg-white rounded border border-wan-line overflow-hidden">
+            <div className="px-4 py-3 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-wan-ink">
+                TP Aktif — {activeSubject.name} ({currentSubjectTps.length} TP)
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setShowManualForm((v) => !v)}
+                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink"
+                >
+                  <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("COMPOSE")}
+                  className="h-8 inline-flex items-center gap-1 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-3 font-bold"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
+                </button>
+                <button
+                  type="button"
+                  disabled={currentSubjectTps.length === 0}
+                  onClick={handleDownloadEraporTp}
+                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-tealDeep bg-teal-50 hover:bg-teal-100 text-wan-tealDeep px-3 font-semibold disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" /> Unduh Format TP e-Rapor SD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("input_nilai")}
+                  className="h-8 inline-flex items-center gap-1 rounded bg-wan-ink hover:bg-slate-800 text-wan-teal px-3 font-semibold"
+                >
+                  <span>Input Nilai</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
-            {/* Kolom Kanan: Inspeksi TP Terpilih + CP Asalnya */}
-            <div className="lg:col-span-5 bg-wan-mist/30 p-5 space-y-4">
-              {selectedTp ? (
-                <>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold bg-wan-ink text-wan-teal px-2.5 py-1 rounded">
-                        {selectedTp.tp_code}
-                      </span>
-                      <span className="text-[11px] font-semibold text-wan-slate">
-                        Semester {selectedTp.target_semester} · {activeGrade.label}
-                      </span>
-                    </div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-wan-slate pt-1">
-                      Rumusan Tujuan Pembelajaran Lengkap:
-                    </div>
-                    <div className="rounded border border-wan-line bg-white p-3.5 text-xs text-wan-ink leading-relaxed font-medium">
-                      {selectedTp.description}
-                    </div>
-                  </div>
+            {showManualForm && (
+              <form
+                onSubmit={handleAddManualTp}
+                className="p-4 border-b border-wan-line bg-wan-mist/30 space-y-2.5 text-xs"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  <select
+                    value={targetSemester}
+                    onChange={(e) => setTargetSemester(Number(e.target.value))}
+                    className="h-9 rounded border border-wan-line px-3 bg-white"
+                  >
+                    <option value={1}>Semester 1</option>
+                    <option value={2}>Semester 2</option>
+                  </select>
+                  <select
+                    value={cpId}
+                    onChange={(e) => setCpId(e.target.value)}
+                    className="h-9 rounded border border-wan-line px-3 bg-white"
+                  >
+                    <option value="">(Opsional) Kaitkan CP Asal</option>
+                    {subjectCpsForManual.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.cp_code} - {c.element_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={tpCode}
+                    onChange={(e) => setTpCode(e.target.value)}
+                    placeholder={`Kode TP, mis: TP.${activeSubject.code}.${activeGrade.grade_number}.1`}
+                    className="h-9 rounded border border-wan-line px-3 font-mono bg-white"
+                    required
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    value={desc}
+                    onChange={(e) => setDesc(e.target.value)}
+                    placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap e-Rapor SD)..."
+                    className="flex-1 h-9 rounded border border-wan-line px-3 bg-white"
+                    required
+                  />
+                  <span className="h-9 inline-flex items-center font-mono text-[11px] text-wan-slate px-2">
+                    {desc.length}/100 kar
+                  </span>
+                  <button
+                    type="submit"
+                    className="h-9 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 font-bold"
+                  >
+                    Simpan
+                  </button>
+                </div>
+              </form>
+            )}
 
-                  <div className="space-y-1.5 pt-2 border-t border-wan-line">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-wan-tealDeep">
-                      Dasar Capaian Pembelajaran (CP Asal):
-                    </div>
-                    {selectedTp.cp_code || inspectedSourceCp ? (
-                      <div className="rounded border border-teal-200 bg-teal-50/60 p-3.5 space-y-1.5 text-xs">
+            {currentSubjectTps.length === 0 ? (
+              <div className="p-5">
+                <EmptyStateBanner
+                  tone="info"
+                  title={`Belum Ada TP untuk ${activeSubject.name}`}
+                  description={`Klik tab "Susun TP dari CP" untuk membuat Tujuan Pembelajaran otomatis (≤ 100 karakter) dari Capaian Pembelajaran Fase ${activeGrade.phase_code}.`}
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-wan-line">
+                <div className="lg:col-span-7 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-wan-mist/50 text-wan-slate border-b border-wan-line">
+                      <tr>
+                        <th className="px-3.5 py-2.5 text-left w-32">Kode &amp; Sem</th>
+                        <th className="px-3 py-2.5 text-left">Rumusan TP</th>
+                        <th className="px-3 py-2.5 text-left w-28">Dasar CP</th>
+                        <th className="px-3 py-2.5 text-right w-20">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-wan-line">
+                      {currentSubjectTps.map((tp) => {
+                        const isSelected = selectedTp?.id === tp.id;
+                        const isEditing = editingId === tp.id;
+                        const len = isEditing ? editDesc.length : tp.description.length;
+                        return (
+                          <tr
+                            key={tp.id}
+                            onClick={() => {
+                              if (!isEditing) setSelectedTp(tp);
+                            }}
+                            className={`cursor-pointer transition-colors align-top ${
+                              isSelected ? "bg-teal-50/70" : "hover:bg-wan-mist/40"
+                            }`}
+                          >
+                            <td className="px-3.5 py-3 space-y-1">
+                              {isEditing ? (
+                                <>
+                                  <input
+                                    value={editCode}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => setEditCode(e.target.value)}
+                                    className="w-28 h-7 rounded border border-wan-tealDeep px-2 font-mono text-[11px]"
+                                  />
+                                  <select
+                                    value={editSemester}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => setEditSemester(Number(e.target.value))}
+                                    className="w-28 h-7 rounded border border-wan-tealDeep px-1.5 text-[11px] bg-white"
+                                  >
+                                    <option value={1}>Sem 1</option>
+                                    <option value={2}>Sem 2</option>
+                                  </select>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="font-mono font-bold text-wan-ink">
+                                    {tp.tp_code}
+                                  </div>
+                                  <span className="inline-block rounded bg-wan-mist border border-wan-line px-1.5 py-0.5 text-[10px] font-mono">
+                                    Sem {tp.target_semester}
+                                  </span>
+                                </>
+                              )}
+                            </td>
+                            <td className="px-3 py-3 text-wan-ink leading-relaxed">
+                              {isEditing ? (
+                                <textarea
+                                  value={editDesc}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setEditDesc(e.target.value)}
+                                  rows={3}
+                                  className="w-full rounded border border-wan-tealDeep px-2.5 py-1.5 text-xs"
+                                />
+                              ) : (
+                                <>
+                                  <div className="line-clamp-2">{tp.description}</div>
+                                  <div
+                                    className={`text-[10px] font-mono mt-1 ${
+                                      len <= 100 ? "text-emerald-700" : "text-amber-700"
+                                    }`}
+                                  >
+                                    {len}/100 kar {len <= 100 ? "· Siap e-Rapor SD" : "· >100 kar"}
+                                  </div>
+                                </>
+                              )}
+                            </td>
+                            <td className="px-3 py-3">
+                              {tp.cp_code ? (
+                                <span className="inline-block font-mono text-[10px] font-semibold text-wan-tealDeep bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                                  {tp.cp_code}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">Mandiri</span>
+                              )}
+                            </td>
+                            <td
+                              className="px-3 py-3 text-right whitespace-nowrap space-x-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {isEditing ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={savingEdit}
+                                    onClick={() => saveEditTp(tp)}
+                                    className="p-1.5 rounded bg-wan-teal text-wan-ink"
+                                    title="Simpan"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingId(null)}
+                                    className="p-1.5 rounded border border-wan-line text-slate-600"
+                                    title="Batal"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditTp(tp)}
+                                    className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600"
+                                    title="Edit kalimat TP"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteTp(tp)}
+                                    className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                    title="Hapus TP"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Panel Kanan Detail Klik: TP Lengkap + CP Asal */}
+                <div className="lg:col-span-5 bg-wan-mist/30 p-5 space-y-4">
+                  {selectedTp ? (
+                    <>
+                      <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-wan-ink">
-                            {selectedTp.cp_code || inspectedSourceCp?.cp_code}
+                          <span className="font-mono text-xs font-bold bg-wan-ink text-wan-teal px-2.5 py-1 rounded">
+                            {selectedTp.tp_code}
                           </span>
-                          <span className="text-[11px] font-semibold text-wan-tealDeep">
-                            Elemen: {selectedTp.cp_element || inspectedSourceCp?.element_name}
+                          <span className="text-[11px] font-semibold text-wan-slate">
+                            Semester {selectedTp.target_semester} · {selectedTp.description.length} kar
                           </span>
                         </div>
-                        <p className="text-wan-ink/90 leading-relaxed">
-                          {selectedTp.cp_description || inspectedSourceCp?.description}
-                        </p>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-wan-slate pt-1">
+                          Rumusan Tujuan Pembelajaran Lengkap:
+                        </div>
+                        <div className="rounded border border-wan-line bg-white p-3.5 text-xs text-wan-ink leading-relaxed font-medium">
+                          {selectedTp.description}
+                        </div>
                       </div>
-                    ) : (
-                      <div className="rounded border border-wan-line bg-white p-3.5 text-xs text-wan-slate">
-                        TP ini dibuat dari <strong>CP Interaktif Kustom / Input Manual</strong>.
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="text-xs text-wan-slate text-center py-8">
-                  Klik salah satu baris TP di sebelah kiri untuk menampilkan rumusan lengkap dan
-                  naskah CP asalnya.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
 
-      {/* TP Generator + Pembuat CP Interaktif */}
-      <div ref={generatorRef}>
+                      <div className="space-y-1.5 pt-2 border-t border-wan-line">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-wan-tealDeep">
+                          Dasar Capaian Pembelajaran (CP Asal):
+                        </div>
+                        {selectedTp.cp_code || inspectedSourceCp ? (
+                          <div className="rounded border border-teal-200 bg-teal-50/60 p-3.5 space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-bold text-wan-ink">
+                                {selectedTp.cp_code || inspectedSourceCp?.cp_code}
+                              </span>
+                              <span className="text-[11px] font-semibold text-wan-tealDeep">
+                                Elemen: {selectedTp.cp_element || inspectedSourceCp?.element_name}
+                              </span>
+                            </div>
+                            <p className="text-wan-ink/90 leading-relaxed">
+                              {selectedTp.cp_description || inspectedSourceCp?.description}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="rounded border border-wan-line bg-white p-3.5 text-xs text-wan-slate">
+                            TP ini dibuat dari <strong>CP Mandiri / Input Cepat</strong>.
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-xs text-wan-slate text-center py-8">
+                      Klik baris TP di sebelah kiri untuk menampilkan detail beserta CP asalnya.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: SUSUN TP DARI CP (SATU ARAH KE TAB 1) */}
+      {activeTab === "COMPOSE" && (
         <TpGeneratorPanel
           academicYearId={academicYearId}
           subject={activeSubject}
           activeGrade={activeGrade}
           cps={cps}
           preselectedCpId={preselectedCpId}
-          forceBuilderOpenTick={builderOpenTick}
           onSaved={async () => {
             await load();
             onRefresh();
+            setPreselectedCpId(null);
+            setActiveTab("LIST");
+            setMsg(`Tujuan Pembelajaran untuk ${activeSubject.name} berhasil disimpan.`);
           }}
         />
-      </div>
+      )}
 
-      {/* Tambah Manual 1 TP */}
-      <div className="bg-white rounded border border-wan-line overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowManualForm((v) => !v)}
-          className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-wan-mist/50 transition-colors"
-        >
-          <span className="text-xs font-semibold text-wan-ink">
-            + Tambah 1 Tujuan Pembelajaran Manual ({activeSubject.name} · {activeGrade.label})
-          </span>
-          {showManualForm ? (
-            <ChevronUp className="w-4 h-4 text-wan-slate" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-wan-slate" />
-          )}
-        </button>
-        {showManualForm && (
-          <form onSubmit={handleAddManualTp} className="p-5 pt-2 border-t border-wan-line space-y-3 text-sm">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <select
-                value={targetSemester}
-                onChange={(e) => setTargetSemester(Number(e.target.value))}
-                className="h-9 rounded border border-wan-line px-3 text-xs bg-white"
-              >
-                <option value={1}>Semester 1</option>
-                <option value={2}>Semester 2</option>
-              </select>
-              <select
-                value={cpId}
-                onChange={(e) => setCpId(e.target.value)}
-                className="h-9 rounded border border-wan-line px-3 text-xs bg-white"
-              >
-                <option value="">(Opsional) Kaitkan ke CP Induk</option>
-                {subjectCpsForManual.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.cp_code} - {c.element_name}
-                  </option>
-                ))}
-              </select>
+      {/* TAB 3: EKSPLORASI KATALOG CP (SATU ARAH KE TAB 2) */}
+      {activeTab === "CATALOG" && (
+        <div className="space-y-4">
+          <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center gap-3 text-xs">
+            <div className="flex items-center gap-1 bg-wan-mist p-1 rounded border border-wan-line">
+              {[
+                { val: "ALL", label: "Semua Fase" },
+                { val: "A", label: "Fase A (1–2)" },
+                { val: "B", label: "Fase B (3–4)" },
+                { val: "C", label: "Fase C (5–6)" },
+              ].map((ph) => (
+                <button
+                  key={ph.val}
+                  type="button"
+                  onClick={() => setCatPhaseFilter(ph.val)}
+                  className={`px-3 py-1.5 rounded font-semibold transition-colors ${
+                    catPhaseFilter === ph.val
+                      ? "bg-wan-ink text-wan-teal"
+                      : "text-wan-slate hover:text-wan-ink"
+                  }`}
+                >
+                  {ph.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                value={tpCode}
-                onChange={(e) => setTpCode(e.target.value)}
-                placeholder={`Kode TP, mis: TP.${activeSubject.code}.${activeGrade.grade_number}.1`}
-                className="h-9 rounded border border-wan-line px-3 font-mono text-xs"
-                required
+                value={catSearch}
+                onChange={(e) => setCatSearch(e.target.value)}
+                placeholder="Cari kode CP, mapel, elemen, atau topik..."
+                className="w-full h-9 rounded border border-wan-line pl-8 pr-3 focus:border-wan-tealDeep focus:outline-none"
               />
             </div>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input
-                value={desc}
-                onChange={(e) => setDesc(e.target.value)}
-                placeholder="Deskripsi Tujuan Pembelajaran..."
-                className="flex-1 h-9 rounded border border-wan-line px-3 text-xs"
-                required
-              />
-              <button
-                type="submit"
-                className="h-9 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 text-xs font-bold"
-              >
-                Simpan TP Manual
-              </button>
+            <span className="font-mono text-wan-slate">{filteredCatalogCps.length} CP</span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-7 bg-white rounded border border-wan-line overflow-hidden">
+              <div className="max-h-[520px] overflow-y-auto main-scroll divide-y divide-wan-line">
+                {filteredCatalogCps.map((cp) => {
+                  const active = selectedCatCp?.id === cp.id;
+                  return (
+                    <button
+                      key={cp.id}
+                      type="button"
+                      onClick={() => setSelectedCatCp(cp)}
+                      className={`w-full text-left p-4 transition-colors block ${
+                        active
+                          ? "bg-teal-50/70 border-l-4 border-l-wan-tealDeep"
+                          : "hover:bg-wan-mist/40"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-mono text-[11px] font-bold bg-wan-mist border border-wan-line px-2 py-0.5 rounded">
+                          {cp.cp_code}
+                        </span>
+                        <span className="text-[11px] font-semibold text-wan-tealDeep">
+                          Fase {cp.phase_code} · {cp.subject_name}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-wan-ink">
+                        Elemen: {cp.element_name}
+                      </div>
+                      <p className="text-xs text-wan-slate line-clamp-2 mt-1">
+                        {cp.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </form>
-        )}
-      </div>
+
+            <div className="lg:col-span-5 bg-white rounded border border-wan-line p-5 space-y-4">
+              {selectedCatCp ? (
+                <>
+                  <div className="border-b border-wan-line pb-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold bg-wan-ink text-wan-teal px-2.5 py-1 rounded">
+                        {selectedCatCp.cp_code}
+                      </span>
+                      <span className="text-[11px] font-mono text-wan-slate">
+                        {selectedCatCp.regulation_code || "Kurikulum Merdeka SD"}
+                      </span>
+                    </div>
+                    <h4 className="font-display font-bold text-base text-wan-ink">
+                      {selectedCatCp.subject_name} — Fase {selectedCatCp.phase_code}
+                    </h4>
+                    <div className="text-xs font-semibold text-wan-tealDeep">
+                      Elemen: {selectedCatCp.element_name}
+                    </div>
+                  </div>
+                  <div className="rounded border border-wan-line bg-wan-mist/40 p-3.5 text-xs text-wan-ink leading-relaxed">
+                    {selectedCatCp.description}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleUseCatalogCp(selectedCatCp)}
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink text-xs font-bold"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Gunakan CP Ini ke Susun TP →</span>
+                  </button>
+                </>
+              ) : (
+                <div className="text-xs text-wan-slate text-center py-8">
+                  Klik salah satu CP untuk membaca naskah lengkapnya.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmDeleteTp)}
         title="Hapus Tujuan Pembelajaran"
-        message={`Yakin ingin menghapus TP "${confirmDeleteTp?.tp_code ?? ""}"? Nilai siswa yang merujuk TP ini akan melepas kaitannya secara aman.`}
+        message={`Yakin ingin menghapus TP "${confirmDeleteTp?.tp_code ?? ""}"?`}
         confirmLabel="Ya, Hapus TP"
         tone="danger"
         busy={deletingTp}

@@ -4,8 +4,8 @@ import { api } from "./api/webApi";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { Layout } from "./components/Layout";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
-import { CpExplorerPage } from "./pages/CpExplorerPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { EraporExportPage } from "./pages/EraporExportPage";
 import {
   EkstrakurikulerPage,
   KehadiranNotesPage,
@@ -33,8 +33,6 @@ export function App() {
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [activeYearId, setActiveYearId] = useState<string>("");
   const [activeClass, setActiveClass] = useState<ClassGroup | null>(null);
-  const [preselectSubCode, setPreselectSubCode] = useState<string | null>(null);
-  const [preselectCpId, setPreselectCpId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
@@ -261,29 +259,18 @@ export function App() {
               />
             )}
             {activePage === "subjects" && <SubjectsPage onRefresh={refresh} />}
-            {activePage === "cp_explore" && (
-              <CpExplorerPage
-                academicYearId={activeYearId}
-                activeClass={activeClass}
-                onNavigate={setActivePage}
-                onNavigateToTp={(subjectCode, cpId) => {
-                  setPreselectSubCode(subjectCode);
-                  setPreselectCpId(cpId);
-                  setActivePage("cp_tp");
-                }}
-              />
-            )}
             {activePage === "cp_tp" && (
               <CpTpPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
-                preselectedSubjectCode={preselectSubCode}
-                preselectedCpId={preselectCpId}
-                onClearPreselect={() => {
-                  setPreselectSubCode(null);
-                  setPreselectCpId(null);
-                }}
                 onRefresh={refresh}
+                onNavigate={setActivePage}
+              />
+            )}
+            {activePage === "erapor_export" && (
+              <EraporExportPage
+                academicYearId={activeYearId}
+                activeClass={activeClass}
                 onNavigate={setActivePage}
               />
             )}

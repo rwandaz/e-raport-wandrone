@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Info, KeyRound, Power, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { KeyRound, Power, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import type { AdminUserRecord } from "../types";
@@ -153,15 +153,6 @@ export function AdminUsersPage() {
             <div className="font-display font-bold text-lg text-wan-tealDeep">{activeCount}</div>
           </div>
         </div>
-      </div>
-
-      <div className="rounded bg-sky-50 border border-sky-200 px-4 py-3 flex items-center gap-3 text-xs text-sky-900">
-        <Info className="w-4 h-4 text-sky-700 shrink-0" />
-        <span>
-          <strong>Pendaftaran Mandiri:</strong> Penambahan akun baru oleh admin dinonaktifkan.
-          Setiap guru membuat akunnya sendiri melalui tab <strong>Daftar Akun Guru</strong> pada
-          halaman login.
-        </span>
       </div>
 
       {msg && (

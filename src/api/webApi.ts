@@ -26,6 +26,11 @@ import type {
   TujuanPembelajaran,
   UserSession,
 } from "../types";
+import {
+  buildEraporTpExcel,
+  DAPODIK_SD_SUBJECT_DEFAULTS,
+  parseStudentsFromEraporExcel,
+} from "../utils/eraporSdBridge";
 import { generateTpPreviewFromCp } from "../utils/tpGenerator";
 import { getSupabase, hasSupabaseEnv } from "./supabaseClient";
 
@@ -96,6 +101,33 @@ function generateAutoDescription(
     return `Ananda ${firstName} menunjukkan penguasaan ${level} dalam ${high}.`;
   }
   return `Ananda ${firstName} menunjukkan capaian ${level} pada mata pelajaran ini di semester berjalan.`;
+}
+
+function buildSplitDescriptions(
+  optimalDescs: string[],
+  improvementDescs: string[]
+): { highest: string | null; lowest: string | null } {
+  const cleanOpt = optimalDescs.map((d) => formatTpForSentence(d)).filter(Boolean);
+  const cleanImp = improvementDescs.map((d) => formatTpForSentence(d)).filter(Boolean);
+  const highest =
+    cleanOpt.length > 0
+      ? `Mencapai Kompetensi dengan sangat baik dalam hal ${cleanOpt.join("; ")}.`
+      : null;
+  const lowest =
+    cleanImp.length > 0
+      ? `Perlu peningkatan dalam hal ${cleanImp.join("; ")}.`
+      : null;
+  return { highest, lowest };
+}
+
+export function triggerExcelDownload(buf: ArrayBuffer | Uint8Array, fileName: string) {
+  const bytes = buf instanceof Uint8Array ? new Uint8Array(buf) : new Uint8Array(buf);
+  downloadBlob(
+    new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    fileName
+  );
 }
 
 async function requireWebSession(): Promise<UserSession> {
@@ -687,6 +719,7 @@ export const webApi = {
   async upsertSubject(input: {
     id?: string;
     code: string;
+    dapodik_code?: string | null;
     name: string;
     short_name?: string;
     subject_group: string;
@@ -695,10 +728,15 @@ export const webApi = {
   }): Promise<Subject> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const upperCode = input.code.trim().toUpperCase();
     const payload = {
       ...(input.id ? { id: input.id } : {}),
       school_id: session.school_id,
-      code: input.code.trim().toUpperCase(),
+      code: upperCode,
+      dapodik_code:
+        input.dapodik_code !== undefined
+          ? input.dapodik_code?.trim() || null
+          : DAPODIK_SD_SUBJECT_DEFAULTS[upperCode] ?? null,
       name: input.name.trim(),
       short_name: input.short_name?.trim() || null,
       subject_group: input.subject_group,
@@ -1380,6 +1418,82 @@ export const webApi = {
     };
   },
 
+  async importStudentsFromEraporExcel(
+    academicYearId: string,
+    classGroupId: string
+  ): Promise<ExcelImportResult | null> {
+    const file = await pickExcelFileFromBrowser();
+    if (!file) return null;
+
+    const parsed = await parseStudentsFromEraporExcel(await file.arrayBuffer());
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { data: existingStudents } = await sb
+      .from("students")
+      .select("id, nis, nisn, full_name")
+      .eq("school_id", session.school_id);
+
+    const byNisn = new Map<string, string>();
+    const byNis = new Map<string, string>();
+    const byName = new Map<string, string>();
+    for (const s of existingStudents ?? []) {
+      if (s.nisn) byNisn.set(String(s.nisn).trim(), s.id);
+      if (s.nis) byNis.set(String(s.nis).trim(), s.id);
+      if (s.full_name) byName.set(String(s.full_name).trim().toLowerCase(), s.id);
+    }
+
+    const errors: string[] = [];
+    let successRows = 0;
+
+    for (const row of parsed) {
+      const matchedId =
+        (row.nisn ? byNisn.get(row.nisn) : undefined) ??
+        (row.nis ? byNis.get(row.nis) : undefined) ??
+        byName.get(row.full_name.toLowerCase());
+      try {
+        const saved = await webApi.upsertStudent({
+          id: matchedId,
+          academic_year_id: academicYearId,
+          class_group_id: classGroupId,
+          attendance_number: row.attendance_number,
+          nis: row.nis,
+          nisn: row.nisn,
+          full_name: row.full_name,
+          gender: row.gender,
+          birth_place: row.birth_place,
+          religion: row.religion,
+        });
+        if (row.nisn) byNisn.set(row.nisn, saved.id);
+        if (row.nis) byNis.set(row.nis, saved.id);
+        successRows++;
+      } catch (e) {
+        errors.push(`${row.full_name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+
+    return {
+      total_rows: parsed.length,
+      success_rows: successRows,
+      failed_rows: errors.length,
+      errors,
+    };
+  },
+
+  async downloadEraporTpExcel(params: {
+    subject: Subject;
+    tps: TujuanPembelajaran[];
+    activeGrade: GradeLevel;
+    templateBuffer?: ArrayBuffer | null;
+  }): Promise<{ fileName: string; exportedCount: number; truncatedCount: number }> {
+    const res = await buildEraporTpExcel(params);
+    triggerExcelDownload(res.buffer, res.fileName);
+    return {
+      fileName: res.fileName,
+      exportedCount: res.exportedCount,
+      truncatedCount: res.truncatedCount,
+    };
+  },
+
   async listStudents(academicYearId: string, classGroupId?: string): Promise<Student[]> {
     const session = await requireWebSession();
     const sb = getSupabase();
@@ -1513,6 +1627,17 @@ export const webApi = {
     return (enrollments ?? []).map((enr) => {
       const st = unwrapOne(enr.students as unknown as { nis?: string; nisn?: string; full_name: string } | null);
       const sum = sumMap.get(enr.id);
+      const optIds: string[] = Array.isArray(sum?.optimal_tp_ids) && sum.optimal_tp_ids.length > 0
+        ? sum.optimal_tp_ids
+        : sum?.highest_tp_id
+        ? [sum.highest_tp_id]
+        : [];
+      const impIds: string[] = Array.isArray(sum?.improvement_tp_ids) && sum.improvement_tp_ids.length > 0
+        ? sum.improvement_tp_ids
+        : sum?.lowest_tp_id
+        ? [sum.lowest_tp_id]
+        : [];
+
       return {
         student_enrollment_id: enr.id,
         attendance_number: enr.attendance_number,
@@ -1522,8 +1647,12 @@ export const webApi = {
         summary_id: sum?.id ?? null,
         final_score: sum?.final_score ?? null,
         predicate: sum?.predicate ?? null,
-        highest_tp_id: sum?.highest_tp_id ?? null,
-        lowest_tp_id: sum?.lowest_tp_id ?? null,
+        highest_tp_id: sum?.highest_tp_id ?? optIds[0] ?? null,
+        lowest_tp_id: sum?.lowest_tp_id ?? impIds[0] ?? null,
+        optimal_tp_ids: optIds,
+        improvement_tp_ids: impIds,
+        highest_description: sum?.highest_description ?? null,
+        lowest_description: sum?.lowest_description ?? null,
         auto_description: sum?.auto_description ?? null,
         final_description: sum?.final_description ?? null,
         is_manual_override: sum?.is_manual_override ?? false,
@@ -1540,6 +1669,10 @@ export const webApi = {
       final_score?: number | null;
       highest_tp_id?: string | null;
       lowest_tp_id?: string | null;
+      optimal_tp_ids?: string[];
+      improvement_tp_ids?: string[];
+      highest_description?: string | null;
+      lowest_description?: string | null;
       final_description?: string | null;
       is_manual_override: boolean;
     }[]
@@ -1572,18 +1705,44 @@ export const webApi = {
     const payload = rows.map((r) => {
       const score = r.final_score ?? null;
       const predicate = score !== null ? computePredicate(score) : null;
+      const optIds =
+        r.optimal_tp_ids && r.optimal_tp_ids.length > 0
+          ? r.optimal_tp_ids
+          : r.highest_tp_id
+          ? [r.highest_tp_id]
+          : [];
+      const impIds =
+        score === 100
+          ? []
+          : r.improvement_tp_ids && r.improvement_tp_ids.length > 0
+          ? r.improvement_tp_ids
+          : r.lowest_tp_id
+          ? [r.lowest_tp_id]
+          : [];
+
+      const optDescs = optIds.map((id) => tpMap.get(id)).filter((x): x is string => Boolean(x));
+      const impDescs = impIds.map((id) => tpMap.get(id)).filter((x): x is string => Boolean(x));
+      const split = buildSplitDescriptions(optDescs, impDescs);
+
       const autoDesc =
         score !== null
           ? generateAutoDescription(
               stuNameMap.get(r.student_enrollment_id) ?? "Siswa",
-              r.highest_tp_id ? tpMap.get(r.highest_tp_id) : null,
-              r.lowest_tp_id ? tpMap.get(r.lowest_tp_id) : null,
+              optDescs[0] ?? null,
+              impDescs[0] ?? null,
               score
             )
           : null;
+      const highDesc = r.is_manual_override
+        ? r.highest_description ?? split.highest
+        : split.highest;
+      const lowDesc = r.is_manual_override
+        ? r.lowest_description ?? split.lowest
+        : split.lowest;
+      const combinedManual = [highDesc, lowDesc].filter(Boolean).join(" ").trim();
       const finalDesc = r.is_manual_override
-        ? r.final_description ?? autoDesc
-        : autoDesc;
+        ? r.final_description ?? (combinedManual || autoDesc)
+        : combinedManual || autoDesc;
 
       return {
         school_id: session.school_id,
@@ -1593,8 +1752,12 @@ export const webApi = {
         period_type: periodType,
         final_score: score,
         predicate,
-        highest_tp_id: r.highest_tp_id || null,
-        lowest_tp_id: r.lowest_tp_id || null,
+        highest_tp_id: optIds[0] || null,
+        lowest_tp_id: impIds[0] || null,
+        optimal_tp_ids: optIds,
+        improvement_tp_ids: impIds,
+        highest_description: highDesc,
+        lowest_description: lowDesc,
         auto_description: autoDesc,
         final_description: finalDesc,
         is_manual_override: r.is_manual_override,

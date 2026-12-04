@@ -83,8 +83,12 @@ export function InputNilaiPage({
         rows.map((r) => ({
           student_enrollment_id: r.student_enrollment_id,
           final_score: r.final_score,
-          highest_tp_id: r.highest_tp_id,
-          lowest_tp_id: r.lowest_tp_id,
+          highest_tp_id: r.optimal_tp_ids[0] ?? r.highest_tp_id ?? null,
+          lowest_tp_id: r.improvement_tp_ids[0] ?? r.lowest_tp_id ?? null,
+          optimal_tp_ids: r.optimal_tp_ids,
+          improvement_tp_ids: r.improvement_tp_ids,
+          highest_description: r.highest_description,
+          lowest_description: r.lowest_description,
           final_description: r.final_description,
           is_manual_override: r.is_manual_override,
         }))
@@ -249,101 +253,190 @@ export function InputNilaiPage({
             <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-3 py-3 text-left w-10">No</th>
-                <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
-                <th className="px-3 py-3 text-left w-24">Nilai (0–100)</th>
-                <th className="px-3 py-3 text-left min-w-[200px]">TP Tertinggi (Dikuasai)</th>
-                <th className="px-3 py-3 text-left min-w-[200px]">TP Perlu Bimbingan</th>
-                <th className="px-3 py-3 text-left min-w-[260px]">Deskripsi Rapor</th>
+                <th className="px-3 py-3 text-left min-w-[170px]">Nama Siswa</th>
+                <th className="px-3 py-3 text-left w-28">Nilai (0–100)</th>
+                <th className="px-3 py-3 text-left min-w-[230px]">TP Tercapai Optimal (T)</th>
+                <th className="px-3 py-3 text-left min-w-[230px]">TP Perlu Peningkatan (R)</th>
+                <th className="px-3 py-3 text-left min-w-[250px]">Deskripsi Rapor</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
-              {rows.map((r, idx) => (
-                <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist/20">
-                  <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? idx + 1}</td>
-                  <td className="px-3 py-2.5">
-                    <div className="font-semibold text-wan-ink">{r.student_name}</div>
-                    <div className="text-[11px] text-slate-400 font-mono">
-                      NIS: {r.nis || "-"}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={r.final_score ?? ""}
-                      onChange={(e) =>
-                        updateRow(idx, {
-                          final_score:
-                            e.target.value === "" ? null : Number(e.target.value),
-                        })
-                      }
-                      className="w-20 h-9 rounded border border-wan-line px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <select
-                      value={r.highest_tp_id ?? ""}
-                      onChange={(e) =>
-                        updateRow(idx, {
-                          highest_tp_id: e.target.value || null,
-                          is_manual_override: false,
-                        })
-                      }
-                      className="w-full h-9 rounded border border-wan-line px-2 bg-white"
-                    >
-                      <option value="">-- Pilih TP Tertinggi --</option>
-                      {tps.map((tp) => (
-                        <option key={tp.id} value={tp.id}>
-                          {tp.tp_code}: {tp.description.slice(0, 60)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <select
-                      value={r.lowest_tp_id ?? ""}
-                      onChange={(e) =>
-                        updateRow(idx, {
-                          lowest_tp_id: e.target.value || null,
-                          is_manual_override: false,
-                        })
-                      }
-                      className="w-full h-9 rounded border border-wan-line px-2 bg-white"
-                    >
-                      <option value="">-- Pilih TP Terendah --</option>
-                      {tps.map((tp) => (
-                        <option key={tp.id} value={tp.id}>
-                          {tp.tp_code}: {tp.description.slice(0, 60)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-3 py-2.5 space-y-1.5">
-                    <textarea
-                      rows={2}
-                      value={r.final_description ?? ""}
-                      placeholder="Otomatis terisi saat nilai & TP disimpan, atau ubah manual..."
-                      onChange={(e) =>
-                        updateRow(idx, {
-                          final_description: e.target.value,
-                          is_manual_override: true,
-                        })
-                      }
-                      className="w-full rounded border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none"
-                    />
-                    {r.is_manual_override && (
-                      <button
-                        type="button"
-                        onClick={() => updateRow(idx, { is_manual_override: false })}
-                        className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
-                      >
-                        Reset ke Deskripsi Otomatis
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((r, idx) => {
+                const scoreNum = r.final_score ?? null;
+                const is100 = scoreNum === 100;
+                const optIds = r.optimal_tp_ids ?? [];
+                const impIds = is100 ? [] : r.improvement_tp_ids ?? [];
+                const isValidErapor =
+                  scoreNum === null
+                    ? null
+                    : tps.length === 0
+                    ? true
+                    : is100
+                    ? optIds.length > 0 && impIds.length === 0
+                    : impIds.length > 0 && (tps.length < 2 || optIds.length > 0);
+
+                function toggleTpFlag(tpId: string, mode: "T" | "R") {
+                  if (mode === "T") {
+                    const nextOpt = optIds.includes(tpId)
+                      ? optIds.filter((id) => id !== tpId)
+                      : [...optIds, tpId];
+                    const nextImp = impIds.filter((id) => id !== tpId);
+                    updateRow(idx, {
+                      optimal_tp_ids: nextOpt,
+                      improvement_tp_ids: nextImp,
+                      highest_tp_id: nextOpt[0] ?? null,
+                      lowest_tp_id: nextImp[0] ?? null,
+                      is_manual_override: false,
+                    });
+                  } else {
+                    if (is100) return;
+                    const nextImp = impIds.includes(tpId)
+                      ? impIds.filter((id) => id !== tpId)
+                      : [...impIds, tpId];
+                    const nextOpt = optIds.filter((id) => id !== tpId);
+                    updateRow(idx, {
+                      optimal_tp_ids: nextOpt,
+                      improvement_tp_ids: nextImp,
+                      highest_tp_id: nextOpt[0] ?? null,
+                      lowest_tp_id: nextImp[0] ?? null,
+                      is_manual_override: false,
+                    });
+                  }
+                }
+
+                return (
+                  <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist/20">
+                    <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? idx + 1}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-wan-ink">{r.student_name}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        NISN: {r.nisn || "-"} · NIS: {r.nis || "-"}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 space-y-1">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={r.final_score ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value === "" ? null : Number(e.target.value);
+                          updateRow(idx, {
+                            final_score: val,
+                            improvement_tp_ids: val === 100 ? [] : impIds,
+                            lowest_tp_id: val === 100 ? null : r.lowest_tp_id,
+                          });
+                        }}
+                        className="w-20 h-9 rounded border border-wan-line px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none"
+                      />
+                      {isValidErapor !== null && (
+                        <div
+                          className={`text-[10px] font-semibold ${
+                            isValidErapor ? "text-emerald-700" : "text-amber-700"
+                          }`}
+                        >
+                          {isValidErapor
+                            ? "Valid e-Rapor"
+                            : is100
+                            ? "Pilih >=1 T"
+                            : "Pilih >=1 T & R"}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {tps.length === 0 ? (
+                        <span className="text-[11px] text-slate-400">Belum ada TP</span>
+                      ) : (
+                        <div className="space-y-1 max-h-36 overflow-y-auto main-scroll pr-1">
+                          {tps.map((tp) => {
+                            const checked = optIds.includes(tp.id);
+                            return (
+                              <label
+                                key={`T-${tp.id}`}
+                                className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
+                                  checked
+                                    ? "bg-teal-50 border-wan-tealDeep text-wan-ink font-medium"
+                                    : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist/50"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleTpFlag(tp.id, "T")}
+                                  className="mt-0.5 rounded border-slate-300"
+                                />
+                                <span className="leading-tight">
+                                  <strong className="font-mono">{tp.tp_code}</strong>{" "}
+                                  {tp.description.slice(0, 52)}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {tps.length === 0 ? (
+                        <span className="text-[11px] text-slate-400">Belum ada TP</span>
+                      ) : is100 ? (
+                        <div className="rounded border border-wan-line bg-wan-mist/50 px-2.5 py-2 text-[11px] text-slate-500">
+                          Nilai 100 tidak memerlukan TP perlu peningkatan (R).
+                        </div>
+                      ) : (
+                        <div className="space-y-1 max-h-36 overflow-y-auto main-scroll pr-1">
+                          {tps.map((tp) => {
+                            const checked = impIds.includes(tp.id);
+                            return (
+                              <label
+                                key={`R-${tp.id}`}
+                                className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
+                                  checked
+                                    ? "bg-amber-50 border-amber-500 text-amber-950 font-medium"
+                                    : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist/50"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleTpFlag(tp.id, "R")}
+                                  className="mt-0.5 rounded border-slate-300"
+                                />
+                                <span className="leading-tight">
+                                  <strong className="font-mono">{tp.tp_code}</strong>{" "}
+                                  {tp.description.slice(0, 52)}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 space-y-1.5">
+                      <textarea
+                        rows={3}
+                        value={r.final_description ?? ""}
+                        placeholder="Otomatis terisi saat disimpan, atau ubah manual..."
+                        onChange={(e) =>
+                          updateRow(idx, {
+                            final_description: e.target.value,
+                            is_manual_override: true,
+                          })
+                        }
+                        className="w-full rounded border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none"
+                      />
+                      {r.is_manual_override && (
+                        <button
+                          type="button"
+                          onClick={() => updateRow(idx, { is_manual_override: false })}
+                          className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
+                        >
+                          Reset ke Deskripsi Otomatis
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
