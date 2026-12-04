@@ -122,13 +122,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           {mode === "LOGIN" ? (
             <div>
               <label className="block text-xs font-semibold text-wan-ink mb-1.5">
-                Email atau Nomor Telepon
+                Username, Email, atau Nomor Telepon
               </label>
               <input
                 type="text"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="email@sekolah.id atau 08123456789"
+                placeholder="username, email@sekolah.id, atau 08123456789"
                 autoFocus
                 required
                 className="w-full rounded-md border border-wan-line px-3 py-2 text-sm focus:outline-none focus:border-wan-tealDeep"

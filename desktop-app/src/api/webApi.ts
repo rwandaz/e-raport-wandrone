@@ -115,19 +115,21 @@ export const webApi = {
     const sb = getSupabase();
     const raw = identifier.trim();
     if (!raw || !password) {
-      throw new Error("Email / nomor telepon dan kata sandi wajib diisi.");
+      throw new Error("Username, email, atau nomor telepon serta kata sandi wajib diisi.");
     }
 
-    let emailToUse = raw.toLowerCase();
-    if (!raw.includes("@")) {
-      const { data: resolved, error: rpcErr } = await sb.rpc("resolve_login_email_by_phone", {
-        p_phone: raw,
-      });
-      if (rpcErr) throw new Error(rpcErr.message);
-      if (!resolved) {
-        throw new Error("Nomor telepon tidak terdaftar atau akun dinonaktifkan.");
-      }
-      emailToUse = String(resolved);
+    const { data: resolved, error: rpcErr } = await sb.rpc("resolve_login_email", {
+      p_identifier: raw,
+    });
+    if (rpcErr) throw new Error(rpcErr.message);
+
+    const emailToUse = resolved
+      ? String(resolved)
+      : raw.includes("@")
+      ? raw.toLowerCase()
+      : "";
+    if (!emailToUse) {
+      throw new Error("Akun tidak ditemukan atau sedang dinonaktifkan.");
     }
 
     const { data: authData, error: authErr } = await sb.auth.signInWithPassword({
@@ -135,7 +137,7 @@ export const webApi = {
       password,
     });
     if (authErr || !authData.user) {
-      throw new Error("Email / nomor telepon atau kata sandi salah.");
+      throw new Error("Username / email / nomor telepon atau kata sandi salah.");
     }
 
     const session = await webApi.getCurrentSession();
