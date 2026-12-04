@@ -82,9 +82,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </div>
             </div>
             <p className="text-sky-50 text-xs leading-relaxed">
-              Aplikasi Rapor Kurikulum Merdeka khusus{" "}
-              <strong className="text-white">Guru Kelas SD</strong> dengan katalog CP resmi
-              Kemendikdasmen, Generator TP baku ≤ 100 karakter, serta ekspor Excel kompatibel{" "}
+              Sistem pengolahan nilai dan rapor Kurikulum Merdeka untuk{" "}
+              <strong className="text-white">Guru Kelas Sekolah Dasar</strong> — mulai dari
+              penyusunan Tujuan Pembelajaran hingga ekspor format siap unggah ke{" "}
               <strong className="text-white">E-Raport SD Dapodik</strong>.
             </p>
           </div>
@@ -92,13 +92,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <div className="space-y-2 text-[11px] text-sky-50 bg-white/15 border border-white/25 rounded-md p-4">
             <div className="font-semibold text-white flex items-center gap-1.5">
               <BookOpenCheck className="w-4 h-4" />
-              <span>Siap Pakai &amp; Terintegrasi</span>
+              <span>Terpadu &amp; Praktis dalam Satu Alur</span>
             </div>
-            <ul className="space-y-1 list-disc list-inside opacity-95">
-              <li>Deteksi otomatis kelas SD (1–6) &amp; Fase A–C</li>
-              <li>CP &amp; TP ringkas satu arah, bebas kalimat terpotong</li>
-              <li>Ekspor siap upload ke e-Rapor SD Dapodik</li>
-              <li>Cetak Rapor PDF A4 rapi siap tanda tangan</li>
+            <ul className="space-y-1.5 list-disc list-inside opacity-95">
+              <li>Kelas 1–6 dan Fase A–C otomatis menyesuaikan rombel Anda</li>
+              <li>Penyusunan TP dari katalog CP resmi dengan kalimat rapi</li>
+              <li>Ekspor Excel &amp; ZIP siap unggah ke E-Raport SD Dapodik</li>
+              <li>Cetak rapor A4 yang terstruktur dan siap ditandatangani</li>
             </ul>
           </div>
         </div>
