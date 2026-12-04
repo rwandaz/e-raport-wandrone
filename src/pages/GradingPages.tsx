@@ -1,9 +1,10 @@
-import { FormEvent, useEffect, useState } from "react";
-import { Download, Info, Layers, Plus, Save, Trash2, Upload } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Download, Info, Layers, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
+  AcademicYear,
   AttendanceAndNoteRow,
   ClassGroup,
   ExcelImportResult,
@@ -22,17 +23,21 @@ import type {
 export function InputNilaiPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState("");
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
+  const [showAllSemTps, setShowAllSemTps] = useState(false);
+  const [confirmImport, setConfirmImport] = useState(false);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -40,6 +45,17 @@ export function InputNilaiPage({
   const [importRes, setImportRes] = useState<ExcelImportResult | null>(null);
 
   const classId = activeClass?.id ?? "";
+  const isLocked = Boolean(activeYear?.is_final_locked);
+
+  const displayedTps = useMemo(() => {
+    if (showAllSemTps || !activeYear?.semester) return tps;
+    return tps.filter((t) => t.target_semester === activeYear.semester);
+  }, [tps, showAllSemTps, activeYear?.semester]);
+
+  const otherSemTpCount = useMemo(() => {
+    if (!activeYear?.semester) return 0;
+    return tps.filter((t) => t.target_semester !== activeYear.semester).length;
+  }, [tps, activeYear?.semester]);
 
   useEffect(() => {
     api.listSubjects().then((sList) => {
@@ -166,7 +182,7 @@ export function InputNilaiPage({
     (r) =>
       r.final_score !== null &&
       r.final_score !== undefined &&
-      tps.length > 0 &&
+      displayedTps.length > 0 &&
       (r.optimal_tp_ids?.length ?? 0) === 0
   ).length;
 
@@ -177,6 +193,7 @@ export function InputNilaiPage({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="h-9 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-3 text-xs font-bold text-sky-900">
             {activeClass.name} ({activeClass.grade_label})
+            {activeYear ? ` · Sem ${activeYear.semester}` : ""}
           </span>
           <select
             value={subjectId}
@@ -189,6 +206,17 @@ export function InputNilaiPage({
               </option>
             ))}
           </select>
+          {otherSemTpCount > 0 && (
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
+              <input
+                type="checkbox"
+                checked={showAllSemTps}
+                onChange={(e) => setShowAllSemTps(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>Tampilkan juga {otherSemTpCount} TP Sem lain</span>
+            </label>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -202,15 +230,15 @@ export function InputNilaiPage({
           </button>
           <button
             type="button"
-            disabled={rows.length === 0}
-            onClick={handleImportExcel}
+            disabled={isLocked || rows.length === 0}
+            onClick={() => setConfirmImport(true)}
             className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3 text-xs font-bold text-indigo-900 disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" /> Import Excel
           </button>
           <button
             type="button"
-            disabled={saving || rows.length === 0}
+            disabled={isLocked || saving || rows.length === 0}
             onClick={handleSave}
             className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold shadow-xs disabled:opacity-50"
           >
@@ -218,6 +246,16 @@ export function InputNilaiPage({
           </button>
         </div>
       </div>
+
+      {isLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Nilai Akhir Semester Terkunci:</strong> Penyimpanan nilai dan impor Excel dinonaktifkan pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}. Buka kunci di menu Tahun Ajaran untuk mengubah nilai.
+          </span>
+        </div>
+      )}
 
       {/* Indikator Progres Nilai */}
       {rows.length > 0 && (
@@ -242,12 +280,16 @@ export function InputNilaiPage({
         </div>
       )}
 
-      {rows.length > 0 && tps.length === 0 && (
+      {rows.length > 0 && displayedTps.length === 0 && (
         <EmptyStateBanner
           tone="info"
-          title="Belum Ada Tujuan Pembelajaran (TP) untuk Mapel & Kelas Ini"
-          description={`Agar kolom Deskripsi Capaian otomatis terisi sesuai kompetensi, buat TP terlebih dahulu untuk ${subjects.find((s) => s.id === subjectId)?.name ?? "mapel ini"} (${activeClass.grade_label}).`}
-          actionLabel="Buat TP Sekarang"
+          title={
+            tps.length === 0
+              ? "Belum Ada Tujuan Pembelajaran (TP) untuk Mapel & Kelas Ini"
+              : `Belum Ada TP Khusus Semester ${activeYear?.semester ?? ""} (${otherSemTpCount} TP tersedia di semester lain)`
+          }
+          description={`Agar kolom Deskripsi Capaian otomatis terisi sesuai kompetensi, buat TP untuk ${subjects.find((s) => s.id === subjectId)?.name ?? "mapel ini"} (${activeClass.grade_label}) atau centang "Tampilkan juga TP Sem lain".`}
+          actionLabel="Kelola TP Sekarang"
           targetPage="cp_tp"
           onNavigate={onNavigate}
         />
@@ -302,13 +344,14 @@ export function InputNilaiPage({
                 const isValidErapor =
                   scoreNum === null
                     ? null
-                    : tps.length === 0
+                    : displayedTps.length === 0
                     ? true
                     : is100
                     ? optIds.length > 0 && impIds.length === 0
-                    : impIds.length > 0 && (tps.length < 2 || optIds.length > 0);
+                    : impIds.length > 0 && (displayedTps.length < 2 || optIds.length > 0);
 
                 function toggleTpFlag(tpId: string, mode: "T" | "R") {
+                  if (isLocked) return;
                   if (mode === "T") {
                     const nextOpt = optIds.includes(tpId)
                       ? optIds.filter((id) => id !== tpId)
@@ -351,6 +394,7 @@ export function InputNilaiPage({
                         type="number"
                         min={0}
                         max={100}
+                        disabled={isLocked}
                         value={r.final_score ?? ""}
                         onChange={(e) => {
                           const val = e.target.value === "" ? null : Number(e.target.value);
@@ -376,12 +420,12 @@ export function InputNilaiPage({
                         </div>
                       )}
                     </td>
-                    <td className={`px-3 py-2.5 ${tps.length > 0 && optIds.length === 0 ? "bg-rose-50/55" : ""}`}>
-                      {tps.length === 0 ? (
+                    <td className={`px-3 py-2.5 ${displayedTps.length > 0 && optIds.length === 0 ? "bg-rose-50/55" : ""}`}>
+                      {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : (
                         <div className="space-y-1 max-h-36 overflow-y-auto main-scroll pr-1">
-                          {tps.map((tp) => {
+                          {displayedTps.map((tp) => {
                             const checked = optIds.includes(tp.id);
                             return (
                               <label
@@ -394,6 +438,7 @@ export function InputNilaiPage({
                               >
                                 <input
                                   type="checkbox"
+                                  disabled={isLocked}
                                   checked={checked}
                                   onChange={() => toggleTpFlag(tp.id, "T")}
                                   className="mt-0.5 rounded border-slate-300"
@@ -409,7 +454,7 @@ export function InputNilaiPage({
                       )}
                     </td>
                     <td className="px-3 py-2.5">
-                      {tps.length === 0 ? (
+                      {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : is100 ? (
                         <div className="rounded border border-wan-line bg-wan-mist/50 px-2.5 py-2 text-[11px] text-slate-500">
@@ -417,7 +462,7 @@ export function InputNilaiPage({
                         </div>
                       ) : (
                         <div className="space-y-1 max-h-36 overflow-y-auto main-scroll pr-1">
-                          {tps.map((tp) => {
+                          {displayedTps.map((tp) => {
                             const checked = impIds.includes(tp.id);
                             return (
                               <label
@@ -430,6 +475,7 @@ export function InputNilaiPage({
                               >
                                 <input
                                   type="checkbox"
+                                  disabled={isLocked}
                                   checked={checked}
                                   onChange={() => toggleTpFlag(tp.id, "R")}
                                   className="mt-0.5 rounded border-slate-300"
@@ -474,6 +520,24 @@ export function InputNilaiPage({
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmImport}
+        title="Import Nilai dari Excel (.xlsx)"
+        message={`Unggah nilai dari file Excel untuk mata pelajaran ${subjects.find((s) => s.id === subjectId)?.name ?? "terpilih"}?`}
+        details={[
+          "Baris siswa dicocokkan berdasarkan NISN atau NIS di kelas aktif.",
+          "Nilai yang sudah ada pada siswa yang tercantum di file Excel akan ditimpa dengan angka & pilihan T/R dari Excel.",
+          "Deskripsi capaian kompetensi otomatis dirakit ulang jika Anda tidak menimpa deskripsi secara manual.",
+        ]}
+        confirmLabel="Pilih File & Import"
+        tone="warning"
+        onConfirm={async () => {
+          setConfirmImport(false);
+          await handleImportExcel();
+        }}
+        onCancel={() => setConfirmImport(false)}
+      />
     </div>
   );
 }
@@ -497,14 +561,17 @@ const KOKURIKULER_THEMES = [
 export function KokurikulerPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
+  const isLocked = Boolean(activeYear?.is_final_locked);
   const [dims, setDims] = useState<P5Dimension[]>([]);
   const [projects, setProjects] = useState<P5Project[]>([]);
   const [selectedProj, setSelectedProj] = useState("");
@@ -657,6 +724,16 @@ export function KokurikulerPage({
         </div>
       )}
 
+      {isLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Semester Terkunci:</strong> Pembuatan/penghapusan kegiatan dan asesmen kokurikuler dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}.
+          </span>
+        </div>
+      )}
+
       {/* Buat Kegiatan Kokurikuler Baru */}
       <form
         onSubmit={handleCreateProject}
@@ -710,7 +787,8 @@ export function KokurikulerPage({
               />
               <button
                 type="submit"
-                className="h-10 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 font-bold shrink-0"
+                disabled={isLocked}
+                className="h-10 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 font-bold shrink-0 disabled:opacity-50"
               >
                 + Buat
               </button>
@@ -782,8 +860,9 @@ export function KokurikulerPage({
               {activeProject && (
                 <button
                   type="button"
+                  disabled={isLocked}
                   onClick={() => setConfirmDeleteProj(activeProject)}
-                  className="h-9 inline-flex items-center gap-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold"
+                  className="h-9 inline-flex items-center gap-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Hapus Kegiatan
                 </button>
@@ -797,7 +876,7 @@ export function KokurikulerPage({
 
             <button
               type="button"
-              disabled={saving || rows.length === 0}
+              disabled={isLocked || saving || rows.length === 0}
               onClick={handleSaveScores}
               className="h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold disabled:opacity-50"
             >
@@ -892,7 +971,11 @@ export function KokurikulerPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteProj)}
         title="Hapus Kegiatan Kokurikuler"
-        message={`Yakin ingin menghapus kegiatan "${confirmDeleteProj?.project_title ?? ""}"? Seluruh asesmen siswa untuk kegiatan ini juga akan dihapus.`}
+        message={`Yakin ingin menghapus kegiatan "${confirmDeleteProj?.project_title ?? ""}"?`}
+        details={[
+          `Seluruh asesmen dimensi profil lulusan & catatan siswa untuk kegiatan ini (${rows.length} baris penilaian) akan terhapus permanen.`,
+          "Kegiatan ini tidak lagi tercetak pada Bagian B Laporan Kokurikuler di Rapor PDF.",
+        ]}
         confirmLabel="Ya, Hapus Kegiatan"
         tone="danger"
         busy={deletingProj}
@@ -906,14 +989,17 @@ export function KokurikulerPage({
 export function EkstrakurikulerPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
+  const isLocked = Boolean(activeYear?.is_final_locked);
   const [students, setStudents] = useState<Student[]>([]);
   const [ekskuls, setEkskuls] = useState<Extracurricular[]>([]);
   const [rows, setRows] = useState<StudentExtracurricularRow[]>([]);
@@ -1014,6 +1100,15 @@ export function EkstrakurikulerPage({
 
   return (
     <div className="space-y-3 w-full">
+      {isLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Semester Terkunci:</strong> Penambahan dan penghapusan nilai ekstrakurikuler dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}.
+          </span>
+        </div>
+      )}
       {msg && (
         <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800 font-medium">
           {msg}
@@ -1132,7 +1227,8 @@ export function EkstrakurikulerPage({
                 />
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-5 font-bold"
+                  disabled={isLocked}
+                  className="h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-5 font-bold disabled:opacity-50"
                 >
                   Simpan Nilai Ekskul
                 </button>
@@ -1176,8 +1272,9 @@ export function EkstrakurikulerPage({
                         {r.id && (
                           <button
                             type="button"
+                            disabled={isLocked}
                             onClick={() => setConfirmDelete(r)}
-                            className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600"
+                            className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 disabled:opacity-40"
                             title="Hapus nilai ekskul"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1198,6 +1295,9 @@ export function EkstrakurikulerPage({
         open={Boolean(confirmDelete)}
         title="Hapus Nilai Ekstrakurikuler"
         message={`Hapus catatan ekstrakurikuler "${confirmDelete?.extracurricular_name ?? ""}" milik ${confirmDelete?.student_name ?? ""}?`}
+        details={[
+          "Data predikat dan keterangan ekstrakurikuler tersebut akan dihapus dari Rapor PDF & lampiran Ekspor e-Rapor SD semester ini.",
+        ]}
         confirmLabel="Ya, Hapus"
         tone="danger"
         busy={deleting}
@@ -1211,14 +1311,17 @@ export function EkstrakurikulerPage({
 export function KehadiranNotesPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
+  const isLocked = Boolean(activeYear?.is_final_locked);
   const [rows, setRows] = useState<AttendanceAndNoteRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -1285,13 +1388,32 @@ export function KehadiranNotesPage({
         </div>
         <button
           type="button"
-          disabled={saving || rows.length === 0}
+          disabled={isLocked || saving || rows.length === 0}
           onClick={handleSave}
           className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold disabled:opacity-50"
         >
           <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}
         </button>
       </div>
+
+      {isLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Semester Terkunci:</strong> Kehadiran, catatan wali kelas, dan status kenaikan kelas dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}.
+          </span>
+        </div>
+      )}
+
+      {activeYear && (
+        <div className="rounded-lg bg-sky-50/70 border border-sky-200 px-3.5 py-2 text-[11px] text-sky-900">
+          <strong>Info Semester {activeYear.semester}:</strong>{" "}
+          {activeYear.semester === 1
+            ? "Pada Semester 1 (Ganjil), Rapor tidak mencetak keputusan kenaikan kelas (kolom Status Kenaikan opsional sebagai arsip internal)."
+            : "Pada Semester 2 (Genap), pilihan Status Kenaikan Kelas / Kelulusan akan tercetak pada bagian Keputusan Akhir Rapor PDF & Buku Induk."}
+        </div>
+      )}
 
       {msg && (
         <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">

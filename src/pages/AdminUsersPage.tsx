@@ -21,6 +21,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     open: boolean;
     title: string;
     message: string;
+    details?: string[];
     confirmLabel: string;
     tone: "danger" | "warning" | "primary";
     onConfirm: () => Promise<void>;
@@ -56,7 +57,16 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
       title: nextActive ? "Aktifkan Akun Pengguna" : "Nonaktifkan Akun Pengguna",
       message: nextActive
         ? `Yakin ingin mengaktifkan kembali akun "${u.full_name}" (${u.username || u.email})?`
-        : `Yakin ingin menonaktifkan akun "${u.full_name}" (${u.username || u.email})? Pengguna tidak akan bisa masuk selama dinonaktifkan.`,
+        : `Yakin ingin menonaktifkan akun "${u.full_name}" (${u.username || u.email})?`,
+      details: nextActive
+        ? [
+            "Pengguna kembali dapat masuk ke aplikasi menggunakan username/email & kata sandinya.",
+            "Seluruh data sekolah, siswa, TP, nilai, dan rapor milik pengguna tetap utuh.",
+          ]
+        : [
+            "Pengguna tidak akan bisa masuk atau mengakses datanya selama status Nonaktif.",
+            "Seluruh data tersimpan aman dan bisa diaktifkan kembali kapan saja.",
+          ],
       confirmLabel: nextActive ? "Ya, Aktifkan" : "Ya, Nonaktifkan",
       tone: nextActive ? "primary" : "warning",
       onConfirm: async () => {
@@ -75,6 +85,15 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
       message: `Ubah peran akun "${u.full_name}" menjadi ${
         nextRole === "super_admin" ? "Super Admin" : "Guru"
       }?`,
+      details:
+        nextRole === "super_admin"
+          ? [
+              "Pengguna ini akan mendapat akses penuh ke menu Panel Super Admin untuk melihat, mereset sandi, menonaktifkan, atau menghapus akun guru lain.",
+              "Akun utama (rwandaz) tetap terlindungi dari penurunan peran atau penghapusan oleh admin lain.",
+            ]
+          : [
+              "Akses ke menu Panel Super Admin dicabut; akun hanya dapat mengelola kelas & data sekolahnya sendiri.",
+            ],
       confirmLabel: "Ya, Ubah Peran",
       tone: "warning",
       onConfirm: async () => {
@@ -97,6 +116,10 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
       open: true,
       title: "Konfirmasi Reset Kata Sandi",
       message: `Atur ulang kata sandi untuk "${target.full_name}" (${target.username || target.email})?`,
+      details: [
+        "Kata sandi lama langsung tidak berlaku.",
+        "Sampaikan kata sandi baru secara aman kepada pemilik akun agar bisa masuk kembali.",
+      ],
       confirmLabel: "Ya, Reset Sandi",
       tone: "warning",
       onConfirm: async () => {
@@ -112,7 +135,11 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     setConfirmState({
       open: true,
       title: "Hapus Akun Pengguna Permanen",
-      message: `Hapus akun "${u.full_name}" (${u.username || u.email}) beserta seluruh data sekolah, siswa, TP, nilai, dan rapornya? Tindakan ini tidak dapat dibatalkan.`,
+      message: `Hapus akun "${u.full_name}" (${u.username || u.email}) secara permanen?`,
+      details: [
+        "Akun login serta seluruh ruang data sekolah milik guru ini (tahun ajaran, siswa, mata pelajaran, TP, nilai sumatif, kokurikuler, ekskul, absensi, dan rapor) akan terhapus permanen.",
+        "Tindakan ini tidak dapat dipulihkan kembali.",
+      ],
       confirmLabel: "Ya, Hapus Permanen",
       tone: "danger",
       onConfirm: async () => {
@@ -416,6 +443,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           open={confirmState.open}
           title={confirmState.title}
           message={confirmState.message}
+          details={confirmState.details}
           confirmLabel={confirmState.confirmLabel}
           tone={confirmState.tone}
           busy={confirmBusy}

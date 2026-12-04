@@ -4,11 +4,15 @@ interface ConfirmDialogProps {
   open: boolean;
   title: string;
   message: string;
+  details?: string[];
   confirmLabel?: string;
   cancelLabel?: string;
+  altLabel?: string;
+  altTone?: "danger" | "warning" | "primary";
   tone?: "danger" | "warning" | "primary";
   busy?: boolean;
   onConfirm: () => void | Promise<void>;
+  onAlt?: () => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -16,11 +20,15 @@ export function ConfirmDialog({
   open,
   title,
   message,
+  details,
   confirmLabel = "Ya, Lanjutkan",
   cancelLabel = "Batal",
+  altLabel,
+  altTone = "warning",
   tone = "danger",
   busy = false,
   onConfirm,
+  onAlt,
   onCancel,
 }: ConfirmDialogProps) {
   if (!open) return null;
@@ -31,6 +39,20 @@ export function ConfirmDialog({
       : tone === "warning"
       ? "bg-amber-500 hover:bg-amber-600 text-white"
       : "bg-[#0072BC] hover:bg-[#005A9C] text-white";
+
+  const altStyle =
+    altTone === "danger"
+      ? "bg-rose-600 hover:bg-rose-700 text-white"
+      : altTone === "warning"
+      ? "bg-amber-500 hover:bg-amber-600 text-white"
+      : "bg-[#0072BC] hover:bg-[#005A9C] text-white";
+
+  const detailBoxStyle =
+    tone === "danger"
+      ? "bg-rose-50/70 border-rose-200 text-rose-900"
+      : tone === "warning"
+      ? "bg-amber-50/70 border-amber-200 text-amber-900"
+      : "bg-sky-50/70 border-sky-200 text-sky-900";
 
   const iconStyle =
     tone === "danger"
@@ -45,7 +67,7 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded bg-white border border-wan-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="w-full max-w-lg rounded bg-white border border-wan-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="px-5 py-4 border-b border-wan-line flex items-center justify-between bg-wan-mist/60">
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded border flex items-center justify-center ${iconStyle}`}>
@@ -64,11 +86,21 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div className="px-5 py-4">
+        <div className="px-5 py-4 space-y-3">
           <p className="text-sm text-wan-slate leading-relaxed">{message}</p>
+          {details && details.length > 0 && (
+            <div className={`rounded border px-3.5 py-2.5 text-xs space-y-1.5 ${detailBoxStyle}`}>
+              <p className="font-semibold">Dampak & Keterangan Tindakan:</p>
+              <ul className="list-disc pl-4 space-y-1 leading-relaxed">
+                {details.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
 
-        <div className="px-5 py-3.5 bg-wan-mist/40 border-t border-wan-line flex items-center justify-end gap-2.5">
+        <div className="px-5 py-3.5 bg-wan-mist/40 border-t border-wan-line flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
@@ -77,6 +109,16 @@ export function ConfirmDialog({
           >
             {cancelLabel}
           </button>
+          {altLabel && onAlt && (
+            <button
+              type="button"
+              onClick={onAlt}
+              disabled={busy}
+              className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${altStyle}`}
+            >
+              {busy ? "Memproses..." : altLabel}
+            </button>
+          )}
           <button
             type="button"
             onClick={onConfirm}

@@ -212,6 +212,8 @@ export function App() {
 
   const refresh = () => setRefreshTick((x) => x + 1);
   const currentMode = adminMode ?? "teacher";
+  const activeAcademicYear =
+    academicYears.find((y) => y.id === activeYearId) ?? null;
 
   return (
     <>
@@ -225,7 +227,6 @@ export function App() {
         activeYearId={activeYearId}
         onYearChange={(id) => {
           setActiveYearId(id);
-          setActiveClass(null);
         }}
         activeClass={activeClass}
         onRequestLogout={() => setShowLogoutConfirm(true)}
@@ -249,11 +250,20 @@ export function App() {
                 onRefresh={refresh}
               />
             )}
-            {activePage === "academic_years" && <AcademicYearsPage onRefresh={refresh} />}
+            {activePage === "academic_years" && (
+              <AcademicYearsPage
+                onRefresh={refresh}
+                onActivatedYear={(id) => {
+                  setActiveYearId(id);
+                  refresh();
+                }}
+              />
+            )}
             {activePage === "students" && (
               <StudentsPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
                 onRefresh={refresh}
               />
@@ -263,6 +273,7 @@ export function App() {
               <CpTpPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onRefresh={refresh}
                 onNavigate={setActivePage}
               />
@@ -271,6 +282,7 @@ export function App() {
               <EraporExportPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
               />
             )}
@@ -278,6 +290,7 @@ export function App() {
               <InputNilaiPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
                 onRefresh={refresh}
               />
@@ -286,6 +299,7 @@ export function App() {
               <KokurikulerPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
                 onRefresh={refresh}
               />
@@ -294,6 +308,7 @@ export function App() {
               <EkstrakurikulerPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
                 onRefresh={refresh}
               />
@@ -302,6 +317,7 @@ export function App() {
               <KehadiranNotesPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
                 onRefresh={refresh}
               />
@@ -310,6 +326,7 @@ export function App() {
               <RaporViewPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={setActivePage}
               />
             )}

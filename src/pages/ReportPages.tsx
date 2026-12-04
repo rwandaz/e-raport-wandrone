@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, FileCheck, Printer } from "lucide-react";
+import { CheckCircle2, Download, FileCheck, Lock, Printer } from "lucide-react";
 import { api } from "../api/webApi";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
+  AcademicYear,
   BukuIndukRecord,
   ClassGroup,
   ClassRecapRow,
@@ -24,10 +25,12 @@ const KOKURIKULER_LABEL: Record<string, string> = {
 export function RaporViewPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
 }) {
   const [students, setStudents] = useState<Student[]>([]);
@@ -124,6 +127,11 @@ export function RaporViewPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {card?.is_finalized && (
+            <span className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 text-xs font-bold">
+              <Lock className="w-3.5 h-3.5" /> Arsip Terkunci
+            </span>
+          )}
           <button
             type="button"
             disabled={!card || finalizing}
@@ -131,7 +139,7 @@ export function RaporViewPage({
             className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs disabled:opacity-50"
           >
             <FileCheck className="w-3.5 h-3.5" />
-            {card?.is_finalized ? "Sudah Difinalisasi" : "Finalisasi Rapor"}
+            {card?.is_finalized ? "Perbarui Arsip Rapor" : "Finalisasi Rapor"}
           </button>
           <button
             type="button"
@@ -143,6 +151,15 @@ export function RaporViewPage({
           </button>
         </div>
       </div>
+
+      {activeYear?.is_final_locked && (
+        <div className="no-print rounded-lg bg-amber-50 border border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            Semester {activeYear.year_label} Sem {activeYear.semester} berstatus <strong>Terkunci</strong>. Anda tetap bisa mencetak PDF atau mengarsipkan snapshot rapor resmi.
+          </span>
+        </div>
+      )}
 
       {msg && (
         <div className="no-print rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
@@ -438,9 +455,16 @@ export function RaporViewPage({
 
       <ConfirmDialog
         open={showConfirmFinalize}
-        title="Finalisasi & Kunci Arsip Rapor"
-        message={`Finalisasi rapor untuk "${card?.student.full_name ?? ""}"? Snapshot nilai, kokurikuler, ekskul, dan kehadiran saat ini akan disimpan sebagai arsip resmi pada Buku Induk.`}
-        confirmLabel="Ya, Finalisasi Rapor"
+        title={card?.is_finalized ? "Perbarui Snapshot Arsip Rapor" : "Finalisasi & Kunci Arsip Rapor"}
+        message={`Simpan snapshot rapor untuk "${card?.student.full_name ?? ""}" pada ${card?.academic_year.year_label ?? ""} Semester ${card?.academic_year.semester ?? ""}?`}
+        details={[
+          "Seluruh nilai mata pelajaran, deskripsi kompetensi, laporan kokurikuler, nilai ekstrakurikuler, absensi, catatan wali kelas, status kenaikan kelas, serta tanggal pembagian rapor dibekukan sebagai arsip resmi.",
+          "Setelah difinalisasi, cetakan PDF rapor siswa ini mengambil data arsip terkunci agar historis rapor tidak berubah walau data master/tanggal semester berikutnya diubah.",
+          card?.is_finalized
+            ? "Snapshot arsip sebelumnya akan digantikan dengan data terbaru saat ini."
+            : "Tindakan ini direkomendasikan sebelum membagikan rapor kepada orang tua.",
+        ]}
+        confirmLabel={card?.is_finalized ? "Ya, Perbarui Arsip" : "Ya, Finalisasi Rapor"}
         tone="primary"
         busy={finalizing}
         onConfirm={handleConfirmFinalize}

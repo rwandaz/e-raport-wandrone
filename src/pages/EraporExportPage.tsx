@@ -21,6 +21,7 @@ import {
 import { api, triggerExcelDownload } from "../api/webApi";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
+  AcademicYear,
   AttendanceAndNoteRow,
   ClassGroup,
   GradeLevel,
@@ -100,10 +101,12 @@ function guessSubjectIdForParsedNilai(
 export function EraporExportPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
 }) {
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
@@ -116,6 +119,7 @@ export function EraporExportPage({
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
   const [allTps, setAllTps] = useState<TujuanPembelajaran[]>([]);
+  const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [previewTpSubjectId, setPreviewTpSubjectId] = useState<string | null>(null);
 
   const [nilaiSubjectId, setNilaiSubjectId] = useState("");
@@ -180,12 +184,15 @@ export function EraporExportPage({
   const tpsBySubject = useMemo(() => {
     const map = new Map<string, TujuanPembelajaran[]>();
     for (const tp of allTps) {
+      if (!showAllSemTps && activeYear?.semester && tp.target_semester !== activeYear.semester) {
+        continue;
+      }
       const list = map.get(tp.subject_id) ?? [];
       list.push(tp);
       map.set(tp.subject_id, list);
     }
     return map;
-  }, [allTps]);
+  }, [allTps, showAllSemTps, activeYear?.semester]);
 
   const activeNilaiTemplate = useMemo(
     () =>
@@ -774,6 +781,23 @@ export function EraporExportPage({
 
         {openSections.tp && (
           <div className="p-3.5 sm:p-4 space-y-3">
+            <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-[11px] text-blue-950 leading-relaxed flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Tujuan Upload:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport SD Dapodik{" "}
+                {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mapel Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli dari e-Rapor sebelum unduh.
+              </span>
+              {activeYear && (
+                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none bg-white border border-blue-200 rounded px-2 py-1">
+                  <input
+                    type="checkbox"
+                    checked={showAllSemTps}
+                    onChange={(e) => setShowAllSemTps(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Sertakan TP Sem lain</span>
+                </label>
+              )}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-600">
                 Klik <strong>Download f_tp.xlsx</strong> untuk mengunduh satuan, atau klik{" "}
@@ -1092,9 +1116,8 @@ export function EraporExportPage({
 
             {!activeNilaiTemplate ? (
               <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-900">
-                Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
-                Import Nilai Rapor E-Raport SD Dapodik. Setiap file akan dicocokkan otomatis dengan
-                mapelnya dan siap diunduh per file atau dalam satu <strong>ZIP</strong>.
+                <strong>Tujuan Upload (/import_nilai):</strong> Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
+                Import Nilai Rapor E-Raport SD Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1294,8 +1317,8 @@ export function EraporExportPage({
 
             {!ekskulBuf ? (
               <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-900">
-                Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport SD Dapodik
-                untuk diisi otomatis, atau klik <strong>Download Ekskul (.zip)</strong> untuk
+                <strong>Tujuan Upload (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport SD Dapodik
+                untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Download Ekskul (.zip)</strong> untuk
                 mengunduh rekap Excel ekskul kelas Anda.
               </div>
             ) : matchedEkskulRows.length === 0 ? (

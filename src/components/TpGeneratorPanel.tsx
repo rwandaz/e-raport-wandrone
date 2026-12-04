@@ -29,6 +29,8 @@ interface TpGeneratorPanelProps {
   activeGrade: GradeLevel;
   cps: CapaianPembelajaran[];
   preselectedCpId?: string | null;
+  activeSemester?: number;
+  locked?: boolean;
   onSaved: () => Promise<void> | void;
 }
 
@@ -52,6 +54,8 @@ export function TpGeneratorPanel({
   activeGrade,
   cps,
   preselectedCpId,
+  activeSemester,
+  locked = false,
   onSaved,
 }: TpGeneratorPanelProps) {
   const [cpMode, setCpMode] = useState<"CATALOG" | "CUSTOM">("CATALOG");
@@ -598,6 +602,19 @@ export function TpGeneratorPanel({
             })}
           </div>
 
+          <div className="rounded border border-sky-200 bg-sky-50/70 px-3.5 py-2 text-[11px] text-sky-900 leading-relaxed">
+            <strong>Keterangan Penyimpanan Batch:</strong> TP terpilih akan disimpan ke paket Tahun Ajaran aktif{" "}
+            {activeSemester ? `(Semester aktif saat ini: Sem ${activeSemester})` : ""} dengan pembagian{" "}
+            <strong>
+              {drafts.filter((d) => d.selected && d.target_semester === 1).length} TP Sem 1
+            </strong>{" "}
+            &amp;{" "}
+            <strong>
+              {drafts.filter((d) => d.selected && d.target_semester === 2).length} TP Sem 2
+            </strong>
+            . Kalimat yang melebihi 100 karakter akan dipadatkan otomatis saat ekspor e-Rapor SD.
+          </div>
+
           <div className="flex items-center justify-between pt-3 border-t border-wan-line">
             <button
               type="button"
@@ -608,12 +625,18 @@ export function TpGeneratorPanel({
             </button>
             <button
               type="button"
-              disabled={saving || selectedCount === 0}
+              disabled={locked || saving || selectedCount === 0}
               onClick={handleSaveSelected}
               className="h-9 inline-flex items-center gap-2 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{saving ? "Menyimpan..." : `Simpan ${selectedCount} TP ke Daftar`}</span>
+              <span>
+                {locked
+                  ? "Semester Terkunci"
+                  : saving
+                  ? "Menyimpan..."
+                  : `Simpan ${selectedCount} TP ke Daftar`}
+              </span>
             </button>
           </div>
         </div>

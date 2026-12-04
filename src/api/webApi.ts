@@ -162,6 +162,105 @@ function downloadBlob(blob: Blob, fileName: string) {
   URL.revokeObjectURL(url);
 }
 
+async function getSiblingYearContext(
+  schoolId: string,
+  academicYearId: string
+): Promise<{
+  current: AcademicYear | null;
+  siblingIds: string[];
+  bySemester: Record<number, AcademicYear>;
+}> {
+  const sb = getSupabase();
+  const { data: cur } = await sb
+    .from("academic_years")
+    .select("*")
+    .eq("id", academicYearId)
+    .eq("school_id", schoolId)
+    .maybeSingle();
+  if (!cur) return { current: null, siblingIds: [academicYearId], bySemester: {} };
+
+  const { data: siblings } = await sb
+    .from("academic_years")
+    .select("*")
+    .eq("school_id", schoolId)
+    .eq("year_label", cur.year_label);
+
+  const list = (siblings ?? [cur]) as AcademicYear[];
+  const bySemester: Record<number, AcademicYear> = {};
+  for (const row of list) bySemester[row.semester] = row;
+  return {
+    current: cur as AcademicYear,
+    siblingIds: list.map((r) => r.id),
+    bySemester,
+  };
+}
+
+async function assertAcademicYearUnlocked(academicYearId: string): Promise<void> {
+  const session = await requireWebSession();
+  const sb = getSupabase();
+  const { data } = await sb
+    .from("academic_years")
+    .select("year_label, semester, is_final_locked")
+    .eq("id", academicYearId)
+    .eq("school_id", session.school_id)
+    .maybeSingle();
+  if (data?.is_final_locked) {
+    throw new Error(
+      `Tahun Ajaran ${data.year_label} Semester ${data.semester} berstatus TERKUNCI. Buka kunci nilai di menu Tahun Ajaran terlebih dahulu untuk menyimpan perubahan.`
+    );
+  }
+}
+
+async function assertEnrollmentUnlocked(enrollmentId: string): Promise<void> {
+  const sb = getSupabase();
+  const { data } = await sb
+    .from("student_enrollments")
+    .select("academic_year_id")
+    .eq("id", enrollmentId)
+    .maybeSingle();
+  if (data?.academic_year_id) {
+    await assertAcademicYearUnlocked(data.academic_year_id);
+  }
+}
+
+async function syncStudentsFromSiblingSemester(
+  schoolId: string,
+  targetYearId: string,
+  targetClassId: string
+): Promise<void> {
+  const sb = getSupabase();
+  const { count } = await sb
+    .from("student_enrollments")
+    .select("id", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("academic_year_id", targetYearId);
+  if ((count ?? 0) > 0) return;
+
+  const ctx = await getSiblingYearContext(schoolId, targetYearId);
+  const otherYearId = ctx.siblingIds.find((id) => id !== targetYearId);
+  if (!otherYearId) return;
+
+  const { data: siblingEnrs } = await sb
+    .from("student_enrollments")
+    .select("student_id, attendance_number, enrollment_status")
+    .eq("school_id", schoolId)
+    .eq("academic_year_id", otherYearId);
+
+  if (!siblingEnrs || siblingEnrs.length === 0) return;
+
+  await sb.from("student_enrollments").upsert(
+    siblingEnrs.map((e) => ({
+      school_id: schoolId,
+      academic_year_id: targetYearId,
+      class_group_id: targetClassId,
+      student_id: e.student_id,
+      attendance_number: e.attendance_number,
+      enrollment_status: e.enrollment_status || "AKTIF",
+    })),
+    { onConflict: "academic_year_id,student_id", ignoreDuplicates: true }
+  );
+}
+
 export const webApi = {
   async loginWeb(identifier: string, password: string): Promise<UserSession> {
     const sb = getSupabase();
@@ -385,6 +484,13 @@ export const webApi = {
       .eq("academic_year_id", academicYearId);
     const activeEnrIds = new Set((enrRows ?? []).map((e) => e.id));
 
+    const ctx = await getSiblingYearContext(sid, academicYearId);
+    const tpYearIds = ctx.siblingIds.length > 0 ? ctx.siblingIds : [academicYearId];
+    const tpFilter =
+      ctx.current && tpYearIds.length > 0
+        ? tpYearIds
+        : [academicYearId];
+
     const [clsRes, subRes, tpRes, sumRes, p5Res, eksRes, attRes, schRes, snapRes] =
       await Promise.all([
         sb
@@ -401,7 +507,7 @@ export const webApi = {
           .from("tujuan_pembelajaran")
           .select("id", { count: "exact", head: true })
           .eq("school_id", sid)
-          .eq("academic_year_id", academicYearId)
+          .in("academic_year_id", tpFilter)
           .eq("is_active", true),
         sb
           .from("student_subject_summaries")
@@ -613,6 +719,7 @@ export const webApi = {
   }): Promise<AcademicYear> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const label = input.year_label.trim();
     if (input.set_active) {
       await sb
         .from("academic_years")
@@ -621,20 +728,71 @@ export const webApi = {
     }
     const { data, error } = await sb
       .from("academic_years")
-      .insert({
-        school_id: session.school_id,
-        year_label: input.year_label.trim(),
-        semester: input.semester,
-        start_date: input.start_date || null,
-        end_date: input.end_date || null,
-        midterm_report_date: input.midterm_report_date || null,
-        final_report_date: input.final_report_date || null,
-        is_active: input.set_active,
-      })
+      .upsert(
+        {
+          school_id: session.school_id,
+          year_label: label,
+          semester: input.semester,
+          start_date: input.start_date || null,
+          end_date: input.end_date || null,
+          midterm_report_date: input.midterm_report_date || null,
+          final_report_date: input.final_report_date || null,
+          is_active: input.set_active,
+        },
+        { onConflict: "school_id,year_label,semester" }
+      )
       .select("*")
       .single();
     if (error) throw new Error(error.message);
     return data;
+  },
+
+  async createAcademicYearPackage(input: {
+    year_label: string;
+    sem1_report_date?: string;
+    sem2_report_date?: string;
+    active_semester: 1 | 2;
+    set_active: boolean;
+  }): Promise<{ sem1: AcademicYear; sem2: AcademicYear }> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const label = input.year_label.trim();
+    if (!label) throw new Error("Label Tahun Ajaran wajib diisi.");
+
+    if (input.set_active) {
+      await sb
+        .from("academic_years")
+        .update({ is_active: false })
+        .eq("school_id", session.school_id);
+    }
+
+    const { data, error } = await sb
+      .from("academic_years")
+      .upsert(
+        [
+          {
+            school_id: session.school_id,
+            year_label: label,
+            semester: 1,
+            final_report_date: input.sem1_report_date || null,
+            is_active: input.set_active && input.active_semester === 1,
+          },
+          {
+            school_id: session.school_id,
+            year_label: label,
+            semester: 2,
+            final_report_date: input.sem2_report_date || null,
+            is_active: input.set_active && input.active_semester === 2,
+          },
+        ],
+        { onConflict: "school_id,year_label,semester" }
+      )
+      .select("*");
+    if (error) throw new Error(error.message);
+    const list = (data ?? []) as AcademicYear[];
+    const sem1 = list.find((y) => y.semester === 1) ?? list[0];
+    const sem2 = list.find((y) => y.semester === 2) ?? list[1] ?? list[0];
+    return { sem1, sem2 };
   },
 
   async setActiveAcademicYear(academicYearId: string): Promise<void> {
@@ -650,6 +808,7 @@ export const webApi = {
       .eq("id", academicYearId)
       .eq("school_id", session.school_id);
     if (error) throw new Error(error.message);
+    await webApi.ensureActiveClass(academicYearId);
   },
 
   async toggleAcademicYearLock(
@@ -674,7 +833,7 @@ export const webApi = {
       semester: number;
       start_date?: string;
       end_date?: string;
-      final_report_date?: string;
+      final_report_date?: string | null;
     }
   ): Promise<void> {
     const session = await requireWebSession();
@@ -697,12 +856,44 @@ export const webApi = {
   async deleteAcademicYear(academicYearId: string): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    await sb
+      .from("report_card_snapshots")
+      .delete()
+      .eq("academic_year_id", academicYearId)
+      .eq("school_id", session.school_id);
     const { error } = await sb
       .from("academic_years")
       .delete()
       .eq("id", academicYearId)
       .eq("school_id", session.school_id)
       .eq("is_active", false);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteAcademicYearPackage(yearLabel: string): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { data: rows } = await sb
+      .from("academic_years")
+      .select("id, is_active")
+      .eq("school_id", session.school_id)
+      .eq("year_label", yearLabel);
+    const targets = rows ?? [];
+    if (targets.some((r) => r.is_active)) {
+      throw new Error("Tidak dapat menghapus Tahun Ajaran yang sedang aktif. Aktifkan tahun lain dahulu.");
+    }
+    const ids = targets.map((r) => r.id);
+    if (ids.length === 0) return;
+    await sb
+      .from("report_card_snapshots")
+      .delete()
+      .in("academic_year_id", ids)
+      .eq("school_id", session.school_id);
+    const { error } = await sb
+      .from("academic_years")
+      .delete()
+      .in("id", ids)
+      .eq("school_id", session.school_id);
     if (error) throw new Error(error.message);
   },
 
@@ -816,28 +1007,37 @@ export const webApi = {
   async listTujuanPembelajaran(
     academicYearId: string,
     subjectId?: string,
-    gradeLevelId?: number
+    gradeLevelId?: number,
+    semesterFilter?: 1 | 2
   ): Promise<TujuanPembelajaran[]> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const ctx = await getSiblingYearContext(session.school_id, academicYearId);
+    const yearIds = ctx.siblingIds.length > 0 ? ctx.siblingIds : [academicYearId];
+
     let q = sb
       .from("tujuan_pembelajaran")
       .select("*, subjects(name, sort_order), grade_levels(label), capaian_pembelajaran(cp_code, element_name, description)")
       .eq("school_id", session.school_id)
-      .eq("academic_year_id", academicYearId)
+      .in("academic_year_id", yearIds)
+      .order("target_semester", { ascending: true })
       .order("tp_code", { ascending: true });
     if (subjectId) q = q.eq("subject_id", subjectId);
     if (gradeLevelId) q = q.eq("grade_level_id", gradeLevelId);
+    if (semesterFilter) q = q.eq("target_semester", semesterFilter);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return (data ?? []).map((row) => {
+
+    // Deduplikasi aman jika ada tp_code sama di 2 UUID semester pada year_label yang sama
+    const dedup = new Map<string, TujuanPembelajaran>();
+    for (const row of data ?? []) {
       const cp = unwrapOne(
         row.capaian_pembelajaran as unknown as
           | { cp_code?: string; element_name?: string; description?: string }
           | { cp_code?: string; element_name?: string; description?: string }[]
           | null
       );
-      return {
+      const item: TujuanPembelajaran = {
         id: row.id,
         school_id: row.school_id,
         academic_year_id: row.academic_year_id,
@@ -854,7 +1054,13 @@ export const webApi = {
         target_semester: row.target_semester,
         is_active: row.is_active,
       };
-    });
+      const key = `${item.subject_id}:${item.grade_level_id}:${item.tp_code}`;
+      const existing = dedup.get(key);
+      if (!existing || item.academic_year_id === academicYearId) {
+        dedup.set(key, item);
+      }
+    }
+    return Array.from(dedup.values());
   },
 
   async upsertTujuanPembelajaran(input: {
@@ -868,11 +1074,15 @@ export const webApi = {
     target_semester: number;
   }): Promise<TujuanPembelajaran> {
     const session = await requireWebSession();
+    await assertAcademicYearUnlocked(input.academic_year_id);
     const sb = getSupabase();
+    const ctx = await getSiblingYearContext(session.school_id, input.academic_year_id);
+    const routedYearId =
+      (!input.id && ctx.bySemester[input.target_semester]?.id) || input.academic_year_id;
     const payload = {
       ...(input.id ? { id: input.id } : {}),
       school_id: session.school_id,
-      academic_year_id: input.academic_year_id,
+      academic_year_id: routedYearId,
       subject_id: input.subject_id,
       grade_level_id: input.grade_level_id,
       cp_id: input.cp_id || null,
@@ -942,11 +1152,13 @@ export const webApi = {
       .select("id, grade_number, label")
       .in("id", input.grade_level_ids);
 
+    const ctx = await getSiblingYearContext(session.school_id, input.academic_year_id);
+    const yearIds = ctx.siblingIds.length > 0 ? ctx.siblingIds : [input.academic_year_id];
     const { data: existingTps } = await sb
       .from("tujuan_pembelajaran")
       .select("grade_level_id, tp_code")
       .eq("school_id", session.school_id)
-      .eq("academic_year_id", input.academic_year_id)
+      .in("academic_year_id", yearIds)
       .eq("subject_id", input.subject_id)
       .in("grade_level_id", input.grade_level_ids);
 
@@ -982,12 +1194,18 @@ export const webApi = {
   ): Promise<TujuanPembelajaran[]> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    if (items[0]?.academic_year_id) {
+      await assertAcademicYearUnlocked(items[0].academic_year_id);
+    }
+    const ctx = items[0]?.academic_year_id
+      ? await getSiblingYearContext(session.school_id, items[0].academic_year_id)
+      : { current: null, siblingIds: [], bySemester: {} as Record<number, AcademicYear> };
     const now = new Date().toISOString();
     const rows = items
       .filter((i) => i.tp_code.trim() && i.description.trim())
       .map((i) => ({
         school_id: session.school_id,
-        academic_year_id: i.academic_year_id,
+        academic_year_id: ctx.bySemester[i.target_semester]?.id || i.academic_year_id,
         subject_id: i.subject_id,
         grade_level_id: i.grade_level_id,
         cp_id: i.cp_id || null,
@@ -1011,6 +1229,14 @@ export const webApi = {
   async deleteTujuanPembelajaran(tpId: string): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const { data: row } = await sb
+      .from("tujuan_pembelajaran")
+      .select("academic_year_id")
+      .eq("id", tpId)
+      .maybeSingle();
+    if (row?.academic_year_id) {
+      await assertAcademicYearUnlocked(row.academic_year_id);
+    }
     const { error } = await sb
       .from("tujuan_pembelajaran")
       .delete()
@@ -1108,21 +1334,44 @@ export const webApi = {
   },
 
   async ensureActiveClass(academicYearId: string): Promise<ClassGroup> {
-    const existing = await webApi.listClassGroups(academicYearId);
-    if (existing.length > 0) return existing[0];
-
     const session = await requireWebSession();
+    const existing = await webApi.listClassGroups(academicYearId);
+    if (existing.length > 0) {
+      if (existing[0].student_count === 0) {
+        await syncStudentsFromSiblingSemester(session.school_id, academicYearId, existing[0].id);
+        const reloaded = await webApi.listClassGroups(academicYearId);
+        if (reloaded.length > 0) return reloaded[0];
+      }
+      return existing[0];
+    }
+
     const sb = getSupabase();
     const grades = await webApi.listGradeLevels();
 
-    // Cek kelas dari tahun ajaran sebelumnya agar preferensi kelas guru ikut terbawa
-    const { data: prevClass } = await sb
-      .from("class_groups")
-      .select("grade_level_id, name")
-      .eq("school_id", session.school_id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // Cek kelas dari semester saudara (year_label sama) dulu agar konsisten Sem 1 <-> Sem 2
+    const ctx = await getSiblingYearContext(session.school_id, academicYearId);
+    const otherId = ctx.siblingIds.find((id) => id !== academicYearId);
+    let prevClass: { grade_level_id: number; name: string } | null = null;
+    if (otherId) {
+      const { data: sibCls } = await sb
+        .from("class_groups")
+        .select("grade_level_id, name")
+        .eq("school_id", session.school_id)
+        .eq("academic_year_id", otherId)
+        .limit(1)
+        .maybeSingle();
+      if (sibCls) prevClass = sibCls;
+    }
+    if (!prevClass) {
+      const { data: anyPrev } = await sb
+        .from("class_groups")
+        .select("grade_level_id, name")
+        .eq("school_id", session.school_id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (anyPrev) prevClass = anyPrev;
+    }
 
     const defaultGrade =
       grades.find((g) => g.id === prevClass?.grade_level_id) ??
@@ -1140,6 +1389,9 @@ export const webApi = {
       homeroom_teacher_id: session.user_id,
       capacity: 36,
     });
+    await syncStudentsFromSiblingSemester(session.school_id, academicYearId, created.id);
+    const afterSync = await webApi.listClassGroups(academicYearId);
+    if (afterSync.length > 0) return afterSync[0];
     return {
       ...created,
       grade_label: defaultGrade.label,
@@ -1604,9 +1856,39 @@ export const webApi = {
     return student;
   },
 
+  async removeStudentFromClass(enrollmentId: string): Promise<void> {
+    const session = await requireWebSession();
+    await assertEnrollmentUnlocked(enrollmentId);
+    const sb = getSupabase();
+    await sb
+      .from("report_card_snapshots")
+      .delete()
+      .eq("student_enrollment_id", enrollmentId)
+      .eq("school_id", session.school_id);
+    const { error } = await sb
+      .from("student_enrollments")
+      .delete()
+      .eq("id", enrollmentId)
+      .eq("school_id", session.school_id);
+    if (error) throw new Error(error.message);
+  },
+
   async deleteStudent(studentId: string): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const { data: enrs } = await sb
+      .from("student_enrollments")
+      .select("id")
+      .eq("student_id", studentId)
+      .eq("school_id", session.school_id);
+    const enrIds = (enrs ?? []).map((e) => e.id);
+    if (enrIds.length > 0) {
+      await sb
+        .from("report_card_snapshots")
+        .delete()
+        .in("student_enrollment_id", enrIds)
+        .eq("school_id", session.school_id);
+    }
     const { error } = await sb
       .from("students")
       .delete()
@@ -1697,6 +1979,7 @@ export const webApi = {
     }[]
   ): Promise<number> {
     const session = await requireWebSession();
+    await assertAcademicYearUnlocked(academicYearId);
     const sb = getSupabase();
 
     const [{ data: tps }, { data: enrs }] = await Promise.all([
@@ -1839,6 +2122,7 @@ export const webApi = {
     target_dimension_ids: string[];
   }): Promise<P5Project> {
     const session = await requireWebSession();
+    await assertAcademicYearUnlocked(input.academic_year_id);
     const sb = getSupabase();
     const { data: proj, error } = await sb
       .from("p5_projects")
@@ -1872,6 +2156,14 @@ export const webApi = {
   async deleteP5Project(projectId: string): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const { data: proj } = await sb
+      .from("p5_projects")
+      .select("academic_year_id")
+      .eq("id", projectId)
+      .maybeSingle();
+    if (proj?.academic_year_id) {
+      await assertAcademicYearUnlocked(proj.academic_year_id);
+    }
     const { error } = await sb
       .from("p5_projects")
       .delete()
@@ -1939,6 +2231,9 @@ export const webApi = {
     }[]
   ): Promise<number> {
     const session = await requireWebSession();
+    if (rows[0]?.student_enrollment_id) {
+      await assertEnrollmentUnlocked(rows[0].student_enrollment_id);
+    }
     const sb = getSupabase();
     const payload = rows.map((r) => ({
       school_id: session.school_id,
@@ -2024,6 +2319,7 @@ export const webApi = {
     description?: string;
   }): Promise<void> {
     const session = await requireWebSession();
+    await assertEnrollmentUnlocked(input.student_enrollment_id);
     const sb = getSupabase();
     const { error } = await sb.from("student_extracurriculars").upsert(
       {
@@ -2042,6 +2338,14 @@ export const webApi = {
   async deleteStudentExtracurricular(id: string): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();
+    const { data: row } = await sb
+      .from("student_extracurriculars")
+      .select("student_enrollment_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (row?.student_enrollment_id) {
+      await assertEnrollmentUnlocked(row.student_enrollment_id);
+    }
     const { error } = await sb
       .from("student_extracurriculars")
       .delete()
@@ -2103,7 +2407,7 @@ export const webApi = {
   },
 
   async saveAttendanceAndNotes(
-    _academicYearId: string,
+    academicYearId: string,
     periodType: PeriodType,
     rows: {
       student_enrollment_id: string;
@@ -2116,6 +2420,9 @@ export const webApi = {
     }[]
   ): Promise<number> {
     const session = await requireWebSession();
+    if (academicYearId) {
+      await assertAcademicYearUnlocked(academicYearId);
+    }
     const sb = getSupabase();
     const now = new Date().toISOString();
 
@@ -2200,7 +2507,7 @@ export const webApi = {
           .maybeSingle(),
         sb
           .from("report_card_snapshots")
-          .select("is_finalized, finalized_at")
+          .select("*")
           .eq("student_enrollment_id", studentEnrollmentId)
           .eq("report_type", periodType)
           .maybeSingle(),
@@ -2211,6 +2518,59 @@ export const webApi = {
       name: string;
       grade_levels?: { label?: string; phase_code?: string };
     } | null;
+
+    const snap = snapRes.data as {
+      is_finalized?: boolean;
+      finalized_at?: string | null;
+      school_snapshot?: School;
+      student_snapshot?: Student;
+      scores_snapshot?: StudentReportCard["subjects"];
+      p5_snapshot?: StudentReportCard["p5_assessments"];
+      attendance_snapshot?: {
+        sick_days?: number;
+        permission_days?: number;
+        absent_days?: number;
+        teacher_note?: string | null;
+        promotion_status?: string | null;
+        next_grade_label?: string | null;
+        extracurriculars?: StudentReportCard["extracurriculars"];
+      };
+      homeroom_teacher_name?: string | null;
+      homeroom_teacher_nip?: string | null;
+    } | null;
+
+    if (snap?.is_finalized && Array.isArray(snap.scores_snapshot)) {
+      const attSnap = snap.attendance_snapshot ?? {};
+      return {
+        school: snap.school_snapshot ?? school,
+        academic_year: enr.academic_years as AcademicYear,
+        class_name: cg?.name ?? "-",
+        grade_label: cg?.grade_levels?.label ?? "-",
+        phase_code: cg?.grade_levels?.phase_code ?? "-",
+        homeroom_teacher_name: snap.homeroom_teacher_name ?? session.full_name,
+        homeroom_teacher_nip: snap.homeroom_teacher_nip ?? session.nip ?? null,
+        student: snap.student_snapshot ?? (enr.students as Student),
+        student_enrollment_id: studentEnrollmentId,
+        period_type: periodType,
+        subjects: snap.scores_snapshot,
+        p5_assessments: Array.isArray(snap.p5_snapshot) ? snap.p5_snapshot : [],
+        extracurriculars: Array.isArray(attSnap.extracurriculars)
+          ? attSnap.extracurriculars
+          : (eksRows.data ?? []).map((e) => ({
+              name: (e.extracurriculars as { name?: string } | null)?.name ?? "-",
+              predicate: e.predicate,
+              description: e.description ?? null,
+            })),
+        sick_days: attSnap.sick_days ?? 0,
+        permission_days: attSnap.permission_days ?? 0,
+        absent_days: attSnap.absent_days ?? 0,
+        teacher_note: attSnap.teacher_note ?? null,
+        promotion_status: attSnap.promotion_status ?? null,
+        next_grade_label: attSnap.next_grade_label ?? null,
+        is_finalized: true,
+        finalized_at: snap.finalized_at ?? null,
+      };
+    }
 
     return {
       school,
@@ -2272,8 +2632,14 @@ export const webApi = {
     reportType: PeriodType
   ): Promise<StudentReportCard> {
     const session = await requireWebSession();
-    const card = await webApi.getStudentReportCard(studentEnrollmentId, reportType);
     const sb = getSupabase();
+    await sb
+      .from("report_card_snapshots")
+      .delete()
+      .eq("student_enrollment_id", studentEnrollmentId)
+      .eq("report_type", reportType)
+      .eq("school_id", session.school_id);
+    const card = await webApi.getStudentReportCard(studentEnrollmentId, reportType);
     const now = new Date().toISOString();
 
     const { error } = await sb.from("report_card_snapshots").upsert(
@@ -2291,11 +2657,16 @@ export const webApi = {
           permission_days: card.permission_days,
           absent_days: card.absent_days,
           teacher_note: card.teacher_note,
+          promotion_status: card.promotion_status,
+          next_grade_label: card.next_grade_label,
+          extracurriculars: card.extracurriculars,
         },
         principal_name: card.school.principal_name ?? null,
         principal_nip: card.school.principal_nip ?? null,
         homeroom_teacher_name: card.homeroom_teacher_name ?? null,
         homeroom_teacher_nip: card.homeroom_teacher_nip ?? null,
+        report_place: card.school.city ?? null,
+        report_date: card.academic_year.final_report_date ?? null,
         is_finalized: true,
         finalized_by_user_id: session.user_id,
         finalized_at: now,

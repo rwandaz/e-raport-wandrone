@@ -1,9 +1,10 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
   BookOpenText,
+  Calendar,
   Check,
   CheckCircle2,
   Download,
@@ -56,6 +57,7 @@ export function SchoolAndClassPage({
   const [gradeId, setGradeId] = useState<number>(activeClass?.grade_level_id ?? 0);
   const [className, setClassName] = useState(activeClass?.name ?? "");
   const [saving, setSaving] = useState(false);
+  const [confirmGradeChange, setConfirmGradeChange] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -76,8 +78,7 @@ export function SchoolAndClassPage({
 
   const selectedGrade = grades.find((g) => g.id === gradeId);
 
-  async function handleSave(e: FormEvent) {
-    e.preventDefault();
+  async function executeSave() {
     if (!school) return;
     setSaving(true);
     setMsg(null);
@@ -100,7 +101,18 @@ export function SchoolAndClassPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
+      setConfirmGradeChange(false);
     }
+  }
+
+  async function handleSave(e: FormEvent) {
+    e.preventDefault();
+    if (!school) return;
+    if (activeClass && gradeId && gradeId !== activeClass.grade_level_id) {
+      setConfirmGradeChange(true);
+      return;
+    }
+    await executeSave();
   }
 
   if (!school) {
@@ -205,9 +217,14 @@ export function SchoolAndClassPage({
       {/* Bagian 2: Identitas Sekolah */}
       <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-wan-line">
-          <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
-            Identitas Satuan Pendidikan (Kop Rapor)
-          </h3>
+          <div>
+            <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
+              Identitas Satuan Pendidikan (Kop Rapor)
+            </h3>
+            <p className="text-xs text-wan-slate">
+              Data Kepala Sekolah, Kabupaten/Kota, dan NIP otomatis mengisi Kop Rapor &amp; blok tanda tangan Rapor PDF A4.
+            </p>
+          </div>
           <span className="text-xs font-mono text-wan-slate">Jenjang Terdaftar: SD</span>
         </div>
 
@@ -329,20 +346,50 @@ export function SchoolAndClassPage({
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmGradeChange}
+        title="Ubah Tingkat Kelas Aktif"
+        message={`Anda mengubah tingkat kelas dari "${activeClass?.grade_label ?? "-"}" (Fase ${activeClass?.phase_code ?? "-"}) menjadi "${selectedGrade?.label ?? "-"}" (Fase ${selectedGrade?.phase_code ?? "-"}).`}
+        details={[
+          "Katalog CP & penyusunan TP akan mengikuti Fase tingkat kelas baru.",
+          "TP dan nilai yang sebelumnya sudah tersimpan pada tingkat kelas lama tetap tersimpan di database, tetapi tidak muncul pada filter tingkat kelas baru.",
+          "Lanjutkan hanya jika rombel ini memang berpindah tingkat atau salah pilih kelas awal.",
+        ]}
+        confirmLabel="Ya, Ubah Tingkat Kelas"
+        tone="warning"
+        busy={saving}
+        onConfirm={executeSave}
+        onCancel={() => setConfirmGradeChange(false)}
+      />
     </form>
   );
 }
 
-export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
+export function AcademicYearsPage({
+  onRefresh,
+  onActivatedYear,
+}: {
+  onRefresh: () => void;
+  onActivatedYear?: (id: string) => void;
+}) {
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [yearLabel, setYearLabel] = useState("2026/2027");
-  const [semester, setSemester] = useState(2);
-  const [finDate, setFinDate] = useState("2027-06-19");
+  const [sem1Date, setSem1Date] = useState("2026-12-18");
+  const [sem2Date, setSem2Date] = useState("2027-06-19");
+  const [activeSemester, setActiveSemester] = useState<1 | 2>(1);
+  const [creatingPkg, setCreatingPkg] = useState(false);
+
+  const [editingDateId, setEditingDateId] = useState<string | null>(null);
+  const [editDateVal, setEditDateVal] = useState("");
+  const [savingDate, setSavingDate] = useState(false);
+
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
+    details?: string[];
     confirmLabel: string;
     tone: "danger" | "warning" | "primary";
     onConfirm: () => Promise<void>;
@@ -357,22 +404,67 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
     load();
   }, []);
 
-  async function handleAdd(e: FormEvent) {
+  const groupedYears = useMemo(() => {
+    const map = new Map<string, AcademicYear[]>();
+    for (const y of years) {
+      const arr = map.get(y.year_label) ?? [];
+      arr.push(y);
+      map.set(y.year_label, arr);
+    }
+    return Array.from(map.entries()).map(([label, items]) => ({
+      label,
+      items: items.sort((a, b) => a.semester - b.semester),
+      hasActive: items.some((i) => i.is_active),
+    }));
+  }, [years]);
+
+  async function handleAddPackage(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
     setErr(null);
+    setCreatingPkg(true);
     try {
-      await api.createAcademicYear({
+      const res = await api.createAcademicYearPackage({
         year_label: yearLabel,
-        semester,
-        final_report_date: finDate || undefined,
+        sem1_report_date: sem1Date || undefined,
+        sem2_report_date: sem2Date || undefined,
+        active_semester: activeSemester,
         set_active: true,
       });
-      setMsg(`Tahun Ajaran ${yearLabel} Semester ${semester} berhasil ditambahkan dan diaktifkan.`);
+      const chosenId = activeSemester === 1 ? res.sem1.id : res.sem2.id;
+      setMsg(
+        `Paket Tahun Ajaran ${yearLabel} (Semester 1 & 2 sepaket) berhasil dibuat. Semester ${activeSemester} langsung aktif.`
+      );
+      await load();
+      onActivatedYear?.(chosenId);
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCreatingPkg(false);
+    }
+  }
+
+  async function handleSaveReportDate(y: AcademicYear) {
+    setSavingDate(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      await api.updateAcademicYear(y.id, {
+        year_label: y.year_label,
+        semester: y.semester,
+        final_report_date: editDateVal.trim() || null,
+      });
+      setEditingDateId(null);
+      setMsg(
+        `Tanggal Pembagian Rapor untuk ${y.year_label} Semester ${y.semester} berhasil diperbarui.`
+      );
       await load();
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingDate(false);
     }
   }
 
@@ -395,11 +487,11 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
   }
 
   return (
-    <div className="space-y-5 w-full">
+    <div className="space-y-4 w-full">
       {years.length === 0 && (
         <EmptyStateBanner
           title="Belum Ada Tahun Ajaran Terdaftar"
-          description="Tambahkan minimal satu Tahun Ajaran dan Semester aktif di formulir di bawah agar dapat mengelola siswa, TP, dan penilaian."
+          description="Tambahkan paket Tahun Ajaran (Semester 1 & Semester 2 sepaket) di formulir di bawah agar dapat mengelola siswa, TP, dan penilaian."
         />
       )}
 
@@ -415,168 +507,350 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
       )}
 
       <form
-        onSubmit={handleAdd}
-        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+        onSubmit={handleAddPackage}
+        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3"
       >
-        <div>
-          <label className="block text-xs font-semibold text-wan-ink mb-1">Tahun Ajaran</label>
-          <input
-            value={yearLabel}
-            onChange={(e) => setYearLabel(e.target.value)}
-            placeholder="2026/2027"
-            className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
-            required
-          />
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-wan-line">
+          <div>
+            <h3 className="font-display font-bold text-sm text-wan-ink">
+              Buat Paket Tahun Ajaran (Semester 1 &amp; Semester 2 Sekaligus)
+            </h3>
+            <p className="text-xs text-wan-slate">
+              Data peserta didik &amp; daftar Tujuan Pembelajaran otomatis tersinkron dalam 1 paket Tahun Ajaran yang sama.
+            </p>
+          </div>
+          <span className="text-[11px] font-semibold text-[#005A9C] bg-sky-50 border border-sky-200 px-2.5 py-1 rounded">
+            1 Tahun Ajaran = Sem 1 + Sem 2
+          </span>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-wan-ink mb-1">Semester</label>
-          <select
-            value={semester}
-            onChange={(e) => {
-              const s = Number(e.target.value);
-              setSemester(s);
-              setFinDate(s === 1 ? "2026-12-18" : "2027-06-19");
-            }}
-            className="w-full h-10 rounded border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Tahun Ajaran</label>
+            <input
+              value={yearLabel}
+              onChange={(e) => setYearLabel(e.target.value)}
+              placeholder="2026/2027"
+              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Tanggal Rapor Sem 1
+            </label>
+            <input
+              type="date"
+              value={sem1Date}
+              onChange={(e) => setSem1Date(e.target.value)}
+              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Tanggal Rapor Sem 2
+            </label>
+            <input
+              type="date"
+              value={sem2Date}
+              onChange={(e) => setSem2Date(e.target.value)}
+              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">
+              Langsung Aktifkan
+            </label>
+            <select
+              value={activeSemester}
+              onChange={(e) => setActiveSemester(Number(e.target.value) as 1 | 2)}
+              className="w-full h-10 rounded border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+            >
+              <option value={1}>Semester 1 (Ganjil)</option>
+              <option value={2}>Semester 2 (Genap)</option>
+            </select>
+          </div>
+          <button
+            type="submit"
+            disabled={creatingPkg}
+            className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors disabled:opacity-60"
           >
-            <option value={1}>Semester 1 (Ganjil)</option>
-            <option value={2}>Semester 2 (Genap)</option>
-          </select>
+            <Plus className="w-4 h-4" />{" "}
+            <span>{creatingPkg ? "Membuat..." : "Buat Paket 1 Tahun"}</span>
+          </button>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-wan-ink mb-1">
-            Tanggal Pembagian Rapor
-          </label>
-          <input
-            type="date"
-            value={finDate}
-            onChange={(e) => setFinDate(e.target.value)}
-            className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
-          />
-        </div>
-        <button
-          type="submit"
-          className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Tambah &amp; Aktifkan
-        </button>
       </form>
 
-      <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
-        <div className="overflow-x-auto">
-        <table className="w-full text-xs sm:text-sm min-w-[680px]">
-          <thead className="bg-wan-mist/70 text-wan-slate text-xs border-b border-wan-line">
-            <tr>
-              <th className="text-left px-4 py-3">Tahun Ajaran</th>
-              <th className="text-left px-4 py-3">Semester</th>
-              <th className="text-left px-4 py-3">Tanggal Rapor</th>
-              <th className="text-left px-4 py-3">Status</th>
-              <th className="text-left px-4 py-3">Kunci Nilai Akhir Semester</th>
-              <th className="text-right px-4 py-3">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-wan-line">
-            {years.map((y) => (
-              <tr key={y.id} className="hover:bg-wan-mist/30">
-                <td className="px-4 py-3 font-semibold text-wan-ink">{y.year_label}</td>
-                <td className="px-4 py-3">
-                  Semester {y.semester} ({y.semester === 1 ? "Ganjil" : "Genap"})
-                </td>
-                <td className="px-4 py-3 font-mono text-xs text-wan-slate">
-                  {y.final_report_date ? (
-                    <span>
-                      {formatDateId(y.final_report_date)}{" "}
-                      <span className="text-slate-400">({formatDateShortId(y.final_report_date)})</span>
-                    </span>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  {y.is_active ? (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                      Aktif
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-400">Non-aktif</span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
+      <div className="space-y-3">
+        {groupedYears.map((pkg) => (
+          <div key={pkg.label} className="bg-white rounded-lg border border-wan-line overflow-hidden">
+            <div className="px-4 py-2.5 bg-wan-mist/70 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#0072BC]" />
+                <span className="font-display font-bold text-sm text-wan-ink">
+                  Tahun Ajaran {pkg.label}
+                </span>
+                {pkg.hasActive && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                    Sedang Aktif
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!pkg.items.some((i) => i.semester === 1) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.createAcademicYear({
+                        year_label: pkg.label,
+                        semester: 1,
+                        final_report_date: `${pkg.label.split("/")[0] || "2026"}-12-18`,
+                        set_active: false,
+                      });
+                      setMsg(`Semester 1 ditambahkan ke paket ${pkg.label}.`);
+                      await load();
+                    }}
+                    className="rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-2.5 py-1 text-[11px] font-semibold"
+                  >
+                    + Lengkapi Sem 1
+                  </button>
+                )}
+                {!pkg.items.some((i) => i.semester === 2) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.createAcademicYear({
+                        year_label: pkg.label,
+                        semester: 2,
+                        final_report_date: `${pkg.label.split("/")[1] || "2027"}-06-19`,
+                        set_active: false,
+                      });
+                      setMsg(`Semester 2 ditambahkan ke paket ${pkg.label}.`);
+                      await load();
+                    }}
+                    className="rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-2.5 py-1 text-[11px] font-semibold"
+                  >
+                    + Lengkapi Sem 2
+                  </button>
+                )}
+                {!pkg.hasActive && (
                   <button
                     type="button"
                     onClick={() =>
                       setConfirmState({
-                        title: y.is_final_locked
-                          ? "Buka Kunci Nilai Semester"
-                          : "Kunci Nilai Semester",
-                        message: y.is_final_locked
-                          ? `Buka kembali pengeditan nilai untuk ${y.year_label} Semester ${y.semester}?`
-                          : `Kunci pengeditan nilai akhir untuk ${y.year_label} Semester ${y.semester} agar tidak berubah saat cetak rapor?`,
-                        confirmLabel: y.is_final_locked ? "Ya, Buka Kunci" : "Ya, Kunci Nilai",
-                        tone: "warning",
+                        title: "Hapus Paket Tahun Ajaran",
+                        message: `Yakin ingin menghapus seluruh paket Tahun Ajaran ${pkg.label} (${pkg.items.length} semester)?`,
+                        details: [
+                          "Seluruh kelas, penempatan siswa semester tersebut, Tujuan Pembelajaran, nilai sumatif/SAS, kokurikuler, ekskul, absensi, dan arsip rapor PDF dalam tahun ajaran ini akan dihapus permanen.",
+                          "Data akun guru & profil sekolah tidak ikut terhapus.",
+                        ],
+                        confirmLabel: "Ya, Hapus 1 Paket",
+                        tone: "danger",
                         onConfirm: async () => {
-                          await api.toggleAcademicYearLock(y.id, "final", !y.is_final_locked);
-                          setMsg("Status kunci nilai berhasil diperbarui.");
+                          await api.deleteAcademicYearPackage(pkg.label);
+                          setMsg(`Paket Tahun Ajaran ${pkg.label} telah dihapus permanen.`);
                         },
                       })
                     }
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium ${
-                      y.is_final_locked
-                        ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
+                    className="inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
                   >
-                    {y.is_final_locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                    {y.is_final_locked ? "Terkunci" : "Terbuka"}
+                    <Trash2 className="w-3 h-3" /> Hapus Paket
                   </button>
-                </td>
-                <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                  {!y.is_active && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmState({
-                            title: "Aktifkan Tahun Ajaran",
-                            message: `Pindahkan workspace aktif ke ${y.year_label} Semester ${y.semester}?`,
-                            confirmLabel: "Ya, Aktifkan",
-                            tone: "primary",
-                            onConfirm: async () => {
-                              await api.setActiveAcademicYear(y.id);
-                              setMsg(`Tahun Ajaran ${y.year_label} Sem ${y.semester} kini aktif.`);
-                            },
-                          })
-                        }
-                        className="rounded bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-3 py-1.5 text-xs font-semibold"
-                      >
-                        Aktifkan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmState({
-                            title: "Hapus Tahun Ajaran",
-                            message: `Hapus tahun ajaran ${y.year_label} Semester ${y.semester} beserta data kelas & nilai di semester tersebut? Tindakan ini tidak dapat dibatalkan.`,
-                            confirmLabel: "Ya, Hapus",
-                            tone: "danger",
-                            onConfirm: async () => {
-                              await api.deleteAcademicYear(y.id);
-                              setMsg(`Tahun Ajaran ${y.year_label} Sem ${y.semester} dihapus.`);
-                            },
-                          })
-                        }
-                        className="rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1.5 text-xs font-semibold"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 inline" />
-                      </button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+                )}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm min-w-[680px]">
+                <thead className="bg-slate-50/70 text-wan-slate text-xs border-b border-wan-line">
+                  <tr>
+                    <th className="text-left px-4 py-2.5 w-44">Semester</th>
+                    <th className="text-left px-4 py-2.5">Tanggal Pembagian Rapor</th>
+                    <th className="text-left px-4 py-2.5 w-28">Status</th>
+                    <th className="text-left px-4 py-2.5 w-48">Kunci Nilai Semester</th>
+                    <th className="text-right px-4 py-2.5 w-52">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-wan-line">
+                  {pkg.items.map((y) => {
+                    const isEditingDate = editingDateId === y.id;
+                    return (
+                      <tr key={y.id} className="hover:bg-wan-mist/30">
+                        <td className="px-4 py-3 font-semibold text-wan-ink">
+                          Semester {y.semester} ({y.semester === 1 ? "Ganjil" : "Genap"})
+                        </td>
+                        <td className="px-4 py-3 text-xs text-wan-slate">
+                          {isEditingDate ? (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <input
+                                  type="date"
+                                  value={editDateVal}
+                                  onChange={(e) => setEditDateVal(e.target.value)}
+                                  className="h-8 rounded border border-[#0072BC] px-2 text-xs font-mono bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingDate}
+                                  onClick={() => handleSaveReportDate(y)}
+                                  className="h-8 rounded bg-[#0072BC] hover:bg-[#005A9C] text-white px-2.5 text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Simpan
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingDate}
+                                  onClick={() => setEditingDateId(null)}
+                                  className="h-8 rounded border border-wan-line bg-white hover:bg-slate-100 text-slate-600 px-2 text-[11px] font-semibold"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-amber-800">
+                                Perubahan tanggal otomatis berlaku pada cetakan Rapor PDF &amp; halaman validasi rapor semester ini (kecuali rapor yang sudah difinalisasi arsip).
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono">
+                                {y.final_report_date ? (
+                                  <>
+                                    {formatDateId(y.final_report_date)}{" "}
+                                    <span className="text-slate-400">
+                                      ({formatDateShortId(y.final_report_date)})
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-rose-600 font-semibold">Belum diisi</span>
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingDateId(y.id);
+                                  setEditDateVal(y.final_report_date ?? "");
+                                }}
+                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2 py-0.5 text-[11px] font-semibold"
+                                title="Ubah tanggal pembagian rapor"
+                              >
+                                <Edit3 className="w-3 h-3" /> Edit Tanggal
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {y.is_active ? (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                              Aktif
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">Non-aktif</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                title: y.is_final_locked
+                                  ? "Buka Kunci Nilai Semester"
+                                  : "Kunci Nilai Semester",
+                                message: y.is_final_locked
+                                  ? `Buka kembali pengeditan data untuk ${y.year_label} Semester ${y.semester}?`
+                                  : `Kunci pengeditan data untuk ${y.year_label} Semester ${y.semester} agar aman sebelum rapor dibagikan?`,
+                                details: y.is_final_locked
+                                  ? [
+                                      "Guru kembali bisa menambah/mengubah TP, menginput nilai, mengubah kehadiran, catatan wali kelas, kokurikuler, dan ekstrakurikuler pada semester ini.",
+                                      "Rapor siswa yang sudah berstatus Terfinalisasi tetap menampilkan arsip terkunci sampai diperbarui ulang.",
+                                    ]
+                                  : [
+                                      "Seluruh menu Input Nilai, CP & TP, Siswa, Kokurikuler, Ekstrakurikuler, dan Absensi akan terkunci (hanya baca) pada semester ini.",
+                                      "Cetak Rapor PDF, Buku Induk, dan Ekspor Excel e-Rapor SD tetap bisa digunakan.",
+                                    ],
+                                confirmLabel: y.is_final_locked ? "Ya, Buka Kunci" : "Ya, Kunci Nilai",
+                                tone: "warning",
+                                onConfirm: async () => {
+                                  await api.toggleAcademicYearLock(y.id, "final", !y.is_final_locked);
+                                  setMsg("Status kunci nilai berhasil diperbarui.");
+                                },
+                              })
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium ${
+                              y.is_final_locked
+                                ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
+                          >
+                            {y.is_final_locked ? (
+                              <Lock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
+                            )}
+                            {y.is_final_locked ? "Terkunci" : "Terbuka"}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                          {!y.is_active && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmState({
+                                    title: "Aktifkan Semester Tahun Ajaran",
+                                    message: `Pindahkan workspace aktif ke ${y.year_label} Semester ${y.semester}?`,
+                                    details: [
+                                      "Daftar siswa dan kelas rombel pada paket Tahun Ajaran yang sama akan disinkronkan otomatis.",
+                                      "Filter TP pada menu Input Nilai dan Ekspor e-Rapor SD otomatis menyesuaikan Semester aktif yang dipilih.",
+                                    ],
+                                    confirmLabel: "Ya, Aktifkan",
+                                    tone: "primary",
+                                    onConfirm: async () => {
+                                      await api.setActiveAcademicYear(y.id);
+                                      onActivatedYear?.(y.id);
+                                      setMsg(
+                                        `Tahun Ajaran ${y.year_label} Sem ${y.semester} kini aktif.`
+                                      );
+                                    },
+                                  })
+                                }
+                                className="rounded bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-3 py-1.5 text-xs font-semibold"
+                              >
+                                Aktifkan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmState({
+                                    title: "Hapus Semester Tahun Ajaran",
+                                    message: `Hapus ${y.year_label} Semester ${y.semester}?`,
+                                    details: [
+                                      "Seluruh nilai, penempatan siswa, absensi, ekskul, TP milik semester ini, dan arsip rapor PDF pada semester ini akan terhapus permanen.",
+                                      "Data semester pasangan (misal Semester 1 bila yang dihapus Semester 2) tetap tersimpan.",
+                                    ],
+                                    confirmLabel: "Ya, Hapus Semester",
+                                    tone: "danger",
+                                    onConfirm: async () => {
+                                      await api.deleteAcademicYear(y.id);
+                                      setMsg(`Tahun Ajaran ${y.year_label} Sem ${y.semester} dihapus.`);
+                                    },
+                                  })
+                                }
+                                className="rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1.5 text-xs font-semibold"
+                                title="Hapus semester ini"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 inline" />
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
       </div>
 
       {confirmState && (
@@ -584,6 +858,7 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
           open={true}
           title={confirmState.title}
           message={confirmState.message}
+          details={confirmState.details}
           confirmLabel={confirmState.confirmLabel}
           tone={confirmState.tone}
           busy={confirmBusy}
@@ -598,11 +873,13 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
 export function StudentsPage({
   academicYearId,
   activeClass,
+  activeYear,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
@@ -616,6 +893,7 @@ export function StudentsPage({
 
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [importing, setImporting] = useState(false);
+  const [confirmImportMode, setConfirmImportMode] = useState<"excel" | "erapor" | null>(null);
   const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -623,6 +901,7 @@ export function StudentsPage({
   const [deleting, setDeleting] = useState(false);
 
   const classGroupId = activeClass?.id ?? "";
+  const isLocked = Boolean(activeYear?.is_final_locked);
 
   async function loadAll() {
     if (!classGroupId) {
@@ -745,12 +1024,34 @@ export function StudentsPage({
     }
   }
 
+  async function confirmRemoveFromClass() {
+    if (!confirmDelete?.enrollment_id) {
+      await confirmDeleteStudent();
+      return;
+    }
+    setDeleting(true);
+    try {
+      await api.removeStudentFromClass(confirmDelete.enrollment_id);
+      setMsg(
+        `Siswa "${confirmDelete.full_name}" dikeluarkan dari kelas semester ini (riwayat Buku Induk semester lain tetap aman).`
+      );
+      setConfirmDelete(null);
+      await loadAll();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   async function confirmDeleteStudent() {
     if (!confirmDelete) return;
     setDeleting(true);
     try {
       await api.deleteStudent(confirmDelete.id);
-      setMsg(`Siswa "${confirmDelete.full_name}" telah dihapus.`);
+      setMsg(`Siswa "${confirmDelete.full_name}" telah dihapus permanen beserta seluruh riwayat.`);
       setConfirmDelete(null);
       await loadAll();
       onRefresh();
@@ -801,8 +1102,8 @@ export function StudentsPage({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={importing}
-            onClick={handleImportEraporSd}
+            disabled={isLocked || importing}
+            onClick={() => setConfirmImportMode("erapor")}
             className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 text-xs font-bold text-indigo-900 disabled:opacity-60"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -818,8 +1119,8 @@ export function StudentsPage({
           </button>
           <button
             type="button"
-            disabled={importing}
-            onClick={handleImportExcel}
+            disabled={isLocked || importing}
+            onClick={() => setConfirmImportMode("excel")}
             className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 text-xs font-bold shadow-xs disabled:opacity-60"
           >
             <Upload className="w-3.5 h-3.5" />
@@ -827,6 +1128,16 @@ export function StudentsPage({
           </button>
         </div>
       </div>
+
+      {isLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Semester Terkunci:</strong> Perubahan data siswa (tambah, ubah, impor, dan hapus) dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}. Buka kunci di menu Tahun Ajaran bila perlu mengedit.
+          </span>
+        </div>
+      )}
 
       {/* Ringkasan Progres Data Siswa */}
       <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -944,7 +1255,8 @@ export function StudentsPage({
           </select>
           <button
             type="submit"
-            className="md:col-span-2 h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
+            disabled={isLocked}
+            className="md:col-span-2 h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
           >
             {editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}
           </button>
@@ -1006,16 +1318,18 @@ export function StudentsPage({
                     <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() => startEdit(s)}
-                        className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist"
+                        className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:opacity-40"
                         title="Edit siswa"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() => setConfirmDelete(s)}
-                        className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                        className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
                         title="Hapus siswa"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1030,10 +1344,46 @@ export function StudentsPage({
       )}
 
       <ConfirmDialog
+        open={Boolean(confirmImportMode)}
+        title={
+          confirmImportMode === "erapor"
+            ? "Impor Siswa dari File e-Rapor SD"
+            : "Import Daftar Siswa dari Excel"
+        }
+        message={
+          confirmImportMode === "erapor"
+            ? `Muat daftar peserta didik dari file Excel e-Rapor SD ke ${activeClass?.name ?? "kelas aktif"}?`
+            : `Unggah file Excel daftar peserta didik ke ${activeClass?.name ?? "kelas aktif"}?`
+        }
+        details={[
+          "Sistem mencocokkan siswa berdasarkan NISN terlebih dahulu, lalu NIS.",
+          "Siswa yang sudah terdaftar akan diperbarui nama/no. absennya tanpa menghapus nilai yang sudah diinput.",
+          "Siswa baru akan langsung didaftarkan ke kelas pada semester aktif ini.",
+        ]}
+        confirmLabel="Pilih File & Impor"
+        tone="primary"
+        busy={importing}
+        onConfirm={async () => {
+          const mode = confirmImportMode;
+          setConfirmImportMode(null);
+          if (mode === "erapor") await handleImportEraporSd();
+          else await handleImportExcel();
+        }}
+        onCancel={() => setConfirmImportMode(null)}
+      />
+
+      <ConfirmDialog
         open={Boolean(confirmDelete)}
-        title="Hapus Peserta Didik"
-        message={`Yakin ingin menghapus "${confirmDelete?.full_name ?? ""}"? Seluruh nilai, kokurikuler, ekskul, dan absensi siswa ini pada semester aktif juga akan terhapus.`}
-        confirmLabel="Ya, Hapus Siswa"
+        title="Hapus atau Keluarkan Peserta Didik"
+        message={`Pilih tindakan untuk siswa "${confirmDelete?.full_name ?? ""}":`}
+        details={[
+          "Keluarkan dari Kelas Ini (Aman): Menghapus penempatan siswa & nilai di semester ini saja, riwayat siswa di Buku Induk semester lain tetap terjaga.",
+          "Hapus Permanen: Menghapus master data siswa beserta seluruh riwayat kelas, nilai, kokurikuler, ekskul, absensi, dan Buku Induk secara permanen.",
+        ]}
+        altLabel={confirmDelete?.enrollment_id ? "Keluarkan dari Kelas Ini (Aman)" : undefined}
+        altTone="warning"
+        onAlt={confirmDelete?.enrollment_id ? confirmRemoveFromClass : undefined}
+        confirmLabel="Hapus Permanen"
         tone="danger"
         busy={deleting}
         onConfirm={confirmDeleteStudent}
@@ -1134,6 +1484,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
 ];
 
 export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
   const [code, setCode] = useState("");
@@ -1162,6 +1513,9 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     setGroup(s.subject_group || "UMUM");
     setMsg(null);
     setErr(null);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 30);
   }
 
   function cancelEditSubject() {
@@ -1292,6 +1646,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       {/* Form Manual + Panel Template Otomatis Bersebelahan */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         <form
+          ref={formRef}
           onSubmit={handleSaveSubject}
           className={`${
             availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
@@ -1317,6 +1672,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
               <span className="text-[11px] text-wan-slate">Atau pilih template di samping</span>
             )}
           </div>
+          {editingSubject && (
+            <div className="rounded border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px] text-sky-900 leading-relaxed">
+              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor e-Rapor SD) tanpa menghapus nilai yang sudah tersimpan.
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Singkat</label>
@@ -1495,7 +1855,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       <ConfirmDialog
         open={Boolean(confirmDelete)}
         title="Hapus Mata Pelajaran"
-        message={`Yakin ingin menghapus mata pelajaran "${confirmDelete?.name ?? ""}" (${confirmDelete?.code ?? ""})? Seluruh TP dan nilai siswa pada mata pelajaran ini juga akan terhapus.`}
+        message={`Yakin ingin menghapus mata pelajaran "${confirmDelete?.name ?? ""}" (${confirmDelete?.code ?? ""})?`}
+        details={[
+          "Seluruh Tujuan Pembelajaran (TP), nilai formatif/ketercapaian TP, nilai SAS, dan deskripsi rapor untuk mata pelajaran ini di semua tahun ajaran akan ikut terhapus permanen.",
+          "Tindakan ini tidak dapat dibatalkan.",
+        ]}
         confirmLabel="Ya, Hapus Mapel"
         tone="danger"
         busy={deleting}
@@ -1509,11 +1873,13 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
 export function CpTpPage({
   academicYearId,
   activeClass,
+  activeYear,
   onRefresh,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onRefresh: () => void;
   onNavigate: (page: PageId) => void;
 }) {
@@ -1523,10 +1889,13 @@ export function CpTpPage({
   const [grades, setGrades] = useState<GradeLevel[]>([]);
 
   const [activeSubjectId, setActiveSubjectId] = useState<string>("");
+  const [semFilter, setSemFilter] = useState<"ALL" | 1 | 2>("ALL");
   const [activeTab, setActiveTab] = useState<"LIST" | "COMPOSE" | "CATALOG">("LIST");
   const [preselectedCpId, setPreselectedCpId] = useState<string | null>(null);
   const [selectedTp, setSelectedTp] = useState<TujuanPembelajaran | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
+
+  const isLocked = Boolean(activeYear?.is_final_locked);
 
   // Katalog CP filter (Tab 3)
   const [catPhaseFilter, setCatPhaseFilter] = useState<string>("ALL");
@@ -1603,9 +1972,10 @@ export function CpTpPage({
     return tps.filter(
       (tp) =>
         tp.subject_id === activeSubject.id &&
-        (!activeGrade || tp.grade_level_id === activeGrade.id)
+        (!activeGrade || tp.grade_level_id === activeGrade.id) &&
+        (semFilter === "ALL" || tp.target_semester === semFilter)
     );
-  }, [tps, activeSubject, activeGrade]);
+  }, [tps, activeSubject, activeGrade, semFilter]);
 
   useEffect(() => {
     if (currentSubjectTps.length > 0) {
@@ -1847,7 +2217,7 @@ export function CpTpPage({
 
           <span className="h-8 inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 text-xs font-semibold text-[#005A9C]">
             Otomatis: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
-            {activeGrade.phase_code})
+            {activeGrade.phase_code}) · Paket TA {activeYear?.year_label ?? ""}
           </span>
         </div>
 
@@ -1900,6 +2270,16 @@ export function CpTpPage({
         </div>
       </div>
 
+      {isLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Semester Terkunci:</strong> Penambahan, penyuntingan, dan penghapusan TP dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}.
+          </span>
+        </div>
+      )}
+
       {msg && (
         <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
           {msg}
@@ -1916,14 +2296,39 @@ export function CpTpPage({
         <div className="space-y-4">
           <div className="bg-white rounded border border-wan-line overflow-hidden">
             <div className="px-4 py-3 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-wan-ink">
-                TP Aktif — {activeSubject.name} ({currentSubjectTps.length} TP)
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="text-xs font-bold text-wan-ink">
+                  TP Aktif — {activeSubject.name} ({currentSubjectTps.length} TP)
+                </div>
+                <div className="inline-flex items-center rounded-lg border border-wan-line bg-white p-0.5 text-[11px]">
+                  {(
+                    [
+                      { val: "ALL", label: "Sem 1 & 2" },
+                      { val: 1, label: "Sem 1" },
+                      { val: 2, label: "Sem 2" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={String(opt.val)}
+                      type="button"
+                      onClick={() => setSemFilter(opt.val)}
+                      className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                        semFilter === opt.val
+                          ? "bg-[#0072BC] text-white"
+                          : "text-wan-slate hover:text-wan-ink"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <button
                   type="button"
+                  disabled={isLocked}
                   onClick={() => setShowManualForm((v) => !v)}
-                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink"
+                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
                 </button>
@@ -2132,16 +2537,18 @@ export function CpTpPage({
                                 <>
                                   <button
                                     type="button"
+                                    disabled={isLocked}
                                     onClick={() => startEditTp(tp)}
-                                    className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600"
+                                    className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600 disabled:opacity-40"
                                     title="Edit kalimat TP"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={isLocked}
                                     onClick={() => setConfirmDeleteTp(tp)}
-                                    className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                    className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
                                     title="Hapus TP"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -2222,6 +2629,8 @@ export function CpTpPage({
           activeGrade={activeGrade}
           cps={cps}
           preselectedCpId={preselectedCpId}
+          activeSemester={activeYear?.semester}
+          locked={isLocked}
           onSaved={async () => {
             await load();
             onRefresh();
@@ -2370,6 +2779,10 @@ export function CpTpPage({
         open={Boolean(confirmPhaseMismatchCp)}
         title="Peringatan Ketidaksesuaian Fase CP"
         message={`CP "${confirmPhaseMismatchCp?.cp_code ?? ""}" (${confirmPhaseMismatchCp?.subject_name ?? ""}) berada pada Fase ${confirmPhaseMismatchCp?.phase_code ?? ""}, sedangkan kelas aktif Anda (${activeClass?.name ?? activeGrade.label}) menggunakan Fase ${activeGrade.phase_code}. Tetap gunakan CP ini untuk menyusun TP?`}
+        details={[
+          "Gunakan hanya bila Anda memang menyesuaikan pembelajaran lintas fase (program inklusi/pengayaan/remedial khusus).",
+          "Di Kurikulum Merdeka SD: Fase A = Kelas 1–2, Fase B = Kelas 3–4, Fase C = Kelas 5–6.",
+        ]}
         confirmLabel="Ya, Tetap Gunakan"
         tone="warning"
         onConfirm={() => {
@@ -2384,7 +2797,11 @@ export function CpTpPage({
       <ConfirmDialog
         open={Boolean(confirmDeleteTp)}
         title="Hapus Tujuan Pembelajaran"
-        message={`Yakin ingin menghapus TP "${confirmDeleteTp?.tp_code ?? ""}"?`}
+        message={`Yakin ingin menghapus TP "${confirmDeleteTp?.tp_code ?? ""}" (Semester ${confirmDeleteTp?.target_semester ?? "-"})?`}
+        details={[
+          "Nilai ketercapaian TP milik siswa yang terhubung dengan TP ini akan terputus/terhapus.",
+          "Deskripsi rapor yang belum diperbarui ulang perlu disimpan kembali di menu Input Nilai.",
+        ]}
         confirmLabel="Ya, Hapus TP"
         tone="danger"
         busy={deletingTp}
