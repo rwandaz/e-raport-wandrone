@@ -1,0 +1,209 @@
+import { HelpCircle, X } from "lucide-react";
+import type { PageId } from "../types";
+
+export const PAGE_HELP_GUIDES: Record<
+  PageId,
+  {
+    title: string;
+    summary: string;
+    steps: string[];
+    tip?: string;
+  }
+> = {
+  dashboard: {
+    title: "Panduan Dashboard Rapor Guru SD",
+    summary: "Pantau progres kelengkapan data kelas, nilai, kokurikuler, ekskul, hingga arsip rapor semester dalam satu layar.",
+    steps: [
+      "Pastikan Profil Guru & Kelas serta Data Siswa sudah terisi pada kartu ringkasan.",
+      "Ikuti daftar Panduan Alur Penyusunan Rapor dari nomor 1 sampai 5 secara berurutan.",
+      "Klik tombol Kerjakan pada langkah mana pun untuk langsung menuju menu terkait.",
+    ],
+  },
+  school: {
+    title: "Panduan Profil Guru, Sekolah & Kelas Aktif",
+    summary: "Atur identitas Anda sebagai wali kelas dan kop sekolah dasar untuk cetakan rapor.",
+    steps: [
+      "Isi Nama Wali Kelas, NIP (jika ada), lalu pilih Tingkat Kelas SD (1–6) dan Label Kelas (misal: 6B).",
+      "Lengkapi Nama Sekolah, NPSN, Alamat, dan Nama/NIP Kepala Sekolah untuk tanda tangan rapor.",
+      "Klik Simpan; Fase A/B/C akan terdeteksi otomatis di menu CP & TP serta Input Nilai.",
+    ],
+  },
+  academic_years: {
+    title: "Panduan Tahun Ajaran & Kunci Rapor",
+    summary: "Kelola tahun ajaran, semester aktif, tanggal pembagian rapor, dan penguncian nilai.",
+    steps: [
+      "Gunakan form di atas untuk menambah Tahun Ajaran & Semester baru sekaligus mengaktifkannya.",
+      "Gunakan tombol Kunci Nilai jika seluruh nilai sudah final agar tidak berubah saat cetak.",
+      "Tahun ajaran non-aktif dapat dihapus menggunakan ikon tempat sampah jika sudah tidak dipakai.",
+    ],
+  },
+  students: {
+    title: "Panduan Daftar Peserta Didik",
+    summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file e-Rapor SD Dapodik.",
+    steps: [
+      "Untuk sinkron cepat dari Dapodik, klik 'Impor dari File e-Rapor SD' dan unggah file f_nilai_*.xlsx atau ekspor Excel Data Siswa.",
+      "Anda juga dapat mengunduh Template Excel lalu mengunggahnya via Import Excel (.xlsx), atau mengisi 1 per 1.",
+      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Raport SD Dapodik berjalan otomatis.",
+    ],
+  },
+  subjects: {
+    title: "Panduan Mata Pelajaran",
+    summary: "Atur daftar mata pelajaran yang diajarkan di kelas Anda lengkap dengan kode Dapodik.",
+    steps: [
+      "Gunakan panel Template Mata Pelajaran SD di samping kanan untuk menambahkan mapel umum/projek dalam 1 klik (template otomatis hilang bila mapel sudah ada).",
+      "Atau ketik Kode, Kode Dapodik (opsional), Nama Mapel, dan Kelompok pada form di sebelah kiri.",
+    ],
+  },
+  cp_tp: {
+    title: "Panduan CP & TP (Satu Arah)",
+    summary: "Susun Tujuan Pembelajaran (TP) dari Capaian Pembelajaran resmi maupun CP mandiri, maksimal 100 karakter agar kompatibel dengan e-Rapor SD.",
+    steps: [
+      "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator progres mapel mana yang sudah/belum memiliki TP.",
+      "Masuk ke tab 'Susun TP dari CP' (atau jelajahi terlebih dahulu di 'Eksplorasi Katalog CP'), pilih/buat CP lalu klik Buat Draf TP dan Simpan.",
+      "Klik baris TP di 'Daftar TP Tersimpan' untuk melihat rumusan TP beserta CP asalnya, atau klik Lanjut Input Nilai.",
+    ],
+    tip: "Jika Anda memilih CP dari Fase yang berbeda dengan kelas aktif Anda, aplikasi akan memberi peringatan konfirmasi terlebih dahulu.",
+  },
+  input_nilai: {
+    title: "Panduan Input Nilai Intrakurikuler",
+    summary: "Masukkan nilai rapor siswa dan tandai TP Tercapai Optimal (T) serta TP Perlu Peningkatan (R).",
+    steps: [
+      "Pilih Mata Pelajaran pada baris kontrol di atas, lalu pantau indikator jumlah siswa yang sudah diisi dan valid.",
+      "Isi nilai 0–100 dan centang minimal 1 TP Optimal (T) dan 1 TP Perlu Peningkatan (R) untuk nilai < 100 (khusus nilai 100 cukup centang T tanpa R).",
+      "Klik Simpan Semua Nilai; deskripsi rapor otomatis terangkai dan status Valid e-Rapor diperbarui.",
+    ],
+  },
+  kokurikuler: {
+    title: "Panduan Kokurikuler SD (8 Dimensi)",
+    summary: "Catat kegiatan kokurikuler berdasarkan 8 Dimensi Profil Lulusan Panduan Kemendikdasmen 2025/2026.",
+    steps: [
+      "Buat kegiatan kokurikuler baru dengan memilih Bentuk Kegiatan, Tema, Nama Kegiatan, serta Dimensi fokusnya.",
+      "Isi capaian rubrik setiap siswa (MB / BSH / SB) dan deskripsi perkembangan yang terlihat.",
+      "Jangan lupa klik Simpan Asesmen Kokurikuler setelah mengisi tabel.",
+    ],
+  },
+  ekstrakurikuler: {
+    title: "Panduan Nilai Ekstrakurikuler",
+    summary: "Kelola master kegiatan ekstrakurikuler sekolah dan catat predikat keaktifan siswa.",
+    steps: [
+      "Tambahkan nama ekstrakurikuler jika belum ada pada panel Master Ekstrakurikuler.",
+      "Pilih Nama Siswa, Ekstrakurikuler, Predikat, dan Keterangan lalu klik Simpan Nilai Ekskul.",
+    ],
+  },
+  kehadiran: {
+    title: "Panduan Kehadiran & Catatan Wali Kelas",
+    summary: "Catat jumlah hari Sakit, Izin, Alpa, Catatan Wali Kelas, serta Status Kenaikan/Kelulusan.",
+    steps: [
+      "Isi angka ketidakhadiran (0 atau lebih) dan catatan perkembangan siswa pada masing-masing baris.",
+      "Pada Semester 2 (Genap), pilih Status Kenaikan Kelas atau Kelulusan (Kelas 6).",
+      "Klik Simpan Kehadiran & Catatan untuk memperbarui cetakan rapor.",
+    ],
+  },
+  rapor_semester: {
+    title: "Panduan Rapor Akhir Semester (SAS)",
+    summary: "Pratinjau, finalisasi arsip, dan cetak rapor PDF siap tanda tangan 3 pihak.",
+    steps: [
+      "Pilih nama siswa pada dropdown untuk meninjau seluruh bagian A–E rapor.",
+      "Klik Finalisasi Rapor jika seluruh nilai & catatan siswa sudah benar untuk mengunci arsip di Buku Induk.",
+      "Klik Cetak / PDF untuk mencetak atau menyimpan sebagai PDF A4.",
+    ],
+  },
+  rekap_nilai: {
+    title: "Panduan Rekapitulasi Nilai Kelas (Leger)",
+    summary: "Lihat perbandingan nilai seluruh mapel, rata-rata kelas, dan peringkat otomatis siswa.",
+    steps: [
+      "Siswa yang belum memiliki nilai sama sekali ditandai '-' dan belum masuk peringkat.",
+      "Klik Unduh Excel Leger untuk menyimpan rekap bergaris rapi, atau Cetak Leger.",
+    ],
+  },
+  buku_induk: {
+    title: "Panduan Buku Induk Peserta Didik",
+    summary: "Lacak riwayat nilai rata-rata, kehadiran, dan status finalisasi rapor siswa lintas semester.",
+    steps: [
+      "Pilih nama siswa pada dropdown di atas untuk melihat rekam jejak akademik per semester.",
+    ],
+  },
+  erapor_export: {
+    title: "Panduan E-Raport SD Dapodik (Ekspor Siap Upload)",
+    summary: "Unduh file Excel TP, Nilai, dan Ekstrakurikuler yang sudah kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",
+    steps: [
+      "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maks. 100 karakter, siap unggah ke /tujuan_pembelajaran).",
+      "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai e-Rapor SD, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
+      "Bagian 3 (Ekskul) & Bagian 4 (Absensi/Catatan): Gunakan pola yang sama untuk ekskul serta tombol Salin 1-klik untuk absensi/catatan walas.",
+    ],
+  },
+  admin_users: {
+    title: "Panduan Manajemen Akun Pengguna",
+    summary: "Kelola seluruh akun pengguna web E-RAPORT menggunakan filter peran, status, dan pencarian.",
+    steps: [
+      "Gunakan filter Peran (Guru / Super Admin) dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
+      "Anda dapat mereset sandi, menonaktifkan/mengaktifkan, mengubah peran, atau menghapus akun pengguna termasuk akun Super Admin lain (kecuali akun utama 'rwandaz' dan akun Anda sendiri).",
+    ],
+  },
+};
+
+export function HelpGuideModal({
+  open,
+  pageId,
+  onClose,
+}: {
+  open: boolean;
+  pageId: PageId;
+  onClose: () => void;
+}) {
+  if (!open) return null;
+  const guide = PAGE_HELP_GUIDES[pageId];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="w-full max-w-lg rounded-lg bg-white border border-wan-line overflow-hidden shadow-lg">
+        <div className="px-5 py-3.5 border-b border-wan-line bg-teal-50/60 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded bg-teal-600 text-white flex items-center justify-center shrink-0">
+              <HelpCircle className="w-4 h-4" />
+            </div>
+            <h3 className="font-display font-bold text-sm text-wan-ink">{guide.title}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded text-slate-500 hover:text-wan-ink hover:bg-white transition-colors"
+            aria-label="Tutup panduan"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3.5 text-xs text-wan-slate leading-relaxed">
+          <p className="text-wan-ink font-medium">{guide.summary}</p>
+          <ol className="space-y-2 list-decimal list-inside">
+            {guide.steps.map((s, idx) => (
+              <li key={idx} className="leading-relaxed">
+                {s}
+              </li>
+            ))}
+          </ol>
+          {guide.tip && (
+            <div className="rounded bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900">
+              <strong>Catatan:</strong> {guide.tip}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 bg-wan-mist border-t border-wan-line flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 rounded bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-semibold transition-colors"
+          >
+            Mengerti
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

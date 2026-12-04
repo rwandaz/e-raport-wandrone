@@ -97,17 +97,17 @@ export function RaporViewPage({
   }
 
   return (
-    <div className="space-y-4 w-full">
+    <div className="space-y-3 w-full">
       {/* Toolbar */}
-      <div className="no-print bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="h-9 inline-flex items-center rounded bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
+      <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <span className="h-9 inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
             {activeClass.name} ({activeClass.grade_label})
           </span>
           <select
             value={selectedEnr}
             onChange={(e) => setSelectedEnr(e.target.value)}
-            className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-semibold min-w-[240px]"
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[240px]"
             disabled={students.length === 0}
           >
             {students.length === 0 ? (
@@ -128,7 +128,7 @@ export function RaporViewPage({
             type="button"
             disabled={!card || finalizing}
             onClick={() => setShowConfirmFinalize(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold disabled:opacity-50"
           >
             <FileCheck className="w-3.5 h-3.5" />
             {card?.is_finalized ? "Sudah Difinalisasi" : "Finalisasi Rapor"}
@@ -137,7 +137,7 @@ export function RaporViewPage({
             type="button"
             disabled={!card}
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold disabled:opacity-50"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
@@ -167,7 +167,8 @@ export function RaporViewPage({
 
       {/* Kertas Rapor A4 */}
       {card && (
-        <div className="print-container bg-white rounded border border-wan-line p-8 text-slate-900 space-y-6">
+        <div className="overflow-x-auto">
+        <div className="print-container bg-white rounded-lg border border-wan-line p-4 sm:p-8 text-slate-900 space-y-5 min-w-[640px]">
           <div className="text-center border-b-2 border-slate-800 pb-3">
             <h2 className="text-base font-bold uppercase tracking-wide">
               LAPORAN HASIL BELAJAR (RAPOR AKHIR SEMESTER)
@@ -432,6 +433,7 @@ export function RaporViewPage({
             </div>
           </div>
         </div>
+        </div>
       )}
 
       <ConfirmDialog
@@ -486,8 +488,8 @@ export function RekapNilaiPage({
   }
 
   return (
-    <div className="space-y-4 w-full">
-      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-3 w-full">
+      <div className="bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="font-display font-bold text-sm text-wan-ink">
             Leger &amp; Rekapitulasi Nilai — {activeClass.name} ({activeClass.grade_label})
@@ -496,21 +498,21 @@ export function RekapNilaiPage({
             Menampilkan seluruh nilai akhir per mata pelajaran, rata-rata kelas, dan peringkat siswa.
           </p>
         </div>
-        <div className="no-print flex items-center gap-2">
+        <div className="no-print flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={rows.length === 0}
             onClick={() =>
               api.exportClassRecapExcel(academicYearId, classId, activeClass.name)
             }
-            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-wan-ink px-3.5 text-xs font-semibold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-slate-50 text-wan-ink px-3.5 text-xs font-semibold disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5 text-wan-tealDeep" /> Unduh Excel Leger
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-ink text-wan-teal px-4 text-xs font-bold"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak Leger
           </button>
@@ -602,8 +604,8 @@ export function BukuIndukPage({
   }, [studentId]);
 
   return (
-    <div className="space-y-4 w-full">
-      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-3 w-full">
+      <div className="bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="font-display font-bold text-sm text-wan-ink">
             Buku Induk &amp; Riwayat Rapor Peserta Didik
@@ -617,7 +619,7 @@ export function BukuIndukPage({
           value={studentId}
           onChange={(e) => setStudentId(e.target.value)}
           disabled={students.length === 0}
-          className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-semibold min-w-[260px]"
+          className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[240px]"
         >
           {students.length === 0 ? (
             <option value="">-- Belum Ada Siswa --</option>
@@ -642,7 +644,7 @@ export function BukuIndukPage({
       )}
 
       {record && (
-        <div className="bg-white rounded border border-wan-line p-6 space-y-5">
+        <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs pb-4 border-b border-wan-line">
             <div>
               <span className="text-wan-slate block">Nama Lengkap</span>

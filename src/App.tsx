@@ -110,7 +110,7 @@ export function App() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-wan-ink text-slate-300 text-sm">
+      <div className="min-h-screen flex items-center justify-center bg-wan-mist text-wan-slate text-sm">
         Memuat ruang kerja E-RAPORT...
       </div>
     );
@@ -123,20 +123,20 @@ export function App() {
   // Pilihan Role Login Khusus Super Admin
   if (session.role === "super_admin" && adminMode === null) {
     return (
-      <div className="min-h-screen bg-wan-ink flex items-center justify-center p-6">
-        <div className="w-full max-w-2xl bg-white rounded border border-wan-line overflow-hidden">
-          <div className="bg-slate-900 px-7 py-5 border-b border-white/10 flex items-center justify-between gap-4">
+      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-sky-50 flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-2xl bg-white rounded-lg border border-wan-line overflow-hidden">
+          <div className="bg-teal-50/80 px-6 py-4 border-b border-wan-line flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
-                alt="Logo WanDrone"
-                className="w-10 h-10 rounded border border-wan-teal/40 object-cover"
+                alt="Logo E-RAPORT"
+                className="w-10 h-10 rounded-lg object-cover shrink-0"
               />
               <div>
-                <h1 className="font-display font-bold text-lg text-white">
+                <h1 className="font-display font-bold text-base sm:text-lg text-wan-ink">
                   Selamat Datang, {session.full_name}
                 </h1>
-                <p className="text-xs text-wan-teal">
+                <p className="text-xs text-teal-700 font-medium">
                   Akun Anda terdeteksi sebagai Administrator &amp; Guru. Pilih mode masuk:
                 </p>
               </div>
@@ -144,31 +144,31 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded border border-white/15 px-3 py-1.5 text-xs text-slate-300 hover:text-white hover:bg-white/10"
+              className="inline-flex items-center gap-1.5 rounded border border-wan-line bg-white px-3 py-1.5 text-xs text-slate-600 hover:text-rose-600"
             >
               <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>
           </div>
 
-          <div className="p-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <button
               type="button"
               onClick={() => handleSelectAdminMode("teacher")}
-              className="group text-left rounded border-2 border-wan-line hover:border-wan-tealDeep bg-white hover:bg-teal-50/40 p-6 transition-colors space-y-3"
+              className="group text-left rounded-lg border border-wan-line hover:border-teal-500 bg-white hover:bg-teal-50/40 p-5 transition-colors space-y-2.5"
             >
-              <div className="w-11 h-11 rounded bg-teal-50 border border-teal-200 text-wan-tealDeep flex items-center justify-center group-hover:bg-wan-teal group-hover:text-wan-ink transition-colors">
-                <GraduationCap className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center group-hover:bg-teal-600 group-hover:text-white transition-colors">
+                <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-display font-bold text-base text-wan-ink">
+                <h2 className="font-display font-bold text-sm text-wan-ink">
                   Masuk sebagai Guru
                 </h2>
                 <p className="text-xs text-wan-slate mt-1 leading-relaxed">
-                  Kelola kelas SD Anda: daftar siswa, tujuan pembelajaran, nilai intrakurikuler,
-                  kokurikuler, dan cetak rapor siswa.
+                  Kelola kelas SD Anda: daftar siswa, CP &amp; TP, nilai, dan ekspor E-Raport SD
+                  Dapodik.
                 </p>
               </div>
-              <div className="text-xs font-bold text-wan-tealDeep pt-1">
+              <div className="text-xs font-bold text-teal-700 pt-1">
                 Buka Workspace Guru →
               </div>
             </button>
@@ -176,21 +176,21 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("admin")}
-              className="group text-left rounded border-2 border-wan-line hover:border-amber-500 bg-white hover:bg-amber-50/40 p-6 transition-colors space-y-3"
+              className="group text-left rounded-lg border border-wan-line hover:border-sky-500 bg-white hover:bg-sky-50/40 p-5 transition-colors space-y-2.5"
             >
-              <div className="w-11 h-11 rounded bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-white transition-colors">
-                <ShieldCheck className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-display font-bold text-base text-wan-ink">
+                <h2 className="font-display font-bold text-sm text-wan-ink">
                   Masuk sebagai Admin
                 </h2>
                 <p className="text-xs text-wan-slate mt-1 leading-relaxed">
-                  Kelola akun pengguna web E-RAPORT: pantau pendaftaran mandiri, reset kata sandi,
-                  aktifkan/nonaktifkan, atau hapus akun.
+                  Kelola akun pengguna web: filter peran/status, reset kata sandi, ubah peran, atau
+                  hapus akun.
                 </p>
               </div>
-              <div className="text-xs font-bold text-amber-700 pt-1">
+              <div className="text-xs font-bold text-sky-700 pt-1">
                 Buka Panel Admin →
               </div>
             </button>
@@ -231,7 +231,7 @@ export function App() {
         onRequestLogout={() => setShowLogoutConfirm(true)}
       >
         {currentMode === "admin" && session.role === "super_admin" ? (
-          <AdminUsersPage />
+          <AdminUsersPage session={session} />
         ) : (
           <>
             {activePage === "dashboard" && (

@@ -47,13 +47,14 @@ Deno.serve(async (req) => {
 
     const { data: caller, error: callerErr } = await admin
       .from("users")
-      .select("id, role, is_active")
+      .select("id, username, role, is_active")
       .eq("id", userData.user.id)
       .single();
 
     if (callerErr || !caller || !caller.is_active || caller.role !== "super_admin") {
       return jsonResponse({ error: "Akses ditolak. Hanya Admin yang diizinkan." }, 403);
     }
+    const isPrimaryAdmin = String(caller.username ?? "").toLowerCase() === "rwandaz";
 
     const body = await req.json();
     const action = body?.action as string;
@@ -131,11 +132,33 @@ Deno.serve(async (req) => {
       const targetId = String(body.user_id ?? "");
       if (!targetId) return jsonResponse({ error: "user_id wajib diisi" }, 400);
 
+      const { data: targetUser } = await admin
+        .from("users")
+        .select("id, username, role")
+        .eq("id", targetId)
+        .maybeSingle();
+
+      const targetIsPrimary = String(targetUser?.username ?? "").toLowerCase() === "rwandaz";
+      if (targetIsPrimary && !isPrimaryAdmin) {
+        return jsonResponse(
+          { error: "Akun utama (rwandaz) dilindungi dan tidak dapat diubah oleh admin lain." },
+          403
+        );
+      }
+      if (targetId === caller.id && body.is_active === false) {
+        return jsonResponse({ error: "Tidak dapat menonaktifkan akun Anda sendiri." }, 400);
+      }
+
       const updates: Record<string, unknown> = {};
       if (body.full_name !== undefined) updates.full_name = String(body.full_name).trim();
       if (body.phone !== undefined) updates.phone = normalizePhone(body.phone);
       if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
-      if (body.role === "super_admin" || body.role === "user") updates.role = body.role;
+      if (body.role === "super_admin" || body.role === "user") {
+        if (targetIsPrimary && body.role !== "super_admin") {
+          return jsonResponse({ error: "Peran akun utama (rwandaz) tidak dapat diturunkan." }, 403);
+        }
+        updates.role = body.role;
+      }
 
       if (Object.keys(updates).length > 0) {
         const { error: updErr } = await admin.from("users").update(updates).eq("id", targetId);
@@ -155,8 +178,21 @@ Deno.serve(async (req) => {
     if (action === "delete") {
       const targetId = String(body.user_id ?? "");
       if (!targetId) return jsonResponse({ error: "user_id wajib diisi" }, 400);
+
+      const { data: targetUser } = await admin
+        .from("users")
+        .select("id, username")
+        .eq("id", targetId)
+        .maybeSingle();
+
+      if (String(targetUser?.username ?? "").toLowerCase() === "rwandaz") {
+        return jsonResponse(
+          { error: "Akun utama (rwandaz) dilindungi dan tidak dapat dihapus." },
+          403
+        );
+      }
       if (targetId === caller.id) {
-        return jsonResponse({ error: "Tidak dapat menghapus akun admin yang sedang login." }, 400);
+        return jsonResponse({ error: "Tidak dapat menghapus akun yang sedang login." }, 400);
       }
       const { error: delErr } = await admin.auth.admin.deleteUser(targetId);
       if (delErr) return jsonResponse({ error: delErr.message }, 400);

@@ -21,7 +21,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
 
-  // Sign-Up fields (SD-only Individual Teacher)
+  // Sign-Up fields (SD-only Individual Teacher, compact grid)
   const [fullName, setFullName] = useState("");
   const [schoolName, setSchoolName] = useState("");
   const [gradeNumber, setGradeNumber] = useState<number>(4);
@@ -61,76 +61,77 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   }
 
   return (
-    <div className="min-h-screen flex bg-wan-ink">
-      {/* Left Brand Panel */}
-      <div className="hidden lg:flex lg:w-5/12 flex-col justify-between p-12 bg-gradient-to-br from-wan-ink via-slate-900 to-[#102A3A] text-white border-r border-slate-800">
-        <div className="space-y-4">
-          <div className="inline-flex items-center gap-3.5">
-            <img
-              src="/favicon.png"
-              alt="Logo E-RAPORT WanDrone"
-              className="w-12 h-12 rounded border border-wan-teal/40 object-cover shrink-0"
-            />
-            <div>
-              <h1 className="font-display font-bold text-2xl tracking-wide text-white leading-tight">
-                E-RAPORT
-              </h1>
-              <p className="text-xs font-medium text-wan-teal tracking-widest uppercase">
-                By WanDrone APP
-              </p>
-            </div>
-          </div>
-          <p className="text-slate-300 text-sm leading-relaxed max-w-md pt-4">
-            Aplikasi Rapor Kurikulum Merdeka khusus{" "}
-            <strong className="text-white">Guru Kelas Sekolah Dasar (SD)</strong> — dilengkapi
-            Database Capaian Pembelajaran (CP) resmi Fase A–C, TP Generator terintegrasi,
-            Kokurikuler 8 Dimensi Profil Lulusan, import siswa Excel, dan cetak rapor PDF siap
-            tanda tangan.
-          </p>
-        </div>
-
-        <div className="space-y-3 text-xs text-slate-300 bg-white/5 border border-white/10 rounded p-5 backdrop-blur">
-          <div className="font-semibold text-wan-teal flex items-center gap-2">
-            <BookOpenCheck className="w-4 h-4" />
-            <span>Standar Kurikulum SD Kemendikdasmen</span>
-          </div>
-          <ul className="space-y-1.5 text-slate-300 list-disc list-inside">
-            <li>Otomatis deteksi kelas SD (Kelas 1–6) dan Fase A, B, atau C</li>
-            <li>TP Generator &amp; TP Tersimpan terintegrasi per mata pelajaran</li>
-            <li>Kokurikuler SD mengacu 8 Dimensi Profil Lulusan terbaru</li>
-            <li>Data tiap akun guru terisolasi aman dan siap cetak rapor SAS</li>
-          </ul>
-        </div>
-      </div>
-
-      {/* Right Login / Sign Up Card */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-wan-mist">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-wan-line shadow-xl overflow-hidden">
-          <div className="p-7 pb-0 space-y-5">
-            <div className="flex items-center gap-3 lg:hidden">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-sky-50 p-3 sm:p-5">
+      <div className="w-full max-w-4xl bg-white rounded-lg border border-wan-line overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+        {/* Left Fresh Info Panel (Desktop) */}
+        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-gradient-to-br from-teal-600 to-sky-600 text-white">
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
-                alt="Logo WanDrone"
-                className="w-10 h-10 rounded object-cover"
+                alt="Logo E-RAPORT WanDrone"
+                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm"
               />
               <div>
-                <h1 className="font-display font-bold text-lg text-wan-ink">E-RAPORT</h1>
-                <p className="text-[11px] text-wan-tealDeep font-semibold">
+                <h1 className="font-display font-bold text-xl tracking-tight text-white leading-tight">
+                  E-RAPORT
+                </h1>
+                <p className="text-[11px] font-medium text-teal-100 tracking-wide">
                   By WanDrone APP · SD
                 </p>
               </div>
             </div>
+            <p className="text-teal-50 text-xs leading-relaxed">
+              Aplikasi Rapor Kurikulum Merdeka khusus{" "}
+              <strong className="text-white">Guru Kelas SD</strong> dengan katalog CP resmi
+              Kemendikdasmen, Generator TP baku ≤ 100 karakter, serta ekspor Excel kompatibel{" "}
+              <strong className="text-white">E-Raport SD Dapodik</strong>.
+            </p>
+          </div>
 
-            <div className="grid grid-cols-2 p-1 rounded bg-wan-mist border border-wan-line">
+          <div className="space-y-2 text-[11px] text-teal-50 bg-white/10 border border-white/20 rounded-md p-4">
+            <div className="font-semibold text-white flex items-center gap-1.5">
+              <BookOpenCheck className="w-4 h-4" />
+              <span>Siap Pakai &amp; Terintegrasi</span>
+            </div>
+            <ul className="space-y-1 list-disc list-inside opacity-95">
+              <li>Deteksi otomatis kelas SD (1–6) &amp; Fase A–C</li>
+              <li>CP &amp; TP ringkas satu arah, bebas kalimat terpotong</li>
+              <li>Ekspor siap upload ke e-Rapor SD Dapodik</li>
+              <li>Cetak Rapor PDF A4 rapi siap tanda tangan</li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Right Form Panel (Compact Zero-Scroll) */}
+        <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-center">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2.5 lg:hidden">
+              <img
+                src="/favicon.png"
+                alt="Logo E-RAPORT"
+                className="w-9 h-9 rounded-lg object-cover shrink-0"
+              />
+              <div>
+                <div className="font-display font-bold text-base text-wan-ink leading-tight">
+                  E-RAPORT
+                </div>
+                <div className="text-[10px] font-semibold text-teal-700">
+                  By WanDrone APP · SD
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 p-0.5 rounded bg-wan-mist border border-wan-line w-full lg:w-auto lg:min-w-[260px] ml-auto">
               <button
                 type="button"
                 onClick={() => {
                   setMode("LOGIN");
                   setError(null);
                 }}
-                className={`py-2 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`h-8 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "LOGIN"
-                    ? "bg-white text-wan-ink"
+                    ? "bg-white text-teal-700 border border-wan-line"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -143,26 +144,26 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   setMode("SIGNUP");
                   setError(null);
                 }}
-                className={`py-2 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`h-8 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "SIGNUP"
-                    ? "bg-white text-wan-ink"
+                    ? "bg-white text-teal-700 border border-wan-line"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span>Daftar Akun Guru</span>
+                <span>Daftar Akun</span>
               </button>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-7 pt-5 space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3">
             {mode === "LOGIN" ? (
               <>
-                <div>
-                  <h2 className="font-display font-bold text-xl text-wan-ink">
+                <div className="mb-1">
+                  <h2 className="font-display font-bold text-lg text-wan-ink">
                     Masuk ke Aplikasi
                   </h2>
-                  <p className="text-xs text-wan-slate mt-0.5">
+                  <p className="text-xs text-wan-slate">
                     Gunakan Username, Email, atau Nomor Telepon beserta kata sandi Anda.
                   </p>
                 </div>
@@ -176,62 +177,63 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder="username atau guru@sdn.sch.id"
-                    className="w-full h-10 rounded border border-wan-line px-3.5 text-sm focus:border-wan-tealDeep focus:outline-none"
+                    className="w-full h-9 rounded border border-wan-line px-3 text-xs focus:border-teal-600 focus:outline-none"
                     required
                   />
                 </div>
               </>
             ) : (
               <>
-                <div>
-                  <h2 className="font-display font-bold text-xl text-wan-ink">
-                    Buat Akun Guru SD
-                  </h2>
-                  <p className="text-xs text-wan-slate mt-0.5">
-                    Pendaftaran gratis untuk mengelola rapor kelas SD Anda secara mandiri.
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display font-bold text-base text-wan-ink">
+                      Buat Akun Guru SD
+                    </h2>
+                    <p className="text-[11px] text-wan-slate">
+                      Kelola rapor kelas SD Anda secara mandiri.
+                    </p>
+                  </div>
+                  <span className="rounded bg-teal-50 border border-teal-200 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
+                    Jenjang: SD
+                  </span>
                 </div>
 
-                <div className="rounded bg-teal-50 border border-teal-200 px-3.5 py-2 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-wan-tealDeep">Jenjang Pendidikan</span>
-                  <span className="font-mono font-bold text-wan-ink">SD (Sekolah Dasar)</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-wan-ink mb-1">
-                    Nama Lengkap Guru &amp; Gelar
-                  </label>
-                  <input
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Contoh: Ibu Santi Rahayu, S.Pd"
-                    className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-wan-ink mb-1">
-                    Nama Sekolah Dasar (SD)
-                  </label>
-                  <div className="relative">
-                    <School className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-wan-ink mb-1">
+                      Nama Guru &amp; Gelar
+                    </label>
                     <input
                       type="text"
-                      value={schoolName}
-                      onChange={(e) => setSchoolName(e.target.value)}
-                      placeholder="Contoh: SDN Harapan 01"
-                      className="w-full h-10 rounded border border-wan-line pl-9 pr-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Santi Rahayu, S.Pd"
+                      className="w-full h-9 rounded border border-wan-line px-2.5 text-xs focus:border-teal-600 focus:outline-none"
                       required
                     />
                   </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-wan-ink mb-1">
+                      Nama Sekolah (SD)
+                    </label>
+                    <div className="relative">
+                      <School className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                      <input
+                        type="text"
+                        value={schoolName}
+                        onChange={(e) => setSchoolName(e.target.value)}
+                        placeholder="SDN Harapan 01"
+                        className="w-full h-9 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-teal-600 focus:outline-none"
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-wan-ink mb-1">
-                      Kelas yang Diampu
+                    <label className="block text-[11px] font-semibold text-wan-ink mb-1">
+                      Kelas Diampu
                     </label>
                     <select
                       value={gradeNumber}
@@ -240,7 +242,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                         setGradeNumber(gn);
                         setClassName(`Kelas ${gn}`);
                       }}
-                      className="w-full h-10 rounded border border-wan-line px-2.5 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+                      className="w-full h-9 rounded border border-wan-line px-2 text-xs bg-white focus:border-teal-600 focus:outline-none"
                     >
                       {SD_GRADES.map((g) => (
                         <option key={g.grade} value={g.grade}>
@@ -250,70 +252,65 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-wan-ink mb-1">
+                    <label className="block text-[11px] font-semibold text-wan-ink mb-1">
                       Label Kelas
                     </label>
                     <input
                       type="text"
                       value={className}
                       onChange={(e) => setClassName(e.target.value)}
-                      placeholder="Contoh: 4A"
-                      className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+                      placeholder="Mis: 4A"
+                      className="w-full h-9 rounded border border-wan-line px-2.5 text-xs focus:border-teal-600 focus:outline-none"
                       required
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-wan-ink mb-1">
-                      Email
+                    <label className="block text-[11px] font-semibold text-wan-ink mb-1">
+                      Email (atau isi No. HP)
                     </label>
                     <div className="relative">
-                      <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                      <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                       <input
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="guru@sdn.id"
-                        className="w-full h-10 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+                        className="w-full h-9 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-teal-600 focus:outline-none"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-wan-ink mb-1">
+                    <label className="block text-[11px] font-semibold text-wan-ink mb-1">
                       No. Telepon
                     </label>
                     <div className="relative">
-                      <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                      <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                       <input
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0812xxxx"
-                        className="w-full h-10 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+                        className="w-full h-9 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-teal-600 focus:outline-none"
                       />
                     </div>
                   </div>
                 </div>
-                <p className="text-[11px] text-wan-slate -mt-2">
-                  * Isi minimal Email atau Nomor Telepon untuk login nanti.
-                </p>
               </>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">
-                Kata Sandi
-              </label>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Kata Sandi</label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimal 6 karakter"
-                  className="w-full h-10 rounded border border-wan-line pl-9 pr-3.5 text-sm focus:border-wan-tealDeep focus:outline-none"
+                  className="w-full h-9 rounded border border-wan-line pl-8 pr-3 text-xs focus:border-teal-600 focus:outline-none"
                   required
                   minLength={6}
                 />
@@ -321,7 +318,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </div>
 
             {error && (
-              <div className="rounded bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium">
+              <div className="rounded bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 font-medium">
                 {error}
               </div>
             )}
@@ -329,7 +326,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-11 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink font-semibold text-sm transition-colors disabled:opacity-60"
+              className="w-full h-10 rounded bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition-colors disabled:opacity-60"
             >
               {loading
                 ? "Memproses..."

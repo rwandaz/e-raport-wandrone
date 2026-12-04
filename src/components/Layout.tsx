@@ -11,17 +11,21 @@ import {
   FileUp,
   FolderArchive,
   GraduationCap,
+  HelpCircle,
   Layers,
   LayoutDashboard,
   LogOut,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   School,
   ShieldCheck,
   Sparkles,
   Users,
+  X,
 } from "lucide-react";
 import type { AcademicYear, ClassGroup, PageId, UserSession } from "../types";
+import { HelpGuideModal } from "./HelpGuideModal";
 
 interface LayoutProps {
   session: UserSession;
@@ -52,7 +56,7 @@ const TEACHER_MENU_GROUPS: {
       { id: "academic_years", label: "Tahun Ajaran", icon: Calendar },
       { id: "students", label: "Data Siswa", icon: Users },
       { id: "subjects", label: "Mata Pelajaran", icon: BookOpen },
-      { id: "cp_tp", label: "CP & Tujuan Pembelajaran", icon: Sparkles },
+      { id: "cp_tp", label: "CP & TP", icon: Sparkles },
     ],
   },
   {
@@ -70,7 +74,7 @@ const TEACHER_MENU_GROUPS: {
       { id: "rapor_semester", label: "Rapor Semester", icon: FileText },
       { id: "rekap_nilai", label: "Rekap Nilai Kelas", icon: FileSpreadsheet },
       { id: "buku_induk", label: "Buku Induk", icon: FolderArchive },
-      { id: "erapor_export", label: "Ekspor e-Rapor SD", icon: FileUp },
+      { id: "erapor_export", label: "E-Raport SD Dapodik", icon: FileUp },
     ],
   },
 ];
@@ -81,7 +85,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   academic_years: "Tahun Ajaran & Kunci Rapor",
   students: "Daftar Peserta Didik Kelas",
   subjects: "Mata Pelajaran Kurikulum Merdeka SD",
-  cp_tp: "CP & Tujuan Pembelajaran (TP)",
+  cp_tp: "CP & TP (Satu Arah)",
   input_nilai: "Input Nilai Intrakurikuler",
   kokurikuler: "Kokurikuler SD (8 Dimensi Profil Lulusan)",
   ekstrakurikuler: "Nilai Ekstrakurikuler",
@@ -89,7 +93,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   rapor_semester: "Rapor Akhir Semester (SAS)",
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
-  erapor_export: "Ekspor Siap Upload ke e-Rapor SD Resmi",
+  erapor_export: "E-Raport SD Dapodik (Ekspor Siap Upload)",
   admin_users: "Manajemen Akun Pengguna Web",
 };
 
@@ -106,158 +110,213 @@ export function Layout({
   onRequestLogout,
   children,
 }: LayoutProps) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+
   const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
+
+  function handleSelectPage(page: PageId) {
+    onNavigate(page);
+    setMobileMenuOpen(false);
+  }
+
+  const sidebarContent = (
+    <div className="w-60 h-full flex flex-col bg-white text-slate-700 border-r border-wan-line">
+      <div className="px-4 py-3 border-b border-wan-line flex items-center justify-between gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/favicon.png"
+            alt="Logo E-RAPORT"
+            className="w-8 h-8 rounded-lg object-cover shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="font-display font-bold text-wan-ink text-sm tracking-tight leading-tight truncate">
+              E-RAPORT
+            </h1>
+            <p className="text-[10px] font-semibold text-teal-600 tracking-wide truncate">
+              WanDrone APP · SD
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="lg:hidden p-1 rounded text-slate-400 hover:text-wan-ink"
+          aria-label="Tutup menu"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto sidebar-scroll px-2.5 py-3 space-y-4">
+        {isAdminPanel ? (
+          <div>
+            <div className="px-2.5 mb-1 text-[10px] font-bold tracking-wider text-teal-700">
+              ADMINISTRATOR WEB
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectPage("admin_users")}
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs font-semibold bg-teal-50 text-teal-800 border-l-2 border-teal-500"
+            >
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-teal-600" />
+                <span>Manajemen Akun</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-teal-600" />
+            </button>
+          </div>
+        ) : (
+          TEACHER_MENU_GROUPS.map((grp) => (
+            <div key={grp.group}>
+              <div className="px-2.5 mb-1 text-[10px] font-bold tracking-wider text-slate-400">
+                {grp.group}
+              </div>
+              <div className="space-y-0.5">
+                {grp.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activePage === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectPage(item.id)}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-teal-50 text-teal-800 font-semibold border-l-2 border-teal-500"
+                          : "text-slate-600 hover:bg-slate-100/70 hover:text-wan-ink"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            active ? "text-teal-600" : "text-slate-400"
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {active && <ChevronRight className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </nav>
+
+      <div className="p-3 border-t border-wan-line bg-slate-50/80 text-xs space-y-2 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-semibold text-wan-ink truncate">{session.full_name}</div>
+            <div className="text-[10px] text-slate-500 font-mono truncate">
+              {session.role === "super_admin"
+                ? isAdminPanel
+                  ? "Mode: Super Admin"
+                  : "Mode: Guru Kelas"
+                : `Guru SD${session.nip ? ` · ${session.nip}` : ""}`}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onRequestLogout}
+            title="Keluar dari akun"
+            className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+        {session.role === "super_admin" && onSwitchMode && (
+          <button
+            type="button"
+            onClick={() => {
+              onSwitchMode(isAdminPanel ? "teacher" : "admin");
+              setMobileMenuOpen(false);
+            }}
+            className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 px-2 text-[11px] font-semibold transition-colors"
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <span>{isAdminPanel ? "Beralih ke Mode Guru" : "Beralih ke Mode Admin"}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="h-screen overflow-hidden flex bg-wan-mist text-wan-ink print-root-unlock">
-      {/* Sidebar Samping dengan Scroll Independen & Dapat Disembunyikan */}
+      {/* Desktop Collapsible Sidebar (Scroll Independen) */}
       <aside
-        className={`no-print h-full bg-wan-ink text-slate-300 flex flex-col shrink-0 border-r border-slate-800/90 transition-colors duration-200 overflow-hidden ${
-          sidebarOpen ? "w-64" : "w-0 border-r-0"
+        className={`no-print hidden lg:block h-full shrink-0 transition-all duration-200 overflow-hidden ${
+          desktopSidebarOpen ? "w-60" : "w-0"
         }`}
       >
-        <div className="w-64 h-full flex flex-col">
-          <div className="px-4 py-3.5 border-b border-white/10 flex items-center gap-3 shrink-0">
-            <img
-              src="/favicon.png"
-              alt="WanDrone E-RAPORT"
-              className="w-9 h-9 rounded object-cover border border-wan-teal/30 shrink-0"
-            />
-            <div className="min-w-0">
-              <h1 className="font-display font-bold text-white text-base tracking-wide leading-tight truncate">
-                E-RAPORT
-              </h1>
-              <p className="text-[11px] font-medium text-wan-teal tracking-wider truncate">
-                By WanDrone APP · SD
-              </p>
-            </div>
-          </div>
-
-          <nav className="flex-1 overflow-y-auto sidebar-scroll px-3 py-4 space-y-5">
-            {isAdminPanel ? (
-              <div>
-                <div className="px-3 mb-1.5 text-[10px] font-bold tracking-wider text-amber-400">
-                  ADMINISTRATOR WEB
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("admin_users")}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded text-xs font-medium bg-slate-800/80 text-white border-l-2 border-wan-teal"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-wan-teal" />
-                    <span>Manajemen Akun</span>
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-wan-teal" />
-                </button>
-              </div>
-            ) : (
-              TEACHER_MENU_GROUPS.map((grp) => (
-                <div key={grp.group}>
-                  <div className="px-3 mb-1.5 text-[10px] font-bold tracking-wider text-slate-500">
-                    {grp.group}
-                  </div>
-                  <div className="space-y-0.5">
-                    {grp.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activePage === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => onNavigate(item.id)}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded text-xs font-medium transition-colors ${
-                            active
-                              ? "bg-slate-800/80 text-white border-l-2 border-wan-teal"
-                              : "text-slate-300 hover:bg-slate-800/45 hover:text-white"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5 truncate">
-                            <Icon
-                              className={`w-4 h-4 shrink-0 ${
-                                active ? "text-wan-teal" : "text-slate-400"
-                              }`}
-                            />
-                            <span className="truncate">{item.label}</span>
-                          </span>
-                          {active && (
-                            <ChevronRight className="w-3.5 h-3.5 text-wan-teal shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </nav>
-
-          <div className="p-3.5 border-t border-white/10 bg-slate-900/60 text-xs space-y-2.5 shrink-0">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-semibold text-white truncate">{session.full_name}</div>
-                <div className="text-[11px] text-slate-400 font-mono truncate">
-                  {session.role === "super_admin"
-                    ? isAdminPanel
-                      ? "Mode: Super Admin"
-                      : "Mode: Guru Kelas"
-                    : `Guru SD${session.nip ? ` · ${session.nip}` : ""}`}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onRequestLogout}
-                title="Keluar dari akun"
-                className="p-2 rounded text-slate-400 hover:text-rose-400 hover:bg-white/5 transition-colors shrink-0"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
-            {session.role === "super_admin" && onSwitchMode && (
-              <button
-                type="button"
-                onClick={() => onSwitchMode(isAdminPanel ? "teacher" : "admin")}
-                className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded border border-wan-teal/40 bg-wan-teal/10 hover:bg-wan-teal/20 text-wan-teal px-2.5 text-[11px] font-semibold transition-colors"
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>{isAdminPanel ? "Beralih ke Mode Guru" : "Beralih ke Mode Admin"}</span>
-              </button>
-            )}
-          </div>
-        </div>
+        {sidebarContent}
       </aside>
 
-      {/* Main Content Area dengan Scroll Independen */}
+      {/* Mobile Overlay Drawer */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-40 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/35"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative z-50 h-full">{sidebarContent}</div>
+        </div>
+      )}
+
+      {/* Main Content Area (Scroll Independen) */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        <header className="no-print h-16 bg-white border-b border-wan-line px-5 lg:px-6 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="no-print min-h-[56px] bg-white border-b border-wan-line px-3.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Desktop Toggle */}
             <button
               type="button"
-              onClick={() => setSidebarOpen((v) => !v)}
-              title={sidebarOpen ? "Sembunyikan panel samping" : "Tampilkan panel samping"}
-              className="h-9 w-9 inline-flex items-center justify-center rounded border border-wan-line bg-white hover:bg-wan-mist text-wan-ink transition-colors shrink-0"
+              onClick={() => setDesktopSidebarOpen((v) => !v)}
+              title={desktopSidebarOpen ? "Sembunyikan panel samping" : "Tampilkan panel samping"}
+              className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded border border-wan-line bg-white hover:bg-slate-50 text-slate-600 shrink-0"
             >
-              {sidebarOpen ? (
+              {desktopSidebarOpen ? (
                 <PanelLeftClose className="w-4 h-4" />
               ) : (
                 <PanelLeftOpen className="w-4 h-4" />
               )}
             </button>
+
+            {/* Mobile Hamburger */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              title="Buka menu navigasi"
+              className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded border border-wan-line bg-white hover:bg-slate-50 text-slate-700 shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
             <div className="min-w-0">
-              <h2 className="font-display font-bold text-lg text-wan-ink leading-tight truncate">
-                {PAGE_TITLES[activePage]}
-              </h2>
-              <div className="flex items-center gap-2 text-xs text-wan-slate truncate">
-                <span className="truncate">{session.school_name}</span>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display font-bold text-sm sm:text-base text-wan-ink leading-tight truncate">
+                  {PAGE_TITLES[activePage]}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(true)}
+                  title="Petunjuk penggunaan menu ini"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 shrink-0"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-wan-slate truncate">
+                <span className="truncate max-w-[160px] sm:max-w-none">{session.school_name}</span>
                 <span>•</span>
-                <span className="font-semibold text-wan-tealDeep">SD</span>
+                <span className="font-semibold text-teal-700">SD</span>
                 {activeClass && !isAdminPanel && (
                   <>
                     <span>•</span>
-                    <span className="inline-flex items-center rounded bg-teal-50 border border-teal-200 px-2 py-0.5 text-[11px] font-semibold text-wan-tealDeep">
-                      {activeClass.name} ({activeClass.grade_label} · Fase{" "}
-                      {activeClass.phase_code})
+                    <span className="inline-flex items-center rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                      {activeClass.name} · Fase {activeClass.phase_code}
                     </span>
                   </>
                 )}
@@ -265,13 +324,13 @@ export function Layout({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             {!isAdminPanel && (
               <select
                 value={activeYearId}
                 onChange={(e) => onYearChange(e.target.value)}
                 aria-label="Pilih Tahun Ajaran"
-                className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-medium text-wan-ink focus:outline-none focus:border-wan-tealDeep"
+                className="h-8 rounded border border-wan-line bg-white px-2.5 text-xs font-medium text-wan-ink focus:outline-none focus:border-teal-600"
               >
                 {academicYears.map((y) => (
                   <option key={y.id} value={y.id}>
@@ -281,16 +340,15 @@ export function Layout({
                 ))}
               </select>
             )}
-            <span className="hidden md:inline-flex items-center h-9 rounded bg-wan-mist border border-wan-line px-3 text-xs font-medium text-wan-slate">
-              Rapor Akhir Semester
-            </span>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto main-scroll p-5 lg:p-6 print-root-unlock">
-          <div className="w-full max-w-7xl mx-auto">{children}</div>
+        <main className="flex-1 overflow-y-auto main-scroll p-3 sm:p-4 print-root-unlock">
+          <div className="w-full">{children}</div>
         </main>
       </div>
+
+      <HelpGuideModal open={helpOpen} pageId={activePage} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }

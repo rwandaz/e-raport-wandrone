@@ -29,8 +29,8 @@ export function ConfirmDialog({
     tone === "danger"
       ? "bg-rose-600 hover:bg-rose-700 text-white"
       : tone === "warning"
-      ? "bg-amber-500 hover:bg-amber-600 text-wan-ink"
-      : "bg-wan-teal hover:bg-wan-tealHover text-wan-ink";
+      ? "bg-amber-500 hover:bg-amber-600 text-white"
+      : "bg-teal-600 hover:bg-teal-700 text-white";
 
   const iconStyle =
     tone === "danger"

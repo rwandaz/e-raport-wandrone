@@ -90,7 +90,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
   ];
 
   return (
-    <div className="space-y-6 w-full">
+    <div className="space-y-3.5 w-full">
       {stats.student_count === 0 && (
         <EmptyStateBanner
           title="Langkah Pertama: Tambahkan Peserta Didik Kelas Anda"
@@ -113,8 +113,8 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       )}
 
       {/* Ringkasan Kelas Individu */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded border border-wan-line p-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-lg border border-wan-line p-3.5">
           <div className="text-xs text-wan-slate">Kelas Aktif</div>
           <div className="font-display font-bold text-xl text-wan-ink mt-1 truncate">
             {activeClass?.name ?? "-"}
@@ -147,7 +147,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       </div>
 
       {/* 4 Kartu Progres Penilaian Simetris */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {cards.map((c) => {
           const Icon = c.icon;
           return (
@@ -155,7 +155,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
               key={c.label}
               type="button"
               onClick={() => onNavigate(c.target)}
-              className="text-left bg-white rounded border border-wan-line p-5 hover:border-wan-tealDeep/50 transition-colors flex flex-col justify-between"
+              className="text-left bg-white rounded-lg border border-wan-line p-4 hover:border-teal-400 transition-colors flex flex-col justify-between"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -188,9 +188,9 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       </div>
 
       {/* Alur Pengerjaan Rapor & Cadangan Data */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-white rounded border border-wan-line p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-wan-line pb-3">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+        <div className="lg:col-span-2 bg-white rounded-lg border border-wan-line p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-wan-line pb-2.5">
             <div>
               <h3 className="font-display font-bold text-base text-wan-ink">
                 Panduan Alur Penyusunan Rapor SD
@@ -223,7 +223,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                 <button
                   type="button"
                   onClick={() => onNavigate(step.target_page)}
-                  className="shrink-0 h-8 rounded border border-wan-line bg-white hover:bg-wan-ink hover:text-wan-teal px-3 text-xs font-semibold transition-colors"
+                  className="shrink-0 h-8 rounded-md border border-teal-200 bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white px-3 text-xs font-semibold transition-colors"
                 >
                   Kerjakan
                 </button>
@@ -232,9 +232,9 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
           </div>
         </div>
 
-        <div className="bg-white rounded border border-wan-line p-6 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="w-10 h-10 rounded bg-wan-ink text-wan-teal flex items-center justify-center">
+        <div className="bg-white rounded-lg border border-wan-line p-4 flex flex-col justify-between space-y-3">
+          <div className="space-y-2.5">
+            <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center">
               <FileText className="w-5 h-5" />
             </div>
             <h3 className="font-display font-bold text-base text-wan-ink">
@@ -256,7 +256,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             <button
               type="button"
               onClick={() => onNavigate("rapor_semester")}
-              className="w-full h-10 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink text-xs font-bold transition-colors"
+              className="w-full h-9 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors"
             >
               Buka Pratinjau &amp; Cetak Rapor →
             </button>

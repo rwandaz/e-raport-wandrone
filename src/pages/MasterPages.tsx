@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   BookOpen,
   BookOpenText,
@@ -111,36 +112,36 @@ export function SchoolAndClassPage({
   }
 
   return (
-    <form onSubmit={handleSave} className="w-full space-y-6">
+    <form onSubmit={handleSave} className="w-full space-y-3">
       {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs font-medium text-emerald-800">
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-medium text-rose-700">
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-700">
           {err}
         </div>
       )}
 
       {/* Bagian 1: Identitas Guru & Kelas Aktif */}
-      <div className="bg-white rounded border border-wan-line p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-wan-line">
+      <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-wan-line">
           <div>
-            <h3 className="font-display font-bold text-base text-wan-ink">
+            <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
               Identitas Guru &amp; Kelas yang Diampu (Mode Guru Individu)
             </h3>
             <p className="text-xs text-wan-slate">
-              Kelas dan Fase di bawah ini otomatis terdeteksi di seluruh menu TP Generator, Input
+              Kelas dan Fase di bawah ini otomatis terdeteksi di seluruh menu CP &amp; TP, Input
               Nilai, Kokurikuler, dan Cetak Rapor.
             </p>
           </div>
-          <span className="inline-flex items-center rounded bg-teal-50 border border-teal-200 px-3 py-1.5 text-xs font-semibold text-wan-tealDeep">
+          <span className="inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-2.5 py-1 text-xs font-semibold text-wan-tealDeep">
             Jenjang: SD · {selectedGrade ? `${selectedGrade.label} (Fase ${selectedGrade.phase_code})` : "Memuat..."}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
           <div>
             <label className="block text-xs font-semibold text-wan-ink mb-1">
               Nama Wali Kelas / Guru
@@ -202,15 +203,15 @@ export function SchoolAndClassPage({
       </div>
 
       {/* Bagian 2: Identitas Sekolah */}
-      <div className="bg-white rounded border border-wan-line p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-wan-line">
-          <h3 className="font-display font-bold text-base text-wan-ink">
+      <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-wan-line">
+          <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
             Identitas Satuan Pendidikan (Kop Rapor)
           </h3>
           <span className="text-xs font-mono text-wan-slate">Jenjang Terdaftar: SD</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
           <div className="md:col-span-2">
             <label className="block text-xs font-semibold text-wan-ink mb-1">
               Nama Sekolah Dasar
@@ -317,11 +318,11 @@ export function SchoolAndClassPage({
           </div>
         </div>
 
-        <div className="pt-2 flex justify-end">
+        <div className="pt-1 flex justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 h-10 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-6 text-sm font-bold transition-colors disabled:opacity-60"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-5 text-xs font-bold transition-colors disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? "Menyimpan..." : "Simpan Profil Guru & Sekolah"}</span>
@@ -415,7 +416,7 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
 
       <form
         onSubmit={handleAdd}
-        className="bg-white rounded border border-wan-line p-5 grid grid-cols-1 sm:grid-cols-4 gap-4 items-end"
+        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
       >
         <div>
           <label className="block text-xs font-semibold text-wan-ink mb-1">Tahun Ajaran</label>
@@ -455,14 +456,15 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
         </div>
         <button
           type="submit"
-          className="h-10 inline-flex items-center justify-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
+          className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold transition-colors"
         >
           <Plus className="w-4 h-4" /> Tambah &amp; Aktifkan
         </button>
       </form>
 
-      <div className="bg-white rounded border border-wan-line overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
+        <div className="overflow-x-auto">
+        <table className="w-full text-xs sm:text-sm min-w-[680px]">
           <thead className="bg-wan-mist/70 text-wan-slate text-xs border-b border-wan-line">
             <tr>
               <th className="text-left px-4 py-3">Tahun Ajaran</th>
@@ -574,6 +576,7 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {confirmState && (
@@ -808,7 +811,7 @@ export function StudentsPage({
           <button
             type="button"
             onClick={handleDownloadTemplate}
-            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist px-3.5 text-xs font-semibold text-wan-ink"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-3 text-xs font-semibold text-wan-ink"
           >
             <Download className="w-3.5 h-3.5 text-wan-tealDeep" />
             <span>Template Excel</span>
@@ -817,12 +820,45 @@ export function StudentsPage({
             type="button"
             disabled={importing}
             onClick={handleImportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 text-xs font-semibold disabled:opacity-60"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-3.5 text-xs font-semibold disabled:opacity-60"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>{importing ? "Mengimpor..." : "Import Excel (.xlsx)"}</span>
           </button>
         </div>
+      </div>
+
+      {/* Ringkasan Progres Data Siswa */}
+      <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          {students.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {students.length} Siswa Terdaftar
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Belum ada siswa terdaftar
+            </span>
+          )}
+          {students.length > 0 && (() => {
+            const missingNisn = students.filter((s) => !s.nisn?.trim()).length;
+            const missingNis = students.filter((s) => !s.nis?.trim()).length;
+            return missingNisn > 0 || missingNis > 0 ? (
+              <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium">
+                Belum lengkap: {missingNisn > 0 ? `${missingNisn} tanpa NISN` : ""}{missingNisn > 0 && missingNis > 0 ? ", " : ""}{missingNis > 0 ? `${missingNis} tanpa NIS` : ""}
+              </span>
+            ) : (
+              <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md font-medium">
+                NIS &amp; NISN seluruh siswa sudah terisi lengkap
+              </span>
+            );
+          })()}
+        </div>
+        <span className="text-[11px] text-wan-slate">
+          Tip: Anda bisa impor siswa langsung dari Excel e-Rapor SD Dapodik.
+        </span>
       </div>
 
       {msg && (
@@ -852,7 +888,7 @@ export function StudentsPage({
       {/* Form Tambah / Edit Siswa */}
       <form
         onSubmit={handleSaveStudent}
-        className="bg-white rounded border border-wan-line p-5 space-y-3"
+        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5"
       >
         <div className="flex items-center justify-between">
           <h4 className="font-display font-bold text-sm text-wan-ink">
@@ -870,45 +906,45 @@ export function StudentsPage({
             </button>
           )}
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-12 gap-3 text-sm items-center">
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-2.5 text-sm items-center">
           <input
             value={stuAbsen}
             onChange={(e) => setStuAbsen(e.target.value)}
             placeholder="No Absen"
             type="number"
             min={1}
-            className="md:col-span-1 h-10 rounded border border-wan-line px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className="md:col-span-1 h-9 rounded-lg border border-wan-line px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
           />
           <input
             value={stuNis}
             onChange={(e) => setStuNis(e.target.value)}
             placeholder="NIS"
-            className="md:col-span-2 h-10 rounded border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className="md:col-span-2 h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
           />
           <input
             value={stuNisn}
             onChange={(e) => setStuNisn(e.target.value)}
             placeholder="NISN"
-            className="md:col-span-2 h-10 rounded border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className="col-span-2 md:col-span-2 h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
           />
           <input
             value={stuName}
             onChange={(e) => setStuName(e.target.value)}
             placeholder="Nama Lengkap Siswa"
-            className="col-span-2 md:col-span-4 h-10 rounded border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+            className="col-span-2 md:col-span-4 h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
             required
           />
           <select
             value={stuGender}
             onChange={(e) => setStuGender(e.target.value as "L" | "P")}
-            className="md:col-span-1 h-10 rounded border border-wan-line px-2.5 text-xs bg-white"
+            className="md:col-span-1 h-9 rounded-lg border border-wan-line px-2.5 text-xs bg-white"
           >
             <option value="L">L</option>
             <option value="P">P</option>
           </select>
           <button
             type="submit"
-            className="md:col-span-2 h-10 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
+            className="md:col-span-2 h-9 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold transition-colors"
           >
             {editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}
           </button>
@@ -999,6 +1035,96 @@ export function StudentsPage({
   );
 }
 
+const SD_SUBJECT_TEMPLATES: Array<{
+  code: string;
+  dapodik_code: string;
+  name: string;
+  short_name: string;
+  subject_group: string;
+  keywords: string[];
+}> = [
+  {
+    code: "PAI",
+    dapodik_code: "",
+    name: "Pendidikan Agama dan Budi Pekerti",
+    short_name: "Agama",
+    subject_group: "AGAMA",
+    keywords: ["agama", "pai"],
+  },
+  {
+    code: "PPKN",
+    dapodik_code: "200010000",
+    name: "Pendidikan Pancasila",
+    short_name: "Pancasila",
+    subject_group: "UMUM",
+    keywords: ["pancasila", "ppkn", "pkn"],
+  },
+  {
+    code: "BIND",
+    dapodik_code: "300110000",
+    name: "Bahasa Indonesia",
+    short_name: "B. Indo",
+    subject_group: "UMUM",
+    keywords: ["bahasa indonesia", "bind"],
+  },
+  {
+    code: "MTK",
+    dapodik_code: "401000000",
+    name: "Matematika",
+    short_name: "MTK",
+    subject_group: "UMUM",
+    keywords: ["matematika", "mtk"],
+  },
+  {
+    code: "IPAS",
+    dapodik_code: "401900000",
+    name: "Ilmu Pengetahuan Alam dan Sosial",
+    short_name: "IPAS",
+    subject_group: "UMUM",
+    keywords: ["ipas", "pengetahuan alam dan sosial"],
+  },
+  {
+    code: "PJOK",
+    dapodik_code: "",
+    name: "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+    short_name: "PJOK",
+    subject_group: "UMUM",
+    keywords: ["jasmani", "pjok", "penjas"],
+  },
+  {
+    code: "SBD",
+    dapodik_code: "843020100",
+    name: "Seni dan Budaya",
+    short_name: "Seni",
+    subject_group: "UMUM",
+    keywords: ["seni", "sbd", "sbdp"],
+  },
+  {
+    code: "BING",
+    dapodik_code: "",
+    name: "Bahasa Inggris",
+    short_name: "B. Ing",
+    subject_group: "UMUM",
+    keywords: ["inggris", "bing"],
+  },
+  {
+    code: "PBP",
+    dapodik_code: "200040000",
+    name: "Pembelajaran Berbasis Projek",
+    short_name: "Projek",
+    subject_group: "PILIHAN",
+    keywords: ["projek", "pbp", "p5"],
+  },
+  {
+    code: "MULOK",
+    dapodik_code: "",
+    name: "Muatan Lokal / Bahasa Daerah",
+    short_name: "Mulok",
+    subject_group: "MUATAN_LOKAL",
+    keywords: ["muatan lokal", "mulok", "bahasa daerah", "sunda", "jawa"],
+  },
+];
+
 export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [code, setCode] = useState("");
@@ -1009,6 +1135,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Subject | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [addingTplCode, setAddingTplCode] = useState<string | null>(null);
 
   async function load() {
     setSubjects(await api.listSubjects());
@@ -1043,24 +1170,27 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     }
   }
 
-  async function handleAddPbpPreset() {
+  async function handleAddTemplate(tpl: (typeof SD_SUBJECT_TEMPLATES)[number]) {
     setMsg(null);
     setErr(null);
+    setAddingTplCode(tpl.code);
     try {
       await api.upsertSubject({
-        code: "PBP",
-        dapodik_code: "200040000",
-        name: "Pembelajaran Berbasis Projek",
-        short_name: "Projek",
-        subject_group: "PILIHAN",
+        code: tpl.code,
+        dapodik_code: tpl.dapodik_code || undefined,
+        name: tpl.name,
+        short_name: tpl.short_name,
+        subject_group: tpl.subject_group,
         sort_order: subjects.length + 1,
         is_active: true,
       });
-      setMsg('Mata pelajaran "Pembelajaran Berbasis Projek" (200040000) berhasil ditambahkan.');
+      setMsg(`Template "${tpl.name}" berhasil ditambahkan ke daftar mata pelajaran.`);
       await load();
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAddingTplCode(null);
     }
   }
 
@@ -1082,104 +1212,181 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     }
   }
 
-  const hasPbp = subjects.some(
-    (s) => s.code.toUpperCase() === "PBP" || s.dapodik_code === "200040000"
-  );
+  // Otomatis sembunyikan template yang sudah ada di daftar mapel aktif
+  const availableTemplates = useMemo(() => {
+    return SD_SUBJECT_TEMPLATES.filter((tpl) => {
+      const exists = subjects.some((s) => {
+        const sCode = s.code.trim().toUpperCase();
+        const sName = s.name.trim().toLowerCase();
+        if (sCode === tpl.code) return true;
+        if (tpl.dapodik_code && s.dapodik_code === tpl.dapodik_code) return true;
+        if (sName === tpl.name.trim().toLowerCase()) return true;
+        return tpl.keywords.some((kw) => sName.includes(kw));
+      });
+      return !exists;
+    });
+  }, [subjects]);
 
   return (
-    <div className="space-y-5 w-full">
+    <div className="space-y-3 w-full">
       {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-700 font-medium">
           {err}
         </div>
       )}
 
-      <form
-        onSubmit={handleAdd}
-        className="bg-white rounded border border-wan-line p-5 space-y-3 text-sm"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Singkat</label>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="MULOK"
-              className="w-full h-9 rounded border border-wan-line px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none"
-              required
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Dapodik</label>
-            <input
-              value={dapodikCode}
-              onChange={(e) => setDapodikCode(e.target.value)}
-              placeholder="Mis: 200040000"
-              className="w-full h-9 rounded border border-wan-line px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
-            />
-          </div>
-          <div className="md:col-span-4">
-            <label className="block text-xs font-semibold text-wan-ink mb-1">
-              Nama Mata Pelajaran
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
-              className="w-full h-9 rounded border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
-              required
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Kelompok</label>
-            <select
-              value={group}
-              onChange={(e) => setGroup(e.target.value)}
-              className="w-full h-9 rounded border border-wan-line px-2.5 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
-            >
-              <option value="UMUM">UMUM</option>
-              <option value="AGAMA">AGAMA</option>
-              <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
-              <option value="PILIHAN">PILIHAN</option>
-            </select>
-          </div>
-          <button
-            type="submit"
-            className="md:col-span-2 h-9 inline-flex items-center justify-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold transition-colors"
-          >
-            <Plus className="w-4 h-4" /> Tambah Mapel
-          </button>
-        </div>
-
-        {!hasPbp && (
-          <div className="pt-2 border-t border-wan-line flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-wan-slate">
-              Butuh mapel <strong>Pembelajaran Berbasis Projek</strong> sesuai e-Rapor SD 2025.1?
+      {/* Indikator Kelengkapan Mapel */}
+      <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {subjects.length} Mata Pelajaran Terdaftar
+          </span>
+          {availableTemplates.length > 0 ? (
+            <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium">
+              {availableTemplates.length} template mapel SD belum ditambahkan (tersedia di samping)
             </span>
-            <button
-              type="button"
-              onClick={handleAddPbpPreset}
-              className="h-8 inline-flex items-center gap-1.5 rounded border border-wan-tealDeep bg-teal-50 hover:bg-teal-100 text-wan-tealDeep px-3 font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5" /> Tambah Pembelajaran Berbasis Projek (200040000)
-            </button>
+          ) : (
+            <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md font-medium">
+              Semua template mapel SD standar sudah terdaftar
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Form Manual + Panel Template Otomatis Bersebelahan */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        <form
+          onSubmit={handleAdd}
+          className={`${
+            availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
+          } bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3 text-sm`}
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
+            <h3 className="font-display font-bold text-sm text-wan-ink">
+              Ketik Mata Pelajaran Sendiri (Custom)
+            </h3>
+            <span className="text-[11px] text-wan-slate">Atau pilih template di samping</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Singkat</label>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Mis: B.SUNDA / MULOK"
+                className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Dapodik (Opsional)</label>
+              <input
+                value={dapodikCode}
+                onChange={(e) => setDapodikCode(e.target.value)}
+                placeholder="Mis: 200040000"
+                className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-wan-ink mb-1">
+                Nama Mata Pelajaran
+              </label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
+                className="w-full h-9 rounded-lg border border-wan-line px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Kelompok</label>
+              <select
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+                className="w-full h-9 rounded-lg border border-wan-line px-2.5 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
+              >
+                <option value="UMUM">UMUM</option>
+                <option value="AGAMA">AGAMA</option>
+                <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
+                <option value="PILIHAN">PILIHAN</option>
+              </select>
+            </div>
+            <div className="flex items-end">
+              <button
+                type="submit"
+                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold transition-colors"
+              >
+                <Plus className="w-4 h-4" /> Tambah Mapel
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {availableTemplates.length > 0 && (
+          <div className="lg:col-span-6 bg-white rounded-lg border border-teal-200 p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
+              <div>
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  Template Cepat Mapel SD (Klik +)
+                </h3>
+                <p className="text-[11px] text-wan-slate">
+                  Mapel yang sudah ada di tabel otomatis disembunyikan dari daftar ini.
+                </p>
+              </div>
+              <span className="rounded-md bg-teal-50 border border-teal-200 px-2 py-0.5 text-[11px] font-mono font-bold text-teal-800">
+                {availableTemplates.length} tersisa
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[250px] overflow-y-auto main-scroll pr-0.5">
+              {availableTemplates.map((tpl) => (
+                <button
+                  key={tpl.code}
+                  type="button"
+                  disabled={addingTplCode === tpl.code}
+                  onClick={() => handleAddTemplate(tpl)}
+                  className="text-left rounded-lg border border-wan-line bg-slate-50/70 hover:bg-teal-50 hover:border-teal-300 px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:opacity-50"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-bold bg-white border border-wan-line px-1.5 py-0.5 rounded text-wan-ink">
+                        {tpl.code}
+                      </span>
+                      {tpl.dapodik_code && (
+                        <span className="font-mono text-[10px] text-teal-700">
+                          {tpl.dapodik_code}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-semibold text-wan-ink truncate mt-0.5">
+                      {tpl.name}
+                    </div>
+                  </div>
+                  <span className="shrink-0 w-7 h-7 rounded-md bg-teal-600 text-white inline-flex items-center justify-center">
+                    <Plus className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
-      </form>
+      </div>
 
       {subjects.length === 0 ? (
         <EmptyStateBanner
           title="Belum Ada Mata Pelajaran"
-          description="Tambahkan mata pelajaran SD pada formulir di atas sebelum menyusun Tujuan Pembelajaran dan menginput nilai."
+          description="Pilih salah satu Template Cepat Mapel SD di atas atau ketik mata pelajaran sendiri sebelum menyusun CP & TP dan menginput nilai."
         />
       ) : (
-        <div className="bg-white rounded border border-wan-line overflow-hidden">
-          <table className="w-full text-xs">
+        <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
+          <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[580px]">
             <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-4 py-3 text-left w-14">No</th>
@@ -1214,6 +1421,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -1274,6 +1482,7 @@ export function CpTpPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmDeleteTp, setConfirmDeleteTp] = useState<TujuanPembelajaran | null>(null);
+  const [confirmPhaseMismatchCp, setConfirmPhaseMismatchCp] = useState<CapaianPembelajaran | null>(null);
   const [deletingTp, setDeletingTp] = useState(false);
 
   async function load() {
@@ -1382,7 +1591,7 @@ export function CpTpPage({
     }
   }
 
-  function handleUseCatalogCp(cp: CapaianPembelajaran) {
+  function applyCatalogCp(cp: CapaianPembelajaran) {
     const codeUpper = cp.subject_code.toUpperCase();
     const matchedSub = subjects.find(
       (s) =>
@@ -1396,6 +1605,14 @@ export function CpTpPage({
     }
     setPreselectedCpId(cp.id);
     setActiveTab("COMPOSE");
+  }
+
+  function handleUseCatalogCp(cp: CapaianPembelajaran) {
+    if (activeGrade && cp.phase_code !== activeGrade.phase_code) {
+      setConfirmPhaseMismatchCp(cp);
+      return;
+    }
+    applyCatalogCp(cp);
   }
 
   async function handleAddManualTp(e: FormEvent) {
@@ -1497,12 +1714,50 @@ export function CpTpPage({
   const inspectedSourceCp =
     selectedTp?.cp_id ? cps.find((c) => c.id === selectedTp.cp_id) ?? null : null;
 
+  const subjectsWithTp = subjects.filter((s) => (tpCountBySubject.get(s.id) ?? 0) > 0);
+  const subjectsMissingTp = subjects.filter((s) => (tpCountBySubject.get(s.id) ?? 0) === 0);
+
   return (
-    <div className="space-y-4 w-full">
+    <div className="space-y-3 w-full">
+      {/* Notifikasi Progres CP & TP per Mapel */}
+      <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Sudah Terisi TP: {subjectsWithTp.length}/{subjects.length} Mapel
+          </span>
+          {subjectsMissingTp.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-md">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                Belum diisi ({subjectsMissingTp.length}):
+              </span>
+              {subjectsMissingTp.slice(0, 6).map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveSubjectId(sub.id);
+                    setActiveTab("COMPOSE");
+                  }}
+                  className="rounded-md border border-amber-300 bg-amber-50/70 hover:bg-amber-100 text-amber-900 px-2 py-0.5 font-semibold text-[11px]"
+                >
+                  {sub.short_name || sub.code} +
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
+              Semua mata pelajaran sudah memiliki TP
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Bar Kontrol Tunggal: Dropdown Mapel + Badge Kelas/Fase + 3 Tab Atas */}
-      <div className="bg-white rounded border border-wan-line p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+      <div className="bg-white rounded-lg border border-wan-line p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 sm:min-w-[260px]">
             <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
             <label className="text-xs font-bold text-wan-ink shrink-0">Mata Pelajaran:</label>
             <select
@@ -1513,7 +1768,7 @@ export function CpTpPage({
                 setEditingId(null);
                 setCpId("");
               }}
-              className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink min-w-[260px] flex-1 sm:flex-none"
+              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[260px]"
             >
               {subjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
@@ -1523,7 +1778,7 @@ export function CpTpPage({
             </select>
           </div>
 
-          <span className="h-9 inline-flex items-center rounded bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
+          <span className="h-8 inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-2.5 text-xs font-semibold text-wan-tealDeep">
             Otomatis: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
             {activeGrade.phase_code})
           </span>
@@ -1534,16 +1789,16 @@ export function CpTpPage({
           <button
             type="button"
             onClick={() => setActiveTab("LIST")}
-            className={`h-9 inline-flex items-center gap-2 px-4 rounded font-semibold transition-colors ${
+            className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "LIST"
-                ? "bg-wan-ink text-wan-teal"
-                : "bg-wan-mist text-wan-slate hover:text-wan-ink"
+                ? "bg-teal-600 text-white"
+                : "bg-slate-100 text-wan-slate hover:text-wan-ink"
             }`}
           >
             <span>Daftar TP Tersimpan</span>
             <span
               className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
-                activeTab === "LIST" ? "bg-wan-teal text-wan-ink" : "bg-white text-wan-ink"
+                activeTab === "LIST" ? "bg-white/20 text-white" : "bg-white text-wan-ink"
               }`}
             >
               {currentSubjectTps.length}
@@ -1553,10 +1808,10 @@ export function CpTpPage({
           <button
             type="button"
             onClick={() => setActiveTab("COMPOSE")}
-            className={`h-9 inline-flex items-center gap-1.5 px-4 rounded font-semibold transition-colors ${
+            className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "COMPOSE"
-                ? "bg-wan-ink text-wan-teal"
-                : "bg-wan-mist text-wan-slate hover:text-wan-ink"
+                ? "bg-teal-600 text-white"
+                : "bg-slate-100 text-wan-slate hover:text-wan-ink"
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -1566,10 +1821,10 @@ export function CpTpPage({
           <button
             type="button"
             onClick={() => setActiveTab("CATALOG")}
-            className={`h-9 inline-flex items-center gap-1.5 px-4 rounded font-semibold transition-colors ${
+            className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "CATALOG"
-                ? "bg-wan-ink text-wan-teal"
-                : "bg-wan-mist text-wan-slate hover:text-wan-ink"
+                ? "bg-teal-600 text-white"
+                : "bg-slate-100 text-wan-slate hover:text-wan-ink"
             }`}
           >
             <BookOpenText className="w-3.5 h-3.5" />
@@ -1608,7 +1863,7 @@ export function CpTpPage({
                 <button
                   type="button"
                   onClick={() => setActiveTab("COMPOSE")}
-                  className="h-8 inline-flex items-center gap-1 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-3 font-bold"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-3 font-bold"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
                 </button>
@@ -1616,14 +1871,14 @@ export function CpTpPage({
                   type="button"
                   disabled={currentSubjectTps.length === 0}
                   onClick={handleDownloadEraporTp}
-                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-tealDeep bg-teal-50 hover:bg-teal-100 text-wan-tealDeep px-3 font-semibold disabled:opacity-50"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 px-3 font-semibold disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" /> Unduh Format TP e-Rapor SD
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate("input_nilai")}
-                  className="h-8 inline-flex items-center gap-1 rounded bg-wan-ink hover:bg-slate-800 text-wan-teal px-3 font-semibold"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 px-3 font-semibold"
                 >
                   <span>Input Nilai</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1840,7 +2095,7 @@ export function CpTpPage({
                     <>
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold bg-wan-ink text-wan-teal px-2.5 py-1 rounded">
+                          <span className="font-mono text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded">
                             {selectedTp.tp_code}
                           </span>
                           <span className="text-[11px] font-semibold text-wan-slate">
@@ -1912,9 +2167,9 @@ export function CpTpPage({
 
       {/* TAB 3: EKSPLORASI KATALOG CP (SATU ARAH KE TAB 2) */}
       {activeTab === "CATALOG" && (
-        <div className="space-y-4">
-          <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center gap-3 text-xs">
-            <div className="flex items-center gap-1 bg-wan-mist p-1 rounded border border-wan-line">
+        <div className="space-y-3">
+          <div className="bg-white rounded-lg border border-wan-line p-3 flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg border border-wan-line">
               {[
                 { val: "ALL", label: "Semua Fase" },
                 { val: "A", label: "Fase A (1–2)" },
@@ -1925,9 +2180,9 @@ export function CpTpPage({
                   key={ph.val}
                   type="button"
                   onClick={() => setCatPhaseFilter(ph.val)}
-                  className={`px-3 py-1.5 rounded font-semibold transition-colors ${
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
                     catPhaseFilter === ph.val
-                      ? "bg-wan-ink text-wan-teal"
+                      ? "bg-teal-600 text-white"
                       : "text-wan-slate hover:text-wan-ink"
                   }`}
                 >
@@ -1935,46 +2190,53 @@ export function CpTpPage({
                 </button>
               ))}
             </div>
-            <div className="relative flex-1 min-w-[220px]">
+            <div className="relative flex-1 min-w-[200px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={catSearch}
                 onChange={(e) => setCatSearch(e.target.value)}
                 placeholder="Cari kode CP, mapel, elemen, atau topik..."
-                className="w-full h-9 rounded border border-wan-line pl-8 pr-3 focus:border-wan-tealDeep focus:outline-none"
+                className="w-full h-9 rounded-lg border border-wan-line pl-8 pr-3 focus:border-wan-tealDeep focus:outline-none"
               />
             </div>
             <span className="font-mono text-wan-slate">{filteredCatalogCps.length} CP</span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <div className="lg:col-span-7 bg-white rounded border border-wan-line overflow-hidden">
-              <div className="max-h-[520px] overflow-y-auto main-scroll divide-y divide-wan-line">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            <div className="lg:col-span-7 bg-white rounded-lg border border-wan-line overflow-hidden">
+              <div className="max-h-[480px] overflow-y-auto main-scroll divide-y divide-wan-line">
                 {filteredCatalogCps.map((cp) => {
                   const active = selectedCatCp?.id === cp.id;
+                  const phaseMismatch = cp.phase_code !== activeGrade.phase_code;
                   return (
                     <button
                       key={cp.id}
                       type="button"
                       onClick={() => setSelectedCatCp(cp)}
-                      className={`w-full text-left p-4 transition-colors block ${
+                      className={`w-full text-left p-3.5 transition-colors block ${
                         active
                           ? "bg-teal-50/70 border-l-4 border-l-wan-tealDeep"
-                          : "hover:bg-wan-mist/40"
+                          : "hover:bg-slate-50"
                       }`}
                     >
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-mono text-[11px] font-bold bg-wan-mist border border-wan-line px-2 py-0.5 rounded">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        <span className="font-mono text-[11px] font-bold bg-slate-100 border border-wan-line px-2 py-0.5 rounded">
                           {cp.cp_code}
                         </span>
                         <span className="text-[11px] font-semibold text-wan-tealDeep">
                           Fase {cp.phase_code} · {cp.subject_name}
                         </span>
+                        {phaseMismatch && (
+                          <span className="inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                            <AlertTriangle className="w-3 h-3" />
+                            Beda Fase (Kelas Anda Fase {activeGrade.phase_code})
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs font-bold text-wan-ink">
                         Elemen: {cp.element_name}
                       </div>
-                      <p className="text-xs text-wan-slate line-clamp-2 mt-1">
+                      <p className="text-xs text-wan-slate line-clamp-2 mt-0.5">
                         {cp.description}
                       </p>
                     </button>
@@ -1983,32 +2245,45 @@ export function CpTpPage({
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-white rounded border border-wan-line p-5 space-y-4">
+            <div className="lg:col-span-5 bg-white rounded-lg border border-wan-line p-4 space-y-3">
               {selectedCatCp ? (
                 <>
-                  <div className="border-b border-wan-line pb-3 space-y-1.5">
+                  <div className="border-b border-wan-line pb-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold bg-wan-ink text-wan-teal px-2.5 py-1 rounded">
+                      <span className="font-mono text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded">
                         {selectedCatCp.cp_code}
                       </span>
                       <span className="text-[11px] font-mono text-wan-slate">
                         {selectedCatCp.regulation_code || "Kurikulum Merdeka SD"}
                       </span>
                     </div>
-                    <h4 className="font-display font-bold text-base text-wan-ink">
+                    <h4 className="font-display font-bold text-sm sm:text-base text-wan-ink">
                       {selectedCatCp.subject_name} — Fase {selectedCatCp.phase_code}
                     </h4>
                     <div className="text-xs font-semibold text-wan-tealDeep">
                       Elemen: {selectedCatCp.element_name}
                     </div>
                   </div>
-                  <div className="rounded border border-wan-line bg-wan-mist/40 p-3.5 text-xs text-wan-ink leading-relaxed">
+                  {selectedCatCp.phase_code !== activeGrade.phase_code && (
+                    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-bold">Peringatan Ketidaksesuaian Kelas / Fase</div>
+                        <div>
+                          CP ini diperuntukkan bagi <strong>Fase {selectedCatCp.phase_code}</strong>,
+                          sedangkan kelas aktif Anda ({activeClass?.name ?? activeGrade.label}) adalah{" "}
+                          <strong>{activeGrade.label} (Fase {activeGrade.phase_code})</strong>.
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="rounded-lg border border-wan-line bg-slate-50/70 p-3 text-xs text-wan-ink leading-relaxed">
                     {selectedCatCp.description}
                   </div>
                   <button
                     type="button"
                     onClick={() => handleUseCatalogCp(selectedCatCp)}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink text-xs font-bold"
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Gunakan CP Ini ke Susun TP →</span>
@@ -2023,6 +2298,21 @@ export function CpTpPage({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmPhaseMismatchCp)}
+        title="Peringatan Ketidaksesuaian Fase CP"
+        message={`CP "${confirmPhaseMismatchCp?.cp_code ?? ""}" (${confirmPhaseMismatchCp?.subject_name ?? ""}) berada pada Fase ${confirmPhaseMismatchCp?.phase_code ?? ""}, sedangkan kelas aktif Anda (${activeClass?.name ?? activeGrade.label}) menggunakan Fase ${activeGrade.phase_code}. Tetap gunakan CP ini untuk menyusun TP?`}
+        confirmLabel="Ya, Tetap Gunakan"
+        tone="warning"
+        onConfirm={() => {
+          if (confirmPhaseMismatchCp) {
+            applyCatalogCp(confirmPhaseMismatchCp);
+          }
+          setConfirmPhaseMismatchCp(null);
+        }}
+        onCancel={() => setConfirmPhaseMismatchCp(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDeleteTp)}

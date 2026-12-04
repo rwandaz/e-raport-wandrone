@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { KeyRound, Power, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { KeyRound, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import type { AdminUserRecord } from "../types";
+import type { AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
 
-export function AdminUsersPage() {
+export function AdminUsersPage({ session }: { session: UserSession }) {
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | "user" | "super_admin">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -24,6 +26,8 @@ export function AdminUsersPage() {
     onConfirm: () => Promise<void>;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+
+  const isPrimaryAdmin = (session.username ?? "").toLowerCase() === "rwandaz";
 
   async function loadUsers() {
     setLoading(true);
@@ -41,19 +45,41 @@ export function AdminUsersPage() {
     loadUsers();
   }, []);
 
+  function isPrimaryRow(u: AdminUserRecord) {
+    return (u.username ?? "").toLowerCase() === "rwandaz";
+  }
+
   function askToggleActive(u: AdminUserRecord) {
     const nextActive = !u.is_active;
     setConfirmState({
       open: true,
-      title: nextActive ? "Aktifkan Akun Guru" : "Nonaktifkan Akun Guru",
+      title: nextActive ? "Aktifkan Akun Pengguna" : "Nonaktifkan Akun Pengguna",
       message: nextActive
         ? `Yakin ingin mengaktifkan kembali akun "${u.full_name}" (${u.username || u.email})?`
-        : `Yakin ingin menonaktifkan akun "${u.full_name}" (${u.username || u.email})? Pengguna tidak akan bisa login selama akun dinonaktifkan.`,
+        : `Yakin ingin menonaktifkan akun "${u.full_name}" (${u.username || u.email})? Pengguna tidak akan bisa masuk selama dinonaktifkan.`,
       confirmLabel: nextActive ? "Ya, Aktifkan" : "Ya, Nonaktifkan",
       tone: nextActive ? "primary" : "warning",
       onConfirm: async () => {
         await api.adminUpdateUser({ user_id: u.id, is_active: nextActive });
         setMsg(`Status akun ${u.full_name} berhasil diperbarui.`);
+        await loadUsers();
+      },
+    });
+  }
+
+  function askToggleRole(u: AdminUserRecord) {
+    const nextRole = u.role === "super_admin" ? "user" : "super_admin";
+    setConfirmState({
+      open: true,
+      title: nextRole === "super_admin" ? "Jadikan Super Admin" : "Turunkan ke Guru Biasa",
+      message: `Ubah peran akun "${u.full_name}" menjadi ${
+        nextRole === "super_admin" ? "Super Admin" : "Guru"
+      }?`,
+      confirmLabel: "Ya, Ubah Peran",
+      tone: "warning",
+      onConfirm: async () => {
+        await api.adminUpdateUser({ user_id: u.id, role: nextRole });
+        setMsg(`Peran akun ${u.full_name} diubah menjadi ${nextRole}.`);
         await loadUsers();
       },
     });
@@ -70,7 +96,7 @@ export function AdminUsersPage() {
     setConfirmState({
       open: true,
       title: "Konfirmasi Reset Kata Sandi",
-      message: `Atur ulang kata sandi untuk akun "${target.full_name}" (${target.username || target.email})? Pastikan Anda menyampaikan sandi baru kepada pengguna.`,
+      message: `Atur ulang kata sandi untuk "${target.full_name}" (${target.username || target.email})?`,
       confirmLabel: "Ya, Reset Sandi",
       tone: "warning",
       onConfirm: async () => {
@@ -85,8 +111,8 @@ export function AdminUsersPage() {
   function askDelete(u: AdminUserRecord) {
     setConfirmState({
       open: true,
-      title: "Hapus Akun Pengguna Secara Permanen",
-      message: `Hapus akun "${u.full_name}" (${u.username || u.email}) beserta seluruh data sekolah, siswa, dan rapornya? Tindakan ini tidak dapat dibatalkan.`,
+      title: "Hapus Akun Pengguna Permanen",
+      message: `Hapus akun "${u.full_name}" (${u.username || u.email}) beserta seluruh data sekolah, siswa, TP, nilai, dan rapornya? Tindakan ini tidak dapat dibatalkan.`,
       confirmLabel: "Ya, Hapus Permanen",
       tone: "danger",
       onConfirm: async () => {
@@ -114,6 +140,9 @@ export function AdminUsersPage() {
   }
 
   const filtered = users.filter((u) => {
+    if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
+    if (statusFilter === "ACTIVE" && !u.is_active) return false;
+    if (statusFilter === "INACTIVE" && u.is_active) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -126,65 +155,66 @@ export function AdminUsersPage() {
   });
 
   const activeCount = users.filter((u) => u.is_active).length;
+  const adminCount = users.filter((u) => u.role === "super_admin").length;
 
   return (
-    <div className="space-y-5 w-full">
-      <div className="bg-white rounded border border-wan-line p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5 text-amber-700" />
+    <div className="space-y-3 w-full">
+      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded bg-teal-50 border border-teal-200 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-teal-700" />
           </div>
           <div>
-            <h3 className="font-display font-bold text-base text-wan-ink">
-              Manajemen Akun Pengguna E-RAPORT Web
+            <h3 className="font-display font-bold text-sm text-wan-ink">
+              Manajemen Akun Pengguna Web
             </h3>
-            <p className="text-xs text-wan-slate mt-0.5">
-              Pantau, aktifkan/nonaktifkan, reset kata sandi, atau hapus akun guru yang mendaftar.
+            <p className="text-xs text-wan-slate">
+              Kelola akses, peran, kata sandi, dan penghapusan akun pengguna.
             </p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded bg-wan-mist border border-wan-line px-4 py-2 text-center">
-            <div className="text-wan-slate">Total Akun</div>
-            <div className="font-display font-bold text-lg text-wan-ink">{users.length}</div>
-          </div>
-          <div className="rounded bg-teal-50 border border-teal-200 px-4 py-2 text-center">
-            <div className="text-wan-tealDeep">Akun Aktif</div>
-            <div className="font-display font-bold text-lg text-wan-tealDeep">{activeCount}</div>
-          </div>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="rounded bg-wan-mist border border-wan-line px-3 py-1.5 font-medium">
+            Total: <strong>{users.length}</strong>
+          </span>
+          <span className="rounded bg-teal-50 border border-teal-200 px-3 py-1.5 font-medium text-teal-800">
+            Aktif: <strong>{activeCount}</strong>
+          </span>
+          <span className="rounded bg-sky-50 border border-sky-200 px-3 py-1.5 font-medium text-sky-800">
+            Super Admin: <strong>{adminCount}</strong>
+          </span>
         </div>
       </div>
 
       {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2 text-xs text-rose-700 font-medium">
           {err}
         </div>
       )}
 
       {resetUser && (
-        <div className="bg-amber-50 border border-amber-200 rounded p-4 flex flex-wrap items-center gap-3">
-          <div className="text-xs text-amber-900 flex-1 min-w-[240px]">
-            Reset sandi untuk: <strong>{resetUser.full_name}</strong> (
-            {resetUser.username || resetUser.email})
+        <div className="bg-amber-50 border border-amber-200 rounded p-3.5 flex flex-wrap items-center gap-2.5">
+          <div className="text-xs text-amber-900 flex-1 min-w-[200px]">
+            Reset sandi: <strong>{resetUser.full_name}</strong> ({resetUser.username || resetUser.email})
           </div>
           <input
             type="password"
-            placeholder="Kata sandi baru (min 6 karakter)"
+            placeholder="Sandi baru (min 6 kar)"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className="h-9 rounded border border-amber-300 bg-white px-3 text-xs w-60 focus:outline-none focus:border-amber-500"
+            className="h-9 rounded border border-amber-300 bg-white px-3 text-xs w-52 focus:outline-none"
           />
           <button
             type="button"
             onClick={askResetPassword}
             className="h-9 rounded bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-semibold"
           >
-            Simpan Sandi Baru
+            Simpan Sandi
           </button>
           <button
             type="button"
@@ -200,32 +230,54 @@ export function AdminUsersPage() {
       )}
 
       <div className="bg-white rounded border border-wan-line overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-wan-ink">
-            <Users className="w-4 h-4 text-wan-tealDeep" />
-            <span>Daftar Pengguna Terdaftar ({filtered.length})</span>
+        {/* Filter Bar */}
+        <div className="px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-wan-ink mr-auto">
+            <Users className="w-4 h-4 text-teal-600" />
+            <span>Menampilkan {filtered.length} Akun</span>
           </div>
-          <div className="relative w-full sm:w-80">
+
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as "ALL" | "user" | "super_admin")}
+            className="h-9 rounded border border-wan-line bg-white px-2.5 text-xs font-medium"
+          >
+            <option value="ALL">Semua Peran</option>
+            <option value="user">Guru Biasa</option>
+            <option value="super_admin">Super Admin</option>
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
+            className="h-9 rounded border border-wan-line bg-white px-2.5 text-xs font-medium"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="ACTIVE">Aktif</option>
+            <option value="INACTIVE">Non-aktif</option>
+          </select>
+
+          <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama, username, email, atau SD..."
-              className="w-full h-9 rounded border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+              placeholder="Cari nama, username, email, SD..."
+              className="w-full h-9 rounded border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-teal-600 focus:outline-none"
             />
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-wan-mist/60 text-wan-slate border-b border-wan-line">
+            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
               <tr>
-                <th className="px-4 py-3 text-left">Pengguna</th>
-                <th className="px-4 py-3 text-left">Username / Kontak</th>
-                <th className="px-4 py-3 text-left">Satuan Pendidikan</th>
-                <th className="px-4 py-3 text-left">Peran</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
+                <th className="px-3.5 py-2.5 text-left">Pengguna</th>
+                <th className="px-3.5 py-2.5 text-left">Username / Kontak</th>
+                <th className="px-3.5 py-2.5 text-left">Sekolah</th>
+                <th className="px-3.5 py-2.5 text-left">Peran</th>
+                <th className="px-3.5 py-2.5 text-left">Status</th>
+                <th className="px-3.5 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
@@ -238,94 +290,121 @@ export function AdminUsersPage() {
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    Tidak ada akun pengguna yang cocok dengan pencarian Anda.
+                    Tidak ada akun yang cocok dengan filter saat ini.
                   </td>
                 </tr>
               ) : (
-                filtered.map((u) => (
-                  <tr key={u.id} className="hover:bg-wan-mist/30">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-wan-ink">{u.full_name}</div>
-                      <div className="text-[11px] text-slate-400">
-                        Daftar: {formatDateId(u.created_at)}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {u.username && (
-                        <div className="font-mono font-semibold text-wan-tealDeep">
-                          @{u.username}
+                filtered.map((u) => {
+                  const rowIsPrimary = isPrimaryRow(u);
+                  const isSelf = u.id === session.user_id;
+                  const canModifyTarget = !rowIsPrimary || isPrimaryAdmin;
+                  const canDeleteTarget = !rowIsPrimary && !isSelf;
+
+                  return (
+                    <tr key={u.id} className="hover:bg-wan-mist/50">
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-semibold text-wan-ink flex items-center gap-1.5">
+                          <span>{u.full_name}</span>
+                          {rowIsPrimary && (
+                            <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                              Akun Utama
+                            </span>
+                          )}
                         </div>
-                      )}
-                      <div className="text-slate-700">{u.email}</div>
-                      {u.phone && <div className="font-mono text-slate-500">{u.phone}</div>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-wan-ink">{u.school_name}</div>
-                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-700">
-                        {u.education_level_code}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          u.role === "super_admin"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {u.role === "super_admin" ? "Super Admin" : "Guru"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          u.is_active
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-rose-50 text-rose-700"
-                        }`}
-                      >
-                        {u.is_active ? "Aktif" : "Non-aktif"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetUser(u);
-                          setNewPassword("");
-                          setErr(null);
-                        }}
-                        title="Reset Kata Sandi"
-                        className="inline-flex items-center gap-1 rounded border border-wan-line px-2.5 py-1.5 text-slate-700 hover:bg-wan-mist"
-                      >
-                        <KeyRound className="w-3.5 h-3.5" /> Reset
-                      </button>
-                      {u.role !== "super_admin" && (
-                        <>
+                        <div className="text-[11px] text-slate-400">
+                          Daftar: {formatDateId(u.created_at)}
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        {u.username && (
+                          <div className="font-mono font-semibold text-teal-700">
+                            @{u.username}
+                          </div>
+                        )}
+                        <div className="text-slate-700">{u.email}</div>
+                        {u.phone && <div className="font-mono text-slate-500">{u.phone}</div>}
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-medium text-wan-ink">{u.school_name}</div>
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-700">
+                          {u.education_level_code}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            u.role === "super_admin"
+                              ? "bg-sky-50 text-sky-800 border border-sky-200"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {u.role === "super_admin" ? "Super Admin" : "Guru"}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            u.is_active
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-rose-50 text-rose-700"
+                          }`}
+                        >
+                          {u.is_active ? "Aktif" : "Non-aktif"}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right space-x-1 whitespace-nowrap">
+                        {canModifyTarget && (
                           <button
                             type="button"
-                            onClick={() => askToggleActive(u)}
-                            className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 font-medium ${
-                              u.is_active
-                                ? "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                            }`}
+                            onClick={() => {
+                              setResetUser(u);
+                              setNewPassword("");
+                              setErr(null);
+                            }}
+                            title="Reset Kata Sandi"
+                            className="inline-flex items-center gap-1 rounded border border-wan-line bg-white px-2.5 py-1 text-slate-700 hover:bg-wan-mist"
                           >
-                            <Power className="w-3.5 h-3.5" />
-                            {u.is_active ? "Nonaktifkan" : "Aktifkan"}
+                            <KeyRound className="w-3.5 h-3.5" /> Reset
                           </button>
+                        )}
+                        {!isSelf && !rowIsPrimary && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => askToggleRole(u)}
+                              title="Ubah Peran Guru / Super Admin"
+                              className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 px-2.5 py-1 font-medium"
+                            >
+                              <Shield className="w-3.5 h-3.5" />
+                              {u.role === "super_admin" ? "Jadikan Guru" : "Jadikan Admin"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => askToggleActive(u)}
+                              className={`inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium ${
+                                u.is_active
+                                  ? "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              }`}
+                            >
+                              <Power className="w-3.5 h-3.5" />
+                              {u.is_active ? "Nonaktifkan" : "Aktifkan"}
+                            </button>
+                          </>
+                        )}
+                        {canDeleteTarget && (
                           <button
                             type="button"
                             onClick={() => askDelete(u)}
-                            className="inline-flex items-center gap-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1.5 font-medium"
+                            className="inline-flex items-center gap-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1 font-medium"
                           >
                             <Trash2 className="w-3.5 h-3.5" /> Hapus
                           </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
