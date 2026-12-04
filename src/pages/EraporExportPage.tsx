@@ -372,36 +372,36 @@ export function EraporExportPage({
   return (
     <div className="space-y-3 w-full">
       {/* Header Ringkas + Kontrol Tampilkan/Sembunyikan Semua */}
-      <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-blue-100 border border-blue-300 text-blue-700 flex items-center justify-center shrink-0">
             <FileUp className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink truncate">
+            <h3 className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
               Ekspor Siap Upload ke E-Raport SD Dapodik (2025.1)
             </h3>
-            <p className="text-xs text-wan-slate">
+            <p className="text-xs text-slate-600">
               Seluruh daftar format ekspor (TP, Nilai Rapor, Ekskul, Absensi &amp; Catatan) tampil
               lengkap tanpa tab. Gunakan tombol Hide/Show untuk meringkas tampilan.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
-          <span className="h-8 inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-2.5 font-semibold text-wan-tealDeep">
+          <span className="h-8 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-2.5 font-bold text-sky-900">
             {activeClass.name} ({activeClass.grade_label})
           </span>
           <button
             type="button"
             onClick={() => setAllSections(true)}
-            className="h-8 inline-flex items-center gap-1 rounded-md border border-wan-line bg-white hover:bg-slate-50 px-2.5 font-semibold text-wan-ink"
+            className="h-8 inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 hover:bg-blue-100 px-2.5 font-semibold text-blue-900"
           >
-            <Eye className="w-3.5 h-3.5 text-teal-600" /> Buka Semua
+            <Eye className="w-3.5 h-3.5 text-blue-700" /> Buka Semua
           </button>
           <button
             type="button"
             onClick={() => setAllSections(false)}
-            className="h-8 inline-flex items-center gap-1 rounded-md border border-wan-line bg-white hover:bg-slate-50 px-2.5 font-semibold text-wan-slate"
+            className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 font-semibold text-slate-800"
           >
             <EyeOff className="w-3.5 h-3.5" /> Hide Semua
           </button>
@@ -420,18 +420,18 @@ export function EraporExportPage({
       )}
 
       {/* BAGIAN 1: DAFTAR LENGKAP EKSPOR TP SEMUA MAPEL */}
-      <section className="bg-white rounded-lg border border-wan-line overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/80 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
+        <div className="px-3.5 sm:px-4 py-2.5 bg-blue-50/80 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Sparkles className="w-4 h-4 text-teal-600 shrink-0" />
-            <span className="font-display font-bold text-sm text-wan-ink">
+            <Sparkles className="w-4 h-4 text-blue-700 shrink-0" />
+            <span className="font-display font-bold text-sm text-slate-900">
               1. Tujuan Pembelajaran per Mapel (f_tp_*.xlsx)
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
                 readyTpSubjectsCount === subjects.length && subjects.length > 0
-                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                  : "bg-amber-50 text-amber-800 border border-amber-200"
+                  ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                  : "bg-amber-100 text-amber-950 border border-amber-300"
               }`}
             >
               {readyTpSubjectsCount === subjects.length && subjects.length > 0 ? (
@@ -492,39 +492,39 @@ export function EraporExportPage({
                 onNavigate={onNavigate}
               />
             ) : (
-              <div className="overflow-x-auto border border-wan-line rounded-lg">
+              <div className="overflow-x-auto border border-slate-300 rounded-lg">
                 <table className="w-full text-xs min-w-[620px]">
-                  <thead className="bg-slate-50 text-wan-slate border-b border-wan-line">
+                  <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
                     <tr>
-                      <th className="px-3 py-2 text-left w-10">No</th>
-                      <th className="px-3 py-2 text-left">Mata Pelajaran</th>
-                      <th className="px-3 py-2 text-left w-28">Kode Dapodik</th>
-                      <th className="px-3 py-2 text-center w-28">Status TP</th>
-                      <th className="px-3 py-2 text-right w-56">Aksi Download Langsung</th>
+                      <th className="px-3 py-2.5 text-left w-10">No</th>
+                      <th className="px-3 py-2.5 text-left">Mata Pelajaran</th>
+                      <th className="px-3 py-2.5 text-left w-32 bg-indigo-50/70">Kode Dapodik</th>
+                      <th className="px-3 py-2.5 text-center w-28">Status TP</th>
+                      <th className="px-3 py-2.5 text-right w-56">Aksi Download Langsung</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-wan-line">
+                  <tbody className="divide-y divide-slate-200">
                     {subjects.map((sub, idx) => {
                       const subTps = tpsBySubject.get(sub.id) ?? [];
                       const isPreview = previewTpSubjectId === sub.id;
                       const dapCode = inferDapodikSubjectCode(sub);
                       return (
-                        <tr key={sub.id} className="hover:bg-slate-50/70">
-                          <td className="px-3 py-2 font-mono">{idx + 1}</td>
-                          <td className="px-3 py-2 font-semibold text-wan-ink">
+                        <tr key={sub.id} className="even:bg-slate-50/60 hover:bg-blue-50/30">
+                          <td className="px-3 py-2 font-mono font-semibold text-slate-700">{idx + 1}</td>
+                          <td className="px-3 py-2 font-semibold text-slate-900">
                             {sub.name}{" "}
-                            <span className="font-mono text-[11px] text-wan-slate">({sub.code})</span>
+                            <span className="font-mono text-[11px] text-slate-500">({sub.code})</span>
                           </td>
-                          <td className="px-3 py-2 font-mono text-teal-700">
+                          <td className="px-3 py-2 font-mono font-semibold text-indigo-800 bg-indigo-50/35">
                             {dapCode || <span className="text-slate-400">-</span>}
                           </td>
                           <td className="px-3 py-2 text-center">
                             {subTps.length > 0 ? (
-                              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 px-2 py-0.5 font-semibold text-[11px]">
+                              <span className="inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-bold text-[11px]">
                                 <CheckCircle2 className="w-3 h-3" /> {subTps.length} TP
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded bg-amber-50 border border-amber-200 text-amber-800 px-2 py-0.5 font-semibold text-[11px]">
+                              <span className="inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-950 px-2 py-0.5 font-bold text-[11px]">
                                 0 TP (Kosong)
                               </span>
                             )}
@@ -537,14 +537,14 @@ export function EraporExportPage({
                                   onClick={() =>
                                     setPreviewTpSubjectId(isPreview ? null : sub.id)
                                   }
-                                  className="h-8 inline-flex items-center gap-1 rounded-md border border-wan-line bg-white hover:bg-slate-50 px-2.5 font-semibold text-wan-slate"
+                                  className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-700"
                                 >
                                   {isPreview ? "Tutup" : "Pratinjau"}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleDownloadTpForSubject(sub)}
-                                  className="h-8 inline-flex items-center gap-1 rounded-md bg-teal-600 hover:bg-teal-700 text-white px-3 font-bold"
+                                  className="h-8 inline-flex items-center gap-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white px-3 font-bold shadow-xs"
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                   <span>Download f_tp.xlsx</span>
@@ -554,7 +554,7 @@ export function EraporExportPage({
                               <button
                                 type="button"
                                 onClick={() => onNavigate("cp_tp")}
-                                className="h-8 inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 px-3 font-semibold"
+                                className="h-8 inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-950 px-3 font-bold"
                               >
                                 Isi TP di CP &amp; TP →
                               </button>
@@ -618,19 +618,19 @@ export function EraporExportPage({
       </section>
 
       {/* BAGIAN 2: SUNTIK FORMAT NILAI RAPOR */}
-      <section className="bg-white rounded-lg border border-wan-line overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/80 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
+        <div className="px-3.5 sm:px-4 py-2.5 bg-indigo-50/80 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <ClipboardCheck className="w-4 h-4 text-teal-600 shrink-0" />
-            <span className="font-display font-bold text-sm text-wan-ink">
+            <ClipboardCheck className="w-4 h-4 text-indigo-700 shrink-0" />
+            <span className="font-display font-bold text-sm text-slate-900">
               2. Format Nilai Rapor (f_nilai_*.xlsx)
             </span>
             {parsedNilai ? (
-              <span className="rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 px-2 py-0.5 text-[11px] font-semibold">
+              <span className="rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 text-[11px] font-bold">
                 {validCount} Valid · {invalidCount} Perlu Cek
               </span>
             ) : (
-              <span className="rounded-md bg-slate-100 text-wan-slate px-2 py-0.5 text-[11px] font-medium">
+              <span className="rounded-md bg-white border border-indigo-200 text-indigo-800 px-2 py-0.5 text-[11px] font-semibold">
                 Menunggu template f_nilai_*.xlsx dari E-Raport SD Dapodik
               </span>
             )}
@@ -673,10 +673,10 @@ export function EraporExportPage({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-wan-ink mb-1">
+                  <label className="block font-bold text-slate-900 mb-1">
                     2. Unggah Template Kosong dari E-Raport SD Dapodik
                   </label>
-                  <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 px-3.5 font-semibold cursor-pointer">
+                  <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 px-3.5 font-semibold cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
                     <span>
                       {nilaiTemplateName
@@ -697,7 +697,7 @@ export function EraporExportPage({
                 <button
                   type="button"
                   onClick={handleDownloadInjectedNilai}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 font-bold"
+                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 font-bold shadow-xs"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download f_nilai.xlsx Siap Import</span>
@@ -826,14 +826,14 @@ export function EraporExportPage({
       </section>
 
       {/* BAGIAN 3: FORMAT EKSKUL */}
-      <section className="bg-white rounded-lg border border-wan-line overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/80 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
+        <div className="px-3.5 sm:px-4 py-2.5 bg-amber-50/80 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Award className="w-4 h-4 text-teal-600 shrink-0" />
-            <span className="font-display font-bold text-sm text-wan-ink">
+            <Award className="w-4 h-4 text-amber-700 shrink-0" />
+            <span className="font-display font-bold text-sm text-slate-900">
               3. Format Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx)
             </span>
-            <span className="rounded-md bg-teal-50 border border-teal-200 text-teal-800 px-2 py-0.5 text-[11px] font-semibold">
+            <span className="rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 text-[11px] font-bold">
               {ekskulRows.length} Data Ekskul Tersimpan
             </span>
           </div>
@@ -857,7 +857,7 @@ export function EraporExportPage({
         {openSections.ekskul && (
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 px-3.5 font-semibold cursor-pointer">
+              <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 px-3.5 font-semibold cursor-pointer">
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>
                   {ekskulFileName
@@ -876,7 +876,7 @@ export function EraporExportPage({
                 <button
                   type="button"
                   onClick={handleDownloadEkskul}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 font-bold"
+                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 font-bold shadow-xs"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download File Ekskul Siap Import</span>
@@ -928,18 +928,18 @@ export function EraporExportPage({
       </section>
 
       {/* BAGIAN 4: SALIN ABSENSI & CATATAN WALAS */}
-      <section className="bg-white rounded-lg border border-wan-line overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/80 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
+        <div className="px-3.5 sm:px-4 py-2.5 bg-emerald-50/80 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-teal-600 shrink-0" />
-            <span className="font-display font-bold text-sm text-wan-ink">
+            <GraduationCap className="w-4 h-4 text-emerald-700 shrink-0" />
+            <span className="font-display font-bold text-sm text-slate-900">
               4. Salin Absensi &amp; Catatan Wali Kelas
             </span>
             <span
-              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
                 attRows.length > 0 && filledAttCount === attRows.length
-                  ? "bg-emerald-50 border border-emerald-200 text-emerald-700"
-                  : "bg-amber-50 border border-amber-200 text-amber-800"
+                  ? "bg-emerald-100 border border-emerald-300 text-emerald-900"
+                  : "bg-amber-100 border border-amber-300 text-amber-950"
               }`}
             >
               {filledAttCount}/{attRows.length} Catatan Terisi

@@ -174,13 +174,13 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="rounded bg-wan-mist border border-wan-line px-3 py-1.5 font-medium">
+          <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
             Total: <strong>{users.length}</strong>
           </span>
-          <span className="rounded bg-teal-50 border border-teal-200 px-3 py-1.5 font-medium text-teal-800">
+          <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
             Aktif: <strong>{activeCount}</strong>
           </span>
-          <span className="rounded bg-sky-50 border border-sky-200 px-3 py-1.5 font-medium text-sky-800">
+          <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
             Super Admin: <strong>{adminCount}</strong>
           </span>
         </div>
@@ -270,7 +270,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+            <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
               <tr>
                 <th className="px-3.5 py-2.5 text-left">Pengguna</th>
                 <th className="px-3.5 py-2.5 text-left">Username / Kontak</th>
@@ -280,7 +280,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                 <th className="px-3.5 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-wan-line">
+            <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
@@ -301,41 +301,41 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                   const canDeleteTarget = !rowIsPrimary && !isSelf;
 
                   return (
-                    <tr key={u.id} className="hover:bg-wan-mist/50">
+                    <tr key={u.id} className="even:bg-slate-50/70 hover:bg-teal-50/40">
                       <td className="px-3.5 py-2.5">
-                        <div className="font-semibold text-wan-ink flex items-center gap-1.5">
+                        <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>{u.full_name}</span>
                           {rowIsPrimary && (
-                            <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                            <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                               Akun Utama
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-slate-500">
                           Daftar: {formatDateId(u.created_at)}
                         </div>
                       </td>
                       <td className="px-3.5 py-2.5">
                         {u.username && (
-                          <div className="font-mono font-semibold text-teal-700">
+                          <div className="font-mono font-bold text-indigo-700">
                             @{u.username}
                           </div>
                         )}
-                        <div className="text-slate-700">{u.email}</div>
-                        {u.phone && <div className="font-mono text-slate-500">{u.phone}</div>}
+                        <div className="text-slate-800">{u.email}</div>
+                        {u.phone && <div className="font-mono text-slate-600">{u.phone}</div>}
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <div className="font-medium text-wan-ink">{u.school_name}</div>
-                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-700">
+                        <div className="font-semibold text-slate-900">{u.school_name}</div>
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-sky-100 border border-sky-200 text-[10px] font-mono font-semibold text-sky-900">
                           {u.education_level_code}
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             u.role === "super_admin"
-                              ? "bg-sky-50 text-sky-800 border border-sky-200"
-                              : "bg-slate-100 text-slate-700"
+                              ? "bg-violet-100 text-violet-900 border border-violet-300"
+                              : "bg-slate-100 text-slate-800 border border-slate-300"
                           }`}
                         >
                           {u.role === "super_admin" ? "Super Admin" : "Guru"}
@@ -343,10 +343,10 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       </td>
                       <td className="px-3.5 py-2.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             u.is_active
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-rose-50 text-rose-700"
+                              ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                              : "bg-rose-100 text-rose-900 border border-rose-300"
                           }`}
                         >
                           {u.is_active ? "Aktif" : "Non-aktif"}
@@ -362,7 +362,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                               setErr(null);
                             }}
                             title="Reset Kata Sandi"
-                            className="inline-flex items-center gap-1 rounded border border-wan-line bg-white px-2.5 py-1 text-slate-700 hover:bg-wan-mist"
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-800 hover:bg-slate-100 font-medium"
                           >
                             <KeyRound className="w-3.5 h-3.5" /> Reset
                           </button>
@@ -373,7 +373,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                               type="button"
                               onClick={() => askToggleRole(u)}
                               title="Ubah Peran Guru / Super Admin"
-                              className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 px-2.5 py-1 font-medium"
+                              className="inline-flex items-center gap-1 rounded border border-violet-300 bg-violet-50 text-violet-900 hover:bg-violet-100 px-2.5 py-1 font-semibold"
                             >
                               <Shield className="w-3.5 h-3.5" />
                               {u.role === "super_admin" ? "Jadikan Guru" : "Jadikan Admin"}
@@ -381,10 +381,10 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                             <button
                               type="button"
                               onClick={() => askToggleActive(u)}
-                              className={`inline-flex items-center gap-1 rounded px-2.5 py-1 font-medium ${
+                              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 font-semibold ${
                                 u.is_active
-                                  ? "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                  : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                                  : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
                               }`}
                             >
                               <Power className="w-3.5 h-3.5" />
@@ -396,7 +396,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                           <button
                             type="button"
                             onClick={() => askDelete(u)}
-                            className="inline-flex items-center gap-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1 font-medium"
+                            className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 py-1 font-semibold"
                           >
                             <Trash2 className="w-3.5 h-3.5" /> Hapus
                           </button>

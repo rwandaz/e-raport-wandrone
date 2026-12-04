@@ -4,15 +4,15 @@
 
 :root {
   --ink: #0f172a;
-  --slate: #475569;
-  --line: #e2e8f0;
-  --mist: #f8fafc;
+  --slate: #334155;
+  --line: #cbd5e1;
+  --mist: #f1f5f9;
   --teal: #14b8a6;
   --teal-deep: #0f766e;
   --teal-hover: #0d9488;
   --teal-down: #0f766e;
   --ink-dark: #f1f5f9;
-  --muted-dark: #64748b;
+  --muted-dark: #475569;
 }
 
 @layer base {
@@ -34,6 +34,20 @@
     font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
     color: var(--ink);
     letter-spacing: -0.01em;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    color: #0f172a;
+    border-color: #94a3b8;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"])::placeholder,
+  textarea::placeholder {
+    color: #64748b;
+  }
+  thead th {
+    color: #1e293b;
+    font-weight: 700;
   }
 }
 

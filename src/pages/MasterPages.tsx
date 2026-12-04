@@ -788,13 +788,13 @@ export function StudentsPage({
   return (
     <div className="space-y-5 w-full">
       {/* Header Bar + Excel Actions */}
-      <div className="bg-white rounded border border-wan-line p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-display font-bold text-base text-wan-ink">
+          <h3 className="font-display font-bold text-base text-slate-900">
             Peserta Didik — {activeClass.name} ({activeClass.grade_label} · Fase{" "}
             {activeClass.phase_code})
           </h3>
-          <p className="text-xs text-wan-slate mt-0.5">
+          <p className="text-xs text-slate-600 mt-0.5">
             Tambahkan siswa satu per satu atau unggah massal melalui file Excel (.xlsx).
           </p>
         </div>
@@ -803,7 +803,7 @@ export function StudentsPage({
             type="button"
             disabled={importing}
             onClick={handleImportEraporSd}
-            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-tealDeep bg-teal-50 hover:bg-teal-100 px-3.5 text-xs font-semibold text-wan-tealDeep disabled:opacity-60"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 text-xs font-bold text-indigo-900 disabled:opacity-60"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>Impor dari File e-Rapor SD</span>
@@ -811,16 +811,16 @@ export function StudentsPage({
           <button
             type="button"
             onClick={handleDownloadTemplate}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-3 text-xs font-semibold text-wan-ink"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 px-3 text-xs font-bold text-blue-900"
           >
-            <Download className="w-3.5 h-3.5 text-wan-tealDeep" />
+            <Download className="w-3.5 h-3.5 text-blue-700" />
             <span>Template Excel</span>
           </button>
           <button
             type="button"
             disabled={importing}
             onClick={handleImportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-3.5 text-xs font-semibold disabled:opacity-60"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 text-xs font-bold shadow-xs disabled:opacity-60"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>{importing ? "Mengimpor..." : "Import Excel (.xlsx)"}</span>
@@ -829,16 +829,16 @@ export function StudentsPage({
       </div>
 
       {/* Ringkasan Progres Data Siswa */}
-      <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           {students.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
-              <CheckCircle2 className="w-3.5 h-3.5" />
+            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
               {students.length} Siswa Terdaftar
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
-              <AlertTriangle className="w-3.5 h-3.5" />
+            <span className="inline-flex items-center gap-1.5 font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
               Belum ada siswa terdaftar
             </span>
           )}
@@ -846,18 +846,18 @@ export function StudentsPage({
             const missingNisn = students.filter((s) => !s.nisn?.trim()).length;
             const missingNis = students.filter((s) => !s.nis?.trim()).length;
             return missingNisn > 0 || missingNis > 0 ? (
-              <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium">
+              <span className="text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md font-semibold">
                 Belum lengkap: {missingNisn > 0 ? `${missingNisn} tanpa NISN` : ""}{missingNisn > 0 && missingNis > 0 ? ", " : ""}{missingNis > 0 ? `${missingNis} tanpa NIS` : ""}
               </span>
             ) : (
-              <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md font-medium">
+              <span className="text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-1 rounded-md font-semibold">
                 NIS &amp; NISN seluruh siswa sudah terisi lengkap
               </span>
             );
           })()}
         </div>
-        <span className="text-[11px] text-wan-slate">
-          Tip: Anda bisa impor siswa langsung dari Excel e-Rapor SD Dapodik.
+        <span className="text-[11px] font-medium text-slate-600">
+          Tip: Anda bisa impor siswa langsung dari Excel E-Raport SD Dapodik.
         </span>
       </div>
 
@@ -1241,18 +1241,18 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       )}
 
       {/* Indikator Kelengkapan Mapel */}
-      <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
             {subjects.length} Mata Pelajaran Terdaftar
           </span>
           {availableTemplates.length > 0 ? (
-            <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium">
+            <span className="text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md font-semibold">
               {availableTemplates.length} template mapel SD belum ditambahkan (tersedia di samping)
             </span>
           ) : (
-            <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md font-medium">
+            <span className="text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-1 rounded-md font-semibold">
               Semua template mapel SD standar sudah terdaftar
             </span>
           )}
@@ -1265,7 +1265,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
           onSubmit={handleAdd}
           className={`${
             availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
-          } bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3 text-sm`}
+          } bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 space-y-3 text-sm`}
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
             <h3 className="font-display font-bold text-sm text-wan-ink">
@@ -1330,17 +1330,17 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         </form>
 
         {availableTemplates.length > 0 && (
-          <div className="lg:col-span-6 bg-white rounded-lg border border-teal-200 p-3.5 sm:p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
+          <div className="lg:col-span-6 bg-sky-50/55 rounded-lg border border-sky-300 shadow-xs p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-200">
               <div>
-                <h3 className="font-display font-bold text-sm text-wan-ink">
+                <h3 className="font-display font-bold text-sm text-sky-950">
                   Template Cepat Mapel SD (Klik +)
                 </h3>
-                <p className="text-[11px] text-wan-slate">
+                <p className="text-[11px] text-sky-900/80">
                   Mapel yang sudah ada di tabel otomatis disembunyikan dari daftar ini.
                 </p>
               </div>
-              <span className="rounded-md bg-teal-50 border border-teal-200 px-2 py-0.5 text-[11px] font-mono font-bold text-teal-800">
+              <span className="rounded-md bg-sky-100 border border-sky-300 px-2 py-0.5 text-[11px] font-mono font-bold text-sky-900">
                 {availableTemplates.length} tersisa
               </span>
             </div>
@@ -1351,24 +1351,24 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   type="button"
                   disabled={addingTplCode === tpl.code}
                   onClick={() => handleAddTemplate(tpl)}
-                  className="text-left rounded-lg border border-wan-line bg-slate-50/70 hover:bg-teal-50 hover:border-teal-300 px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:opacity-50"
+                  className="text-left rounded-lg border border-sky-200 bg-white hover:bg-sky-100/70 hover:border-sky-400 px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:opacity-50 shadow-2xs"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[10px] font-bold bg-white border border-wan-line px-1.5 py-0.5 rounded text-wan-ink">
+                      <span className="font-mono text-[10px] font-bold bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded text-slate-900">
                         {tpl.code}
                       </span>
                       {tpl.dapodik_code && (
-                        <span className="font-mono text-[10px] text-teal-700">
+                        <span className="font-mono text-[10px] font-semibold text-indigo-700">
                           {tpl.dapodik_code}
                         </span>
                       )}
                     </div>
-                    <div className="text-xs font-semibold text-wan-ink truncate mt-0.5">
+                    <div className="text-xs font-semibold text-slate-900 truncate mt-0.5">
                       {tpl.name}
                     </div>
                   </div>
-                  <span className="shrink-0 w-7 h-7 rounded-md bg-teal-600 text-white inline-flex items-center justify-center">
+                  <span className="shrink-0 w-7 h-7 rounded-md bg-sky-600 text-white inline-flex items-center justify-center">
                     <Plus className="w-3.5 h-3.5" />
                   </span>
                 </button>
@@ -1720,16 +1720,16 @@ export function CpTpPage({
   return (
     <div className="space-y-3 w-full">
       {/* Notifikasi Progres CP & TP per Mapel */}
-      <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-md">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
             Sudah Terisi TP: {subjectsWithTp.length}/{subjects.length} Mapel
           </span>
           {subjectsMissingTp.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-md">
-                <AlertTriangle className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1 font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2 py-1 rounded-md">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
                 Belum diisi ({subjectsMissingTp.length}):
               </span>
               {subjectsMissingTp.slice(0, 6).map((sub) => (
@@ -1740,14 +1740,14 @@ export function CpTpPage({
                     setActiveSubjectId(sub.id);
                     setActiveTab("COMPOSE");
                   }}
-                  className="rounded-md border border-amber-300 bg-amber-50/70 hover:bg-amber-100 text-amber-900 px-2 py-0.5 font-semibold text-[11px]"
+                  className="rounded-md border border-amber-400 bg-amber-50 hover:bg-amber-200 text-amber-950 px-2 py-0.5 font-bold text-[11px]"
                 >
                   {sub.short_name || sub.code} +
                 </button>
               ))}
             </div>
           ) : (
-            <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
+            <span className="inline-flex items-center gap-1 font-bold text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-1 rounded-md">
               Semua mata pelajaran sudah memiliki TP
             </span>
           )}
@@ -1755,7 +1755,7 @@ export function CpTpPage({
       </div>
 
       {/* Bar Kontrol Tunggal: Dropdown Mapel + Badge Kelas/Fase + 3 Tab Atas */}
-      <div className="bg-white rounded-lg border border-wan-line p-3.5 space-y-2.5">
+      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 sm:min-w-[260px]">
             <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
@@ -1863,7 +1863,7 @@ export function CpTpPage({
                 <button
                   type="button"
                   onClick={() => setActiveTab("COMPOSE")}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-3 font-bold"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-3 font-bold shadow-2xs"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
                 </button>
@@ -1871,14 +1871,14 @@ export function CpTpPage({
                   type="button"
                   disabled={currentSubjectTps.length === 0}
                   onClick={handleDownloadEraporTp}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 px-3 font-semibold disabled:opacity-50"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3 font-bold disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" /> Unduh Format TP e-Rapor SD
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate("input_nilai")}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 px-3 font-semibold"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 font-bold shadow-2xs"
                 >
                   <span>Input Nilai</span>
                   <ArrowRight className="w-3.5 h-3.5" />

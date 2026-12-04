@@ -345,19 +345,19 @@ export function Layout({
                   type="button"
                   onClick={() => setHelpOpen(true)}
                   title="Petunjuk penggunaan menu ini"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-700 shrink-0"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-100 hover:bg-amber-200 text-amber-900 shrink-0 shadow-xs"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-wan-slate truncate">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-700 font-medium truncate">
                 <span className="truncate max-w-[160px] sm:max-w-none">{session.school_name}</span>
                 <span>•</span>
-                <span className="font-semibold text-teal-700">SD</span>
+                <span className="font-bold text-indigo-700">SD</span>
                 {activeClass && !isAdminPanel && (
                   <>
                     <span>•</span>
-                    <span className="inline-flex items-center rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                    <span className="inline-flex items-center rounded bg-sky-100 border border-sky-300 px-2 py-0.5 text-[10px] font-bold text-sky-900">
                       {activeClass.name} · Fase {activeClass.phase_code}
                     </span>
                   </>

@@ -99,15 +99,15 @@ export function RaporViewPage({
   return (
     <div className="space-y-3 w-full">
       {/* Toolbar */}
-      <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="no-print bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-          <span className="h-9 inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
+          <span className="h-9 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-3 text-xs font-bold text-sky-900">
             {activeClass.name} ({activeClass.grade_label})
           </span>
           <select
             value={selectedEnr}
             onChange={(e) => setSelectedEnr(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[240px]"
+            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[240px]"
             disabled={students.length === 0}
           >
             {students.length === 0 ? (
@@ -128,7 +128,7 @@ export function RaporViewPage({
             type="button"
             disabled={!card || finalizing}
             onClick={() => setShowConfirmFinalize(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs disabled:opacity-50"
           >
             <FileCheck className="w-3.5 h-3.5" />
             {card?.is_finalized ? "Sudah Difinalisasi" : "Finalisasi Rapor"}
@@ -137,7 +137,7 @@ export function RaporViewPage({
             type="button"
             disabled={!card}
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 text-xs font-bold shadow-xs disabled:opacity-50"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
@@ -505,14 +505,14 @@ export function RekapNilaiPage({
             onClick={() =>
               api.exportClassRecapExcel(academicYearId, classId, activeClass.name)
             }
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-slate-50 text-wan-ink px-3.5 text-xs font-semibold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3.5 text-xs font-bold disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5 text-wan-tealDeep" /> Unduh Excel Leger
+            <Download className="w-3.5 h-3.5 text-blue-700" /> Unduh Excel Leger
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 text-xs font-bold shadow-xs"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak Leger
           </button>

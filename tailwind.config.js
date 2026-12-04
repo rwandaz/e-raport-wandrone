@@ -6,15 +6,15 @@ export default {
       colors: {
         wan: {
           ink: "#0F172A",
-          slate: "#475569",
-          line: "#E2E8F0",
-          mist: "#F8FAFC",
+          slate: "#334155",
+          line: "#CBD5E1",
+          mist: "#F1F5F9",
           teal: "#14B8A6",
           tealDeep: "#0F766E",
           tealHover: "#0D9488",
           tealDown: "#0F766E",
           inkDark: "#F1F5F9",
-          mutedDark: "#64748B",
+          mutedDark: "#475569",
         },
       },
       fontFamily: {
