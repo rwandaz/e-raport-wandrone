@@ -43,7 +43,8 @@ interface LayoutProps {
 
 const TEACHER_MENU_GROUPS: {
   group: string;
-  items: { id: PageId; label: string; icon: typeof LayoutDashboard }[];
+  special?: boolean;
+  items: { id: PageId; label: string; icon: typeof LayoutDashboard; badge?: string }[];
 }[] = [
   {
     group: "UTAMA",
@@ -74,7 +75,18 @@ const TEACHER_MENU_GROUPS: {
       { id: "rapor_semester", label: "Rapor Semester", icon: FileText },
       { id: "rekap_nilai", label: "Rekap Nilai Kelas", icon: FileSpreadsheet },
       { id: "buku_induk", label: "Buku Induk", icon: FolderArchive },
-      { id: "erapor_export", label: "E-Raport SD Dapodik", icon: FileUp },
+    ],
+  },
+  {
+    group: "INTEGRASI DAPODIK",
+    special: true,
+    items: [
+      {
+        id: "erapor_export",
+        label: "E-Raport SD Dapodik",
+        icon: FileUp,
+        badge: "RESMI",
+      },
     ],
   },
 ];
@@ -169,21 +181,33 @@ export function Layout({
           </div>
         ) : (
           TEACHER_MENU_GROUPS.map((grp) => (
-            <div key={grp.group}>
-              <div className="px-2.5 mb-1 text-[10px] font-bold tracking-wider text-teal-900/60">
+            <div
+              key={grp.group}
+              className={grp.special ? "pt-3 border-t border-teal-300/70" : undefined}
+            >
+              <div
+                className={`px-2.5 mb-1.5 text-[10px] font-bold tracking-wider ${
+                  grp.special ? "text-sky-800" : "text-teal-900/60"
+                }`}
+              >
                 {grp.group}
               </div>
               <div className="space-y-0.5">
                 {grp.items.map((item) => {
                   const Icon = item.icon;
                   const active = activePage === item.id;
+                  const isSpecialItem = Boolean(grp.special);
                   return (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectPage(item.id)}
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-all ${
-                        active
+                        isSpecialItem
+                          ? active
+                            ? "bg-gradient-to-r from-sky-600 to-blue-600 text-white font-bold shadow-sm"
+                            : "bg-white/95 border border-sky-300 text-sky-900 hover:bg-sky-50 font-semibold shadow-sm"
+                          : active
                           ? "bg-teal-600 text-white font-semibold shadow-sm"
                           : "font-medium text-slate-700 hover:bg-white/80 hover:text-teal-900"
                       }`}
@@ -191,12 +215,30 @@ export function Layout({
                       <span className="flex items-center gap-2 truncate">
                         <Icon
                           className={`w-4 h-4 shrink-0 ${
-                            active ? "text-white" : "text-teal-700/75"
+                            isSpecialItem
+                              ? active
+                                ? "text-white"
+                                : "text-sky-600"
+                              : active
+                              ? "text-white"
+                              : "text-teal-700/75"
                           }`}
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
-                      {active && <ChevronRight className="w-3.5 h-3.5 text-teal-100 shrink-0" />}
+                      {item.badge ? (
+                        <span
+                          className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${
+                            active
+                              ? "bg-white/20 text-white"
+                              : "bg-sky-100 text-sky-700 border border-sky-200"
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      ) : (
+                        active && <ChevronRight className="w-3.5 h-3.5 text-teal-100 shrink-0" />
+                      )}
                     </button>
                   );
                 })}
