@@ -1321,7 +1321,7 @@ export function EraporExportPage({
                         <td className="px-3 py-1.5 font-mono">{r.no}</td>
                         <td className="px-3 py-1.5 font-semibold text-slate-900">{r.studentName}</td>
                         <td className="px-3 py-1.5">{r.ekskulName}</td>
-                        <td className="px-3 py-1.5 font-bold text-teal-800">
+                        <td className="px-3 py-1.5 font-bold text-[#005A9C]">
                           {r.predicate || "-"}
                         </td>
                         <td className="px-3 py-1.5 text-slate-600">{r.description || "-"}</td>

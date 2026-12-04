@@ -59,8 +59,8 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       label: "Penilaian Intrakurikuler",
       metric: stats.intrakurikuler,
       icon: ClipboardCheck,
-      accent: "text-wan-tealDeep bg-teal-50 border-teal-200",
-      bar: "bg-wan-tealDeep",
+      accent: "text-[#0072BC] bg-sky-50 border-sky-200",
+      bar: "bg-[#0072BC]",
       target: "input_nilai" as PageId,
     },
     {
@@ -155,7 +155,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
               key={c.label}
               type="button"
               onClick={() => onNavigate(c.target)}
-              className="text-left bg-white rounded-lg border border-wan-line p-4 hover:border-teal-400 transition-colors flex flex-col justify-between"
+              className="text-left bg-white rounded-lg border border-wan-line p-4 hover:border-[#0072BC] transition-colors flex flex-col justify-between"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -223,7 +223,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                 <button
                   type="button"
                   onClick={() => onNavigate(step.target_page)}
-                  className="shrink-0 h-8 rounded-md border border-teal-200 bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white px-3 text-xs font-semibold transition-colors"
+                  className="shrink-0 h-8 rounded-md border border-sky-300 bg-sky-50 hover:bg-[#0072BC] text-[#005A9C] hover:text-white px-3 text-xs font-semibold transition-colors"
                 >
                   Kerjakan
                 </button>
@@ -234,7 +234,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
 
         <div className="bg-white rounded-lg border border-wan-line p-4 flex flex-col justify-between space-y-3">
           <div className="space-y-2.5">
-            <div className="w-9 h-9 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 text-[#0072BC] flex items-center justify-center">
               <FileText className="w-5 h-5" />
             </div>
             <h3 className="font-display font-bold text-base text-wan-ink">
@@ -256,7 +256,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             <button
               type="button"
               onClick={() => onNavigate("rapor_semester")}
-              className="w-full h-9 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors"
+              className="w-full h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white text-xs font-bold transition-colors"
             >
               Buka Pratinjau &amp; Cetak Rapor →
             </button>

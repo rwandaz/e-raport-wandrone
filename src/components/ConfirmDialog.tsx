@@ -30,14 +30,14 @@ export function ConfirmDialog({
       ? "bg-rose-600 hover:bg-rose-700 text-white"
       : tone === "warning"
       ? "bg-amber-500 hover:bg-amber-600 text-white"
-      : "bg-teal-600 hover:bg-teal-700 text-white";
+      : "bg-[#0072BC] hover:bg-[#005A9C] text-white";
 
   const iconStyle =
     tone === "danger"
       ? "bg-rose-50 text-rose-600 border-rose-200"
       : tone === "warning"
       ? "bg-amber-50 text-amber-700 border-amber-200"
-      : "bg-teal-50 text-wan-tealDeep border-teal-200";
+      : "bg-sky-50 text-[#0072BC] border-sky-200";
 
   return (
     <div

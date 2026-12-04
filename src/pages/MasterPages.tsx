@@ -136,7 +136,7 @@ export function SchoolAndClassPage({
               Nilai, Kokurikuler, dan Cetak Rapor.
             </p>
           </div>
-          <span className="inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-2.5 py-1 text-xs font-semibold text-wan-tealDeep">
+          <span className="inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 py-1 text-xs font-semibold text-[#005A9C]">
             Jenjang: SD · {selectedGrade ? `${selectedGrade.label} (Fase ${selectedGrade.phase_code})` : "Memuat..."}
           </span>
         </div>
@@ -322,7 +322,7 @@ export function SchoolAndClassPage({
           <button
             type="submit"
             disabled={saving}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-5 text-xs font-bold transition-colors disabled:opacity-60"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-5 text-xs font-bold transition-colors disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? "Menyimpan..." : "Simpan Profil Guru & Sekolah"}</span>
@@ -456,7 +456,7 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
         </div>
         <button
           type="submit"
-          className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold transition-colors"
+          className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
         >
           <Plus className="w-4 h-4" /> Tambah &amp; Aktifkan
         </button>
@@ -547,7 +547,7 @@ export function AcademicYearsPage({ onRefresh }: { onRefresh: () => void }) {
                             },
                           })
                         }
-                        className="rounded bg-teal-50 hover:bg-teal-100 text-wan-tealDeep px-3 py-1.5 text-xs font-semibold"
+                        className="rounded bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-3 py-1.5 text-xs font-semibold"
                       >
                         Aktifkan
                       </button>
@@ -944,7 +944,7 @@ export function StudentsPage({
           </select>
           <button
             type="submit"
-            className="md:col-span-2 h-9 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold transition-colors"
+            className="md:col-span-2 h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
           >
             {editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}
           </button>
@@ -1329,7 +1329,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-bold transition-colors"
+                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
               >
                 <Plus className="w-4 h-4" /> Tambah Mapel
               </button>
@@ -1786,7 +1786,7 @@ export function CpTpPage({
             </select>
           </div>
 
-          <span className="h-8 inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-2.5 text-xs font-semibold text-wan-tealDeep">
+          <span className="h-8 inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 text-xs font-semibold text-[#005A9C]">
             Otomatis: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
             {activeGrade.phase_code})
           </span>
@@ -1799,7 +1799,7 @@ export function CpTpPage({
             onClick={() => setActiveTab("LIST")}
             className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "LIST"
-                ? "bg-teal-600 text-white"
+                ? "bg-[#0072BC] text-white"
                 : "bg-slate-100 text-wan-slate hover:text-wan-ink"
             }`}
           >
@@ -1818,7 +1818,7 @@ export function CpTpPage({
             onClick={() => setActiveTab("COMPOSE")}
             className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "COMPOSE"
-                ? "bg-teal-600 text-white"
+                ? "bg-[#0072BC] text-white"
                 : "bg-slate-100 text-wan-slate hover:text-wan-ink"
             }`}
           >
@@ -1831,7 +1831,7 @@ export function CpTpPage({
             onClick={() => setActiveTab("CATALOG")}
             className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "CATALOG"
-                ? "bg-teal-600 text-white"
+                ? "bg-[#0072BC] text-white"
                 : "bg-slate-100 text-wan-slate hover:text-wan-ink"
             }`}
           >
@@ -1871,7 +1871,7 @@ export function CpTpPage({
                 <button
                   type="button"
                   onClick={() => setActiveTab("COMPOSE")}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white px-3 font-bold shadow-2xs"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-3 font-bold shadow-2xs"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
                 </button>
@@ -1981,7 +1981,7 @@ export function CpTpPage({
                               if (!isEditing) setSelectedTp(tp);
                             }}
                             className={`cursor-pointer transition-colors align-top ${
-                              isSelected ? "bg-teal-50/70" : "hover:bg-wan-mist/40"
+                              isSelected ? "bg-sky-50/80" : "hover:bg-wan-mist/40"
                             }`}
                           >
                             <td className="px-3.5 py-3 space-y-1">
@@ -2038,7 +2038,7 @@ export function CpTpPage({
                             </td>
                             <td className="px-3 py-3">
                               {tp.cp_code ? (
-                                <span className="inline-block font-mono text-[10px] font-semibold text-wan-tealDeep bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                                <span className="inline-block font-mono text-[10px] font-semibold text-[#005A9C] bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
                                   {tp.cp_code}
                                 </span>
                               ) : (
@@ -2103,7 +2103,7 @@ export function CpTpPage({
                     <>
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded">
+                          <span className="font-mono text-xs font-bold bg-sky-50 text-[#005A9C] border border-sky-200 px-2.5 py-1 rounded">
                             {selectedTp.tp_code}
                           </span>
                           <span className="text-[11px] font-semibold text-wan-slate">
@@ -2123,7 +2123,7 @@ export function CpTpPage({
                           Dasar Capaian Pembelajaran (CP Asal):
                         </div>
                         {selectedTp.cp_code || inspectedSourceCp ? (
-                          <div className="rounded border border-teal-200 bg-teal-50/60 p-3.5 space-y-1.5 text-xs">
+                          <div className="rounded border border-sky-200 bg-sky-50/70 p-3.5 space-y-1.5 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-mono font-bold text-wan-ink">
                                 {selectedTp.cp_code || inspectedSourceCp?.cp_code}
@@ -2190,7 +2190,7 @@ export function CpTpPage({
                   onClick={() => setCatPhaseFilter(ph.val)}
                   className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
                     catPhaseFilter === ph.val
-                      ? "bg-teal-600 text-white"
+                      ? "bg-[#0072BC] text-white"
                       : "text-wan-slate hover:text-wan-ink"
                   }`}
                 >
@@ -2223,7 +2223,7 @@ export function CpTpPage({
                       onClick={() => setSelectedCatCp(cp)}
                       className={`w-full text-left p-3.5 transition-colors block ${
                         active
-                          ? "bg-teal-50/70 border-l-4 border-l-wan-tealDeep"
+                          ? "bg-sky-50/80 border-l-4 border-l-[#0072BC]"
                           : "hover:bg-slate-50"
                       }`}
                     >
@@ -2258,7 +2258,7 @@ export function CpTpPage({
                 <>
                   <div className="border-b border-wan-line pb-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded">
+                      <span className="font-mono text-xs font-bold bg-sky-50 text-[#005A9C] border border-sky-200 px-2.5 py-1 rounded">
                         {selectedCatCp.cp_code}
                       </span>
                       <span className="text-[11px] font-mono text-wan-slate">
@@ -2291,7 +2291,7 @@ export function CpTpPage({
                   <button
                     type="button"
                     onClick={() => handleUseCatalogCp(selectedCatCp)}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors"
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white text-xs font-bold transition-colors"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Gunakan CP Ini ke Susun TP →</span>

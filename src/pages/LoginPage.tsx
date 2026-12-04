@@ -61,10 +61,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-sky-50 p-3 sm:p-5">
-      <div className="w-full max-w-4xl bg-white rounded-lg border border-wan-line overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* Left Fresh Info Panel (Desktop) */}
-        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-gradient-to-br from-teal-600 to-sky-600 text-white">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-white to-blue-50 p-3 sm:p-5">
+      <div className="w-full max-w-4xl bg-white rounded-lg border border-wan-line overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-sm">
+        {/* Left Tut Wuri Handayani Blue Info Panel (Desktop) */}
+        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-[#0072BC] text-white">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <img
@@ -76,12 +76,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 <h1 className="font-display font-bold text-xl tracking-tight text-white leading-tight">
                   E-RAPORT
                 </h1>
-                <p className="text-[11px] font-medium text-teal-100 tracking-wide">
+                <p className="text-[11px] font-medium text-sky-100 tracking-wide">
                   By WanDrone APP · SD
                 </p>
               </div>
             </div>
-            <p className="text-teal-50 text-xs leading-relaxed">
+            <p className="text-sky-50 text-xs leading-relaxed">
               Aplikasi Rapor Kurikulum Merdeka khusus{" "}
               <strong className="text-white">Guru Kelas SD</strong> dengan katalog CP resmi
               Kemendikdasmen, Generator TP baku ≤ 100 karakter, serta ekspor Excel kompatibel{" "}
@@ -89,7 +89,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </p>
           </div>
 
-          <div className="space-y-2 text-[11px] text-teal-50 bg-white/10 border border-white/20 rounded-md p-4">
+          <div className="space-y-2 text-[11px] text-sky-50 bg-white/15 border border-white/25 rounded-md p-4">
             <div className="font-semibold text-white flex items-center gap-1.5">
               <BookOpenCheck className="w-4 h-4" />
               <span>Siap Pakai &amp; Terintegrasi</span>
@@ -116,7 +116,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 <div className="font-display font-bold text-base text-wan-ink leading-tight">
                   E-RAPORT
                 </div>
-                <div className="text-[10px] font-semibold text-teal-700">
+                <div className="text-[10px] font-semibold text-[#005A9C]">
                   By WanDrone APP · SD
                 </div>
               </div>
@@ -131,7 +131,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 }}
                 className={`h-8 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "LOGIN"
-                    ? "bg-white text-teal-700 border border-wan-line"
+                    ? "bg-white text-[#005A9C] border border-wan-line"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -146,7 +146,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 }}
                 className={`h-8 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "SIGNUP"
-                    ? "bg-white text-teal-700 border border-wan-line"
+                    ? "bg-white text-[#005A9C] border border-wan-line"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -193,7 +193,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       Kelola rapor kelas SD Anda secara mandiri.
                     </p>
                   </div>
-                  <span className="rounded bg-teal-50 border border-teal-200 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
+                  <span className="rounded bg-sky-50 border border-sky-300 px-2.5 py-1 text-[11px] font-bold text-[#005A9C]">
                     Jenjang: SD
                   </span>
                 </div>
@@ -326,7 +326,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-10 rounded bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition-colors disabled:opacity-60"
+              className="w-full h-10 rounded bg-[#0072BC] hover:bg-[#005A9C] text-white font-semibold text-xs transition-colors disabled:opacity-60"
             >
               {loading
                 ? "Memproses..."

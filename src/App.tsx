@@ -123,9 +123,9 @@ export function App() {
   // Pilihan Role Login Khusus Super Admin
   if (session.role === "super_admin" && adminMode === null) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-sky-50 flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-blue-50 flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-2xl bg-white rounded-lg border border-wan-line overflow-hidden">
-          <div className="bg-teal-50/80 px-6 py-4 border-b border-wan-line flex items-center justify-between gap-4">
+          <div className="bg-sky-50/90 px-6 py-4 border-b border-wan-line flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
@@ -136,7 +136,7 @@ export function App() {
                 <h1 className="font-display font-bold text-base sm:text-lg text-wan-ink">
                   Selamat Datang, {session.full_name}
                 </h1>
-                <p className="text-xs text-teal-700 font-medium">
+                <p className="text-xs text-[#005A9C] font-semibold">
                   Akun Anda terdeteksi sebagai Administrator &amp; Guru. Pilih mode masuk:
                 </p>
               </div>
@@ -154,9 +154,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("teacher")}
-              className="group text-left rounded-lg border border-wan-line hover:border-teal-500 bg-white hover:bg-teal-50/40 p-5 transition-colors space-y-2.5"
+              className="group text-left rounded-lg border border-wan-line hover:border-[#0072BC] bg-white hover:bg-sky-50/40 p-5 transition-colors space-y-2.5"
             >
-              <div className="w-10 h-10 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center group-hover:bg-teal-600 group-hover:text-white transition-colors">
+              <div className="w-10 h-10 rounded-lg bg-sky-50 border border-sky-200 text-[#0072BC] flex items-center justify-center group-hover:bg-[#0072BC] group-hover:text-white transition-colors">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
@@ -168,7 +168,7 @@ export function App() {
                   Dapodik.
                 </p>
               </div>
-              <div className="text-xs font-bold text-teal-700 pt-1">
+              <div className="text-xs font-bold text-[#0072BC] pt-1">
                 Buka Workspace Guru →
               </div>
             </button>

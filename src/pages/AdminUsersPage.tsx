@@ -161,8 +161,8 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     <div className="space-y-3 w-full">
       <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-teal-50 border border-teal-200 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5 text-teal-700" />
+          <div className="w-9 h-9 rounded bg-sky-50 border border-sky-300 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-[#0072BC]" />
           </div>
           <div>
             <h3 className="font-display font-bold text-sm text-wan-ink">
@@ -233,7 +233,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
         {/* Filter Bar */}
         <div className="px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-wan-ink mr-auto">
-            <Users className="w-4 h-4 text-teal-600" />
+            <Users className="w-4 h-4 text-[#0072BC]" />
             <span>Menampilkan {filtered.length} Akun</span>
           </div>
 
@@ -263,7 +263,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama, username, email, SD..."
-              className="w-full h-9 rounded border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-teal-600 focus:outline-none"
+              className="w-full h-9 rounded border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-[#0072BC] focus:outline-none"
             />
           </div>
         </div>
@@ -301,7 +301,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                   const canDeleteTarget = !rowIsPrimary && !isSelf;
 
                   return (
-                    <tr key={u.id} className="even:bg-slate-50/70 hover:bg-teal-50/40">
+                    <tr key={u.id} className="even:bg-slate-50/70 hover:bg-sky-50/50">
                       <td className="px-3.5 py-2.5">
                         <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>{u.full_name}</span>

@@ -7,10 +7,10 @@
   --slate: #334155;
   --line: #cbd5e1;
   --mist: #f1f5f9;
-  --teal: #14b8a6;
-  --teal-deep: #0f766e;
-  --teal-hover: #0d9488;
-  --teal-down: #0f766e;
+  --teal: #0072bc;
+  --teal-deep: #005a9c;
+  --teal-hover: #005a9c;
+  --teal-down: #004e89;
   --ink-dark: #f1f5f9;
   --muted-dark: #475569;
 }
@@ -62,7 +62,7 @@
   border-radius: 999px;
 }
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(20, 184, 166, 0.55);
+  background: rgba(0, 114, 188, 0.55);
 }
 
 .main-scroll::-webkit-scrollbar {
@@ -77,7 +77,7 @@
   border-radius: 999px;
 }
 .main-scroll::-webkit-scrollbar-thumb:hover {
-  background: #0d9488;
+  background: #0072bc;
 }
 
 @media print {

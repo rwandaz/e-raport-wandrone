@@ -161,9 +161,9 @@ export function HelpGuideModal({
       aria-modal="true"
     >
       <div className="w-full max-w-lg rounded-lg bg-white border border-wan-line overflow-hidden shadow-lg">
-        <div className="px-5 py-3.5 border-b border-wan-line bg-teal-50/60 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-wan-line bg-sky-50/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded bg-teal-600 text-white flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded bg-[#0072BC] text-white flex items-center justify-center shrink-0">
               <HelpCircle className="w-4 h-4" />
             </div>
             <h3 className="font-display font-bold text-sm text-wan-ink">{guide.title}</h3>
@@ -198,7 +198,7 @@ export function HelpGuideModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-8 rounded bg-teal-600 hover:bg-teal-700 text-white px-4 text-xs font-semibold transition-colors"
+            className="h-8 rounded bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-semibold transition-colors"
           >
             Mengerti
           </button>
