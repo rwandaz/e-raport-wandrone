@@ -1,0 +1,22 @@
+# Dependencies & build artifacts
+node_modules/
+desktop-app/dist/
+desktop-app/src-tauri/target/
+*.tsbuildinfo
+
+# Local databases & runtime files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Environment & credentials
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
