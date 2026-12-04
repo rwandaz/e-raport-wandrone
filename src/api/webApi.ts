@@ -48,6 +48,28 @@ function computePredicate(score: number): string {
   return "D";
 }
 
+function formatTpForSentence(tpDesc: string | null | undefined): string {
+  if (!tpDesc) return "";
+  let s = tpDesc.trim().replace(/[.]+$/, "").trim();
+  const prefixes = [
+    "peserta didik mampu ",
+    "peserta didik dapat ",
+    "peserta didik ",
+    "murid mampu ",
+    "murid dapat ",
+    "siswa mampu ",
+    "siswa dapat ",
+  ];
+  const lower = s.toLowerCase();
+  for (const p of prefixes) {
+    if (lower.startsWith(p)) {
+      s = s.slice(p.length).trim();
+      break;
+    }
+  }
+  return s ? s.charAt(0).toLowerCase() + s.slice(1) : "";
+}
+
 function generateAutoDescription(
   studentName: string,
   highestTpDesc: string | null | undefined,
@@ -64,8 +86,8 @@ function generateAutoDescription(
       ? "cukup baik"
       : "perlu penguatan";
 
-  const high = highestTpDesc?.trim().replace(/\.+$/, "");
-  const low = lowestTpDesc?.trim().replace(/\.+$/, "");
+  const high = formatTpForSentence(highestTpDesc);
+  const low = formatTpForSentence(lowestTpDesc);
 
   if (high && low && high !== low) {
     return `Ananda ${firstName} menunjukkan penguasaan ${level} dalam ${high}. Perlu bimbingan lebih lanjut dalam ${low}.`;
@@ -1091,48 +1113,140 @@ export const webApi = {
   },
 
   async exportStudentsTemplateExcel(): Promise<string> {
-    await requireWebSession();
+    const session = await requireWebSession();
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("Data Siswa");
-    ws.addRow([
+    wb.creator = "E-RAPORT By WanDrone APP";
+    const ws = wb.addWorksheet("Data Siswa", {
+      views: [{ state: "frozen", ySplit: 4 }],
+      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+    });
+
+    const thinBorder = {
+      top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    };
+    const headerBorder = {
+      top: { style: "medium" as const, color: { argb: "FF0A0E16" } },
+      left: { style: "thin" as const, color: { argb: "FF0A0E16" } },
+      bottom: { style: "medium" as const, color: { argb: "FF0A0E16" } },
+      right: { style: "thin" as const, color: { argb: "FF0A0E16" } },
+    };
+
+    ws.mergeCells("A1:L1");
+    ws.getCell("A1").value = "TEMPLATE IMPORT PESERTA DIDIK SD — E-RAPORT BY WANDRONE APP";
+    ws.getCell("A1").font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
+    ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+    ws.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(1).height = 28;
+
+    ws.mergeCells("A2:L2");
+    ws.getCell("A2").value = `Satuan Pendidikan: ${session.school_name} | Format Tanggal Lahir: DD/MM/YYYY (contoh: 14/05/2016)`;
+    ws.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF0F766E" } };
+    ws.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
+    ws.getCell("A2").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(2).height = 22;
+
+    ws.getRow(3).height = 8;
+
+    const headers = [
       "No Absen",
       "NIS",
       "NISN",
       "Nama Lengkap Siswa",
       "L/P",
       "Tempat Lahir",
-      "Tanggal Lahir (YYYY-MM-DD)",
+      "Tanggal Lahir (DD/MM/YYYY)",
       "Agama",
       "Alamat",
       "Nama Ayah",
       "Nama Ibu",
       "No HP Wali",
-    ]);
-    ws.addRow([
+    ];
+    const headerRow = ws.addRow(headers);
+    headerRow.height = 28;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = headerBorder;
+    });
+
+    const sampleRow = ws.addRow([
       1,
       "2026001",
       "0123456789",
       "Contoh: Ahmad Fauzan",
       "L",
       "Bandung",
-      "2016-05-14",
+      "14/05/2016",
       "Islam",
       "Jl. Pendidikan No. 10",
       "Budi Santoso",
       "Siti Aminah",
       "081234567890",
     ]);
-    ws.columns.forEach((col) => {
-      col.width = 22;
+    sampleRow.height = 22;
+    sampleRow.eachCell((cell, colIdx) => {
+      cell.font = { italic: true, size: 10, color: { argb: "FF475569" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF9C3" } };
+      cell.border = thinBorder;
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: colIdx === 1 || colIdx === 5 || colIdx === 7 ? "center" : "left",
+      };
     });
 
-    const guide = wb.addWorksheet("Panduan");
-    guide.addRow(["Petunjuk Pengisian Template Siswa SD"]);
-    guide.addRow(["1. Kolom wajib diisi: Nama Lengkap Siswa dan L/P (isi huruf L atau P)."]);
-    guide.addRow(["2. Hapus atau timpa baris contoh (baris 2 di sheet Data Siswa) sebelum mengunggah."]);
-    guide.addRow(["3. Format Tanggal Lahir: YYYY-MM-DD, misalnya 2016-05-14 (opsional)."]);
-    guide.addRow(["4. Jika NISN sudah terdaftar pada sekolah Anda, unggah ulang akan memperbarui data siswa tersebut."]);
+    // Sediakan 35 baris kosong ber-border rapi siap diisi guru
+    for (let r = 0; r < 35; r++) {
+      const emptyRow = ws.addRow(["", "", "", "", "", "", "", "", "", "", "", ""]);
+      emptyRow.height = 21;
+      const zebra = r % 2 === 1;
+      for (let c = 1; c <= 12; c++) {
+        const cell = emptyRow.getCell(c);
+        cell.border = thinBorder;
+        if (zebra) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+        }
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: c === 1 || c === 5 || c === 7 ? "center" : "left",
+        };
+        if ([2, 3, 7, 12].includes(c)) {
+          cell.numFmt = "@";
+        }
+        if (c === 5) {
+          cell.dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: ['"L,P"'],
+          };
+        }
+      }
+    }
+
+    const widths = [11, 15, 16, 30, 8, 18, 24, 14, 30, 22, 22, 18];
+    widths.forEach((w, idx) => {
+      ws.getColumn(idx + 1).width = w;
+    });
+
+    const guide = wb.addWorksheet("Panduan Pengisian");
+    guide.addRow(["PANDUAN PENGISIAN TEMPLATE PESERTA DIDIK — E-RAPORT SD"]);
+    guide.getRow(1).font = { bold: true, size: 12, color: { argb: "FF0A0E16" } };
+    const rules = [
+      "1. Kolom wajib diisi: Nama Lengkap Siswa (kolom D) dan Jenis Kelamin L/P (kolom E).",
+      "2. Baris ke-5 berwarna kuning adalah CONTOH; silakan timpa atau hapus sebelum diunggah.",
+      "3. Format Tanggal Lahir menggunakan DD/MM/YYYY (contoh: 14/05/2016) atau YYYY-MM-DD.",
+      "4. Kolom NIS, NISN, dan No HP diformat Teks (@) agar angka nol di depan tidak hilang.",
+      "5. Jika NIS atau NISN sudah terdaftar di kelas Anda, unggah ulang akan memperbarui datanya.",
+    ];
+    rules.forEach((txt) => {
+      const r = guide.addRow([txt]);
+      r.height = 20;
+    });
+    guide.getColumn(1).width = 88;
 
     const buf = await wb.xlsx.writeBuffer();
     const fileName = "template_import_siswa_sd.xlsx";
@@ -1169,6 +1283,28 @@ export const webApi = {
       return String(val).trim();
     };
 
+    const parseFlexDate = (raw: string): string | undefined => {
+      if (!raw) return undefined;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      const ddmmyyyy = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (ddmmyyyy) {
+        const dd = ddmmyyyy[1].padStart(2, "0");
+        const mm = ddmmyyyy[2].padStart(2, "0");
+        const yyyy = ddmmyyyy[3];
+        return `${yyyy}-${mm}-${dd}`;
+      }
+      return undefined;
+    };
+
+    let startRow = 2;
+    for (let probe = 1; probe <= Math.min(12, ws.rowCount); probe++) {
+      const c4 = cellStr(ws.getRow(probe).getCell(4).value).toLowerCase();
+      if (c4.includes("nama lengkap")) {
+        startRow = probe + 1;
+        break;
+      }
+    }
+
     const { data: existingStudents } = await sb
       .from("students")
       .select("id, nis, nisn")
@@ -1186,7 +1322,7 @@ export const webApi = {
     let successRows = 0;
 
     const rowCount = ws.rowCount;
-    for (let r = 2; r <= rowCount; r++) {
+    for (let r = startRow; r <= rowCount; r++) {
       const row = ws.getRow(r);
       const fullNameRaw = cellStr(row.getCell(4).value);
       const nis = cellStr(row.getCell(2).value);
@@ -1203,11 +1339,12 @@ export const webApi = {
         continue;
       }
       const gender: "L" | "P" = genderRaw === "P" || genderRaw === "PEREMPUAN" ? "P" : "L";
-      const attendanceNumber = absenRaw && !Number.isNaN(Number(absenRaw)) ? Number(absenRaw) : undefined;
-      const birthDateRaw = cellStr(row.getCell(7).value);
-      const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(birthDateRaw) ? birthDateRaw : undefined;
+      const attendanceNumber =
+        absenRaw && !Number.isNaN(Number(absenRaw)) ? Number(absenRaw) : undefined;
+      const birthDate = parseFlexDate(cellStr(row.getCell(7).value));
 
-      const matchedId = (nisn ? byNisn.get(nisn) : undefined) ?? (nis ? byNis.get(nis) : undefined);
+      const matchedId =
+        (nisn ? byNisn.get(nisn) : undefined) ?? (nis ? byNis.get(nis) : undefined);
 
       try {
         const saved = await webApi.upsertStudent({
@@ -2124,37 +2261,104 @@ export const webApi = {
     subjectId: string,
     periodType: PeriodType
   ): Promise<string | null> {
-    const rows = await webApi.listSubjectGrades(
-      academicYearId,
-      classGroupId,
-      subjectId,
-      periodType
-    );
+    const session = await requireWebSession();
+    const [rows, subjects] = await Promise.all([
+      webApi.listSubjectGrades(academicYearId, classGroupId, subjectId, periodType),
+      webApi.listSubjects(),
+    ]);
+    const sub = subjects.find((s) => s.id === subjectId);
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet("Nilai");
-    ws.addRow([
+    wb.creator = "E-RAPORT By WanDrone APP";
+    const ws = wb.addWorksheet("Nilai Mapel", {
+      views: [{ state: "frozen", ySplit: 4 }],
+      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+    });
+
+    const thinBorder = {
+      top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    };
+
+    ws.mergeCells("A1:G1");
+    ws.getCell("A1").value = `TEMPLATE INPUT NILAI ${sub?.name?.toUpperCase() ?? "MATA PELAJARAN"} — E-RAPORT`;
+    ws.getCell("A1").font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+    ws.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(1).height = 26;
+
+    ws.mergeCells("A2:G2");
+    ws.getCell("A2").value = `${session.school_name} | Jangan ubah kolom A (Enrollment ID) agar pemetaan nilai siswa akurat.`;
+    ws.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF0F766E" } };
+    ws.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
+    ws.getCell("A2").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(2).height = 22;
+
+    ws.getRow(3).height = 8;
+
+    const headerRow = ws.addRow([
       "Enrollment ID",
       "No Absen",
       "NIS",
       "NISN",
       "Nama Siswa",
       "Nilai Akhir (0-100)",
-      "Catatan Deskripsi",
+      "Catatan Deskripsi (Opsional)",
     ]);
-    for (const r of rows) {
-      ws.addRow([
+    headerRow.height = 26;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = thinBorder;
+    });
+
+    rows.forEach((r, idx) => {
+      const dataRow = ws.addRow([
         r.student_enrollment_id,
-        r.attendance_number ?? "",
+        r.attendance_number ?? idx + 1,
         r.nis ?? "",
         r.nisn ?? "",
         r.student_name,
         r.final_score ?? "",
         r.final_description ?? "",
       ]);
-    }
+      dataRow.height = 22;
+      const zebra = idx % 2 === 1;
+      dataRow.eachCell((cell, colIdx) => {
+        cell.border = thinBorder;
+        if (zebra) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+        }
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: colIdx === 2 || colIdx === 6 ? "center" : "left",
+          wrapText: colIdx === 7,
+        };
+        if (colIdx === 1) {
+          cell.font = { size: 8, color: { argb: "FF94A3B8" } };
+        }
+        if (colIdx === 6) {
+          cell.dataValidation = {
+            type: "whole",
+            operator: "between",
+            allowBlank: true,
+            formulae: [0, 100],
+          };
+        }
+      });
+    });
+
+    const widths = [38, 10, 14, 15, 30, 18, 44];
+    widths.forEach((w, idx) => {
+      ws.getColumn(idx + 1).width = w;
+    });
+
     const buf = await wb.xlsx.writeBuffer();
-    const fileName = `template_nilai_${periodType.toLowerCase()}.xlsx`;
+    const safeCode = (sub?.code || "mapel").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const fileName = `template_nilai_${safeCode}.xlsx`;
     downloadBlob(
       new Blob([buf], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -2178,6 +2382,15 @@ export const webApi = {
     const ws = wb.worksheets[0];
     if (!ws) throw new Error("Sheet Excel tidak ditemukan.");
 
+    let startRow = 2;
+    for (let probe = 1; probe <= Math.min(10, ws.rowCount); probe++) {
+      const c1 = String(ws.getRow(probe).getCell(1).value ?? "").trim().toLowerCase();
+      if (c1 === "enrollment id") {
+        startRow = probe + 1;
+        break;
+      }
+    }
+
     const validRows: {
       student_enrollment_id: string;
       final_score: number;
@@ -2187,15 +2400,20 @@ export const webApi = {
     const errors: string[] = [];
     let totalRows = 0;
 
-    ws.eachRow((row, rowIdx) => {
-      if (rowIdx === 1) return;
-      totalRows++;
+    for (let rowIdx = startRow; rowIdx <= ws.rowCount; rowIdx++) {
+      const row = ws.getRow(rowIdx);
       const enrId = String(row.getCell(1).value ?? "").trim();
-      const rawScore = Number(row.getCell(6).value);
+      const scoreCell = row.getCell(6).value;
       const rawDesc = String(row.getCell(7).value ?? "").trim();
+
+      if (!enrId && (scoreCell === null || scoreCell === undefined || scoreCell === "")) continue;
+      if (enrId && (scoreCell === null || scoreCell === undefined || scoreCell === "")) continue;
+
+      totalRows++;
+      const rawScore = Number(scoreCell);
       if (!enrId || Number.isNaN(rawScore) || rawScore < 0 || rawScore > 100) {
         errors.push(`Baris ${rowIdx}: ID atau Nilai (0-100) tidak valid.`);
-        return;
+        continue;
       }
       validRows.push({
         student_enrollment_id: enrId,
@@ -2203,7 +2421,7 @@ export const webApi = {
         final_description: rawDesc || null,
         is_manual_override: Boolean(rawDesc),
       });
-    });
+    }
 
     if (validRows.length > 0) {
       await webApi.saveSubjectGrades(academicYearId, subjectId, periodType, validRows);
@@ -2214,6 +2432,109 @@ export const webApi = {
       failed_rows: errors.length,
       errors,
     };
+  },
+
+  async exportClassRecapExcel(
+    academicYearId: string,
+    classGroupId: string,
+    className: string
+  ): Promise<string> {
+    const session = await requireWebSession();
+    const [subjects, rows] = await Promise.all([
+      webApi.listSubjects(),
+      webApi.getClassRecap(academicYearId, classGroupId, "AKHIR_SEMESTER"),
+    ]);
+
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "E-RAPORT By WanDrone APP";
+    const ws = wb.addWorksheet("Leger Nilai", {
+      views: [{ state: "frozen", ySplit: 4 }],
+      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+    });
+
+    const thinBorder = {
+      top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    };
+
+    const totalCols = 5 + subjects.length;
+    ws.mergeCells(1, 1, 1, totalCols);
+    ws.getCell(1, 1).value = `LEGER & REKAPITULASI NILAI ${className.toUpperCase()} — E-RAPORT`;
+    ws.getCell(1, 1).font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    ws.getCell(1, 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+    ws.getCell(1, 1).alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(1).height = 26;
+
+    ws.mergeCells(2, 1, 2, totalCols);
+    ws.getCell(2, 1).value = `${session.school_name} | Wali Kelas: ${session.full_name}`;
+    ws.getCell(2, 1).font = { italic: true, size: 10, color: { argb: "FF0F766E" } };
+    ws.getCell(2, 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
+    ws.getCell(2, 1).alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(2).height = 22;
+
+    ws.getRow(3).height = 8;
+
+    const headerRow = ws.addRow([
+      "No",
+      "NIS",
+      "Nama Peserta Didik",
+      ...subjects.map((s) => s.short_name || s.code),
+      "Rata-rata",
+      "Peringkat",
+    ]);
+    headerRow.height = 26;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = thinBorder;
+    });
+
+    rows.forEach((r, idx) => {
+      const dataRow = ws.addRow([
+        r.attendance_number ?? idx + 1,
+        r.nis ?? "-",
+        r.student_name,
+        ...subjects.map((s) => r.scores[s.code] ?? "-"),
+        Object.keys(r.scores).length > 0 ? r.average_score : "-",
+        r.rank > 0 ? r.rank : "-",
+      ]);
+      dataRow.height = 21;
+      const zebra = idx % 2 === 1;
+      dataRow.eachCell((cell, colIdx) => {
+        cell.border = thinBorder;
+        if (zebra) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+        }
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: colIdx === 3 ? "left" : "center",
+        };
+      });
+    });
+
+    ws.getColumn(1).width = 6;
+    ws.getColumn(2).width = 14;
+    ws.getColumn(3).width = 30;
+    subjects.forEach((_, i) => {
+      ws.getColumn(4 + i).width = 11;
+    });
+    ws.getColumn(4 + subjects.length).width = 12;
+    ws.getColumn(5 + subjects.length).width = 12;
+
+    const buf = await wb.xlsx.writeBuffer();
+    const safeCls = className.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const fileName = `leger_nilai_${safeCls}.xlsx`;
+    downloadBlob(
+      new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      fileName
+    );
+    return fileName;
   },
 
   async exportSchoolBackupJson(): Promise<string | null> {

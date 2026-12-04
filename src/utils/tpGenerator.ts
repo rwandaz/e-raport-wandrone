@@ -1,6 +1,6 @@
 import type { GeneratedTpItem, GeneratedTpPreview } from "../types";
 
-const KKO_TAXONOMY: [string, string][] = [
+export const KKO_TAXONOMY: [string, string][] = [
   ["mengingat", "C1 Mengingat"],
   ["menyebutkan", "C1 Mengingat"],
   ["mengenal", "C1 Mengingat"],
@@ -25,6 +25,7 @@ const KKO_TAXONOMY: [string, string][] = [
   ["mengamati", "C2 Memahami"],
   ["menyimak", "C2 Memahami"],
   ["memirsa", "C2 Memahami"],
+  ["memaknai", "C2 Memahami"],
   ["menerapkan", "C3 Menerapkan"],
   ["mengimplementasikan", "C3 Menerapkan"],
   ["menggunakan", "C3 Menerapkan"],
@@ -83,9 +84,111 @@ const KKO_TAXONOMY: [string, string][] = [
   ["menggambar", "Keterampilan"],
   ["memainkan", "Keterampilan"],
   ["menyanyikan", "Keterampilan"],
+  ["melafazkan", "Keterampilan"],
 ];
 
 const KKO_MAP = new Map<string, string>(KKO_TAXONOMY);
+
+const LEADING_CONJUNCTIONS = [
+  "dengan demikian,",
+  "dengan demikian",
+  "oleh karena itu,",
+  "oleh karena itu",
+  "selain itu,",
+  "selain itu",
+  "di samping itu,",
+  "di samping itu",
+  "selanjutnya,",
+  "selanjutnya",
+  "kemudian,",
+  "kemudian",
+  "serta",
+  "dan",
+  "atau",
+  "sehingga",
+  "sedangkan",
+  "melainkan",
+  "lalu",
+  "bahkan",
+  "yaitu",
+  "yakni",
+  "agar",
+  "supaya",
+  "yang",
+];
+
+const SUBJECT_PREFIXES = [
+  "pada akhir fase a,",
+  "pada akhir fase b,",
+  "pada akhir fase c,",
+  "pada akhir fase d,",
+  "pada akhir fase ini,",
+  "pada akhir pembelajaran,",
+  "di akhir fase a,",
+  "di akhir fase b,",
+  "di akhir fase c,",
+  "di akhir fase ini,",
+  "peserta didik diharapkan mampu ",
+  "peserta didik diharapkan dapat ",
+  "peserta didik mampu untuk ",
+  "peserta didik dapat untuk ",
+  "peserta didik mampu ",
+  "peserta didik dapat ",
+  "peserta didik juga mampu ",
+  "peserta didik juga dapat ",
+  "peserta didik memiliki kemampuan ",
+  "peserta didik ",
+  "mereka mampu ",
+  "mereka dapat ",
+  "mereka ",
+  "murid mampu ",
+  "murid dapat ",
+  "murid ",
+  "siswa mampu ",
+  "siswa dapat ",
+  "siswa ",
+  "anak mampu ",
+  "anak dapat ",
+  "mampu untuk ",
+  "dapat untuk ",
+  "mampu ",
+  "dapat ",
+];
+
+const TRAILING_INCOMPLETE = new Set([
+  "di",
+  "ke",
+  "dari",
+  "yang",
+  "dan",
+  "serta",
+  "atau",
+  "dengan",
+  "pada",
+  "untuk",
+  "dalam",
+  "sebagai",
+  "tentang",
+  "mengenai",
+  "terhadap",
+  "antara",
+  "melalui",
+  "berdasarkan",
+  "menggunakan",
+  "secara",
+  "seperti",
+  "meliputi",
+  "yaitu",
+  "yakni",
+  "hingga",
+  "sampai",
+  "atas",
+  "oleh",
+  "karena",
+  "agar",
+  "supaya",
+  "maupun",
+]);
 
 function lookupKko(word: string): [string, string] | null {
   const clean = word.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase();
@@ -106,94 +209,136 @@ function lowercaseFirst(s: string): string {
 function stripCpPreamble(raw: string): string {
   let text = raw
     .replace(/[\r\n]+/g, " ")
-    .replace(/[●•]/g, "; ")
+    .replace(/[●•▪◦]/g, "; ")
     .replace(/\s+/g, " ")
+    .trim();
+
+  // Bersihkan kalimat pengantar standar Kurikulum Merdeka di awal CP
+  text = text
+    .replace(
+      /^(pada akhir|di akhir)\s+fase\s+[a-f]\s*,?\s*/i,
+      ""
+    )
+    .replace(
+      /^(peserta didik|murid|siswa)\s+(memiliki kemampuan|diharapkan mampu)\s+(untuk\s+)?(berbahasa|berkomunikasi|bernalar|memahami|menguasai).*?(sebagai berikut[.:]?)/i,
+      ""
+    )
     .trim();
 
   const lower = text.toLowerCase();
   const idxDot = lower.indexOf("sebagai berikut.");
   const idxColon = lower.indexOf("sebagai berikut:");
-  if (idxDot !== -1) {
+  if (idxDot !== -1 && idxDot < 160) {
     text = text.slice(idxDot + "sebagai berikut.".length).trim();
-  } else if (idxColon !== -1) {
+  } else if (idxColon !== -1 && idxColon < 160) {
     text = text.slice(idxColon + "sebagai berikut:".length).trim();
   }
 
-  const exIdx = text.indexOf("Contoh:");
-  if (exIdx > 25) {
-    text = text.slice(0, exIdx).trim();
-  }
   return text;
 }
 
-function stripSubjectPrefix(clause: string): string {
-  const prefixes = [
-    "peserta didik mampu ",
-    "peserta didik dapat ",
-    "peserta didik ",
-    "murid mampu ",
-    "murid dapat ",
-    "murid ",
-    "siswa mampu ",
-    "siswa dapat ",
-    "mampu ",
-    "dapat ",
-  ];
-  let current = clause.trim();
+export function cleanClauseLinguistic(clause: string): string {
+  let current = clause
+    .replace(/\s+/g, " ")
+    .replace(/^[,;:\-–—.\s]+|[,;:\-–—\s]+$/g, "")
+    .trim();
+
   let changed = true;
   while (changed) {
     changed = false;
     const lower = current.toLowerCase();
-    for (const p of prefixes) {
+
+    for (const p of SUBJECT_PREFIXES) {
       if (lower.startsWith(p)) {
-        current = current.slice(p.length).trim();
+        current = current.slice(p.length).replace(/^[,;:\-\s]+/, "").trim();
+        changed = true;
+        break;
+      }
+    }
+    if (changed) continue;
+
+    for (const conj of LEADING_CONJUNCTIONS) {
+      if (lower === conj || lower.startsWith(`${conj} `)) {
+        current = current.slice(conj.length).replace(/^[,;:\-\s]+/, "").trim();
         changed = true;
         break;
       }
     }
   }
+
+  // Bersihkan spasi ganda sebelum tanda baca
+  current = current
+    .replace(/\s+([,.;:])/g, "$1")
+    .replace(/([,;:])([^\s])/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim();
+
   return current;
 }
 
+function splitLongCompoundClause(clause: string): string[] {
+  const words = clause.split(/\s+/).filter(Boolean);
+  if (words.length < 10) return [clause];
+
+  const out: string[] = [];
+  let start = 0;
+
+  for (let i = 3; i < words.length - 3; i++) {
+    const rawTok = words[i].toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, "");
+    const prevEndsCommaOrSemi =
+      words[i - 1].endsWith(",") || words[i - 1].endsWith(";");
+    const isBoundaryConj =
+      rawTok === "serta" ||
+      rawTok === "sehingga" ||
+      rawTok === "kemudian" ||
+      rawTok === "lalu" ||
+      (rawTok === "dan" && prevEndsCommaOrSemi) ||
+      (rawTok === "atau" && prevEndsCommaOrSemi);
+
+    if (!isBoundaryConj) continue;
+
+    const restCleaned = cleanClauseLinguistic(words.slice(i + 1).join(" "));
+    const restWords = restCleaned.split(/\s+/).filter(Boolean);
+    // Hanya pecah jika segmen berikutnya diawali KKO jelas & cukup lengkap (minimal 4 kata)
+    if (
+      restWords.length >= 4 &&
+      lookupKko(restWords[0]) &&
+      i - start >= 4
+    ) {
+      const left = cleanClauseLinguistic(words.slice(start, i).join(" "));
+      if (left.split(/\s+/).length >= 4) {
+        out.push(left);
+        start = i + 1;
+      }
+    }
+  }
+
+  const tail = cleanClauseLinguistic(words.slice(start).join(" "));
+  if (tail.split(/\s+/).length >= 3) {
+    out.push(tail);
+  }
+  return out.length > 0 ? out : [clause];
+}
+
 function splitClausesSmart(text: string): string[] {
+  // Pisah pada titik, titik koma, atau nomor daftar
   const primary = text
-    .split(/[.;]/)
-    .map((s) => s.trim())
+    .split(/(?:\.\s+|\;\s*)/)
+    .map((s) => cleanClauseLinguistic(s))
     .filter((s) => s.split(/\s+/).filter(Boolean).length >= 3);
 
   const result: string[] = [];
   for (const seg of primary) {
-    const tokens = seg.split(/\s+/);
-    let startIdx = 0;
-    for (let i = 0; i < tokens.length; i++) {
-      const tokClean = tokens[i].replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase();
-      const prevEndsComma = i > 0 && tokens[i - 1].endsWith(",");
-      const isConj = tokClean === "serta" || (tokClean === "dan" && prevEndsComma);
-
-      if (isConj && i - startIdx >= 4 && i + 1 < tokens.length) {
-        const nextClean = stripSubjectPrefix(tokens.slice(i + 1).join(" "));
-        const nextWords = nextClean.split(/\s+/).filter(Boolean);
-        if (nextWords.length >= 3 && lookupKko(nextWords[0])) {
-          const left = tokens
-            .slice(startIdx, i)
-            .join(" ")
-            .replace(/,+$/, "")
-            .trim();
-          if (left.split(/\s+/).filter(Boolean).length >= 3) {
-            result.push(left);
-            startIdx = i + 1;
-          }
-        }
+    for (const part of splitLongCompoundClause(seg)) {
+      if (part.split(/\s+/).filter(Boolean).length >= 3) {
+        result.push(part);
       }
-    }
-    const tail = tokens.slice(startIdx).join(" ").trim();
-    if (tail.split(/\s+/).filter(Boolean).length >= 3) {
-      result.push(tail);
     }
   }
 
-  if (result.length === 0 && text.trim()) {
-    result.push(text.trim());
+  if (result.length === 0) {
+    const fallback = cleanClauseLinguistic(text);
+    if (fallback) result.push(fallback);
   }
   return result;
 }
@@ -203,7 +348,7 @@ function extractCompetencyAndScope(clause: string): {
   taxonomyLevel: string;
   materialScope: string;
 } {
-  const clean = stripSubjectPrefix(clause);
+  const clean = cleanClauseLinguistic(clause);
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length === 0) {
     return { competency: "Memahami", taxonomyLevel: "C2 Memahami", materialScope: clean };
@@ -239,12 +384,10 @@ function extractCompetencyAndScope(clause: string): {
   }
 
   if (verbs.length === 0) {
-    const first = words[0].replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "");
-    const scope = words.slice(1).join(" ");
     return {
-      competency: capitalizeFirst(first),
-      taxonomyLevel: "Kompetensi Umum",
-      materialScope: scope || clean,
+      competency: "Memahami",
+      taxonomyLevel: "C2 Memahami",
+      materialScope: clean,
     };
   }
 
@@ -256,50 +399,113 @@ function extractCompetencyAndScope(clause: string): {
   };
 }
 
-function truncateCleanly(text: string, maxChars: number): string {
-  const cleaned = text.trim().replace(/[.;,]+$/, "").trim();
+/**
+ * Memadatkan kalimat secara gramatikal tanpa memotong kata/klausa di tengah jalan.
+ * Menghapus keterangan contoh tambahan terlebih dahulu, bukan memotong objek utama.
+ */
+function condenseGrammarSafe(sentence: string, maxChars: number): string {
+  let cleaned = sentence.trim().replace(/[.;,]+$/, "").trim();
   if (cleaned.length <= maxChars) return cleaned;
 
-  const slice = cleaned.slice(0, maxChars);
-  const lastBreak = Math.max(slice.lastIndexOf(" "), slice.lastIndexOf(","));
-  let truncated = (lastBreak > 10 ? slice.slice(0, lastBreak) : slice)
-    .trim()
+  // 1. Hapus sisipan dalam tanda kurung contoh: "(misalnya ...)" / "(antara lain ...)"
+  const withoutParens = cleaned.replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  if (withoutParens.length >= 25 && withoutParens.length <= maxChars) {
+    return withoutParens;
+  }
+  if (withoutParens.length < cleaned.length && withoutParens.length >= 25) {
+    cleaned = withoutParens;
+  }
+
+  // 2. Hapus klausa contoh atau perluasan opsional di ekor jika panjang melebihi batas
+  const tailMarkers = [
+    ", misalnya ",
+    ", seperti ",
+    ", antara lain ",
+    ", khususnya ",
+    " misalnya ",
+    " contohnya ",
+  ];
+  for (const marker of tailMarkers) {
+    const idx = cleaned.toLowerCase().indexOf(marker);
+    if (idx > 32) {
+      const candidate = cleaned.slice(0, idx).trim().replace(/[,;]+$/, "").trim();
+      if (candidate.length <= maxChars) return candidate;
+      cleaned = candidate;
+    }
+  }
+
+  if (cleaned.length <= maxChars) return cleaned;
+
+  // 3. Jika masih melebihi batas, potong hanya pada batas klausa (koma / kata "dengan"/"melalui"/"dalam")
+  // bukan sembarang spasi yang meninggalkan kalimat menggantung
+  const boundaryIdx = Math.max(
+    cleaned.lastIndexOf(",", maxChars),
+    cleaned.lastIndexOf(" melalui ", maxChars),
+    cleaned.lastIndexOf(" berdasarkan ", maxChars),
+    cleaned.lastIndexOf(" dengan ", maxChars)
+  );
+
+  if (boundaryIdx >= Math.max(30, Math.floor(maxChars * 0.6))) {
+    let candidate = cleaned.slice(0, boundaryIdx).trim().replace(/[,;]+$/, "").trim();
+    const parts = candidate.split(/\s+/);
+    while (parts.length > 3 && TRAILING_INCOMPLETE.has(parts[parts.length - 1].toLowerCase())) {
+      parts.pop();
+    }
+    candidate = parts.join(" ").replace(/[,;]+$/, "").trim();
+    if (candidate.length >= 25) return candidate;
+  }
+
+  // 4. Utamakan keutuhan makna kalimat daripada memotong paksa kata kerja/objek utama
+  const slice = cleaned.slice(0, maxChars + 25);
+  const spaceBreak = slice.lastIndexOf(" ");
+  let trimmed = (spaceBreak > 25 ? slice.slice(0, spaceBreak) : cleaned)
     .replace(/[,;]+$/, "")
     .trim();
-
-  const dangling = new Set([
-    "di",
-    "ke",
-    "dari",
-    "yang",
-    "dan",
-    "serta",
-    "atau",
-    "dengan",
-    "pada",
-    "untuk",
-    "dalam",
-    "sebagai",
-  ]);
-  while (true) {
-    const parts = truncated.split(/\s+/);
-    const last = (parts[parts.length - 1] ?? "").toLowerCase();
-    if (dangling.has(last) && parts.length > 2) {
-      truncated = parts.slice(0, -1).join(" ").replace(/,+$/, "").trim();
-      continue;
-    }
-    break;
+  const words = trimmed.split(/\s+/);
+  while (words.length > 3 && TRAILING_INCOMPLETE.has(words[words.length - 1].toLowerCase())) {
+    words.pop();
   }
-  return truncated;
+  return words.join(" ").replace(/[,;]+$/, "").trim();
 }
 
 function formatTpSentence(clause: string, style: "RAPOR" | "ATP", maxChars: number): string {
-  const clean = stripSubjectPrefix(clause);
-  if (style === "ATP") {
-    const base = `Peserta didik mampu ${lowercaseFirst(clean)}`;
-    return `${truncateCleanly(base, Math.max(20, maxChars - 1))}.`;
+  let core = cleanClauseLinguistic(clause);
+  if (!core) return "";
+
+  // Pastikan klausa diawali kata kerja operasional jika ternyata dimulai kata benda
+  const firstWord = core.split(/\s+/)[0] ?? "";
+  if (!lookupKko(firstWord) && !/^(ber|me)/i.test(firstWord)) {
+    core = `memahami ${lowercaseFirst(core)}`;
   }
-  return truncateCleanly(capitalizeFirst(clean), maxChars);
+
+  if (style === "ATP") {
+    const base = `Peserta didik mampu ${lowercaseFirst(core)}`;
+    const condensed = condenseGrammarSafe(base, Math.max(60, maxChars - 1));
+    return `${condensed}.`;
+  }
+
+  return condenseGrammarSafe(capitalizeFirst(core), maxChars);
+}
+
+/** Validasi kaidah bahasa untuk CP/TP buatan pengguna di Builder Interaktif */
+export function lintIndonesianAcademicText(text: string): string[] {
+  const warnings: string[] = [];
+  const trimmed = text.trim();
+  if (!trimmed) return warnings;
+
+  const first = trimmed.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
+  if (LEADING_CONJUNCTIONS.some((c) => c.replace(",", "") === first)) {
+    warnings.push(
+      `Kalimat sebaiknya tidak dimulai kata hubung ("${first}"). Gunakan subjek "Peserta didik mampu..." atau langsung kata kerja operasional.`
+    );
+  }
+  if (trimmed.length < 20) {
+    warnings.push("Kalimat terlalu singkat; tambahkan lingkup materi agar tujuan pembelajaran jelas.");
+  }
+  if (/\s{2,}/.test(trimmed)) {
+    warnings.push("Terdapat spasi ganda di dalam kalimat.");
+  }
+  return warnings;
 }
 
 export function generateTpPreviewFromCp(params: {
@@ -339,7 +545,10 @@ export function generateTpPreviewFromCp(params: {
 
   const perGradeSlots: number[][] = sortedGrades.map(() => []);
   for (let idx = 0; idx < clauses.length; idx++) {
-    const gIdx = Math.min(sortedGrades.length - 1, Math.floor((idx * sortedGrades.length) / clauses.length));
+    const gIdx = Math.min(
+      sortedGrades.length - 1,
+      Math.floor((idx * sortedGrades.length) / clauses.length)
+    );
     perGradeSlots[gIdx].push(idx);
   }
 
@@ -352,6 +561,7 @@ export function generateTpPreviewFromCp(params: {
       const clause = clauses[slotIndices[pos]];
       const { competency, taxonomyLevel, materialScope } = extractCompetencyAndScope(clause);
       const description = formatTpSentence(clause, params.style, params.maxChars);
+      if (!description) continue;
 
       let targetSemester = 1;
       if (params.semesterMode === "SEMESTER_2") {

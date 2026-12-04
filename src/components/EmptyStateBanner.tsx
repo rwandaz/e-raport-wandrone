@@ -25,7 +25,7 @@ export function EmptyStateBanner({
   const iconClass = tone === "warning" ? "text-amber-600" : "text-wan-tealDeep";
 
   return (
-    <div className={`w-full rounded-xl border px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${boxClass}`}>
+    <div className={`w-full rounded border px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${boxClass}`}>
       <div className="flex items-start gap-3">
         <AlertCircle className={`w-5 h-5 mt-0.5 shrink-0 ${iconClass}`} />
         <div>
@@ -37,7 +37,7 @@ export function EmptyStateBanner({
         <button
           type="button"
           onClick={() => onNavigate(targetPage)}
-          className="inline-flex items-center justify-center gap-1.5 shrink-0 rounded-lg bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 py-2 text-xs font-semibold transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 shrink-0 rounded bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 py-2 text-xs font-semibold transition-colors"
         >
           <span>{actionLabel}</span>
           <ArrowRight className="w-3.5 h-3.5" />

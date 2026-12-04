@@ -45,10 +45,10 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-xl bg-white border border-wan-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="w-full max-w-md rounded bg-white border border-wan-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="px-5 py-4 border-b border-wan-line flex items-center justify-between bg-wan-mist/60">
           <div className="flex items-center gap-2.5">
-            <div className={`w-8 h-8 rounded-lg border flex items-center justify-center ${iconStyle}`}>
+            <div className={`w-8 h-8 rounded border flex items-center justify-center ${iconStyle}`}>
               <AlertTriangle className="w-4 h-4" />
             </div>
             <h3 className="font-display font-bold text-base text-wan-ink">{title}</h3>
@@ -73,7 +73,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-4 py-2 text-xs font-semibold text-wan-slate transition-colors disabled:opacity-50"
+            className="rounded border border-wan-line bg-white hover:bg-wan-mist px-4 py-2 text-xs font-semibold text-wan-slate transition-colors disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -81,7 +81,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${confirmStyle}`}
+            className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${confirmStyle}`}
           >
             {busy ? "Memproses..." : confirmLabel}
           </button>

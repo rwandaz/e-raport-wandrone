@@ -47,7 +47,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="h-32 rounded-xl bg-white border border-wan-line animate-pulse"
+            className="h-32 rounded bg-white border border-wan-line animate-pulse"
           />
         ))}
       </div>
@@ -114,7 +114,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
 
       {/* Ringkasan Kelas Individu */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+        <div className="bg-white rounded border border-wan-line p-4">
           <div className="text-xs text-wan-slate">Kelas Aktif</div>
           <div className="font-display font-bold text-xl text-wan-ink mt-1 truncate">
             {activeClass?.name ?? "-"}
@@ -123,21 +123,21 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             {activeClass?.grade_label ?? "SD"} · Fase {activeClass?.phase_code ?? "-"}
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+        <div className="bg-white rounded border border-wan-line p-4">
           <div className="text-xs text-wan-slate">Jumlah Peserta Didik</div>
           <div className="font-display font-bold text-xl text-wan-ink mt-1">
             {stats.student_count} Siswa
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Terdaftar di semester aktif</div>
         </div>
-        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+        <div className="bg-white rounded border border-wan-line p-4">
           <div className="text-xs text-wan-slate">Mata Pelajaran Aktif</div>
           <div className="font-display font-bold text-xl text-wan-ink mt-1">
             {stats.subject_count} Mapel
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Kurikulum Merdeka SD</div>
         </div>
-        <div className="bg-white rounded-xl border border-wan-line p-4 shadow-sm">
+        <div className="bg-white rounded border border-wan-line p-4">
           <div className="text-xs text-wan-slate">Tujuan Pembelajaran (TP)</div>
           <div className="font-display font-bold text-xl text-wan-ink mt-1">
             {stats.tp_count} TP
@@ -155,7 +155,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
               key={c.label}
               type="button"
               onClick={() => onNavigate(c.target)}
-              className="text-left bg-white rounded-xl border border-wan-line p-5 hover:border-wan-tealDeep/50 hover:shadow-md transition-all flex flex-col justify-between"
+              className="text-left bg-white rounded border border-wan-line p-5 hover:border-wan-tealDeep/50 transition-colors flex flex-col justify-between"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -164,14 +164,14 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                     {c.metric.percent}%
                   </div>
                 </div>
-                <div className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${c.accent}`}>
+                <div className={`w-10 h-10 rounded border flex items-center justify-center shrink-0 ${c.accent}`}>
                   <Icon className="w-5 h-5" />
                 </div>
               </div>
               <div className="mt-4">
                 <div className="h-2 w-full rounded-full bg-wan-mist overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all ${c.bar}`}
+                    className={`h-full rounded-full transition-colors ${c.bar}`}
                     style={{ width: `${c.metric.percent}%` }}
                   />
                 </div>
@@ -189,7 +189,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
 
       {/* Alur Pengerjaan Rapor & Cadangan Data */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-wan-line p-6 space-y-4 shadow-sm">
+        <div className="lg:col-span-2 bg-white rounded border border-wan-line p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-wan-line pb-3">
             <div>
               <h3 className="font-display font-bold text-base text-wan-ink">
@@ -205,7 +205,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             {stats.workflow_steps.map((step, i) => (
               <div
                 key={step.key}
-                className="flex items-center justify-between gap-3 rounded-xl border border-wan-line px-4 py-3 hover:bg-wan-mist/40 transition-colors"
+                className="flex items-center justify-between gap-3 rounded border border-wan-line px-4 py-3 hover:bg-wan-mist/40 transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   {step.completed ? (
@@ -223,7 +223,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                 <button
                   type="button"
                   onClick={() => onNavigate(step.target_page)}
-                  className="shrink-0 h-8 rounded-lg border border-wan-line bg-white hover:bg-wan-ink hover:text-wan-teal px-3 text-xs font-semibold transition-colors"
+                  className="shrink-0 h-8 rounded border border-wan-line bg-white hover:bg-wan-ink hover:text-wan-teal px-3 text-xs font-semibold transition-colors"
                 >
                   Kerjakan
                 </button>
@@ -232,9 +232,9 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-wan-line p-6 flex flex-col justify-between space-y-4 shadow-sm">
+        <div className="bg-white rounded border border-wan-line p-6 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="w-10 h-10 rounded-lg bg-wan-ink text-wan-teal flex items-center justify-center">
+            <div className="w-10 h-10 rounded bg-wan-ink text-wan-teal flex items-center justify-center">
               <FileText className="w-5 h-5" />
             </div>
             <h3 className="font-display font-bold text-base text-wan-ink">
@@ -246,7 +246,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
               kapan saja.
             </p>
             {backupMsg && (
-              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-800">
+              <div className="rounded bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-800">
                 {backupMsg}
               </div>
             )}
@@ -256,14 +256,14 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             <button
               type="button"
               onClick={() => onNavigate("rapor_semester")}
-              className="w-full h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink text-xs font-bold transition-colors"
+              className="w-full h-10 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink text-xs font-bold transition-colors"
             >
               Buka Pratinjau &amp; Cetak Rapor →
             </button>
             <button
               type="button"
               onClick={handleBackup}
-              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-wan-line hover:bg-wan-mist text-xs font-semibold text-wan-slate transition-colors"
+              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded border border-wan-line hover:bg-wan-mist text-xs font-semibold text-wan-slate transition-colors"
             >
               <DatabaseBackup className="w-4 h-4" />
               <span>Unduh Cadangan JSON</span>

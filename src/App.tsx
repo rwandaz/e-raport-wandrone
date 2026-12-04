@@ -4,6 +4,7 @@ import { api } from "./api/webApi";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { Layout } from "./components/Layout";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { CpExplorerPage } from "./pages/CpExplorerPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import {
   EkstrakurikulerPage,
@@ -32,6 +33,8 @@ export function App() {
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [activeYearId, setActiveYearId] = useState<string>("");
   const [activeClass, setActiveClass] = useState<ClassGroup | null>(null);
+  const [preselectSubCode, setPreselectSubCode] = useState<string | null>(null);
+  const [preselectCpId, setPreselectCpId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
@@ -123,13 +126,13 @@ export function App() {
   if (session.role === "super_admin" && adminMode === null) {
     return (
       <div className="min-h-screen bg-wan-ink flex items-center justify-center p-6">
-        <div className="w-full max-w-2xl bg-white rounded-2xl border border-wan-line shadow-2xl overflow-hidden">
-          <div className="bg-wan-inkSoft px-7 py-5 border-b border-white/10 flex items-center justify-between gap-4">
+        <div className="w-full max-w-2xl bg-white rounded border border-wan-line overflow-hidden">
+          <div className="bg-slate-900 px-7 py-5 border-b border-white/10 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
                 alt="Logo WanDrone"
-                className="w-10 h-10 rounded-xl bg-white/5 p-1 border border-wan-teal/40 object-contain"
+                className="w-10 h-10 rounded border border-wan-teal/40 object-cover"
               />
               <div>
                 <h1 className="font-display font-bold text-lg text-white">
@@ -143,7 +146,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-300 hover:text-white hover:bg-white/10"
+              className="inline-flex items-center gap-1.5 rounded border border-white/15 px-3 py-1.5 text-xs text-slate-300 hover:text-white hover:bg-white/10"
             >
               <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>
@@ -153,9 +156,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("teacher")}
-              className="group text-left rounded-xl border-2 border-wan-line hover:border-wan-tealDeep bg-white hover:bg-teal-50/40 p-6 transition-all space-y-3"
+              className="group text-left rounded border-2 border-wan-line hover:border-wan-tealDeep bg-white hover:bg-teal-50/40 p-6 transition-colors space-y-3"
             >
-              <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-200 text-wan-tealDeep flex items-center justify-center group-hover:bg-wan-teal group-hover:text-wan-ink transition-colors">
+              <div className="w-11 h-11 rounded bg-teal-50 border border-teal-200 text-wan-tealDeep flex items-center justify-center group-hover:bg-wan-teal group-hover:text-wan-ink transition-colors">
                 <GraduationCap className="w-6 h-6" />
               </div>
               <div>
@@ -175,9 +178,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("admin")}
-              className="group text-left rounded-xl border-2 border-wan-line hover:border-amber-500 bg-white hover:bg-amber-50/40 p-6 transition-all space-y-3"
+              className="group text-left rounded border-2 border-wan-line hover:border-amber-500 bg-white hover:bg-amber-50/40 p-6 transition-colors space-y-3"
             >
-              <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-white transition-colors">
+              <div className="w-11 h-11 rounded bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-white transition-colors">
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <div>
@@ -258,10 +261,28 @@ export function App() {
               />
             )}
             {activePage === "subjects" && <SubjectsPage onRefresh={refresh} />}
+            {activePage === "cp_explore" && (
+              <CpExplorerPage
+                academicYearId={activeYearId}
+                activeClass={activeClass}
+                onNavigate={setActivePage}
+                onNavigateToTp={(subjectCode, cpId) => {
+                  setPreselectSubCode(subjectCode);
+                  setPreselectCpId(cpId);
+                  setActivePage("cp_tp");
+                }}
+              />
+            )}
             {activePage === "cp_tp" && (
               <CpTpPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
+                preselectedSubjectCode={preselectSubCode}
+                preselectedCpId={preselectCpId}
+                onClearPreselect={() => {
+                  setPreselectSubCode(null);
+                  setPreselectCpId(null);
+                }}
                 onRefresh={refresh}
                 onNavigate={setActivePage}
               />

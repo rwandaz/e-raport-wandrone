@@ -63,13 +63,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   return (
     <div className="min-h-screen flex bg-wan-ink">
       {/* Left Brand Panel */}
-      <div className="hidden lg:flex lg:w-5/12 flex-col justify-between p-12 bg-gradient-to-br from-wan-ink via-wan-inkSoft to-[#102A3A] text-white border-r border-slate-800">
+      <div className="hidden lg:flex lg:w-5/12 flex-col justify-between p-12 bg-gradient-to-br from-wan-ink via-slate-900 to-[#102A3A] text-white border-r border-slate-800">
         <div className="space-y-4">
           <div className="inline-flex items-center gap-3.5">
             <img
               src="/favicon.png"
               alt="Logo E-RAPORT WanDrone"
-              className="w-12 h-12 rounded-xl bg-white/5 p-1.5 border border-wan-teal/40 object-contain shadow-lg"
+              className="w-12 h-12 rounded border border-wan-teal/40 object-cover shrink-0"
             />
             <div>
               <h1 className="font-display font-bold text-2xl tracking-wide text-white leading-tight">
@@ -89,7 +89,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           </p>
         </div>
 
-        <div className="space-y-3 text-xs text-slate-300 bg-white/5 border border-white/10 rounded-xl p-5 backdrop-blur">
+        <div className="space-y-3 text-xs text-slate-300 bg-white/5 border border-white/10 rounded p-5 backdrop-blur">
           <div className="font-semibold text-wan-teal flex items-center gap-2">
             <BookOpenCheck className="w-4 h-4" />
             <span>Standar Kurikulum SD Kemendikdasmen</span>
@@ -111,7 +111,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               <img
                 src="/favicon.png"
                 alt="Logo WanDrone"
-                className="w-10 h-10 rounded-xl bg-wan-ink p-1 object-contain"
+                className="w-10 h-10 rounded object-cover"
               />
               <div>
                 <h1 className="font-display font-bold text-lg text-wan-ink">E-RAPORT</h1>
@@ -121,16 +121,16 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-wan-mist border border-wan-line">
+            <div className="grid grid-cols-2 p-1 rounded bg-wan-mist border border-wan-line">
               <button
                 type="button"
                 onClick={() => {
                   setMode("LOGIN");
                   setError(null);
                 }}
-                className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                className={`py-2 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "LOGIN"
-                    ? "bg-white text-wan-ink shadow-sm"
+                    ? "bg-white text-wan-ink"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -143,9 +143,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   setMode("SIGNUP");
                   setError(null);
                 }}
-                className={`py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                className={`py-2 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "SIGNUP"
-                    ? "bg-white text-wan-ink shadow-sm"
+                    ? "bg-white text-wan-ink"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -176,7 +176,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder="username atau guru@sdn.sch.id"
-                    className="w-full h-10 rounded-lg border border-wan-line px-3.5 text-sm focus:border-wan-tealDeep focus:outline-none"
+                    className="w-full h-10 rounded border border-wan-line px-3.5 text-sm focus:border-wan-tealDeep focus:outline-none"
                     required
                   />
                 </div>
@@ -192,7 +192,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   </p>
                 </div>
 
-                <div className="rounded-lg bg-teal-50 border border-teal-200 px-3.5 py-2 flex items-center justify-between text-xs">
+                <div className="rounded bg-teal-50 border border-teal-200 px-3.5 py-2 flex items-center justify-between text-xs">
                   <span className="font-semibold text-wan-tealDeep">Jenjang Pendidikan</span>
                   <span className="font-mono font-bold text-wan-ink">SD (Sekolah Dasar)</span>
                 </div>
@@ -206,7 +206,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Contoh: Ibu Santi Rahayu, S.Pd"
-                    className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+                    className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
                     required
                   />
                 </div>
@@ -222,7 +222,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       value={schoolName}
                       onChange={(e) => setSchoolName(e.target.value)}
                       placeholder="Contoh: SDN Harapan 01"
-                      className="w-full h-10 rounded-lg border border-wan-line pl-9 pr-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+                      className="w-full h-10 rounded border border-wan-line pl-9 pr-3 text-sm focus:border-wan-tealDeep focus:outline-none"
                       required
                     />
                   </div>
@@ -240,7 +240,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                         setGradeNumber(gn);
                         setClassName(`Kelas ${gn}`);
                       }}
-                      className="w-full h-10 rounded-lg border border-wan-line px-2.5 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+                      className="w-full h-10 rounded border border-wan-line px-2.5 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
                     >
                       {SD_GRADES.map((g) => (
                         <option key={g.grade} value={g.grade}>
@@ -258,7 +258,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       value={className}
                       onChange={(e) => setClassName(e.target.value)}
                       placeholder="Contoh: 4A"
-                      className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+                      className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
                       required
                     />
                   </div>
@@ -276,7 +276,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="guru@sdn.id"
-                        className="w-full h-10 rounded-lg border border-wan-line pl-8 pr-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+                        className="w-full h-10 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
                       />
                     </div>
                   </div>
@@ -291,7 +291,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0812xxxx"
-                        className="w-full h-10 rounded-lg border border-wan-line pl-8 pr-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
+                        className="w-full h-10 rounded border border-wan-line pl-8 pr-2.5 text-xs focus:border-wan-tealDeep focus:outline-none"
                       />
                     </div>
                   </div>
@@ -313,7 +313,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimal 6 karakter"
-                  className="w-full h-10 rounded-lg border border-wan-line pl-9 pr-3.5 text-sm focus:border-wan-tealDeep focus:outline-none"
+                  className="w-full h-10 rounded border border-wan-line pl-9 pr-3.5 text-sm focus:border-wan-tealDeep focus:outline-none"
                   required
                   minLength={6}
                 />
@@ -321,7 +321,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </div>
 
             {error && (
-              <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium">
+              <div className="rounded bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium">
                 {error}
               </div>
             )}
@@ -329,7 +329,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-11 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink font-semibold text-sm transition-colors disabled:opacity-60"
+              className="w-full h-11 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink font-semibold text-sm transition-colors disabled:opacity-60"
             >
               {loading
                 ? "Memproses..."

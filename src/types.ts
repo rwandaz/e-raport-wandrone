@@ -4,6 +4,7 @@ export type PageId =
   | "academic_years"
   | "students"
   | "subjects"
+  | "cp_explore"
   | "cp_tp"
   | "input_nilai"
   | "kokurikuler"

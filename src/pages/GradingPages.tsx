@@ -159,15 +159,15 @@ export function InputNilaiPage({
   return (
     <div className="space-y-4 w-full">
       {/* Toolbar */}
-      <div className="bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="h-9 inline-flex items-center rounded-lg bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
+          <span className="h-9 inline-flex items-center rounded bg-teal-50 border border-teal-200 px-3 text-xs font-semibold text-wan-tealDeep">
             {activeClass.name} ({activeClass.grade_label})
           </span>
           <select
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink min-w-[220px]"
+            className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink min-w-[220px]"
           >
             {subjects.map((s) => (
               <option key={s.id} value={s.id}>
@@ -182,7 +182,7 @@ export function InputNilaiPage({
             type="button"
             disabled={rows.length === 0}
             onClick={handleExportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line px-3 text-xs font-semibold text-slate-700 hover:bg-wan-mist disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-line px-3 text-xs font-semibold text-slate-700 hover:bg-wan-mist disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" /> Template Excel
           </button>
@@ -190,7 +190,7 @@ export function InputNilaiPage({
             type="button"
             disabled={rows.length === 0}
             onClick={handleImportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line px-3 text-xs font-semibold text-slate-700 hover:bg-wan-mist disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded border border-wan-line px-3 text-xs font-semibold text-slate-700 hover:bg-wan-mist disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" /> Import Excel
           </button>
@@ -198,7 +198,7 @@ export function InputNilaiPage({
             type="button"
             disabled={saving || rows.length === 0}
             onClick={handleSave}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
           </button>
@@ -217,18 +217,18 @@ export function InputNilaiPage({
       )}
 
       {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
           {err}
         </div>
       )}
 
       {importRes && importRes.failed_rows > 0 && (
-        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
+        <div className="rounded bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
           {importRes.errors.map((er, i) => (
             <div key={i}>• {er}</div>
           ))}
@@ -244,7 +244,7 @@ export function InputNilaiPage({
           onNavigate={onNavigate}
         />
       ) : (
-        <div className="bg-white rounded-xl border border-wan-line overflow-x-auto shadow-sm">
+        <div className="bg-white rounded border border-wan-line overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
               <tr>
@@ -278,7 +278,7 @@ export function InputNilaiPage({
                             e.target.value === "" ? null : Number(e.target.value),
                         })
                       }
-                      className="w-20 h-9 rounded-lg border border-wan-line px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none"
+                      className="w-20 h-9 rounded border border-wan-line px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none"
                     />
                   </td>
                   <td className="px-3 py-2.5">
@@ -290,7 +290,7 @@ export function InputNilaiPage({
                           is_manual_override: false,
                         })
                       }
-                      className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white"
+                      className="w-full h-9 rounded border border-wan-line px-2 bg-white"
                     >
                       <option value="">-- Pilih TP Tertinggi --</option>
                       {tps.map((tp) => (
@@ -309,7 +309,7 @@ export function InputNilaiPage({
                           is_manual_override: false,
                         })
                       }
-                      className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white"
+                      className="w-full h-9 rounded border border-wan-line px-2 bg-white"
                     >
                       <option value="">-- Pilih TP Terendah --</option>
                       {tps.map((tp) => (
@@ -330,7 +330,7 @@ export function InputNilaiPage({
                           is_manual_override: true,
                         })
                       }
-                      className="w-full rounded-lg border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none"
+                      className="w-full rounded border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none"
                     />
                     {r.is_manual_override && (
                       <button
@@ -508,7 +508,7 @@ export function KokurikulerPage({
   return (
     <div className="space-y-5 w-full">
       {/* Panduan Acuan Kemendikdasmen 2025/2026 */}
-      <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 flex items-start gap-3 text-xs text-teal-950">
+      <div className="rounded bg-teal-50 border border-teal-200 px-4 py-3 flex items-start gap-3 text-xs text-teal-950">
         <Info className="w-4 h-4 text-wan-tealDeep mt-0.5 shrink-0" />
         <div>
           <strong>Kokurikuler SD — Panduan BSKAP Kemendikdasmen 2025/2026:</strong> Berfokus pada{" "}
@@ -520,12 +520,12 @@ export function KokurikulerPage({
       </div>
 
       {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
           {err}
         </div>
       )}
@@ -533,7 +533,7 @@ export function KokurikulerPage({
       {/* Buat Kegiatan Kokurikuler Baru */}
       <form
         onSubmit={handleCreateProject}
-        className="bg-white rounded-xl border border-wan-line p-5 space-y-4 text-xs shadow-sm"
+        className="bg-white rounded border border-wan-line p-5 space-y-4 text-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display font-bold text-sm text-wan-ink flex items-center gap-2">
@@ -548,7 +548,7 @@ export function KokurikulerPage({
             <select
               value={activityForm}
               onChange={(e) => setActivityForm(e.target.value)}
-              className="w-full h-10 rounded-lg border border-wan-line px-3 bg-white"
+              className="w-full h-10 rounded border border-wan-line px-3 bg-white"
             >
               {KOKURIKULER_FORMS.map((f) => (
                 <option key={f} value={f}>
@@ -562,7 +562,7 @@ export function KokurikulerPage({
             <select
               value={theme}
               onChange={(e) => setTheme(e.target.value)}
-              className="w-full h-10 rounded-lg border border-wan-line px-3 bg-white"
+              className="w-full h-10 rounded border border-wan-line px-3 bg-white"
             >
               {KOKURIKULER_THEMES.map((t) => (
                 <option key={t} value={t}>
@@ -578,12 +578,12 @@ export function KokurikulerPage({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Mis: Kebun Sekolah (Cabai & Ubi)"
-                className="flex-1 h-10 rounded-lg border border-wan-line px-3"
+                className="flex-1 h-10 rounded border border-wan-line px-3"
                 required
               />
               <button
                 type="submit"
-                className="h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 font-bold shrink-0"
+                className="h-10 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 font-bold shrink-0"
               >
                 + Buat
               </button>
@@ -601,7 +601,7 @@ export function KokurikulerPage({
               return (
                 <label
                   key={d.id}
-                  className={`flex items-start gap-2 rounded-lg border p-2.5 cursor-pointer transition-colors ${
+                  className={`flex items-start gap-2 rounded border p-2.5 cursor-pointer transition-colors ${
                     checked
                       ? "bg-teal-50 border-wan-tealDeep text-wan-ink"
                       : "bg-wan-mist/30 border-wan-line text-wan-slate hover:bg-wan-mist"
@@ -638,13 +638,13 @@ export function KokurikulerPage({
           description="Buat minimal 1 kegiatan kokurikuler pada formulir di atas (misalnya Kebun Sekolah, Pemilahan Sampah, atau 7 Kebiasaan Anak Indonesia Hebat) untuk menilai dimensi profil lulusan siswa."
         />
       ) : (
-        <div className="bg-white rounded-xl border border-wan-line p-5 space-y-4 shadow-sm">
+        <div className="bg-white rounded border border-wan-line p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <select
                 value={selectedProj}
                 onChange={(e) => setSelectedProj(e.target.value)}
-                className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold min-w-[260px]"
+                className="h-9 rounded border border-wan-line bg-white px-3 text-xs font-semibold min-w-[260px]"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -656,7 +656,7 @@ export function KokurikulerPage({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteProj(activeProject)}
-                  className="h-9 inline-flex items-center gap-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold"
+                  className="h-9 inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Hapus Kegiatan
                 </button>
@@ -667,14 +667,14 @@ export function KokurikulerPage({
               type="button"
               disabled={saving || rows.length === 0}
               onClick={handleSaveScores}
-              className="h-9 rounded-lg bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 text-xs font-bold disabled:opacity-50"
+              className="h-9 rounded bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 text-xs font-bold disabled:opacity-50"
             >
               {saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}
             </button>
           </div>
 
           {activeProject && (
-            <div className="rounded-lg bg-wan-mist/60 border border-wan-line px-4 py-2.5 text-xs flex flex-wrap gap-4">
+            <div className="rounded bg-wan-mist/60 border border-wan-line px-4 py-2.5 text-xs flex flex-wrap gap-4">
               <span>
                 Bentuk: <strong>{activeProject.activity_form || "-"}</strong>
               </span>
@@ -697,7 +697,7 @@ export function KokurikulerPage({
               onNavigate={onNavigate}
             />
           ) : (
-            <div className="overflow-x-auto border border-wan-line rounded-xl">
+            <div className="overflow-x-auto border border-wan-line rounded">
               <table className="w-full text-xs">
                 <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
                   <tr>
@@ -727,7 +727,7 @@ export function KokurikulerPage({
                               )
                             );
                           }}
-                          className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white font-medium"
+                          className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium"
                         >
                           <option value="MB">MB — Mulai Berkembang</option>
                           <option value="BSH">BSH — Berkembang Sesuai Harapan</option>
@@ -745,7 +745,7 @@ export function KokurikulerPage({
                               )
                             )
                           }
-                          className="w-full h-9 rounded-lg border border-wan-line px-2.5"
+                          className="w-full h-9 rounded border border-wan-line px-2.5"
                         />
                       </td>
                     </tr>
@@ -881,12 +881,12 @@ export function EkstrakurikulerPage({
   return (
     <div className="space-y-5 w-full">
       {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
           {err}
         </div>
       )}
@@ -904,7 +904,7 @@ export function EkstrakurikulerPage({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <form
               onSubmit={handleAddMasterEkskul}
-              className="bg-white rounded-xl border border-wan-line p-5 space-y-3 shadow-sm"
+              className="bg-white rounded border border-wan-line p-5 space-y-3"
             >
               <h3 className="font-display font-bold text-sm text-wan-ink">
                 Master Ekstrakurikuler
@@ -914,11 +914,11 @@ export function EkstrakurikulerPage({
                   value={newEksName}
                   onChange={(e) => setNewEksName(e.target.value)}
                   placeholder="Mis: Tari / Pencak Silat"
-                  className="flex-1 h-10 rounded-lg border border-wan-line px-3 text-xs"
+                  className="flex-1 h-10 rounded border border-wan-line px-3 text-xs"
                 />
                 <button
                   type="submit"
-                  className="h-10 rounded-lg bg-wan-ink text-wan-teal px-3 font-semibold"
+                  className="h-10 rounded bg-wan-ink text-wan-teal px-3 font-semibold"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -937,7 +937,7 @@ export function EkstrakurikulerPage({
 
             <form
               onSubmit={handleSaveScore}
-              className="lg:col-span-2 bg-white rounded-xl border border-wan-line p-5 space-y-3 text-xs shadow-sm"
+              className="lg:col-span-2 bg-white rounded border border-wan-line p-5 space-y-3 text-xs"
             >
               <h3 className="font-display font-bold text-sm text-wan-ink">
                 Input Nilai Ekstrakurikuler ({activeClass.name})
@@ -946,7 +946,7 @@ export function EkstrakurikulerPage({
                 <select
                   value={stuEnrId}
                   onChange={(e) => setStuEnrId(e.target.value)}
-                  className="h-10 rounded-lg border border-wan-line px-3 bg-white"
+                  className="h-10 rounded border border-wan-line px-3 bg-white"
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.enrollment_id ?? ""}>
@@ -957,7 +957,7 @@ export function EkstrakurikulerPage({
                 <select
                   value={eksId}
                   onChange={(e) => setEksId(e.target.value)}
-                  className="h-10 rounded-lg border border-wan-line px-3 bg-white"
+                  className="h-10 rounded border border-wan-line px-3 bg-white"
                 >
                   {ekskuls.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -968,7 +968,7 @@ export function EkstrakurikulerPage({
                 <select
                   value={predicate}
                   onChange={(e) => setPredicate(e.target.value)}
-                  className="h-10 rounded-lg border border-wan-line px-3 bg-white"
+                  className="h-10 rounded border border-wan-line px-3 bg-white"
                 >
                   <option>Sangat Baik</option>
                   <option>Baik</option>
@@ -981,11 +981,11 @@ export function EkstrakurikulerPage({
                   value={desc}
                   onChange={(e) => setDesc(e.target.value)}
                   placeholder="Keterangan keaktifan siswa dalam ekstrakurikuler..."
-                  className="flex-1 h-10 rounded-lg border border-wan-line px-3"
+                  className="flex-1 h-10 rounded border border-wan-line px-3"
                 />
                 <button
                   type="submit"
-                  className="h-10 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 font-bold"
+                  className="h-10 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-5 font-bold"
                 >
                   Simpan Nilai Ekskul
                 </button>
@@ -993,7 +993,7 @@ export function EkstrakurikulerPage({
             </form>
           </div>
 
-          <div className="bg-white rounded-xl border border-wan-line overflow-hidden shadow-sm">
+          <div className="bg-white rounded border border-wan-line overflow-hidden">
             {rows.length === 0 ? (
               <div className="p-6">
                 <EmptyStateBanner
@@ -1029,7 +1029,7 @@ export function EkstrakurikulerPage({
                           <button
                             type="button"
                             onClick={() => setConfirmDelete(r)}
-                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
+                            className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600"
                             title="Hapus nilai ekskul"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1115,7 +1115,7 @@ export function KehadiranNotesPage({
 
   return (
     <div className="space-y-4 w-full">
-      <div className="bg-white rounded-xl border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-display font-bold text-sm text-wan-ink">
             Kehadiran &amp; Catatan Wali Kelas — {activeClass.name}
@@ -1129,19 +1129,19 @@ export function KehadiranNotesPage({
           type="button"
           disabled={saving || rows.length === 0}
           onClick={handleSave}
-          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
+          className="h-9 inline-flex items-center gap-1.5 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 text-xs font-bold disabled:opacity-50"
         >
           <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}
         </button>
       </div>
 
       {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
+        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
           {msg}
         </div>
       )}
       {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
+        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
           {err}
         </div>
       )}
@@ -1155,7 +1155,7 @@ export function KehadiranNotesPage({
           onNavigate={onNavigate}
         />
       ) : (
-        <div className="bg-white rounded-xl border border-wan-line overflow-x-auto shadow-sm">
+        <div className="bg-white rounded border border-wan-line overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
               <tr>
@@ -1186,7 +1186,7 @@ export function KehadiranNotesPage({
                             )
                           )
                         }
-                        className="w-16 h-9 rounded-lg border border-wan-line px-2 text-center font-mono"
+                        className="w-16 h-9 rounded border border-wan-line px-2 text-center font-mono"
                       />
                     </td>
                   ))}
@@ -1201,7 +1201,7 @@ export function KehadiranNotesPage({
                           )
                         )
                       }
-                      className="w-full h-9 rounded-lg border border-wan-line px-2.5"
+                      className="w-full h-9 rounded border border-wan-line px-2.5"
                     />
                   </td>
                   <td className="px-3 py-2.5">
@@ -1216,7 +1216,7 @@ export function KehadiranNotesPage({
                           )
                         )
                       }
-                      className="w-full h-9 rounded-lg border border-wan-line px-2 bg-white"
+                      className="w-full h-9 rounded border border-wan-line px-2 bg-white"
                     >
                       <option value="">-- Semester 1 / Belum --</option>
                       <option value="NAIK_KELAS">Naik Kelas</option>
