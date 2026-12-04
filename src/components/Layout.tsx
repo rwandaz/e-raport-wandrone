@@ -85,7 +85,6 @@ const TEACHER_MENU_GROUPS: {
         id: "erapor_export",
         label: "E-Raport SD Dapodik",
         icon: FileUp,
-        badge: "RESMI",
       },
     ],
   },
