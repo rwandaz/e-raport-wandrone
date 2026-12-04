@@ -26,14 +26,11 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: "desktop-app/package-lock.json"
 
       - name: Install dependencies
-        working-directory: desktop-app
         run: npm ci
 
       - name: Build web bundle
-        working-directory: desktop-app
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
@@ -42,7 +39,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: desktop-app/dist
+          path: dist
 
   deploy:
     environment:

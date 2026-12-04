@@ -1,7 +1,6 @@
 # Dependencies & build artifacts
 node_modules/
-desktop-app/dist/
-desktop-app/src-tauri/target/
+dist/
 *.tsbuildinfo
 
 # Local databases & runtime files

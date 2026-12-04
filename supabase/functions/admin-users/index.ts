@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
     if (action === "list") {
       const { data: users, error } = await admin
         .from("users")
-        .select("id, email, phone, full_name, role, is_active, last_login_at, created_at")
+        .select("id, email, username, phone, full_name, role, is_active, last_login_at, created_at")
         .order("created_at", { ascending: false });
       if (error) return jsonResponse({ error: error.message }, 400);
 
