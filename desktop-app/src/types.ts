@@ -5,6 +5,7 @@ export type PageId =
   | "students"
   | "subjects"
   | "cp_tp"
+  | "tp_tersimpan"
   | "input_nilai"
   | "kokurikuler"
   | "ekstrakurikuler"
@@ -13,7 +14,8 @@ export type PageId =
   | "rapor_semester"
   | "buku_induk"
   | "rekap_nilai"
-  | "backup_lokal";
+  | "backup_lokal"
+  | "admin_users";
 
 export type PeriodType = "TENGAH_SEMESTER" | "AKHIR_SEMESTER";
 
@@ -409,4 +411,17 @@ export interface ExcelImportResult {
   success_rows: number;
   failed_rows: number;
   errors: string[];
+}
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  phone?: string | null;
+  full_name: string;
+  role: "super_admin" | "user";
+  is_active: boolean;
+  school_name: string;
+  education_level_code: string;
+  last_login_at?: string | null;
+  created_at: string;
 }

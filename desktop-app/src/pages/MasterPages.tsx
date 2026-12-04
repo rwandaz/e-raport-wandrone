@@ -8,6 +8,7 @@ import type {
   ClassGroup,
   EducationLevel,
   GradeLevel,
+  PageId,
   School,
   StaffMember,
   Student,
@@ -602,17 +603,17 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
 export function CpTpPage({
   academicYearId,
   onRefresh,
+  onNavigate,
 }: {
   academicYearId: string;
   onRefresh: () => void;
+  onNavigate?: (page: PageId) => void;
 }) {
   const [cps, setCps] = useState<CapaianPembelajaran[]>([]);
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
 
-  const [filterSubjectId, setFilterSubjectId] = useState("");
-  const [filterGradeId, setFilterGradeId] = useState<number>(0);
   const [showManualForm, setShowManualForm] = useState(false);
 
   const [subjectId, setSubjectId] = useState("");
@@ -659,12 +660,6 @@ export function CpTpPage({
     onRefresh();
   }
 
-  const filteredTps = tps.filter((tp) => {
-    if (filterSubjectId && tp.subject_id !== filterSubjectId) return false;
-    if (filterGradeId !== 0 && tp.grade_level_id !== filterGradeId) return false;
-    return true;
-  });
-
   return (
     <div className="space-y-6 max-w-6xl">
       <TpGeneratorPanel
@@ -678,92 +673,24 @@ export function CpTpPage({
         }}
       />
 
-      <div className="bg-white rounded-lg border border-wan-line overflow-hidden shadow-sm">
-        <div className="px-5 py-3.5 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display font-bold text-base text-wan-ink">
-              Daftar Tujuan Pembelajaran (TP) Tersimpan ({filteredTps.length})
-            </h3>
-            <p className="text-xs text-wan-slate">
-              Semua TP di bawah ini otomatis muncul di halaman Input Nilai untuk deskripsi rapor.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <select
-              value={filterSubjectId}
-              onChange={(e) => setFilterSubjectId(e.target.value)}
-              className="rounded-md border border-wan-line bg-white px-2.5 py-1.5"
-            >
-              <option value="">Semua Mapel</option>
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filterGradeId}
-              onChange={(e) => setFilterGradeId(Number(e.target.value))}
-              className="rounded-md border border-wan-line bg-white px-2.5 py-1.5"
-            >
-              <option value={0}>Semua Kelas</option>
-              {grades.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.label}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="bg-white rounded-lg border border-wan-line px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-display font-bold text-base text-wan-ink">
+            Sudah punya {tps.length} Tujuan Pembelajaran tersimpan
+          </h3>
+          <p className="text-xs text-wan-slate">
+            Buka halaman <strong>TP Tersimpan</strong> untuk meninjau, menyaring, mengedit, atau menghapus TP yang sudah dibuat.
+          </p>
         </div>
-        <table className="w-full text-sm">
-          <thead className="bg-wan-mist/50 text-xs text-wan-slate border-b border-wan-line">
-            <tr>
-              <th className="px-4 py-3 text-left">Kode TP</th>
-              <th className="px-4 py-3 text-left">Mapel &amp; Kelas</th>
-              <th className="px-4 py-3 text-left">Semester</th>
-              <th className="px-4 py-3 text-left">Deskripsi TP</th>
-              <th className="px-4 py-3 text-right">Hapus</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-wan-line">
-            {filteredTps.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-xs text-wan-slate">
-                  Belum ada Tujuan Pembelajaran. Ikuti <strong>4 Langkah Mudah</strong> di atas untuk membuat TP otomatis.
-                </td>
-              </tr>
-            ) : (
-              filteredTps.map((tp) => (
-                <tr key={tp.id} className="hover:bg-wan-mist/30">
-                  <td className="px-4 py-2.5 font-mono text-xs font-semibold text-wan-ink">
-                    {tp.tp_code}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs">
-                    {tp.subject_name} · {tp.grade_label}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs">Sem {tp.target_semester}</td>
-                  <td className="px-4 py-2.5 text-xs leading-relaxed text-wan-ink">
-                    {tp.description}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      onClick={() =>
-                        api.deleteTujuanPembelajaran(tp.id).then(() => {
-                          load();
-                          onRefresh();
-                        })
-                      }
-                      className="text-rose-500 hover:text-rose-700"
-                      title="Hapus TP"
-                    >
-                      <Trash2 className="w-4 h-4 inline" />
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={() => onNavigate("tp_tersimpan")}
+            className="rounded-md bg-wan-ink hover:bg-slate-800 text-wan-teal px-4 py-2 text-xs font-semibold transition-colors"
+          >
+            Review TP Tersimpan ({tps.length})
+          </button>
+        )}
       </div>
 
       <div className="bg-white rounded-lg border border-wan-line overflow-hidden">

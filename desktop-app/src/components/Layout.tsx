@@ -9,10 +9,14 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  ListChecks,
+  LogOut,
   School as SchoolIcon,
+  Shield,
   Sparkles,
   Users,
 } from "lucide-react";
+import { isTauriRuntime } from "../api/supabaseClient";
 import type { AcademicYear, PageId, PeriodType, UserSession } from "../types";
 
 interface LayoutProps {
@@ -24,6 +28,7 @@ interface LayoutProps {
   onChangeYear: (id: string) => void;
   periodType: PeriodType;
   onChangePeriod: (p: PeriodType) => void;
+  onLogout?: () => void;
   children: ReactNode;
 }
 
@@ -42,7 +47,8 @@ const NAV_GROUPS: {
       { id: "academic_years", label: "Tahun Ajaran", icon: CalendarDays },
       { id: "students", label: "Siswa & Rombel", icon: Users },
       { id: "subjects", label: "Mata Pelajaran", icon: BookOpen },
-      { id: "cp_tp", label: "CP & TP Generator", icon: FileText },
+      { id: "cp_tp", label: "TP Generator", icon: FileText },
+      { id: "tp_tersimpan", label: "TP Tersimpan", icon: ListChecks },
     ],
   },
   {
@@ -75,7 +81,8 @@ const PAGE_TITLES: Record<PageId, string> = {
   academic_years: "Tahun Ajaran & Kunci Rapor",
   students: "Data Siswa, Guru & Rombel",
   subjects: "Mata Pelajaran",
-  cp_tp: "Capaian Pembelajaran & TP Generator",
+  cp_tp: "TP Generator",
+  tp_tersimpan: "TP Tersimpan",
   input_nilai: "Input Nilai Intrakurikuler",
   kokurikuler: "Kokurikuler / Projek P5",
   ekstrakurikuler: "Ekstrakurikuler",
@@ -85,6 +92,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   buku_induk: "Buku Induk Siswa",
   rekap_nilai: "Rekap Nilai Kelas",
   backup_lokal: "Backup Database & Log Aktivitas Lokal",
+  admin_users: "Admin — Manajemen Akun Pengguna",
 };
 
 export function Layout({
@@ -96,8 +104,22 @@ export function Layout({
   onChangeYear,
   periodType,
   onChangePeriod,
+  onLogout,
   children,
 }: LayoutProps) {
+  const isWeb = !isTauriRuntime();
+  const navGroups = NAV_GROUPS.map((grp) => {
+    if (grp.group === "SISTEM" && isWeb && session.role === "super_admin") {
+      return {
+        ...grp,
+        items: [
+          ...grp.items,
+          { id: "admin_users" as PageId, label: "Manajemen Akun", icon: Shield },
+        ],
+      };
+    }
+    return grp;
+  });
   return (
     <div className="h-screen overflow-hidden flex bg-wan-mist text-wan-slate font-sans print-root-unlock">
       <aside className="no-print w-64 shrink-0 h-full overflow-hidden bg-wan-ink text-wan-inkDark flex flex-col border-r border-white/10">
@@ -116,7 +138,7 @@ export function Layout({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 sidebar-scroll">
-          {NAV_GROUPS.map((grp) => (
+          {navGroups.map((grp) => (
             <div key={grp.group}>
               <div className="px-3 mb-1.5 font-mono text-[10px] font-semibold tracking-widest text-wan-mutedDark/80">
                 {grp.group}
@@ -187,6 +209,17 @@ export function Layout({
             <div className="text-xs text-wan-ink font-semibold px-2.5 py-1 rounded-md bg-wan-mist border border-wan-line">
               {session.school_name}
             </div>
+
+            {isWeb && onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex items-center gap-1.5 rounded-md border border-wan-line hover:bg-wan-mist px-2.5 py-1.5 text-xs font-medium text-wan-ink"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Keluar</span>
+              </button>
+            )}
           </div>
         </header>
 

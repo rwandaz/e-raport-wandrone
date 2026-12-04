@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { isTauriRuntime } from "./api/supabaseClient";
 import { api } from "./api/tauri";
 import { Layout } from "./components/Layout";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import {
   EkstrakurikulerPage,
@@ -8,6 +10,7 @@ import {
   KehadiranNotesPage,
   KokurikulerP5Page,
 } from "./pages/GradingPages";
+import { LoginPage } from "./pages/LoginPage";
 import {
   AcademicYearsPage,
   CpTpPage,
@@ -17,6 +20,7 @@ import {
 } from "./pages/MasterPages";
 import { BukuIndukPage, RaporViewPage, RekapNilaiPage } from "./pages/ReportPages";
 import { SyncAndBackupPage } from "./pages/SyncAndBackupPage";
+import { TpTersimpanPage } from "./pages/TpTersimpanPage";
 import type {
   AcademicYear,
   DashboardStats,
@@ -75,6 +79,15 @@ export function App() {
     }
   }, [session?.school_id, activeYearId, periodType]);
 
+  async function handleLogout() {
+    await api.logout();
+    setSession(null);
+    setStats(null);
+    setAcademicYears([]);
+    setActiveYearId("");
+    setActivePage("dashboard");
+  }
+
   function handleSelectPage(page: PageId) {
     if (page === "rapor_tengah") setPeriodType("TENGAH_SEMESTER");
     if (page === "rapor_semester") setPeriodType("AKHIR_SEMESTER");
@@ -97,6 +110,9 @@ export function App() {
   }
 
   if (!session) {
+    if (!isTauriRuntime()) {
+      return <LoginPage onLoginSuccess={(s) => setSession(s)} />;
+    }
     return (
       <div className="min-h-screen flex items-center justify-center bg-wan-ink text-wan-inkDark p-6">
         <div className="max-w-md w-full rounded-lg border border-white/15 bg-white/5 p-6 text-center space-y-2">
@@ -119,6 +135,7 @@ export function App() {
       onChangeYear={(id) => setActiveYearId(id)}
       periodType={periodType}
       onChangePeriod={(p) => setPeriodType(p)}
+      onLogout={handleLogout}
     >
       {activePage === "dashboard" && (
         <DashboardPage session={session} stats={stats} onNavigate={handleSelectPage} />
@@ -139,7 +156,18 @@ export function App() {
         <SubjectsPage onRefresh={loadWorkspaceData} />
       )}
       {activePage === "cp_tp" && activeYearId && (
-        <CpTpPage academicYearId={activeYearId} onRefresh={loadWorkspaceData} />
+        <CpTpPage
+          academicYearId={activeYearId}
+          onRefresh={loadWorkspaceData}
+          onNavigate={handleSelectPage}
+        />
+      )}
+      {activePage === "tp_tersimpan" && activeYearId && (
+        <TpTersimpanPage
+          academicYearId={activeYearId}
+          onRefresh={loadWorkspaceData}
+          onNavigate={handleSelectPage}
+        />
       )}
       {activePage === "input_nilai" && activeYearId && (
         <InputNilaiPage
@@ -185,6 +213,9 @@ export function App() {
       )}
       {activePage === "backup_lokal" && (
         <SyncAndBackupPage onRefresh={loadWorkspaceData} />
+      )}
+      {activePage === "admin_users" && session.role === "super_admin" && (
+        <AdminUsersPage />
       )}
     </Layout>
   );

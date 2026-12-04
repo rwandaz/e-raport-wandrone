@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AcademicYear,
+  AdminUserRecord,
   AttendanceAndNoteRow,
   AuditLogItem,
   BukuIndukRecord,
@@ -30,12 +31,46 @@ import type {
   TujuanPembelajaran,
   UserSession,
 } from "../types";
+import { isTauriRuntime } from "./supabaseClient";
+import { webApi } from "./webApi";
 
-export const api = {
+const tauriApi = {
   loginOffline: (identifier: string, password: string) =>
     invoke<UserSession>("login_offline", { identifier, password }),
+  signUpWeb: async (_input: {
+    full_name: string;
+    email?: string;
+    phone?: string;
+    password: string;
+    school_name: string;
+    education_level_code: string;
+  }): Promise<UserSession> => {
+    throw new Error("Pendaftaran mandiri hanya tersedia pada versi Web.");
+  },
   getCurrentSession: () => invoke<UserSession | null>("get_current_session"),
   logout: () => invoke<void>("logout"),
+
+  adminListUsers: async (): Promise<AdminUserRecord[]> => [],
+  adminCreateUser: async (_input: {
+    full_name: string;
+    email?: string;
+    phone?: string;
+    password: string;
+    school_name: string;
+    education_level_code: string;
+    role: "user" | "super_admin";
+  }): Promise<{ id: string; email: string }> => {
+    throw new Error("Halaman Admin hanya tersedia pada versi Web.");
+  },
+  adminUpdateUser: async (_input: {
+    user_id: string;
+    full_name?: string;
+    phone?: string;
+    is_active?: boolean;
+    role?: "user" | "super_admin";
+    new_password?: string;
+  }): Promise<void> => {},
+  adminDeleteUser: async (_userId: string): Promise<void> => {},
 
   getDashboardStats: (academicYearId: string, periodType: PeriodType) =>
     invoke<DashboardStats>("get_dashboard_stats", { academicYearId, periodType }),
@@ -331,3 +366,15 @@ export const api = {
   pushOutboxToSupabase: () => invoke<SyncSummary>("push_outbox_to_supabase"),
   backupSqliteDb: () => invoke<string | null>("backup_sqlite_db"),
 };
+
+export const api = new Proxy(tauriApi, {
+  get(target, prop) {
+    if (!isTauriRuntime()) {
+      if (prop === "loginOffline") return webApi.loginWeb;
+      if (prop in webApi) {
+        return (webApi as Record<string, unknown>)[prop as string];
+      }
+    }
+    return (target as Record<string, unknown>)[prop as string];
+  },
+}) as typeof tauriApi;
