@@ -137,7 +137,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
       title: "Hapus Akun Pengguna Permanen",
       message: `Hapus akun "${u.full_name}" (${u.username || u.email}) secara permanen?`,
       details: [
-        "Akun login serta seluruh ruang data sekolah milik guru ini (tahun ajaran, siswa, mata pelajaran, TP, nilai sumatif, kokurikuler, ekskul, absensi, dan rapor) akan terhapus permanen.",
+        "Akun login serta seluruh ruang data sekolah milik guru ini (tahun ajaran, siswa, mata pelajaran, TP, nilai sumatif, kokurikuler, ekstrakurikuler, absensi, dan rapor) akan terhapus permanen.",
         "Tindakan ini tidak dapat dipulihkan kembali.",
       ],
       confirmLabel: "Ya, Hapus Permanen",

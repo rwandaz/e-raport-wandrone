@@ -193,7 +193,7 @@ export function InputNilaiPage({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="h-9 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-3 text-xs font-bold text-sky-900">
             {activeClass.name} ({activeClass.grade_label})
-            {activeYear ? ` · Sem ${activeYear.semester}` : ""}
+            {activeYear ? ` · Semester ${activeYear.semester}` : ""}
           </span>
           <select
             value={subjectId}
@@ -214,7 +214,7 @@ export function InputNilaiPage({
                 onChange={(e) => setShowAllSemTps(e.target.checked)}
                 className="rounded border-slate-300"
               />
-              <span>Tampilkan juga {otherSemTpCount} TP Sem lain</span>
+              <span>Tampilkan juga {otherSemTpCount} TP Semester lain</span>
             </label>
           )}
         </div>
@@ -285,10 +285,10 @@ export function InputNilaiPage({
           tone="info"
           title={
             tps.length === 0
-              ? "Belum Ada Tujuan Pembelajaran (TP) untuk Mapel & Kelas Ini"
+              ? "Belum Ada Tujuan Pembelajaran (TP) untuk Mata Pelajaran & Kelas Ini"
               : `Belum Ada TP Khusus Semester ${activeYear?.semester ?? ""} (${otherSemTpCount} TP tersedia di semester lain)`
           }
-          description={`Agar kolom Deskripsi Capaian otomatis terisi sesuai kompetensi, buat TP untuk ${subjects.find((s) => s.id === subjectId)?.name ?? "mapel ini"} (${activeClass.grade_label}) atau centang "Tampilkan juga TP Sem lain".`}
+          description={`Agar kolom Deskripsi Capaian otomatis terisi sesuai kompetensi, buat TP untuk ${subjects.find((s) => s.id === subjectId)?.name ?? "mata pelajaran ini"} (${activeClass.grade_label}) atau centang "Tampilkan juga TP Semester lain".`}
           actionLabel="Kelola TP Sekarang"
           targetPage="cp_tp"
           onNavigate={onNavigate}
@@ -781,7 +781,7 @@ export function KokurikulerPage({
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Mis: Kebun Sekolah (Cabai & Ubi)"
+                placeholder="Misalnya: Kebun Sekolah (Cabai & Ubi)"
                 className="flex-1 h-10 rounded border border-wan-line px-3"
                 required
               />
@@ -1072,7 +1072,7 @@ export function EkstrakurikulerPage({
     setDeleting(true);
     try {
       await api.deleteStudentExtracurricular(confirmDelete.id);
-      setMsg(`Nilai ekskul ${confirmDelete.student_name} berhasil dihapus.`);
+      setMsg(`Nilai ekstrakurikuler ${confirmDelete.student_name} berhasil dihapus.`);
       setConfirmDelete(null);
       await loadAll();
       onRefresh();
@@ -1123,7 +1123,7 @@ export function EkstrakurikulerPage({
       {students.length > 0 && (
         <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-[#0F766E] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">
-            Sudah Memiliki Nilai Ekskul: {uniqueEkskulStudents}/{students.length} Siswa ({rows.length} entri)
+            Sudah Memiliki Nilai Ekstrakurikuler: {uniqueEkskulStudents}/{students.length} Siswa ({rows.length} entri)
           </span>
           {students.length > uniqueEkskulStudents && (
             <span className="font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-md">
@@ -1155,7 +1155,7 @@ export function EkstrakurikulerPage({
                 <input
                   value={newEksName}
                   onChange={(e) => setNewEksName(e.target.value)}
-                  placeholder="Mis: Tari / Pencak Silat"
+                  placeholder="Misalnya: Tari / Pencak Silat"
                   className="flex-1 h-9 rounded-lg border border-wan-line px-3 text-xs"
                 />
                 <button
@@ -1230,7 +1230,7 @@ export function EkstrakurikulerPage({
                   disabled={isLocked}
                   className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  Simpan Nilai Ekskul
+                  Simpan Nilai Ekstrakurikuler
                 </button>
               </div>
             </form>
@@ -1275,7 +1275,7 @@ export function EkstrakurikulerPage({
                             disabled={isLocked}
                             onClick={() => setConfirmDelete(r)}
                             className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                            title="Hapus nilai ekskul"
+                            title="Hapus nilai ekstrakurikuler"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

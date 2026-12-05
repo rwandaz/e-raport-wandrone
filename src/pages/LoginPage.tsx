@@ -95,7 +95,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               <span>Terpadu &amp; Praktis dalam Satu Alur</span>
             </div>
             <ul className="space-y-1.5 list-disc list-inside text-[#E8EEF4]">
-              <li>Kelas 1–6 dan Fase A–C otomatis menyesuaikan rombel Anda</li>
+              <li>Kelas 1–6 dan Fase A–C otomatis menyesuaikan rombongan belajar Anda</li>
               <li>Penyusunan TP dari katalog CP resmi dengan kalimat rapi</li>
               <li>Ekspor Excel &amp; ZIP siap unggah ke E-Raport SD Dapodik</li>
               <li>Cetak rapor A4 yang terstruktur dan siap ditandatangani</li>
@@ -259,7 +259,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       type="text"
                       value={className}
                       onChange={(e) => setClassName(e.target.value)}
-                      placeholder="Mis: 4A"
+                      placeholder="Misalnya: 4A"
                       className="w-full h-9 rounded border border-wan-line px-2.5 text-xs focus:border-teal-600 focus:outline-none"
                       required
                     />

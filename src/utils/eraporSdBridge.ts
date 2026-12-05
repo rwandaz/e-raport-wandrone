@@ -731,7 +731,7 @@ export async function previewAndInjectEraporEkskul(params: {
   const k3 = cellText(ws.getCell("K3").value).toUpperCase();
   if (!c3.includes("ekstra") || !k3.includes("EKSKUL")) {
     throw new Error(
-      "File yang diunggah bukan template Format Nilai Ekskul e-Rapor SD (f_nilai_ekskulwalas_*.xlsx)."
+      "File yang diunggah bukan template Format Nilai Ekstrakurikuler e-Rapor SD (f_nilai_ekskulwalas_*.xlsx)."
     );
   }
 

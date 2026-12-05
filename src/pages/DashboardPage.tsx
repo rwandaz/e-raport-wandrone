@@ -141,7 +141,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
         <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-4">
           <div className="text-xs font-semibold text-[#3A4657]">Mata Pelajaran Aktif</div>
           <div className="font-display font-bold text-xl text-[#0A0E16] mt-1">
-            {stats.subject_count} Mapel
+            {stats.subject_count} Mata Pelajaran
           </div>
           <div className="text-[11px] font-medium text-[#0F766E] mt-0.5">Kurikulum Merdeka SD</div>
         </div>

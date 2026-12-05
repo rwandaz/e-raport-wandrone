@@ -12,7 +12,7 @@ export const PAGE_HELP_GUIDES: Record<
 > = {
   dashboard: {
     title: "Panduan Dashboard Rapor Guru SD",
-    summary: "Pantau progres kelengkapan data kelas, nilai, kokurikuler, ekskul, hingga arsip rapor semester dalam satu layar.",
+    summary: "Pantau progres kelengkapan data kelas, nilai, kokurikuler, ekstrakurikuler, hingga arsip rapor semester dalam satu layar.",
     steps: [
       "Pastikan Profil Guru & Kelas serta Data Siswa sudah terisi pada kartu ringkasan.",
       "Ikuti daftar Panduan Alur Penyusunan Rapor dari nomor 1 sampai 5 secara berurutan.",
@@ -50,15 +50,15 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan Mata Pelajaran",
     summary: "Atur daftar mata pelajaran yang diajarkan di kelas Anda lengkap dengan kode Dapodik.",
     steps: [
-      "Gunakan panel Template Mata Pelajaran SD di samping kanan untuk menambahkan mapel umum/projek dalam 1 klik (template otomatis hilang bila mapel sudah ada).",
-      "Atau ketik Kode, Kode Dapodik (opsional), Nama Mapel, dan Kelompok pada form di sebelah kiri.",
+      "Gunakan panel Template Mata Pelajaran SD di samping kanan untuk menambahkan mata pelajaran umum/projek dalam 1 klik (template otomatis hilang bila mata pelajaran sudah ada).",
+      "Atau ketik Kode, Kode Dapodik (opsional), Nama Mata Pelajaran, dan Kelompok pada form di sebelah kiri.",
     ],
   },
   cp_tp: {
     title: "Panduan CP & TP (Satu Arah)",
     summary: "Susun Tujuan Pembelajaran (TP) dari Capaian Pembelajaran resmi maupun CP mandiri, maksimal 100 karakter agar kompatibel dengan e-Rapor SD.",
     steps: [
-      "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator progres mapel mana yang sudah/belum memiliki TP.",
+      "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator progres mata pelajaran mana yang sudah/belum memiliki TP.",
       "Masuk ke tab 'Susun TP dari CP' (atau jelajahi terlebih dahulu di 'Eksplorasi Katalog CP'), pilih/buat CP lalu klik Buat Draf TP dan Simpan.",
       "Klik baris TP di 'Daftar TP Tersimpan' untuk melihat rumusan TP beserta CP asalnya, atau klik Lanjut Input Nilai.",
     ],
@@ -87,7 +87,7 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Kelola master kegiatan ekstrakurikuler sekolah dan catat predikat keaktifan siswa.",
     steps: [
       "Tambahkan nama ekstrakurikuler jika belum ada pada panel Master Ekstrakurikuler.",
-      "Pilih Nama Siswa, Ekstrakurikuler, Predikat, dan Keterangan lalu klik Simpan Nilai Ekskul.",
+      "Pilih Nama Siswa, Ekstrakurikuler, Predikat, dan Keterangan lalu klik Simpan Nilai Ekstrakurikuler.",
     ],
   },
   kehadiran: {
@@ -110,7 +110,7 @@ export const PAGE_HELP_GUIDES: Record<
   },
   rekap_nilai: {
     title: "Panduan Rekapitulasi Nilai Kelas (Leger)",
-    summary: "Lihat perbandingan nilai seluruh mapel, rata-rata kelas, dan peringkat otomatis siswa.",
+    summary: "Lihat perbandingan nilai seluruh mata pelajaran, rata-rata kelas, dan peringkat otomatis siswa.",
     steps: [
       "Siswa yang belum memiliki nilai sama sekali ditandai '-' dan belum masuk peringkat.",
       "Klik Unduh Excel Leger untuk menyimpan rekap bergaris rapi, atau Cetak Leger.",
@@ -129,7 +129,7 @@ export const PAGE_HELP_GUIDES: Record<
     steps: [
       "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",
       "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai e-Rapor SD, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
-      "Bagian 3 (Ekskul) & Bagian 4 (Absensi/Catatan): Gunakan pola yang sama untuk ekskul serta tombol Salin 1-klik untuk absensi/catatan walas.",
+      "Bagian 3 (Ekstrakurikuler) & Bagian 4 (Absensi/Catatan): Gunakan pola yang sama untuk ekstrakurikuler serta tombol Salin 1-klik untuk absensi/catatan wali kelas.",
     ],
   },
   admin_users: {

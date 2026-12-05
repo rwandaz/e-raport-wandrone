@@ -156,7 +156,7 @@ export function RaporViewPage({
         <div className="no-print rounded-lg bg-amber-50 border border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center gap-2 font-medium">
           <Lock className="w-4 h-4 text-amber-700 shrink-0" />
           <span>
-            Semester {activeYear.year_label} Sem {activeYear.semester} berstatus <strong>Terkunci</strong>. Anda tetap bisa mencetak PDF atau mengarsipkan snapshot rapor resmi.
+            Tahun Ajaran {activeYear.year_label} Semester {activeYear.semester} berstatus <strong>Terkunci</strong>. Anda tetap bisa mencetak PDF atau mengarsipkan snapshot rapor resmi.
           </span>
         </div>
       )}

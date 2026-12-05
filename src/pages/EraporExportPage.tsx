@@ -321,7 +321,7 @@ export function EraporExportPage({
         setNilaiSubjectId(loadedList[0].matchedSubjectId);
       }
       setMsg(
-        `${loadedList.length} template nilai f_nilai_*.xlsx terbaca dan otomatis dicocokkan dengan nilai mapel.`
+        `${loadedList.length} template nilai f_nilai_*.xlsx terbaca dan otomatis dicocokkan dengan nilai mata pelajaran.`
       );
     } catch (er) {
       setErr(er instanceof Error ? er.message : String(er));
@@ -489,7 +489,7 @@ export function EraporExportPage({
       setEkskulBuf(buf);
       setEkskulFileName(file.name);
       setMatchedEkskulRows(res.rows);
-      setMsg(`Template ekskul "${file.name}" terbaca (${res.rows.length} baris).`);
+      setMsg(`Template ekstrakurikuler "${file.name}" terbaca (${res.rows.length} baris).`);
     } catch (er) {
       setErr(er instanceof Error ? er.message : String(er));
     }
@@ -552,7 +552,7 @@ export function EraporExportPage({
     try {
       const entries = await buildEkskulZipEntries();
       if (entries.length === 0) {
-        setErr("Belum ada data ekstrakurikuler atau template ekskul untuk diunduh.");
+        setErr("Belum ada data ekstrakurikuler atau template ekstrakurikuler untuk diunduh.");
         return;
       }
       const zipName = `Ekskul_ERapor_SD_${classSlug}.zip`;
@@ -734,7 +734,7 @@ export function EraporExportPage({
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles className="w-4 h-4 text-blue-700 shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
-              1. Tujuan Pembelajaran per Mapel (f_tp_*.xlsx)
+              1. Tujuan Pembelajaran per Mata Pelajaran (f_tp_*.xlsx)
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
@@ -748,7 +748,7 @@ export function EraporExportPage({
               ) : (
                 <AlertTriangle className="w-3 h-3" />
               )}
-              {readyTpSubjectsCount}/{subjects.length} Mapel Siap Unduh
+              {readyTpSubjectsCount}/{subjects.length} Mata Pelajaran Siap Unduh
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -784,7 +784,7 @@ export function EraporExportPage({
             <div className="rounded-lg border border-blue-200 bg-blue-100 px-3.5 py-2 text-[11px] text-blue-950 leading-relaxed flex flex-wrap items-center justify-between gap-2">
               <span>
                 <strong>Tujuan Upload:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport SD Dapodik{" "}
-                {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mapel Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli dari e-Rapor sebelum unduh.
+                {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mata Pelajaran Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli dari e-Rapor sebelum unduh.
               </span>
               {activeYear && (
                 <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none bg-white border border-blue-200 rounded px-2 py-1">
@@ -794,14 +794,14 @@ export function EraporExportPage({
                     onChange={(e) => setShowAllSemTps(e.target.checked)}
                     className="rounded border-slate-300"
                   />
-                  <span>Sertakan TP Sem lain</span>
+                  <span>Sertakan TP Semester lain</span>
                 </label>
               )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-600">
                 Klik <strong>Download f_tp.xlsx</strong> untuk mengunduh satuan, atau klik{" "}
-                <strong>Download TP (.zip)</strong> di atas untuk mengunduh semua mapel sekaligus.
+                <strong>Download TP (.zip)</strong> di atas untuk mengunduh semua mata pelajaran sekaligus.
               </span>
               <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 px-3 font-semibold cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
@@ -929,7 +929,7 @@ export function EraporExportPage({
                                     <thead className="bg-slate-100 text-slate-800 border-b border-slate-300">
                                       <tr>
                                         <th className="px-2.5 py-1.5 text-left w-10">No</th>
-                                        <th className="px-2.5 py-1.5 text-center w-14">Sem</th>
+                                        <th className="px-2.5 py-1.5 text-center w-14">Semester</th>
                                         <th className="px-2.5 py-1.5 text-left">
                                           Teks TP (Otomatis ≤ 100 Karakter)
                                         </th>
@@ -1243,7 +1243,7 @@ export function EraporExportPage({
               3. Format Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx)
             </span>
             <span className="rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 text-[11px] font-bold">
-              {ekskulRows.length} Data Ekskul Tersimpan
+              {ekskulRows.length} Data Ekstrakurikuler Tersimpan
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1254,7 +1254,7 @@ export function EraporExportPage({
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5" />
-              <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Download Ekskul (.zip)"}</span>
+              <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Download Ekstrakurikuler (.zip)"}</span>
             </button>
             <button
               type="button"
@@ -1300,7 +1300,7 @@ export function EraporExportPage({
                     className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 font-bold shadow-xs"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Download File Ekskul (.xlsx)</span>
+                    <span>Download File Ekstrakurikuler (.xlsx)</span>
                   </button>
                 )}
                 <button
@@ -1310,7 +1310,7 @@ export function EraporExportPage({
                   className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Archive className="w-4 h-4" />
-                  <span>Download Ekskul (.zip)</span>
+                  <span>Download Ekstrakurikuler (.zip)</span>
                 </button>
               </div>
             </div>
@@ -1318,13 +1318,13 @@ export function EraporExportPage({
             {!ekskulBuf ? (
               <div className="rounded-lg border border-sky-200 bg-sky-100 px-3.5 py-2.5 text-xs text-sky-900">
                 <strong>Tujuan Upload (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport SD Dapodik
-                untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Download Ekskul (.zip)</strong> untuk
+                untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Download Ekstrakurikuler (.zip)</strong> untuk
                 mengunduh rekap Excel ekskul kelas Anda.
               </div>
             ) : matchedEkskulRows.length === 0 ? (
               <EmptyStateBanner
-                title="Template Ekskul Tidak Memiliki Baris Peserta"
-                description="Pada E-Raport SD Dapodik sekolah Anda, jumlah Ekskul / Peserta Ekskul masih 0. Tambahkan peserta ekskul di e-Rapor terlebih dahulu."
+                title="Template Ekstrakurikuler Tidak Memiliki Baris Peserta"
+                description="Pada E-Raport SD Dapodik sekolah Anda, jumlah Ekstrakurikuler / Peserta Ekstrakurikuler masih 0. Tambahkan peserta ekstrakurikuler di e-Rapor terlebih dahulu."
               />
             ) : (
               <div className="overflow-x-auto border border-slate-300 rounded-lg">
@@ -1333,7 +1333,7 @@ export function EraporExportPage({
                     <tr>
                       <th className="px-3 py-2 text-left w-10">No</th>
                       <th className="px-3 py-2 text-left">Nama Siswa</th>
-                      <th className="px-3 py-2 text-left">Ekskul</th>
+                      <th className="px-3 py-2 text-left">Ekstrakurikuler</th>
                       <th className="px-3 py-2 text-left">Nilai / Predikat</th>
                       <th className="px-3 py-2 text-left">Deskripsi</th>
                     </tr>

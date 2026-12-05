@@ -589,7 +589,7 @@ export const webApi = {
         {
           key: "subjects_tp",
           title: "Atur Mata Pelajaran & Susun Tujuan Pembelajaran (TP)",
-          description: `${subjectCount} mapel aktif, ${tpCount} tujuan pembelajaran`,
+          description: `${subjectCount} mata pelajaran aktif, ${tpCount} tujuan pembelajaran`,
           completed: subjectCount > 0 && tpCount > 0,
           target_page: "cp_tp",
         },
@@ -603,7 +603,7 @@ export const webApi = {
         {
           key: "extras",
           title: "Lengkapi Kokurikuler (8 Dimensi), Ekstrakurikuler & Kehadiran",
-          description: `Kokurikuler: ${p5Filled}/${studentCount}, Ekskul: ${eksFilled}/${studentCount}, Kehadiran: ${hadirFilled}/${studentCount}`,
+          description: `Kokurikuler: ${p5Filled}/${studentCount}, Ekstrakurikuler: ${eksFilled}/${studentCount}, Kehadiran: ${hadirFilled}/${studentCount}`,
           completed: studentCount > 0 && hadirFilled >= studentCount && p5Filled > 0,
           target_page: "kehadiran",
         },
@@ -2839,7 +2839,7 @@ export const webApi = {
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
     wb.creator = "E-RAPORT By WanDrone APP";
-    const ws = wb.addWorksheet("Nilai Mapel", {
+    const ws = wb.addWorksheet("Nilai Mata Pelajaran", {
       views: [{ state: "frozen", ySplit: 4 }],
       pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
     });

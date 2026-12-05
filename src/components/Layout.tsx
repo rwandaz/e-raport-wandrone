@@ -401,7 +401,7 @@ export function Layout({
               >
                 {academicYears.map((y) => (
                   <option key={y.id} value={y.id}>
-                    {y.year_label} - Sem {y.semester}
+                    {y.year_label} - Semester {y.semester}
                     {y.is_active ? " (Aktif)" : ""}
                   </option>
                 ))}

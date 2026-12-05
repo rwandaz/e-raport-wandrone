@@ -43,7 +43,7 @@ export async function buildAttendanceAndNotesExcel(params: {
 }): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Absensi & Catatan Walas");
+  const ws = wb.addWorksheet("Absensi & Catatan Wali Kelas");
 
   ws.addRow([
     `REKAP KEHADIRAN & CATATAN WALI KELAS - ${params.className} (${params.gradeLabel})`,
@@ -120,7 +120,7 @@ export async function buildEkskulRecapExcel(params: {
 }): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Rekap Ekskul");
+  const ws = wb.addWorksheet("Rekap Ekstrakurikuler");
 
   ws.addRow([
     `REKAP NILAI EKSTRAKURIKULER - ${params.className} (${params.gradeLabel})`,
