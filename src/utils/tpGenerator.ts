@@ -78,13 +78,27 @@ export const KKO_TAXONOMY: [string, string][] = [
   ["mempresentasikan", "Keterampilan"],
   ["mengomunikasikan", "Keterampilan"],
   ["mengkomunikasikan", "Keterampilan"],
+  ["berkomunikasi", "Keterampilan"],
   ["merespons", "Keterampilan"],
+  ["merespon", "Keterampilan"],
   ["menjawab", "Keterampilan"],
   ["menanggapi", "Keterampilan"],
   ["menggambar", "Keterampilan"],
   ["memainkan", "Keterampilan"],
   ["menyanyikan", "Keterampilan"],
   ["melafazkan", "Keterampilan"],
+  ["mewujudkan", "Sikap/Karakter"],
+  ["mengamalkan", "Sikap/Karakter"],
+  ["mematuhi", "Sikap/Karakter"],
+  ["berperilaku", "Sikap/Karakter"],
+  ["meniru", "C2 Memahami"],
+  ["menirukan", "C2 Memahami"],
+  ["melanjutkan", "C3 Menerapkan"],
+  ["menunjukan", "C2 Memahami"],
+  ["mengikuti", "C2 Memahami"],
+  ["menampilkan", "Keterampilan"],
+  ["memeragakan", "Keterampilan"],
+  ["mengaplikasikan", "C3 Menerapkan"],
 ];
 
 const KKO_MAP = new Map<string, string>(KKO_TAXONOMY);
@@ -257,6 +271,36 @@ const TRAILING_INCOMPLETE = new Set([
   "di/ke",
   "ke/dari",
   "di/pada",
+  "melibatkan",
+  "terkait",
+  "berkaitan",
+  "berhubungan",
+  "berbentuk",
+  "berisi",
+  "memiliki",
+  "mencakup",
+  "mengandung",
+  "memuat",
+  "terdiri",
+  "mengacu",
+  "merujuk",
+  "khususnya",
+  "terutama",
+  "sebagaimana",
+  "misalnya",
+  "contohnya",
+  "or",
+  "and",
+  "in",
+  "of",
+  "to",
+  "with",
+  "from",
+  "about",
+  "for",
+  "by",
+  "on",
+  "as",
 ]);
 
 const TRAILING_MULTIWORD_CONNECTORS = [
@@ -315,10 +359,16 @@ function balanceTrailingParentheses(text: string): string {
   return out;
 }
 
-function isIncompleteTrailingToken(rawLast: string): boolean {
+function isIncompleteTrailingToken(rawLast: string, prevWord?: string): boolean {
   const normalized = rawLast.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "").toLowerCase();
   if (!normalized) return true;
   if (TRAILING_INCOMPLETE.has(normalized)) return true;
+
+  // "sesuai" tanpa "yang" di depannya adalah preposisi menggantung (mis. "verbal sesuai [konteks]")
+  if (normalized === "sesuai") {
+    const prevNorm = (prevWord ?? "").replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase();
+    if (prevNorm !== "yang") return true;
+  }
 
   if (normalized.includes("/")) {
     const parts = normalized.split("/").filter(Boolean);
@@ -367,7 +417,8 @@ export function stripTrailingIncompleteWords(text: string): string {
     const words = current.split(/\s+/).filter(Boolean);
     if (words.length > 1) {
       const rawLast = words[words.length - 1];
-      if (isIncompleteTrailingToken(rawLast)) {
+      const prevWord = words[words.length - 2];
+      if (isIncompleteTrailingToken(rawLast, prevWord)) {
         words.pop();
         current = words.join(" ").replace(/[,;:\-–—\s]+$/g, "").trim();
         changed = true;
@@ -384,6 +435,46 @@ function lookupKko(word: string): [string, string] | null {
   return tax ? [clean, tax] : null;
 }
 
+const PROPER_NOUN_STARTS = new Set([
+  "allah",
+  "tuhan",
+  "buddha",
+  "yesus",
+  "kristus",
+  "nabi",
+  "pancasila",
+  "indonesia",
+  "nkri",
+  "uud",
+  "bhinneka",
+  "al-qur'an",
+  "al-quran",
+  "alkitab",
+  "veda",
+  "tripitaka",
+  "injil",
+  "sìshū",
+  "wŭjīng",
+  "zhū",
+  "kŏngzĭ",
+  "mèngzĭ",
+  "tiān",
+  "hyang",
+  "widhi",
+  "subha",
+  "asubha",
+  "tri",
+  "catur",
+  "dainika",
+  "sepuluh",
+  "islam",
+  "kristen",
+  "katolik",
+  "hindu",
+  "khonghucu",
+  "pramuka",
+]);
+
 function capitalizeFirst(s: string): string {
   if (!s) return "";
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -391,6 +482,15 @@ function capitalizeFirst(s: string): string {
 
 function lowercaseFirst(s: string): string {
   if (!s) return "";
+  const firstToken = s.split(/\s+/)[0] ?? "";
+  const cleanFirst = firstToken.replace(/^[^a-zA-Z\u00C0-\u024F'-]+|[^a-zA-Z\u00C0-\u024F'-]+$/g, "");
+  // Jangan turunkan huruf kapital untuk akronim (UUD, NKRI) atau nama diri/istilah suci
+  if (
+    (cleanFirst.length >= 2 && cleanFirst === cleanFirst.toUpperCase() && /[A-Z]/.test(cleanFirst)) ||
+    PROPER_NOUN_STARTS.has(cleanFirst.toLowerCase())
+  ) {
+    return s;
+  }
   return s.charAt(0).toLowerCase() + s.slice(1);
 }
 
@@ -399,6 +499,17 @@ function stripCpPreamble(raw: string): string {
     .replace(/[\r\n]+/g, " ")
     .replace(/[●•▪◦]/g, "; ")
     .replace(/\s+/g, " ")
+    .trim();
+
+  // Hapus label keterampilan dalam kurung di awal CP (mis. "( Listening - Speaking )")
+  text = text.replace(/^\(\s*[A-Za-z\s\-–—/]+\)\s*/g, "").trim();
+
+  // Hapus blok terjemahan bahasa Inggris dalam kurung di akhir CP Bahasa Inggris
+  text = text
+    .replace(
+      /\s*\(\s*(?:understand|communicate|respond|identify|use|apply|read|write|listen|speak)\b[^)]*\)\s*\.?$/i,
+      ""
+    )
     .trim();
 
   // Bersihkan kalimat pengantar standar Kurikulum Merdeka di awal CP
@@ -428,6 +539,7 @@ function stripCpPreamble(raw: string): string {
 export function cleanClauseLinguistic(clause: string): string {
   let current = clause
     .replace(/\s+/g, " ")
+    .replace(/^\(\s*[A-Za-z\s\-–—/]+\)\s*/g, "")
     .replace(/^(?:contoh|misal|misalnya)\s*:\s*/i, "")
     .replace(/^[,;:\-–—.\s]+|[,;:\-–—\s]+$/g, "")
     .trim();
@@ -488,7 +600,8 @@ function simplifyVerboseIndonesianPhrases(text: string, aggressive: boolean): st
     .replace(/\bsupaya dapat\b/gi, "supaya")
     .replace(/\b(?:melakukan|melaksanakan) kegiatan\b/gi, "melakukan")
     .replace(/\btentang berbagai hal (?:mengenai|tentang)\b/gi, "tentang")
-    .replace(/\bantara satu dengan yang lain\b|\bsatu sama lain\b/gi, "antarsesama");
+    .replace(/\bantara satu dengan yang lain\b|\bsatu sama lain\b/gi, "antarsesama")
+    .replace(/\bbaik secara\b/gi, "secara");
 
   if (aggressive) {
     out = out
@@ -792,9 +905,14 @@ function splitClauseToFitMaxChars(
       if (leftClause && rightClause) {
         const leftFirst = leftClause.split(/\s+/)[0] ?? "";
         const rightFirst = rightClause.split(/\s+/)[0] ?? "";
-        // Jika bagian kanan tidak diawali KKO, warisi KKO dari bagian kiri agar kalimat tetap utuh
-        if (!lookupKko(rightFirst) && lookupKko(leftFirst)) {
-          rightClause = `${lowercaseFirst(leftFirst)} ${lowercaseFirst(rightClause)}`;
+        const rightStartsVerb = Boolean(lookupKko(rightFirst)) || /^(me|ber)/i.test(rightFirst);
+        // Jika bagian kanan bukan kata kerja, warisi KKO (+ frasa induk preposisi seperti "akhlak terhadap") dari kiri
+        if (!rightStartsVerb && (lookupKko(leftFirst) || /^(me|ber)/i.test(leftFirst))) {
+          const headPrepMatch = leftClause.match(
+            /^([A-Za-z]+\s+(?:[A-Za-z-]+\s+){0,2}(?:terhadap|tentang|mengenai|pada|di|dalam|berkaitan dengan|berhubungan dengan))\b/i
+          );
+          const inheritedPrefix = headPrepMatch ? headPrepMatch[1] : leftFirst;
+          rightClause = `${lowercaseFirst(inheritedPrefix)} ${lowercaseFirst(rightClause)}`;
         }
         return [
           ...splitClauseToFitMaxChars(leftClause, style, maxChars),
@@ -853,10 +971,13 @@ function maximizeShortSentence(
 
   const element = sourceElement
     ?.replace(/\s*\([^)]*\)/g, "")
+    .replace(/^(?:subelemen|sub-elemen|elemen)\s+/i, "")
     .replace(/\s+/g, " ")
     .trim();
   if (
     element &&
+    element.length >= 3 &&
+    element.length <= 32 &&
     element.toLowerCase() !== "umum" &&
     currentLen < Math.floor(maxChars * 0.62) &&
     !cleanCore.toLowerCase().includes(element.toLowerCase())
@@ -916,9 +1037,10 @@ export function lintIndonesianAcademicText(text: string): string[] {
     );
   }
   const lastRaw = words[words.length - 1] ?? "";
-  if (isIncompleteTrailingToken(lastRaw)) {
+  const prevRaw = words.length > 1 ? words[words.length - 2] : undefined;
+  if (isIncompleteTrailingToken(lastRaw, prevRaw)) {
     warnings.push(
-      `Kalimat tidak boleh berakhir dengan kata hubung atau kata depan ("${lastRaw}"). Lengkapi objek atau akhiri dengan kata utuh.`
+      `Kalimat tidak boleh berakhir dengan kata hubung, preposisi, atau predikat menggantung ("${lastRaw}"). Lengkapi objek atau akhiri dengan kata utuh.`
     );
   }
   if (trimmed.length < 20) {

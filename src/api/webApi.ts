@@ -1176,7 +1176,7 @@ export const webApi = {
       grades: gradeRows ?? [],
       existingCodesByGrade,
       semesterMode: input.semester_mode,
-      maxChars: input.max_chars ?? 140,
+      maxChars: input.max_chars ?? 100,
       style: input.style ?? "RAPOR",
     });
   },
@@ -1194,9 +1194,6 @@ export const webApi = {
   ): Promise<TujuanPembelajaran[]> {
     const session = await requireWebSession();
     const sb = getSupabase();
-    if (items[0]?.academic_year_id) {
-      await assertAcademicYearUnlocked(items[0].academic_year_id);
-    }
     const ctx = items[0]?.academic_year_id
       ? await getSiblingYearContext(session.school_id, items[0].academic_year_id)
       : { current: null, siblingIds: [], bySemester: {} as Record<number, AcademicYear> };
@@ -1216,6 +1213,25 @@ export const webApi = {
         updated_at: now,
       }));
     if (rows.length === 0) throw new Error("Tidak ada TP yang dipilih untuk disimpan.");
+
+    // Pastikan seluruh semester target (termasuk semester pasangan pada Auto Split) tidak terkunci
+    const targetYearIds = Array.from(new Set(rows.map((r) => r.academic_year_id)));
+    for (const yId of targetYearIds) {
+      await assertAcademicYearUnlocked(yId);
+    }
+
+    // Cegah duplikat kode TP pada semester & kelas yang sama agar upsert PostgreSQL tidak gagal
+    const seenKeys = new Set<string>();
+    for (const r of rows) {
+      const key = `${r.academic_year_id}|${r.subject_id}|${r.grade_level_id}|${r.tp_code.toUpperCase()}`;
+      if (seenKeys.has(key)) {
+        throw new Error(
+          `Terdapat kode TP ganda ("${r.tp_code}") pada Semester ${r.target_semester}. Ubah salah satu kode TP sebelum menyimpan.`
+        );
+      }
+      seenKeys.add(key);
+    }
+
     const { data, error } = await sb
       .from("tujuan_pembelajaran")
       .upsert(rows, {

@@ -2192,9 +2192,10 @@ export function CpTpPage({
       </div>
 
       {/* Bar Kontrol Tunggal: Dropdown Mapel + Badge Kelas/Fase + 3 Tab Atas */}
-      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 sm:min-w-[260px]">
+      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3 space-y-2">
+        {/* 1 Baris Sejajar: Dropdown Mapel + 3 Tombol Tab */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
             <label className="text-xs font-bold text-wan-ink shrink-0">Mata Pelajaran:</label>
             <select
@@ -2205,7 +2206,7 @@ export function CpTpPage({
                 setEditingId(null);
                 setCpId("");
               }}
-              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[260px]"
+              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[230px]"
             >
               {subjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
@@ -2215,60 +2216,67 @@ export function CpTpPage({
             </select>
           </div>
 
-          <span className="h-8 inline-flex items-center rounded-md bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-xs font-bold text-[#0F766E]">
-            Otomatis: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
-            {activeGrade.phase_code}) · Paket TA {activeYear?.year_label ?? ""}
-          </span>
-        </div>
-
-        {/* 3 Tab Atas Satu Arah */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-wan-line text-xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab("LIST")}
-            className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-lg font-bold transition-colors ${
-              activeTab === "LIST"
-                ? "bg-[#0A0E16] text-[#2DD4BF]"
-                : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
-            }`}
-          >
-            <span>Daftar TP Tersimpan</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("LIST")}
+              className={`h-9 inline-flex items-center gap-2 px-3 rounded-lg font-bold transition-colors ${
                 activeTab === "LIST"
-                  ? "bg-[#2DD4BF] text-[#0A0E16] font-bold"
-                  : "bg-white text-wan-ink border border-wan-line"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
               }`}
             >
-              {currentSubjectTps.length}
-            </span>
-          </button>
+              <span>Daftar TP Tersimpan</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                  activeTab === "LIST"
+                    ? "bg-[#2DD4BF] text-[#0A0E16] font-bold"
+                    : "bg-white text-wan-ink border border-wan-line"
+                }`}
+              >
+                {currentSubjectTps.length}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("COMPOSE")}
-            className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-bold transition-colors ${
-              activeTab === "COMPOSE"
-                ? "bg-[#0A0E16] text-[#2DD4BF]"
-                : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Susun TP dari CP</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("COMPOSE")}
+              className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg font-bold transition-colors ${
+                activeTab === "COMPOSE"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Susun TP dari CP</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab("CATALOG")}
-            className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-bold transition-colors ${
-              activeTab === "CATALOG"
-                ? "bg-[#0A0E16] text-[#2DD4BF]"
-                : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
-            }`}
-          >
-            <BookOpenText className="w-3.5 h-3.5" />
-            <span>Eksplorasi Katalog CP ({cps.length})</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("CATALOG")}
+              className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg font-bold transition-colors ${
+                activeTab === "CATALOG"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
+              }`}
+            >
+              <BookOpenText className="w-3.5 h-3.5" />
+              <span>Eksplorasi Katalog CP ({cps.length})</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-wan-slate pt-1 border-t border-wan-line">
+          <span>
+            Kelas &amp; Fase Aktif:{" "}
+            <strong className="text-[#0F766E]">
+              {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
+              {activeGrade.phase_code})
+            </strong>
+          </span>
+          <span className="font-mono font-semibold text-wan-ink">
+            Paket Tahun Ajaran {activeYear?.year_label ?? ""}
+          </span>
         </div>
       </div>
 
