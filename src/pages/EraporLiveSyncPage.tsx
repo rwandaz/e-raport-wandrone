@@ -1931,6 +1931,7 @@ export function EraporLiveSyncPage({
           parsed: loadedNilai.parsed,
           gradeRows: freshPullGrades,
           tps: targetPullTps,
+          mode: "pull",
         });
         setPullGradeRows(analysis.rows);
         setPullAnalyzedKind("nilai");
@@ -2753,7 +2754,12 @@ export function EraporLiveSyncPage({
           });
           if (!loadedNilai.parsed) continue;
           nilaiScannedSubjects++;
-          const ana = analyzePushGrades({ parsed: loadedNilai.parsed, gradeRows: gRows, tps: sTps });
+          const ana = analyzePushGrades({
+            parsed: loadedNilai.parsed,
+            gradeRows: gRows,
+            tps: sTps,
+            mode: "audit",
+          });
           for (const r of ana.rows) {
             if (r.category === "SAME") {
               nilaiMatchedTotal++;
@@ -2998,6 +3004,7 @@ export function EraporLiveSyncPage({
           parsed: loadedNilai.parsed,
           gradeRows: freshGrades,
           tps: freshTps,
+          mode: loadedNilai.webPageUrl && !loadedNilai.buffer ? "push_web" : "push_excel",
         });
         const tunedPushRows =
           pushNilaiDefaultChoice === "overwrite_all_diff"
@@ -4079,6 +4086,7 @@ export function EraporLiveSyncPage({
             parsed: loadedNilai.parsed,
             gradeRows: subjGrades,
             tps: subjTps,
+            mode: loadedNilai.webPageUrl && !loadedNilai.buffer ? "push_web" : "push_excel",
           });
           reports.push({
             subject: subj,
@@ -4098,7 +4106,7 @@ export function EraporLiveSyncPage({
               : analysis.summary.conflict > 0
               ? `${analysis.summary.conflict} nilai konflik (ditahan untuk keputusan manual).`
               : analysis.summary.readyNew > 0
-              ? `${analysis.summary.readyNew} nilai siap isi baru (${loadedNilai.webPageUrl ? "Web Tanpa Excel, " : ""}0 konflik).`
+              ? `${analysis.summary.readyNew} nilai siap isi baru (${loadedNilai.webPageUrl ? "Web Tanpa Excel, " : ""}0 konflik${analysis.summary.trWarningCount > 0 ? `, ${analysis.summary.trWarningCount} catatan T/R` : ""}).`
               : "Tidak ada nilai baru untuk diisi.",
             templateBuffer: loadedNilai.buffer ?? undefined,
             webPageUrl: loadedNilai.webPageUrl ?? undefined,
@@ -6455,6 +6463,23 @@ export function EraporLiveSyncPage({
                 </div>
               )}
 
+              {pushGradeRows.some(
+                (r) => r.trWarning && r.category !== "SAME" && r.category !== "BLOCKED"
+              ) && (
+                <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950">
+                  <strong>Peringatan Aturan T/R e-Rapor:</strong> Terdapat{" "}
+                  <strong>
+                    {
+                      pushGradeRows.filter(
+                        (r) => r.trWarning && r.category !== "SAME" && r.category !== "BLOCKED"
+                      ).length
+                    }{" "}
+                    siswa
+                  </strong>{" "}
+                  dengan nilai &lt; 100 tanpa penanda <code>R</code> (atau nilai 100 tanpa <code>T</code>). Data tetap dikirim apa adanya sesuai WanDrone ke Form Web e-Rapor, tetapi deskripsi rapor bagian <em>perlu peningkatan</em> bisa kosong atau perlu penyesuaian jika e-Rapor mewajibkan minimal 1 <code>R</code>.
+                </div>
+              )}
+
               {expertMode ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-900">
@@ -6587,6 +6612,11 @@ export function EraporLiveSyncPage({
                             </span>
                           )}
                           <div className="text-[11px] text-wan-slate mt-0.5">{row.reason}</div>
+                          {row.trWarning && (
+                            <div className="text-[11px] font-semibold text-amber-800 mt-0.5">
+                              ⚠ {row.trWarning}
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2">
                           {row.category === "BLOCKED" || row.category === "SAME" ? (

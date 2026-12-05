@@ -817,6 +817,7 @@ export function matchAndFillEraporNilai(params: {
   parsed: ParsedEraporNilaiTemplate;
   gradeRows: SubjectGradeRow[];
   tps: TujuanPembelajaran[];
+  preserveRawTpFlags?: boolean;
 }): MatchedEraporNilaiRow[] {
   const byNisn = new Map<string, SubjectGradeRow>();
   const byNameMulti = new Map<string, SubjectGradeRow[]>();
@@ -906,8 +907,8 @@ export function matchAndFillEraporNilai(params: {
       }
 
       if (score === 100) {
-        // Nilai 100 terlarang memiliki R, minimal 1 T
-        if (used.size === 0) {
+        // Nilai 100 terlarang memiliki R, minimal 1 T (hanya disintesis bila bukan mode preserveRawTpFlags)
+        if (!params.preserveRawTpFlags && used.size === 0) {
           tpStatuses[cols[0].colIndex] = "T";
         }
       } else {
@@ -922,18 +923,20 @@ export function matchAndFillEraporNilai(params: {
           }
         }
 
-        if (assignedRCount === 0) {
-          const unused = cols.find((c) => !used.has(c.colIndex));
-          const rCol = unused ? unused.colIndex : cols[cols.length - 1].colIndex;
-          tpStatuses[rCol] = "R";
-          used.add(rCol);
-        }
+        if (!params.preserveRawTpFlags) {
+          if (assignedRCount === 0) {
+            const unused = cols.find((c) => !used.has(c.colIndex));
+            const rCol = unused ? unused.colIndex : cols[cols.length - 1].colIndex;
+            tpStatuses[rCol] = "R";
+            used.add(rCol);
+          }
 
-        if (cols.length >= 2) {
-          const hasT = Object.values(tpStatuses).some((v) => v === "T");
-          if (!hasT) {
-            const firstNonR = cols.find((c) => tpStatuses[c.colIndex] !== "R");
-            if (firstNonR) tpStatuses[firstNonR.colIndex] = "T";
+          if (cols.length >= 2) {
+            const hasT = Object.values(tpStatuses).some((v) => v === "T");
+            if (!hasT) {
+              const firstNonR = cols.find((c) => tpStatuses[c.colIndex] !== "R");
+              if (firstNonR) tpStatuses[firstNonR.colIndex] = "T";
+            }
           }
         }
       }

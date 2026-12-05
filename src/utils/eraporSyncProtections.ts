@@ -858,6 +858,7 @@ export function analyzePullStudents(
 
 export type PushRowCategory = "READY_NEW" | "CONFLICT" | "SAME" | "BLOCKED";
 export type PushConflictChoice = "keep_erapor" | "overwrite_erapor" | "pull_to_wandrone";
+export type PushGradeAnalyzeMode = "audit" | "pull" | "push_web" | "push_excel";
 
 export interface PushGradeDiffRow {
   rowIndex: number;
@@ -873,6 +874,7 @@ export interface PushGradeDiffRow {
   wandroneTpStatuses: Record<number, "" | "T" | "R">;
   wandroneTpSummary: string;
   validStatus: "Valid" | "Tidak Valid" | "Kosong";
+  trWarning?: string;
   category: PushRowCategory;
   reason: string;
   choice: PushConflictChoice;
@@ -903,6 +905,7 @@ export function analyzePushGrades(params: {
   parsed: ParsedEraporNilaiTemplate;
   gradeRows: SubjectGradeRow[];
   tps: TujuanPembelajaran[];
+  mode?: PushGradeAnalyzeMode;
 }): {
   rows: PushGradeDiffRow[];
   matchedRatio: number;
@@ -912,12 +915,15 @@ export function analyzePushGrades(params: {
     conflict: number;
     same: number;
     blocked: number;
+    trWarningCount: number;
   };
 } {
+  const mode: PushGradeAnalyzeMode = params.mode ?? "push_excel";
   const filledRows = matchAndFillEraporNilai({
     parsed: params.parsed,
     gradeRows: params.gradeRows,
     tps: params.tps,
+    preserveRawTpFlags: mode !== "push_excel",
   });
 
   const colIndices = params.parsed.tpColumns.map((c) => c.colIndex);
@@ -939,6 +945,7 @@ export function analyzePushGrades(params: {
   let conflict = 0;
   let same = 0;
   let blocked = 0;
+  let trWarningCount = 0;
 
   const rows: PushGradeDiffRow[] = params.parsed.students.map((st, idx) => {
     const filled = filledRows[idx];
@@ -976,7 +983,28 @@ export function analyzePushGrades(params: {
       };
     }
 
-    if (filled.validStatus !== "Valid" || wanScore === null) {
+    if (wanScore === null) {
+      if (mode === "audit" && eraporScore === null) {
+        same++;
+        return {
+          rowIndex: st.rowIndex,
+          no: st.no,
+          nisn: st.nisn,
+          studentName: st.studentName,
+          matchedBy: filled.matchedBy,
+          studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+          eraporScore,
+          eraporTpStatuses: st.existingTpStatuses,
+          eraporTpSummary: eraporTpSum,
+          wandroneScore: wanScore,
+          wandroneTpStatuses: filled.tpStatuses,
+          wandroneTpSummary: wanTpSum,
+          validStatus: filled.validStatus,
+          category: "SAME",
+          reason: "Nilai di WanDrone & e-Rapor sama-sama kosong.",
+          choice: "keep_erapor",
+        };
+      }
       blocked++;
       return {
         rowIndex: st.rowIndex,
@@ -994,15 +1022,15 @@ export function analyzePushGrades(params: {
         validStatus: filled.validStatus,
         category: "BLOCKED",
         reason:
-          filled.validStatus === "Kosong"
-            ? "Nilai di Wandrone masih kosong."
-            : "Status T/R di Wandrone belum valid aturan e-Rapor (nilai <100 wajib minimal 1 R).",
+          eraporScore === null
+            ? "Nilai di WanDrone & e-Rapor sama-sama kosong."
+            : "Nilai di Wandrone masih kosong.",
         choice: "keep_erapor",
       };
     }
 
-    if (eraporScore === null) {
-      readyNew++;
+    if (filled.validStatus !== "Valid" && mode === "push_excel") {
+      blocked++;
       return {
         rowIndex: st.rowIndex,
         no: st.no,
@@ -1017,8 +1045,42 @@ export function analyzePushGrades(params: {
         wandroneTpStatuses: filled.tpStatuses,
         wandroneTpSummary: wanTpSum,
         validStatus: filled.validStatus,
+        category: "BLOCKED",
+        reason:
+          "Status T/R di Wandrone belum valid aturan e-Rapor (nilai <100 wajib minimal 1 R).",
+        choice: "keep_erapor",
+      };
+    }
+
+    const trWarning =
+      mode === "push_web" && filled.validStatus !== "Valid"
+        ? wanScore === 100
+          ? "Peringatan T/R: Nilai 100 sebaiknya minimal 1 T tanpa R."
+          : "Peringatan T/R: Nilai <100 belum memiliki R — dikirim apa adanya, namun deskripsi perlu peningkatan bisa kosong."
+        : undefined;
+
+    if (eraporScore === null) {
+      readyNew++;
+      if (trWarning) trWarningCount++;
+      return {
+        rowIndex: st.rowIndex,
+        no: st.no,
+        nisn: st.nisn,
+        studentName: st.studentName,
+        matchedBy: filled.matchedBy,
+        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+        eraporScore,
+        eraporTpStatuses: st.existingTpStatuses,
+        eraporTpSummary: eraporTpSum,
+        wandroneScore: wanScore,
+        wandroneTpStatuses: filled.tpStatuses,
+        wandroneTpSummary: wanTpSum,
+        validStatus: filled.validStatus,
+        trWarning,
         category: "READY_NEW",
-        reason: "Nilai di e-Rapor masih kosong, siap diisi.",
+        reason: trWarning
+          ? "Nilai di e-Rapor masih kosong, siap diisi (dengan catatan T/R)."
+          : "Nilai di e-Rapor masih kosong, siap diisi.",
         choice: "overwrite_erapor",
       };
     }
@@ -1048,6 +1110,7 @@ export function analyzePushGrades(params: {
     }
 
     conflict++;
+    if (trWarning) trWarningCount++;
     return {
       rowIndex: st.rowIndex,
       no: st.no,
@@ -1062,6 +1125,7 @@ export function analyzePushGrades(params: {
       wandroneTpStatuses: filled.tpStatuses,
       wandroneTpSummary: wanTpSum,
       validStatus: filled.validStatus,
+      trWarning,
       category: "CONFLICT",
       reason: !sameScore
         ? `Nilai berbeda (e-Rapor: ${eraporScore} vs Wandrone: ${wanScore}).`
@@ -1078,7 +1142,7 @@ export function analyzePushGrades(params: {
     rows,
     matchedRatio,
     rombelMismatchBlock,
-    summary: { readyNew, conflict, same, blocked },
+    summary: { readyNew, conflict, same, blocked, trWarningCount },
   };
 }
 
