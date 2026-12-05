@@ -1523,7 +1523,7 @@ export function isValidAttendanceTableHeaders(headers: string[]): boolean {
   const lower = headers.map((h) => h.toLowerCase().trim()).filter(Boolean);
   if (lower.length < 3) return false;
   const hasAttCol = lower.some((h) =>
-    /(sakit|izin|alpa|alpha|tanpa\s+keterangan|catatan|kehadiran|kenaikan|kelulusan)/.test(h)
+    /(sakit|izin|ijin|alpa|alpha|tanpa\s+keterangan|catatan|kehadiran|kenaikan|kelulusan)/.test(h)
   );
   const hasStudentCol = lower.some((h) =>
     /(nisn|\bnis\b|nama\s*(?:siswa|peserta|lengkap)?)/.test(h) &&
@@ -1531,7 +1531,7 @@ export function isValidAttendanceTableHeaders(headers: string[]): boolean {
   );
   const looksMapelSummary =
     lower.some((h) => /(mata\s*pelajaran|\bmapel\b|tujuan\s+pembelajaran)/.test(h)) &&
-    !lower.some((h) => /(sakit|izin|alpa|alpha|tanpa\s+keterangan)/.test(h));
+    !lower.some((h) => /(sakit|izin|ijin|alpa|alpha|tanpa\s+keterangan)/.test(h));
   return hasAttCol && hasStudentCol && !looksMapelSummary;
 }
 
@@ -1554,7 +1554,7 @@ export function analyzePushAttendanceAndNotes(params: {
   );
   const nisnCol = lower.findIndex((h) => h.includes("nisn"));
   const sakitCol = lower.findIndex((h) => h.includes("sakit"));
-  const izinCol = lower.findIndex((h) => h.includes("izin"));
+  const izinCol = lower.findIndex((h) => h.includes("izin") || h.includes("ijin"));
   const alpaCol = lower.findIndex(
     (h) => h.includes("alpa") || h.includes("alpha") || h.includes("tanpa")
   );

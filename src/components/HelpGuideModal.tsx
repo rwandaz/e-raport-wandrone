@@ -159,6 +159,14 @@ export const PAGE_HELP_GUIDES: Record<
       "Pilih fitur yang dikelola, lalu tambahkan/sembunyikan sekaligus berdasarkan kelompok peran (Super Admin, Pengguna/Guru, atau Semua Akun) maupun per individu di daftar bawah.",
     ],
   },
+  admin_maintenance: {
+    title: "Panduan Pemeliharaan & Diagnostik Sistem",
+    summary: "Alat khusus Administrator untuk memetakan struktur menu, form, input, dan endpoint e-Rapor SD Dapodik.",
+    steps: [
+      "Pastikan Tab e-Rapor SD Dapodik terbuka dan login di browser yang sama.",
+      "Klik Jalankan Diagnosa e-Rapor untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",
+    ],
+  },
 };
 
 export function HelpGuideModal({

@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.11";
+export const REQUIRED_EXTENSION_VERSION = "1.0.12";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -394,6 +394,15 @@ export function submitAttendanceForm(
   return sendBridgeRequest("SUBMIT_ATTENDANCE_FORM", { tabId, pageUrl, rows }, 25000);
 }
 
+export interface ShadowNilaiWebRow {
+  rowIndex: number;
+  name: string;
+  nisnRaw: string;
+  score: number | null;
+  tpOptimalChecked: boolean[];
+  tpNeedsHelpChecked: boolean[];
+}
+
 export interface ShadowExtractResult {
   ok: boolean;
   sessionExpired?: boolean;
@@ -405,6 +414,7 @@ export interface ShadowExtractResult {
   visitedUrls?: string[];
   headers: string[];
   rows: string[][];
+  nilaiWebRows?: ShadowNilaiWebRow[];
   excelLinks: (EraporExcelLink & { contextText?: string })[];
   forms: (EraporFormInfo & { contextText?: string })[];
   activeSelectSummary?: { name: string; selectedText: string; selectedValue: string }[];
@@ -441,7 +451,7 @@ export function shadowSyncExtract(params: {
   tabId: number;
   targetUrl?: string;
   candidateUrls?: string[];
-  stopCriteria?: "rows" | "excel" | "excel_or_form" | "any";
+  stopCriteria?: "rows" | "excel" | "excel_or_form" | "web_or_excel" | "nilai_web" | "any";
   preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
   className?: string;
   subjectName?: string;
@@ -450,6 +460,34 @@ export function shadowSyncExtract(params: {
   useActiveTab?: boolean;
 }): Promise<ShadowExtractResult> {
   return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 45000);
+}
+
+export interface ShadowNilaiWebSubmitRow {
+  nisn?: string;
+  name: string;
+  score: number;
+  tpOptimalFlags: boolean[];
+  tpNeedsHelpFlags: boolean[];
+}
+
+export function shadowSubmitNilaiWeb(params: {
+  tabId: number;
+  pageUrl: string;
+  rows: ShadowNilaiWebSubmitRow[];
+  className?: string;
+  subjectName?: string;
+  subjectCode?: string;
+  dapodikCode?: string;
+  useActiveTab?: boolean;
+}): Promise<{
+  ok: boolean;
+  filledCount?: number;
+  submitted?: boolean;
+  sessionExpired?: boolean;
+  pageUrl?: string;
+  error?: string;
+}> {
+  return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 45000);
 }
 
 export interface EraporDiagnosticPageSnapshot {

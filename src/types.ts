@@ -15,7 +15,8 @@ export type PageId =
   | "erapor_live_sync"
   | "erapor_export"
   | "admin_users"
-  | "admin_features";
+  | "admin_features"
+  | "admin_maintenance";
 
 export type PeriodType = "AKHIR_SEMESTER";
 

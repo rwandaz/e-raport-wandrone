@@ -8,6 +8,7 @@ import { hasFeatureAccess } from "./utils/featureFlags";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { AdminFeaturesPage } from "./pages/AdminFeaturesPage";
+import { AdminMaintenancePage } from "./pages/AdminMaintenancePage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EraporExportPage } from "./pages/EraporExportPage";
@@ -96,6 +97,8 @@ export function App() {
               hasFeatureAccess(s, "erapor_live_sync")
             ) {
               setActivePage("erapor_live_sync");
+            } else if (saved === "admin" && returnPage === "admin_maintenance") {
+              setActivePage("admin_maintenance");
             } else {
               setActivePage(saved === "admin" ? "admin_users" : "dashboard");
             }
@@ -368,6 +371,8 @@ export function App() {
         {currentMode === "admin" && session.role === "super_admin" ? (
           activePage === "admin_features" ? (
             <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
+          ) : activePage === "admin_maintenance" ? (
+            <AdminMaintenancePage />
           ) : (
             <AdminUsersPage session={session} />
           )

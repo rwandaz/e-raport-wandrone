@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import type { AcademicYear, ClassGroup, PageId, UserSession } from "../types";
@@ -166,6 +167,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   erapor_export: "e-Rapor SD Dapodik (Ekspor Excel)",
   admin_users: "Manajemen Akun Pengguna Web",
   admin_features: "Manajemen Rilis Fitur Aplikasi",
+  admin_maintenance: "Pemeliharaan & Diagnostik Sistem",
 };
 
 export function Layout({
@@ -253,10 +255,15 @@ export function Layout({
               [
                 { id: "admin_users" as const, label: "Manajemen Akun", icon: ShieldCheck },
                 { id: "admin_features" as const, label: "Manajemen Fitur", icon: SlidersHorizontal },
+                { id: "admin_maintenance" as const, label: "Pemeliharaan", icon: Wrench },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
-              const active = activePage === item.id || (activePage !== "admin_features" && item.id === "admin_users");
+              const active =
+                activePage === item.id ||
+                (activePage !== "admin_features" &&
+                  activePage !== "admin_maintenance" &&
+                  item.id === "admin_users");
               return (
                 <button
                   key={item.id}
