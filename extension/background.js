@@ -339,8 +339,14 @@ function probeTabDomScript() {
   });
 
   const excelLinks = links
-    .filter((l) => /f_nilai|f_tp|f_ekskul|download|export|format|template|\.xlsx/i.test(`${l.text} ${l.pathPart}`))
-    .slice(0, 20)
+    .filter(
+      (l) =>
+        !/cetak_rapor|\.pdf(?:\?|$)/i.test(l.pathPart) &&
+        (/f_nilai|f_tp|f_ekskul|\.xlsx?(?:\?|$)/i.test(`${l.text} ${l.pathPart}`) ||
+          (/download|export|format|template/i.test(`${l.text} ${l.pathPart}`) &&
+            !/^\/?(dashboard|home|beranda|profil)\b/i.test(l.pathPart)))
+    )
+    .slice(0, 25)
     .map(({ text, href, absUrl }) => ({ text, href, absUrl }));
 
   const tables = Array.from(document.querySelectorAll("table"));
@@ -438,10 +444,17 @@ async function scanEraporTabs() {
   return results;
 }
 
-function readActiveTableScript() {
+function readActiveTableScript(preferredKind) {
   function extractFlatHeaders(table) {
     const theadRows = Array.from(table.querySelectorAll("thead tr"));
-    if (theadRows.length === 0) return [];
+    if (theadRows.length === 0) {
+      const firstTr = table.querySelector("tr");
+      const thCells = firstTr ? Array.from(firstTr.querySelectorAll("th")) : [];
+      if (thCells.length >= 2) {
+        return thCells.map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
+      }
+      return [];
+    }
     const grid = [];
     theadRows.forEach((tr, rIdx) => {
       if (!grid[rIdx]) grid[rIdx] = [];
@@ -473,22 +486,76 @@ function readActiveTableScript() {
     return out;
   }
 
+  function scoreTable(table, headers, kind) {
+    const cnt = table.querySelectorAll("tbody tr").length || table.querySelectorAll("tr").length;
+    if (cnt === 0) return -999;
+    const hdrText = headers.join(" ").toLowerCase();
+    const colCount = Math.max(headers.length, table.rows?.[0]?.cells?.length || 0);
+    let score = Math.min(cnt, 120) + (table.querySelectorAll("thead tr").length > 0 ? 20 : 0);
+    if (headers.length === 0 && colCount <= 2) score -= 120;
+    if (colCount >= 4) score += 10;
+
+    if (kind === "siswa") {
+      const hasStuKey = /(nisn|\bnis\b|\bnik\b|peserta.?didik|\bl\s*\/\s*p\b|\bjk\b|kelamin|tempat.*lahir)/.test(
+        hdrText
+      );
+      const hasStuName = /(nama\s+(?:lengkap|siswa|peserta))/.test(hdrText);
+      const looksNonStudent =
+        /(mata\s*pelajaran|\bmapel\b|progres|status\s+nilai|tujuan\s+pembelajaran|sakit|izin|alpa|ekstrakurikuler)/.test(
+          hdrText
+        ) && !hasStuKey;
+      if (hasStuKey) score += 300;
+      if (hasStuName) score += 120;
+      if (looksNonStudent || (!hasStuKey && !hasStuName)) score -= 350;
+    } else if (kind === "tp") {
+      const hasTp = /(tujuan|\bdeskripsi\b|\btp\b)/.test(hdrText);
+      const looksOther = /(nisn|sakit|izin|alpa|ekstrakurikuler)/.test(hdrText) && !hasTp;
+      if (hasTp) score += 300;
+      if (!hasTp || looksOther) score -= 300;
+    } else if (kind === "absensi") {
+      const hasAtt =
+        /(sakit|izin|alpa|alpha|tanpa\s+keterangan|kehadiran|catatan\s+wali|kenaikan|kelulusan)/.test(
+          hdrText
+        );
+      const looksOther =
+        /(mata\s*pelajaran|\bmapel\b|tujuan\s+pembelajaran|progres)/.test(hdrText) && !hasAtt;
+      if (hasAtt) score += 300;
+      if (!hasAtt || looksOther) score -= 300;
+    } else if (kind === "nilai") {
+      const hasNilai = /(\bnilai\b|\bskor\b|capaian|nisn)/.test(hdrText);
+      if (hasNilai) score += 250;
+      else score -= 250;
+    } else if (kind === "ekskul") {
+      const hasEks = /(ekskul|ekstrakurikuler|predikat)/.test(hdrText);
+      if (hasEks) score += 250;
+      else score -= 250;
+    }
+    return score;
+  }
+
   const tables = Array.from(document.querySelectorAll("table"));
   if (tables.length === 0) {
     return { headers: [], rows: [], pageUrl: window.location.href, pageTitle: document.title };
   }
 
-  let best = tables[0];
-  let bestCount = -1;
+  let best = null;
+  let bestHeaders = [];
+  let bestScore = -9999;
   for (const t of tables) {
-    const cnt = t.querySelectorAll("tbody tr").length || t.querySelectorAll("tr").length;
-    if (cnt > bestCount) {
+    const hdrs = extractFlatHeaders(t);
+    const sc = scoreTable(t, hdrs, preferredKind || "");
+    if (sc > bestScore) {
       best = t;
-      bestCount = cnt;
+      bestHeaders = hdrs;
+      bestScore = sc;
     }
   }
 
-  const headers = extractFlatHeaders(best);
+  if (!best || (preferredKind && bestScore < 0)) {
+    return { headers: [], rows: [], pageUrl: window.location.href, pageTitle: document.title };
+  }
+
+  const headers = bestHeaders;
   const trList = Array.from(best.querySelectorAll("tbody tr"));
   const fallbackRows = trList.length > 0 ? trList : Array.from(best.querySelectorAll("tr")).slice(1);
 
@@ -840,22 +907,36 @@ function fillActivePageInputsScript(rowsToFill) {
     };
   }
 
-  let best = tables[0];
-  let bestCount = -1;
-  for (const t of tables) {
-    const cnt = t.querySelectorAll("tbody tr").length;
-    if (cnt > bestCount) {
-      best = t;
-      bestCount = cnt;
-    }
-  }
-
   const normalizeName = (s) =>
     String(s || "")
       .toLowerCase()
       .replace(/[.,'`’‘-]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+
+  let best = null;
+  let bestScore = -9999;
+  for (const t of tables) {
+    const trs = t.querySelectorAll("tbody tr");
+    if (trs.length === 0) continue;
+    const hdrText = normalizeName(t.querySelector("thead")?.textContent || "");
+    const inputs = t.querySelectorAll('input[type="number"], input[type="text"]:not([readonly]):not([disabled])').length;
+    let sc = Math.min(trs.length, 100) + Math.min(inputs, 100) * 2;
+    if (/(nilai|skor|nisn|nama siswa|peserta)/.test(hdrText)) sc += 300;
+    if (inputs === 0) sc -= 200;
+    if (sc > bestScore) {
+      best = t;
+      bestScore = sc;
+    }
+  }
+  if (!best || bestScore < 0) {
+    return {
+      ok: false,
+      filledCount: 0,
+      unmatched: [],
+      error: "Tidak ditemukan tabel input nilai pada halaman tab e-Rapor yang terbuka. Buka halaman Input Nilai terlebih dahulu.",
+    };
+  }
 
   const normalizeNisn = (s) => {
     const d = String(s || "").replace(/[^0-9]/g, "");
@@ -946,7 +1027,14 @@ function discoverEraporSiteMapScript() {
 
     function extractFlatHeaders(table) {
       const theadRows = Array.from(table.querySelectorAll("thead tr"));
-      if (theadRows.length === 0) return [];
+      if (theadRows.length === 0) {
+        const firstTr = table.querySelector("tr");
+        const thCells = firstTr ? Array.from(firstTr.querySelectorAll("th")) : [];
+        if (thCells.length >= 2) {
+          return thCells.map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
+        }
+        return [];
+      }
       const grid = [];
       theadRows.forEach((tr, rIdx) => {
         if (!grid[rIdx]) grid[rIdx] = [];
@@ -978,7 +1066,39 @@ function discoverEraporSiteMapScript() {
       return out;
     }
 
-    function extractPageArtifacts(doc, pageUrl) {
+    function scorePageTable(table, headers, pageKey) {
+      const cnt = table.querySelectorAll("tbody tr").length || table.querySelectorAll("tr").length;
+      if (cnt === 0) return -999;
+      const hdrText = headers.join(" ").toLowerCase();
+      const colCount = Math.max(headers.length, table.rows?.[0]?.cells?.length || 0);
+      let score = Math.min(cnt, 120) + (table.querySelectorAll("thead tr").length > 0 ? 20 : 0);
+      if (headers.length === 0 && colCount <= 2) score -= 120;
+      if (colCount >= 4) score += 10;
+
+      if (pageKey === "siswa") {
+        const hasStuKey = /(nisn|\bnis\b|\bnik\b|peserta.?didik|\bl\s*\/\s*p\b|\bjk\b|kelamin|tempat.*lahir)/.test(
+          hdrText
+        );
+        const hasStuName = /(nama\s+(?:lengkap|siswa|peserta))/.test(hdrText);
+        if (hasStuKey) score += 300;
+        if (hasStuName) score += 120;
+        if (!hasStuKey && !hasStuName) score -= 350;
+      } else if (pageKey === "tp") {
+        const hasTp = /(tujuan|\bdeskripsi\b|\btp\b)/.test(hdrText);
+        if (hasTp) score += 300;
+        else score -= 300;
+      } else if (pageKey === "absensi" || pageKey === "catatan" || pageKey === "kenaikan") {
+        const hasAtt =
+          /(sakit|izin|alpa|alpha|tanpa\s+keterangan|kehadiran|catatan\s+wali|kenaikan|kelulusan)/.test(
+            hdrText
+          );
+        if (hasAtt) score += 300;
+        else score -= 300;
+      }
+      return score;
+    }
+
+    function extractPageArtifacts(doc, pageUrl, pageKey = "active") {
       const forms = Array.from(doc.querySelectorAll("form")).map((f, idx) => {
         const rawAction = f.getAttribute("action") || pageUrl;
         const absAction = resolveAbs(rawAction, pageUrl) || pageUrl;
@@ -1015,10 +1135,12 @@ function discoverEraporSiteMapScript() {
         .filter((l) => l.absUrl && l.absUrl.startsWith(origin));
 
       const excelLinks = anchors
-        .filter((l) =>
-          /f_nilai|f_tp|f_ekskul|download|export|format|template|\.xlsx/i.test(
-            `${l.text} ${l.pathPart}`
-          )
+        .filter(
+          (l) =>
+            !/cetak_rapor|\.pdf(?:\?|$)/i.test(l.pathPart) &&
+            (/f_nilai|f_tp|f_ekskul|\.xlsx?(?:\?|$)/i.test(`${l.text} ${l.pathPart}`) ||
+              (/download|export|format|template/i.test(`${l.text} ${l.pathPart}`) &&
+                !/^\/?(dashboard|home|beranda|profil)\b/i.test(l.pathPart)))
         )
         .slice(0, 60)
         .map(({ text, href, absUrl, contextText }) => ({ text, href, absUrl, contextText }));
@@ -1037,19 +1159,29 @@ function discoverEraporSiteMapScript() {
 
       const tables = Array.from(doc.querySelectorAll("table"));
       let bestTable = null;
-      let bestCount = -1;
+      let bestHeaders = [];
+      let bestScore = -9999;
       for (const t of tables) {
-        const cnt = t.querySelectorAll("tbody tr").length || t.querySelectorAll("tr").length;
-        if (cnt > bestCount) {
+        const hdrs = extractFlatHeaders(t);
+        const sc = scorePageTable(t, hdrs, pageKey);
+        if (sc > bestScore) {
           bestTable = t;
-          bestCount = cnt;
+          bestHeaders = hdrs;
+          bestScore = sc;
         }
       }
 
+      const strictPageKey =
+        pageKey === "siswa" ||
+        pageKey === "tp" ||
+        pageKey === "absensi" ||
+        pageKey === "catatan" ||
+        pageKey === "kenaikan";
+
       let tableHeaders = [];
       let tableRows = [];
-      if (bestTable) {
-        tableHeaders = extractFlatHeaders(bestTable);
+      if (bestTable && (!strictPageKey || bestScore >= 0)) {
+        tableHeaders = bestHeaders;
         const trList = Array.from(bestTable.querySelectorAll("tbody tr"));
         const rowsSrc = trList.length > 0 ? trList : Array.from(bestTable.querySelectorAll("tr")).slice(1);
         tableRows = rowsSrc
@@ -1091,7 +1223,7 @@ function discoverEraporSiteMapScript() {
       };
     }
 
-    const activePage = extractPageArtifacts(document, activeUrl);
+    const activePage = extractPageArtifacts(document, activeUrl, "active");
 
     const allNavLinks = Array.from(document.querySelectorAll("a[href]"))
       .map((a) => {
@@ -1130,11 +1262,12 @@ function discoverEraporSiteMapScript() {
 
     const pages = { active: activePage };
     const fetchedCache = new Map();
-    fetchedCache.set(activeUrl, activePage);
+    fetchedCache.set(`${activeUrl}|active`, activePage);
 
-    async function fetchAndParse(url) {
+    async function fetchAndParse(url, pageKey = "active") {
       if (!url || Date.now() > deadline) return null;
-      if (fetchedCache.has(url)) return fetchedCache.get(url);
+      const cacheKey = `${url}|${pageKey}`;
+      if (fetchedCache.has(cacheKey)) return fetchedCache.get(cacheKey);
       try {
         const res = await fetch(url, { credentials: "include", redirect: "follow" });
         const finalUrl = res.url || url;
@@ -1151,9 +1284,9 @@ function discoverEraporSiteMapScript() {
           return { sessionExpired: true };
         }
         const doc = new DOMParser().parseFromString(html, "text/html");
-        const parsed = extractPageArtifacts(doc, finalUrl);
-        fetchedCache.set(url, parsed);
-        fetchedCache.set(finalUrl, parsed);
+        const parsed = extractPageArtifacts(doc, finalUrl, pageKey);
+        fetchedCache.set(cacheKey, parsed);
+        fetchedCache.set(`${finalUrl}|${pageKey}`, parsed);
         return parsed;
       } catch {
         return null;
@@ -1164,7 +1297,7 @@ function discoverEraporSiteMapScript() {
     const routeEntries = Object.entries(routeUrls).filter(([, u]) => Boolean(u));
     for (let i = 0; i < routeEntries.length; i += 4) {
       const chunk = routeEntries.slice(i, i + 4);
-      const results = await Promise.all(chunk.map(([, u]) => fetchAndParse(u)));
+      const results = await Promise.all(chunk.map(([key, u]) => fetchAndParse(u, key)));
       for (let j = 0; j < chunk.length; j++) {
         const [key] = chunk[j];
         const parsed = results[j];
@@ -1460,19 +1593,27 @@ function fetchTpForSubjectScript(params) {
 
       const tables = Array.from(doc.querySelectorAll("table"));
       let bestTable = null;
-      let bestCount = -1;
+      let bestHeaders = [];
+      let bestScore = -9999;
       for (const t of tables) {
         const cnt = t.querySelectorAll("tbody tr").length || t.querySelectorAll("tr").length;
-        if (cnt > bestCount) {
+        if (cnt === 0) continue;
+        const hdrs = extractFlatHeaders(t);
+        const hdrText = hdrs.join(" ").toLowerCase();
+        const hasTp = /(tujuan|\bdeskripsi\b|\btp\b)/.test(hdrText);
+        const looksOther = /(nisn|sakit|izin|alpa|ekstrakurikuler)/.test(hdrText) && !hasTp;
+        const sc = Math.min(cnt, 150) + (hasTp ? 300 : -300) - (looksOther ? 200 : 0);
+        if (sc > bestScore) {
           bestTable = t;
-          bestCount = cnt;
+          bestHeaders = hdrs;
+          bestScore = sc;
         }
       }
 
       let tableHeaders = [];
       let tableRows = [];
-      if (bestTable) {
-        tableHeaders = extractFlatHeaders(bestTable);
+      if (bestTable && bestScore >= 0) {
+        tableHeaders = bestHeaders;
         const trList = Array.from(bestTable.querySelectorAll("tbody tr"));
         const rowsSrc = trList.length > 0 ? trList : Array.from(bestTable.querySelectorAll("tr")).slice(1);
         tableRows = rowsSrc
@@ -1615,17 +1756,25 @@ function fetchTpForSubjectScript(params) {
 function fillAttendancePageScript(rows) {
   const tables = Array.from(document.querySelectorAll("table"));
   let best = null;
-  let bestScore = -1;
+  let bestScore = -9999;
   for (const t of tables) {
     const trs = t.querySelectorAll("tbody tr");
+    if (trs.length === 0) continue;
     const inputs = t.querySelectorAll("input, textarea, select").length;
-    const score = trs.length * 2 + inputs;
-    if (score > bestScore && trs.length > 0) {
+    const hdrText = (t.querySelector("thead")?.textContent || "").toLowerCase();
+    const hasAttHdr = /(sakit|izin|alpa|alpha|tanpa\s+keterangan|kehadiran|catatan\s+wali|kenaikan|kelulusan)/.test(
+      hdrText
+    );
+    let score = Math.min(trs.length, 100) * 2 + inputs;
+    if (hasAttHdr) score += 300;
+    if (inputs === 0) score -= 250;
+    if (!hasAttHdr && inputs === 0) score -= 200;
+    if (score > bestScore) {
       best = t;
       bestScore = score;
     }
   }
-  if (!best) {
+  if (!best || bestScore < 0) {
     return {
       ok: false,
       filledCount: 0,
@@ -1794,16 +1943,24 @@ function submitAttendanceFormScript(params) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const tables = Array.from(doc.querySelectorAll("table"));
     let best = null;
-    let bestScore = -1;
+    let bestScore = -9999;
     for (const t of tables) {
       const trs = t.querySelectorAll("tbody tr");
+      if (trs.length === 0) continue;
       const inputs = t.querySelectorAll("input, textarea, select").length;
-      const score = trs.length * 2 + inputs;
-      if (score > bestScore && trs.length > 0) {
+      const hdrText = (t.querySelector("thead")?.textContent || "").toLowerCase();
+      const hasAttHdr = /(sakit|izin|alpa|alpha|tanpa\s+keterangan|kehadiran|catatan\s+wali|kenaikan|kelulusan)/.test(
+        hdrText
+      );
+      let score = Math.min(trs.length, 100) * 2 + inputs;
+      if (hasAttHdr) score += 300;
+      if (inputs === 0) score -= 250;
+      if (score > bestScore) {
         best = t;
         bestScore = score;
       }
     }
+    if (bestScore < 0) best = null;
 
     const normalize = (s) =>
       String(s || "")
@@ -2067,6 +2224,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: readActiveTableScript,
+        args: [payload.preferredKind || null],
       });
       return { ok: true, data: res[0]?.result };
     }

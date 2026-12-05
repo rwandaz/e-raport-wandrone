@@ -1178,6 +1178,9 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
   for (const page of candidatePages) {
     for (const link of page.excelLinks) {
       // Hapus skema "http://host" agar regex TP tidak pernah cocok ke "http://"
+      const linkPath = stripOriginFromUrl(link.absUrl || link.href);
+      if (/^\/?(?:dashboard|home|beranda|profil)(?:$|[/?#])/i.test(linkPath)) continue;
+      if (/cetak_rapor|\.pdf(?:\?|$)/i.test(linkPath)) continue;
       const hay = `${link.contextText} ${link.text} ${stripOriginFromUrl(link.href)}`;
       if (kind === "ekskul" && !/ekskul/i.test(hay)) continue;
       if (kind === "nilai" && !/f_nilai|nilai/i.test(hay)) continue;
@@ -1188,6 +1191,7 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
 
       const s =
         (page === siteMap.pages[kind] ? 20 : 0) +
+        (/f_nilai|f_tp|f_ekskul|\.xlsx?(?:\?|$)/i.test(linkPath) ? 25 : 0) +
         (kind === "ekskul"
           ? /ekskul/i.test(hay)
             ? 80
@@ -1255,14 +1259,39 @@ export interface PushAttendanceDiffRow {
   choice: PushConflictChoice;
 }
 
+export function isValidAttendanceTableHeaders(headers: string[]): boolean {
+  const lower = headers.map((h) => h.toLowerCase().trim()).filter(Boolean);
+  if (lower.length < 3) return false;
+  const hasAttCol = lower.some((h) =>
+    /(sakit|izin|alpa|alpha|tanpa\s+keterangan|catatan|kehadiran|kenaikan|kelulusan)/.test(h)
+  );
+  const hasStudentCol = lower.some((h) =>
+    /(nisn|\bnis\b|nama\s*(?:siswa|peserta|lengkap)?)/.test(h) &&
+    !/(nama\s*(?:sekolah|guru|mapel|mata\s*pelajaran|rombel|kegiatan))/.test(h)
+  );
+  const looksMapelSummary =
+    lower.some((h) => /(mata\s*pelajaran|\bmapel\b|tujuan\s+pembelajaran)/.test(h)) &&
+    !lower.some((h) => /(sakit|izin|alpa|alpha|tanpa\s+keterangan)/.test(h));
+  return hasAttCol && hasStudentCol && !looksMapelSummary;
+}
+
 export function analyzePushAttendanceAndNotes(params: {
   eraporHeaders: string[];
   eraporRows: string[][];
   wandroneRows: AttendanceAndNoteRow[];
   students: Student[];
 }): PushAttendanceDiffRow[] {
+  if (params.eraporRows.length > 0 && !isValidAttendanceTableHeaders(params.eraporHeaders)) {
+    throw new Error(
+      "Tabel yang terbaca bukan tabel Kehadiran/Catatan Wali Kelas e-Rapor (kemungkinan tab masih di halaman Dashboard/menu lain). Buka menu Kehadiran / Catatan Wali Kelas di Tab e-Rapor lalu klik Pindai Ulang."
+    );
+  }
   const lower = params.eraporHeaders.map((h) => h.toLowerCase());
-  const nameCol = lower.findIndex((h) => h.includes("nama"));
+  const nameCol = lower.findIndex(
+    (h) =>
+      h.includes("nama") &&
+      !/(sekolah|guru|mapel|mata\s*pelajaran|rombel|ayah|ibu|wali)/.test(h)
+  );
   const nisnCol = lower.findIndex((h) => h.includes("nisn"));
   const sakitCol = lower.findIndex((h) => h.includes("sakit"));
   const izinCol = lower.findIndex((h) => h.includes("izin"));
@@ -1283,13 +1312,14 @@ export function analyzePushAttendanceAndNotes(params: {
       studentByEnrId.get(wr.student_enrollment_id) ??
       studentByName.get(normalizeText(wr.student_name));
     const nisn = normalizeNisn(stu?.nisn) || (stu?.nisn?.trim() || "");
-    const resolvedNameCol = nameCol >= 0 ? nameCol : 1;
+    const resolvedNameCol = nameCol;
 
     const eRow = params.eraporRows.find((r) => {
       if (nisn && nisnCol >= 0) {
         const cellNisn = normalizeNisn(r[nisnCol]);
         if (cellNisn && cellNisn === nisn) return true;
       }
+      if (resolvedNameCol < 0) return false;
       const rName = normalizeText(r[resolvedNameCol]);
       return Boolean(rName && rName === normalizeText(wr.student_name));
     });

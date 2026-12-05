@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.6";
+export const REQUIRED_EXTENSION_VERSION = "1.0.7";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -287,8 +287,15 @@ export function focusEraporTab(tabId: number): Promise<{ focused: boolean }> {
   return sendBridgeRequest<{ focused: boolean }>("FOCUS_TAB", { tabId }, 5000);
 }
 
-export function readActiveTable(tabId: number): Promise<ActiveTableData> {
-  return sendBridgeRequest<ActiveTableData>("READ_ACTIVE_TABLE", { tabId }, 10000);
+export function readActiveTable(
+  tabId: number,
+  preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi"
+): Promise<ActiveTableData> {
+  return sendBridgeRequest<ActiveTableData>(
+    "READ_ACTIVE_TABLE",
+    { tabId, preferredKind },
+    10000
+  );
 }
 
 export function fetchTabResource(

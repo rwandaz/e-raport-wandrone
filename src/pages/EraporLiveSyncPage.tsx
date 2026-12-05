@@ -104,6 +104,7 @@ import {
   checkTpSubjectContextMatch,
   evaluatePreflightChecks,
   isExtensionVersionOlder,
+  isValidAttendanceTableHeaders,
   mapEraporTpFlagsToWandroneIds,
   resolveSubjectArtifactsFromSiteMap,
   type IncomingEraporStudent,
@@ -172,11 +173,16 @@ function pushCategoryRank(cat: PushRowCategory): number {
 }
 
 function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): IncomingEraporStudent[] {
-  const lower = headers.map((h) => h.toLowerCase());
+  const lower = headers.map((h) => h.toLowerCase().trim());
+  if (lower.length < 2 || rows.length === 0) return [];
   const findCol = (pred: (h: string) => boolean) => lower.findIndex(pred);
 
   const nameIdx = findCol(
-    (h) => h.includes("nama") && !h.includes("ayah") && !h.includes("ibu") && !h.includes("wali")
+    (h) =>
+      h.includes("nama") &&
+      !/(ayah|ibu|wali|sekolah|guru|mapel|mata\s*pelajaran|rombel|kelas|kegiatan|ekskul|progres)/.test(
+        h
+      )
   );
   const nisnIdx = findCol((h) => h.includes("nisn"));
   const nisIdx = findCol((h) => h === "nis" || (h.includes("nis") && !h.includes("nisn")));
@@ -192,12 +198,37 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
   const motherIdx = findCol((h) => h.includes("ibu"));
   const phoneIdx = findCol((h) => h.includes("hp") || h.includes("telp") || h.includes("telepon"));
 
-  const resolvedNameIdx = nameIdx >= 0 ? nameIdx : 1;
+  const hasStudentIdentityCol =
+    nisnIdx >= 0 ||
+    nisIdx >= 0 ||
+    nikIdx >= 0 ||
+    jkIdx >= 0 ||
+    birthPlaceIdx >= 0 ||
+    birthDateIdx >= 0 ||
+    ttlIdx >= 0 ||
+    religionIdx >= 0 ||
+    addressIdx >= 0 ||
+    fatherIdx >= 0 ||
+    motherIdx >= 0;
+
+  const looksNonStudentTable =
+    lower.some((h) =>
+      /(mata\s*pelajaran|\bmapel\b|progres|status\s+nilai|tujuan\s+pembelajaran|\bsakit\b|\bizin\b|\balpa\b|ekstrakurikuler)/.test(
+        h
+      )
+    ) &&
+    nisnIdx < 0 &&
+    nisIdx < 0;
+
+  if (nameIdx < 0 || !hasStudentIdentityCol || looksNonStudentTable) {
+    return [];
+  }
+
   const out: IncomingEraporStudent[] = [];
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    const name = (r[resolvedNameIdx] || "").trim();
+    const name = (r[nameIdx] || "").trim();
     if (!name || /tidak ada data|no data|keterangan/i.test(name)) continue;
     const nisn = nisnIdx >= 0 ? (r[nisnIdx] || "").replace(/[^0-9]/g, "").trim() : "";
     const nis = nisIdx >= 0 ? (r[nisIdx] || "").trim() : "";
@@ -243,11 +274,18 @@ function parseTpsFromHtmlTable(
   rows: string[][],
   subject?: Subject | null
 ): { text: string; semester?: number; matchedSubjectRows?: number }[] {
-  const lower = headers.map((h) => h.toLowerCase());
-  const tpIdx = lower.findIndex((h) => h.includes("tujuan") || h.includes("deskripsi") || h === "tp");
+  const lower = headers.map((h) => h.toLowerCase().trim());
+  if (lower.length === 0 || rows.length === 0) return [];
+  const tpIdx = lower.findIndex(
+    (h) => h.includes("tujuan") || h.includes("deskripsi") || h.includes("rumusan") || /\btp\b/.test(h)
+  );
+  const looksOtherTable = lower.some((h) =>
+    /(nisn|\bsakit\b|\bizin\b|\balpa\b|ekstrakurikuler)/.test(h)
+  );
+  if (tpIdx < 0 || looksOtherTable) return [];
+
   const semIdx = lower.findIndex((h) => h.includes("semester"));
   const mapelIdx = lower.findIndex((h) => h.includes("mapel") || h.includes("mata pelajaran"));
-  const resolvedIdx = tpIdx >= 0 ? tpIdx : Math.max(0, lower.length - 1);
 
   const out: { text: string; semester?: number }[] = [];
   for (const r of rows) {
@@ -256,13 +294,11 @@ function parseTpsFromHtmlTable(
       if (cellMapel) {
         const matchRes = checkTpSubjectContextMatch(cellMapel, subject);
         if (!matchRes.ok) continue;
-        // Also require positive name/code token overlap if subject didn't trigger core keyword
         const normCell = cellMapel.toLowerCase();
         const normName = subject.name.toLowerCase();
         const normShort = (subject.short_name || subject.code || "").toLowerCase();
         const coreOk = matchRes.ok;
         if (coreOk && !normCell.includes(normName) && !(normShort.length >= 2 && normCell.includes(normShort))) {
-          // If neither direct name nor core regex matches positively when cell clearly names another subject word
           const cleanName = normName.replace(/[^a-z0-9\s]/g, " ");
           const cleanCell = normCell.replace(/[^a-z0-9\s]/g, " ");
           const subjWords = cleanName.split(/\s+/).filter((w) => w.length >= 4);
@@ -272,7 +308,7 @@ function parseTpsFromHtmlTable(
         }
       }
     }
-    const text = (r[resolvedIdx] || "").trim();
+    const text = (r[tpIdx] || "").trim();
     if (!text || text.length < 6 || /tidak ada data|no data/i.test(text)) continue;
     const semVal = semIdx >= 0 ? Number(r[semIdx]) : undefined;
     out.push({
@@ -281,6 +317,58 @@ function parseTpsFromHtmlTable(
     });
   }
   return out;
+}
+
+function extractMatchingTableFromHtmlDoc(
+  html: string,
+  kind: "siswa" | "tp" | "absensi"
+): { headers: string[]; rows: string[][] } {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const tables = Array.from(doc.querySelectorAll("table"));
+  let bestHeaders: string[] = [];
+  let bestRows: string[][] = [];
+  let bestScore = -1;
+
+  for (const tbl of tables) {
+    const theadThs = Array.from(tbl.querySelectorAll("thead th, thead td"));
+    const headerCells =
+      theadThs.length > 0
+        ? theadThs
+        : Array.from(tbl.querySelector("tr")?.querySelectorAll("th") ?? []);
+    const headers = headerCells.map((el) => (el.textContent || "").replace(/\s+/g, " ").trim());
+    const trSrc = Array.from(tbl.querySelectorAll("tbody tr"));
+    const bodyTrs = trSrc.length > 0 ? trSrc : Array.from(tbl.querySelectorAll("tr")).slice(1);
+    const rows = bodyTrs
+      .map((tr) =>
+        Array.from(tr.querySelectorAll("td, th")).map((c) =>
+          (c.textContent || "").replace(/\s+/g, " ").trim()
+        )
+      )
+      .filter((r) => r.length > 0 && r.some((v) => v !== ""));
+    if (rows.length === 0) continue;
+
+    const hdrJoined = headers.join(" ").toLowerCase();
+    let score = Math.min(rows.length, 100);
+    if (kind === "siswa") {
+      if (!/(nisn|\bnis\b|\bjk\b|kelamin|nama\s+(?:lengkap|siswa|peserta))/.test(hdrJoined)) continue;
+      score += 200;
+    } else if (kind === "tp") {
+      if (!/(tujuan|\bdeskripsi\b|\btp\b)/.test(hdrJoined)) continue;
+      score += 200;
+    } else if (!isValidAttendanceTableHeaders(headers)) {
+      continue;
+    } else {
+      score += 200;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestHeaders = headers;
+      bestRows = rows;
+    }
+  }
+
+  return { headers: bestHeaders, rows: bestRows };
 }
 
 export function EraporLiveSyncPage({
@@ -953,10 +1041,9 @@ export function EraporLiveSyncPage({
         if (matchedForm) tpUploadForm = matchedForm;
       }
       if (!subjectExcelUrl && liveFetch?.excelLinks?.length) {
-        const pickedEx =
-          liveFetch.excelLinks.find((l) =>
-            checkTpSubjectContextMatch(`${l.contextText} ${l.text} ${stripOrigin(l.href || l.absUrl)}`, targetSubj).ok
-          ) || liveFetch.excelLinks[0];
+        const pickedEx = liveFetch.excelLinks.find((l) =>
+          checkTpSubjectContextMatch(`${l.contextText} ${l.text} ${stripOrigin(l.href || l.absUrl)}`, targetSubj).ok
+        );
         if (pickedEx) subjectExcelUrl = pickedEx.absUrl;
       }
     } catch (e) {
@@ -1040,7 +1127,7 @@ export function EraporLiveSyncPage({
 
     // 3. Fallback terakhir: active tab table HANYA jika halaman aktif memang halaman TP & cocok mapelnya
     if (/\btp\b|f_tp|tujuan/i.test(`${tab.pathname} ${tab.title}`)) {
-      const tbl = await readActiveTable(tab.tabId);
+      const tbl = await readActiveTable(tab.tabId, "tp");
       const hasMapelCol = tbl.headers.some((h) => /mapel|mata\s*pelajaran/i.test(h));
       const selectCtx = tab.activeSelectSummary.map((s) => s.selectedText).join(" ");
       if (!hasMapelCol) {
@@ -1119,30 +1206,6 @@ export function EraporLiveSyncPage({
           );
         }
 
-        const siswaArtifacts = resolveSubjectArtifactsFromSiteMap({
-          siteMap,
-          subject: null,
-          kind: "nilai",
-          activeClass,
-        });
-        const xlsxLink =
-          pullCustomTemplateUrl.trim() ||
-          freshTab.excelLinks.find((l) => /f_nilai|siswa/i.test(`${l.text} ${l.href}`))?.absUrl ||
-          siswaArtifacts.templateUrl;
-
-        if (incoming.length === 0 && freshTab.primaryTableRows > 0) {
-          const tbl = await readActiveTable(freshTab.tabId);
-          incoming = parseStudentsFromHtmlTable(tbl.headers, tbl.rows);
-        }
-
-        if (incoming.length === 0 && xlsxLink) {
-          const fetched = await fetchTabResource(freshTab.tabId, xlsxLink, "base64");
-          if (fetched.sessionExpired) throw new Error(fetched.error);
-          if (fetched.ok && fetched.base64) {
-            incoming = await parseStudentsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
-          }
-        }
-
         if (incoming.length === 0 && freshTab.detectedRoutes.siswa) {
           const fetched = await fetchTabResource(
             freshTab.tabId,
@@ -1151,22 +1214,50 @@ export function EraporLiveSyncPage({
           );
           if (fetched.sessionExpired) throw new Error(fetched.error);
           if (fetched.ok && fetched.text) {
-            const doc = new DOMParser().parseFromString(fetched.text, "text/html");
-            const rows = Array.from(doc.querySelectorAll("table tbody tr")).map((tr) =>
-              Array.from(tr.querySelectorAll("td")).map((td) =>
-                (td.textContent || "").replace(/\s+/g, " ").trim()
-              )
-            );
-            const headers = Array.from(doc.querySelectorAll("table thead th")).map((th) =>
-              (th.textContent || "").replace(/\s+/g, " ").trim()
-            );
-            incoming = parseStudentsFromHtmlTable(headers, rows);
+            const pickedTbl = extractMatchingTableFromHtmlDoc(fetched.text, "siswa");
+            if (pickedTbl.rows.length > 0) {
+              incoming = parseStudentsFromHtmlTable(pickedTbl.headers, pickedTbl.rows);
+            }
+          }
+        }
+
+        const siswaArtifacts = resolveSubjectArtifactsFromSiteMap({
+          siteMap,
+          subject: null,
+          kind: "nilai",
+          activeClass,
+        });
+        const xlsxLink =
+          pullCustomTemplateUrl.trim() ||
+          freshTab.excelLinks.find(
+            (l) =>
+              /f_nilai|\.xlsx/i.test(`${l.text} ${l.href}`) &&
+              !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`)
+          )?.absUrl ||
+          siswaArtifacts.templateUrl;
+
+        if (incoming.length === 0 && xlsxLink) {
+          const fetched = await fetchTabResource(freshTab.tabId, xlsxLink, "base64");
+          if (fetched.sessionExpired) throw new Error(fetched.error);
+          if (fetched.ok && fetched.base64) {
+            try {
+              incoming = await parseStudentsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
+            } catch {
+              incoming = [];
+            }
+          }
+        }
+
+        if (incoming.length === 0 && freshTab.primaryTableRows > 0) {
+          const tbl = await readActiveTable(freshTab.tabId, "siswa");
+          if (tbl.rows.length > 0) {
+            incoming = parseStudentsFromHtmlTable(tbl.headers, tbl.rows);
           }
         }
 
         if (incoming.length === 0) {
           throw new Error(
-            "Tidak menemukan tabel daftar siswa di e-Rapor. Pastikan Tab e-Rapor sudah login, atau buka menu Data Siswa di Tab e-Rapor lalu klik Pindai Ulang."
+            "Tidak menemukan tabel daftar siswa yang valid di e-Rapor (tab aktif kemungkinan masih berada di Dashboard/halaman lain). Buka menu Data Siswa di Tab e-Rapor atau pilih file template Nilai lalu klik Pindai Ulang."
           );
         }
 
@@ -1232,7 +1323,13 @@ export function EraporLiveSyncPage({
         const targetUrl =
           pullCustomTemplateUrl.trim() ||
           bgNilai.templateUrl ||
-          freshTab.excelLinks.find((l) => /f_nilai|nilai/i.test(`${l.text} ${l.href}`))?.absUrl;
+          freshTab.excelLinks.find(
+            (l) =>
+              (/f_nilai|\.xlsx/i.test(`${l.text} ${l.href}`) ||
+                (/nilai/i.test(`${l.text} ${l.href}`) && /download|export|format/i.test(`${l.text} ${l.href}`))) &&
+              !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
+              checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetPullSubj).ok
+          )?.absUrl;
         if (!targetUrl) {
           throw new Error(
             "Link template f_nilai_*.xlsx untuk mapel ini belum ditemukan. Buka halaman Import Nilai mapel terkait di Tab e-Rapor atau isi link manual di pengaturan Ambil Data."
@@ -1282,7 +1379,11 @@ export function EraporLiveSyncPage({
         const targetUrl =
           pullCustomTemplateUrl.trim() ||
           bgEks.templateUrl ||
-          freshTab.excelLinks.find((l) => /ekskul/i.test(`${l.text} ${l.href}`))?.absUrl;
+          freshTab.excelLinks.find(
+            (l) =>
+              /f_nilai_ekskul|ekskul/i.test(`${l.text} ${l.href}`) &&
+              /f_nilai|\.xlsx|download|export|format/i.test(`${l.text} ${l.href}`)
+          )?.absUrl;
         if (!targetUrl) {
           throw new Error(
             "Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor."
@@ -1309,10 +1410,15 @@ export function EraporLiveSyncPage({
       } else {
         let headers = siteMap?.pages.absensi?.tableHeaders || [];
         let rows = siteMap?.pages.absensi?.tableRows || [];
-        if (rows.length === 0) {
-          const tbl = await readActiveTable(freshTab.tabId);
+        if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
+          const tbl = await readActiveTable(freshTab.tabId, "absensi");
           headers = tbl.headers;
           rows = tbl.rows;
+        }
+        if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
+          throw new Error(
+            "Tabel Kehadiran & Catatan Wali Kelas yang valid belum ditemukan (tab e-Rapor kemungkinan masih di Dashboard/menu lain). Buka menu Kehadiran / Catatan Wali Kelas di Tab e-Rapor lalu klik Pindai Ulang."
+          );
         }
         const analyzed = analyzePushAttendanceAndNotes({
           eraporHeaders: headers,
@@ -1913,14 +2019,10 @@ export function EraporLiveSyncPage({
       } else if (freshTab.detectedRoutes.siswa) {
         const fetched = await fetchTabResource(freshTab.tabId, freshTab.detectedRoutes.siswa.url, "text");
         if (fetched.ok && fetched.text) {
-          const doc = new DOMParser().parseFromString(fetched.text, "text/html");
-          const rows = Array.from(doc.querySelectorAll("table tbody tr")).map((tr) =>
-            Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").replace(/\s+/g, " ").trim())
-          );
-          const headers = Array.from(doc.querySelectorAll("table thead th")).map((th) =>
-            (th.textContent || "").replace(/\s+/g, " ").trim()
-          );
-          stuIncoming = parseStudentsFromHtmlTable(headers, rows);
+          const pickedTbl = extractMatchingTableFromHtmlDoc(fetched.text, "siswa");
+          if (pickedTbl.rows.length > 0) {
+            stuIncoming = parseStudentsFromHtmlTable(pickedTbl.headers, pickedTbl.rows);
+          }
         }
       }
       if (stuIncoming.length === 0) {
@@ -2177,7 +2279,7 @@ export function EraporLiveSyncPage({
       // 5. Kehadiran & Catatan Wali Kelas
       const absHeaders = siteMap?.pages.absensi?.tableHeaders || [];
       const absRows = siteMap?.pages.absensi?.tableRows || [];
-      if (absRows.length > 0) {
+      if (absRows.length > 0 && isValidAttendanceTableHeaders(absHeaders)) {
         const attAna = analyzePushAttendanceAndNotes({
           eraporHeaders: absHeaders,
           eraporRows: absRows,
@@ -2317,7 +2419,13 @@ export function EraporLiveSyncPage({
         const targetUrl =
           customTemplateUrl.trim() ||
           bgNilai.templateUrl ||
-          freshTab.excelLinks.find((l) => /f_nilai|nilai/i.test(`${l.text} ${l.href}`))?.absUrl;
+          freshTab.excelLinks.find(
+            (l) =>
+              (/f_nilai|\.xlsx/i.test(`${l.text} ${l.href}`) ||
+                (/nilai/i.test(`${l.text} ${l.href}`) && /download|export|format/i.test(`${l.text} ${l.href}`))) &&
+              !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
+              checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetSubj).ok
+          )?.absUrl;
 
         if (!targetUrl) {
           throw new Error(
@@ -2423,7 +2531,11 @@ export function EraporLiveSyncPage({
         const targetUrl =
           customTemplateUrl.trim() ||
           bgEks.templateUrl ||
-          freshTab.excelLinks.find((l) => /ekskul/i.test(`${l.text} ${l.href}`))?.absUrl;
+          freshTab.excelLinks.find(
+            (l) =>
+              /f_nilai_ekskul|ekskul/i.test(`${l.text} ${l.href}`) &&
+              /f_nilai|\.xlsx|download|export|format/i.test(`${l.text} ${l.href}`)
+          )?.absUrl;
         if (!targetUrl) {
           throw new Error(
             "Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan di Tab e-Rapor. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor terlebih dahulu."
@@ -2452,17 +2564,25 @@ export function EraporLiveSyncPage({
         // Absensi & Catatan Wali Kelas
         let headers = siteMap?.pages.absensi?.tableHeaders || [];
         let rows = siteMap?.pages.absensi?.tableRows || [];
-        if (rows.length === 0) {
-          const tbl = await readActiveTable(freshTab.tabId);
+        if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
+          const tbl = await readActiveTable(freshTab.tabId, "absensi");
           headers = tbl.headers;
           rows = tbl.rows;
         }
-        const analyzed = analyzePushAttendanceAndNotes({
-          eraporHeaders: headers,
-          eraporRows: rows,
-          wandroneRows: attRows,
-          students,
-        });
+        const analyzed =
+          rows.length > 0 && isValidAttendanceTableHeaders(headers)
+            ? analyzePushAttendanceAndNotes({
+                eraporHeaders: headers,
+                eraporRows: rows,
+                wandroneRows: attRows,
+                students,
+              })
+            : analyzePushAttendanceAndNotes({
+                eraporHeaders: [],
+                eraporRows: [],
+                wandroneRows: attRows,
+                students,
+              });
         setPushAttendanceRows(analyzed);
         setPushAnalyzedKind("absensi");
         setBannerMsg(
