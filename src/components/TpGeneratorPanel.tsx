@@ -24,6 +24,7 @@ import type {
   Subject,
 } from "../types";
 import { lintIndonesianAcademicText } from "../utils/tpGenerator";
+import { AlertBanner } from "./AlertBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface EditableGeneratedTp extends GeneratedTpItem {
@@ -405,19 +406,12 @@ export function TpGeneratorPanel({
 
   return (
     <div className="space-y-3">
-      {err && (
-        <div className="rounded-lg bg-rose-100 border border-rose-300 px-3.5 py-2 text-xs text-rose-800 font-medium">
-          {err}
-        </div>
-      )}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
       {infoMsg && (
-        <div className="rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-3.5 py-2 text-xs text-[#0A0E16] font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0" />
-          <span>{infoMsg}</span>
-        </div>
+        <AlertBanner tone="success" message={infoMsg} onClose={() => setInfoMsg(null)} />
       )}
 
-      {/* INDIKATOR 2 HALAMAN STEP YANG JELAS */}
+      {/* INDIKATOR 2 HALAMAN TAHAP YANG JELAS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white rounded-lg border border-wan-line p-2">
         <button
           type="button"
@@ -438,7 +432,7 @@ export function TpGeneratorPanel({
             >
               {stepPage === 2 ? <Check className="w-3 h-3" /> : "1"}
             </span>
-            <span className="truncate">Step 1: Pilih CP &amp; Pengaturan</span>
+            <span className="truncate">Tahap 1: Pilih CP &amp; Pengaturan</span>
           </span>
           <span
             className={`text-[10px] font-medium shrink-0 ${
@@ -469,7 +463,7 @@ export function TpGeneratorPanel({
             >
               2
             </span>
-            <span className="truncate">Step 2: Pratinjau CP &amp; Hasil Generate</span>
+            <span className="truncate">Tahap 2: Pratinjau CP &amp; Hasil Susunan TP</span>
           </span>
           {drafts.length > 0 ? (
             <span
@@ -483,7 +477,7 @@ export function TpGeneratorPanel({
             </span>
           ) : (
             <span className="text-[10px] font-normal text-slate-500 shrink-0">
-              Susun draf di Step 1
+              Susun draf di Tahap 1
             </span>
           )}
         </button>
@@ -502,7 +496,7 @@ export function TpGeneratorPanel({
                     1
                   </span>
                   <h4 className="font-display font-bold text-sm text-wan-ink truncate">
-                    Daftar CP — {subject.name} (Fase {activeGrade.phase_code})
+                    Daftar CP · {subject.name} (Fase {activeGrade.phase_code})
                   </h4>
                 </div>
                 <div className="inline-flex rounded-lg border border-wan-line bg-wan-mist p-0.5 text-xs shrink-0">
@@ -914,7 +908,7 @@ export function TpGeneratorPanel({
                 className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>{busy ? "Menyusun Draf TP..." : "Buat Draf TP & Lanjut ke Step 2"}</span>
+                <span>{busy ? "Menyusun Draf TP..." : "Buat Draf TP & Lanjut ke Tahap 2"}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1046,7 +1040,7 @@ export function TpGeneratorPanel({
                 onClick={() => setStepPage(1)}
                 className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0A0E16] bg-white hover:bg-wan-line px-4 text-xs font-bold text-[#0A0E16] transition-colors"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Step 1 (Ganti CP)
+                <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Tahap 1 (Ganti CP)
               </button>
             </div>
           </div>

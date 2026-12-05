@@ -611,7 +611,7 @@ export function RekapNilaiPage({
       <div className="bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="font-display font-bold text-sm text-wan-ink">
-            Leger &amp; Rekapitulasi Nilai — {activeClass.name} ({activeClass.grade_label})
+            Leger &amp; Rekapitulasi Nilai · {activeClass.name} ({activeClass.grade_label})
           </h3>
           <p className="text-xs text-wan-slate">
             Menampilkan seluruh nilai akhir per mata pelajaran, rata-rata kelas, dan peringkat siswa.
@@ -624,16 +624,16 @@ export function RekapNilaiPage({
             onClick={() =>
               api.exportClassRecapExcel(academicYearId, classId, activeClass.name)
             }
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3.5 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Download className="w-3.5 h-3.5 text-blue-700" /> Unduh Excel Leger
+            <Download className="w-3.5 h-3.5 text-[#0F766E]" /> Unduh Excel Leger
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 text-xs font-bold shadow-xs"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-4 text-xs font-bold shadow-xs"
           >
-            <Printer className="w-3.5 h-3.5" /> Cetak Leger
+            <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak Leger
           </button>
         </div>
       </div>
@@ -649,7 +649,7 @@ export function RekapNilaiPage({
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+            <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-3 py-3 text-left w-12">No</th>
                 <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
@@ -668,7 +668,7 @@ export function RekapNilaiPage({
             </thead>
             <tbody className="divide-y divide-wan-line">
               {rows.map((r, i) => (
-                <tr key={r.student_enrollment_id} className="hover:bg-sky-50">
+                <tr key={r.student_enrollment_id} className="hover:bg-wan-mist">
                   <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? i + 1}</td>
                   <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
                   {subjects.map((s) => (
@@ -791,7 +791,7 @@ export function BukuIndukPage({
 
           <div className="overflow-x-auto border border-wan-line rounded">
             <table className="w-full text-xs">
-              <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+              <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                 <tr>
                   <th className="px-4 py-3 text-left">Tahun Ajaran</th>
                   <th className="px-4 py-3 text-left">Semester</th>

@@ -35,6 +35,13 @@ export function App() {
   const [activeClass, setActiveClass] = useState<ClassGroup | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingNavAction, setPendingNavAction] = useState<
+    | { type: "page"; page: PageId }
+    | { type: "year"; yearId: string }
+    | { type: "mode"; mode: "teacher" | "admin" }
+    | null
+  >(null);
 
   const loadWorkspaceData = useCallback(async () => {
     if (!session) return;
@@ -91,9 +98,51 @@ export function App() {
   }
 
   function handleSelectAdminMode(mode: "teacher" | "admin") {
+    setHasUnsavedChanges(false);
     setAdminMode(mode);
     sessionStorage.setItem(ADMIN_MODE_STORAGE_KEY, mode);
     setActivePage(mode === "admin" ? "admin_users" : "dashboard");
+  }
+
+  function requestNavigate(nextPage: PageId) {
+    if (nextPage === activePage) return;
+    if (hasUnsavedChanges) {
+      setPendingNavAction({ type: "page", page: nextPage });
+      return;
+    }
+    setActivePage(nextPage);
+  }
+
+  function requestYearChange(yearId: string) {
+    if (yearId === activeYearId) return;
+    if (hasUnsavedChanges) {
+      setPendingNavAction({ type: "year", yearId });
+      return;
+    }
+    setActiveYearId(yearId);
+  }
+
+  function requestSwitchMode(mode: "teacher" | "admin") {
+    if (mode === adminMode) return;
+    if (hasUnsavedChanges) {
+      setPendingNavAction({ type: "mode", mode });
+      return;
+    }
+    handleSelectAdminMode(mode);
+  }
+
+  function confirmPendingNavAction() {
+    if (!pendingNavAction) return;
+    const action = pendingNavAction;
+    setPendingNavAction(null);
+    setHasUnsavedChanges(false);
+    if (action.type === "page") {
+      setActivePage(action.page);
+    } else if (action.type === "year") {
+      setActiveYearId(action.yearId);
+    } else if (action.type === "mode") {
+      handleSelectAdminMode(action.mode);
+    }
   }
 
   async function handleConfirmLogout() {
@@ -220,14 +269,12 @@ export function App() {
       <Layout
         session={session}
         adminMode={currentMode}
-        onSwitchMode={session.role === "super_admin" ? handleSelectAdminMode : undefined}
+        onSwitchMode={session.role === "super_admin" ? requestSwitchMode : undefined}
         activePage={activePage}
-        onNavigate={setActivePage}
+        onNavigate={requestNavigate}
         academicYears={academicYears}
         activeYearId={activeYearId}
-        onYearChange={(id) => {
-          setActiveYearId(id);
-        }}
+        onYearChange={requestYearChange}
         activeClass={activeClass}
         onRequestLogout={() => setShowLogoutConfirm(true)}
       >
@@ -239,7 +286,7 @@ export function App() {
               <DashboardPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
               />
             )}
             {activePage === "school" && (
@@ -248,6 +295,7 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 onRefresh={refresh}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "academic_years" && (
@@ -264,7 +312,7 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
                 onRefresh={refresh}
               />
             )}
@@ -275,7 +323,7 @@ export function App() {
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
                 onRefresh={refresh}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
               />
             )}
             {activePage === "erapor_export" && (
@@ -283,7 +331,7 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
               />
             )}
             {activePage === "input_nilai" && (
@@ -291,8 +339,9 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
                 onRefresh={refresh}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "kokurikuler" && (
@@ -300,8 +349,9 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
                 onRefresh={refresh}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "ekstrakurikuler" && (
@@ -309,7 +359,7 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
                 onRefresh={refresh}
               />
             )}
@@ -318,8 +368,9 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
                 onRefresh={refresh}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "rapor_semester" && (
@@ -327,26 +378,37 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
               />
             )}
             {activePage === "rekap_nilai" && (
               <RekapNilaiPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
               />
             )}
             {activePage === "buku_induk" && (
               <BukuIndukPage
                 academicYearId={activeYearId}
                 activeClass={activeClass}
-                onNavigate={setActivePage}
+                onNavigate={requestNavigate}
               />
             )}
           </>
         )}
       </Layout>
+
+      <ConfirmDialog
+        open={pendingNavAction !== null}
+        title="Perubahan Belum Disimpan"
+        message="Anda memiliki perubahan pada halaman ini yang belum disimpan. Jika berpindah sekarang, perubahan yang belum disimpan akan hilang."
+        confirmLabel="Buang Perubahan & Pindah"
+        cancelLabel="Tetap di Halaman Ini"
+        tone="warning"
+        onConfirm={confirmPendingNavAction}
+        onCancel={() => setPendingNavAction(null)}
+      />
 
       <ConfirmDialog
         open={showLogoutConfirm}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { KeyRound, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import type { AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
@@ -188,8 +189,8 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     <div className="space-y-3 w-full">
       <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-sky-50 border border-sky-300 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5 text-[#0F766E]" />
+          <div className="w-9 h-9 rounded bg-[#0A0E16] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 text-[#2DD4BF]" />
           </div>
           <div>
             <h3 className="font-display font-bold text-sm text-wan-ink">
@@ -207,22 +208,14 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
             Aktif: <strong>{activeCount}</strong>
           </span>
-          <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+          <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
             Super Admin: <strong>{adminCount}</strong>
           </span>
         </div>
       </div>
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {resetUser && (
         <div className="bg-amber-50 border border-amber-200 rounded p-3.5 flex flex-wrap items-center gap-2.5">
@@ -328,7 +321,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                   const canDeleteTarget = !rowIsPrimary && !isSelf;
 
                   return (
-                    <tr key={u.id} className="even:bg-slate-50 hover:bg-sky-100">
+                    <tr key={u.id} className="even:bg-slate-50 hover:bg-wan-mist">
                       <td className="px-3.5 py-2.5">
                         <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>{u.full_name}</span>
@@ -344,7 +337,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       </td>
                       <td className="px-3.5 py-2.5">
                         {u.username && (
-                          <div className="font-mono font-bold text-indigo-700">
+                          <div className="font-mono font-bold text-[#0F766E]">
                             @{u.username}
                           </div>
                         )}
@@ -353,7 +346,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       </td>
                       <td className="px-3.5 py-2.5">
                         <div className="font-semibold text-slate-900">{u.school_name}</div>
-                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-sky-100 border border-sky-200 text-[10px] font-mono font-semibold text-sky-900">
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-[#CCFBF1] border border-[#0F766E] text-[10px] font-mono font-semibold text-[#0A0E16]">
                           {u.education_level_code}
                         </span>
                       </td>
@@ -361,7 +354,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             u.role === "super_admin"
-                              ? "bg-violet-100 text-violet-900 border border-violet-300"
+                              ? "bg-[#0A0E16] text-[#2DD4BF] border border-[#0A0E16]"
                               : "bg-slate-100 text-slate-800 border border-slate-300"
                           }`}
                         >
@@ -400,7 +393,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                               type="button"
                               onClick={() => askToggleRole(u)}
                               title="Ubah Peran Guru / Super Admin"
-                              className="inline-flex items-center gap-1 rounded border border-violet-300 bg-violet-50 text-violet-900 hover:bg-violet-100 px-2.5 py-1 font-semibold"
+                              className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4] px-2.5 py-1 font-semibold"
                             >
                               <Shield className="w-3.5 h-3.5" />
                               {u.role === "super_admin" ? "Jadikan Guru" : "Jadikan Admin"}

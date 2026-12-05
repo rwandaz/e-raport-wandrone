@@ -27,12 +27,14 @@ export function InputNilaiPage({
   activeYear,
   onNavigate,
   onRefresh,
+  onDirtyChange,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState("");
@@ -50,6 +52,11 @@ export function InputNilaiPage({
 
   const classId = activeClass?.id ?? "";
   const isLocked = Boolean(activeYear?.is_final_locked);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -301,12 +308,12 @@ export function InputNilaiPage({
               Belum Dinilai: {ungradedCount} Siswa
             </span>
           ) : (
-            <span className="font-bold text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-0.5 rounded-md">
+            <span className="font-bold text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-0.5 rounded-md">
               Seluruh nilai angka sudah terisi
             </span>
           )}
           {incompleteTrCount > 0 && (
-            <span className="font-semibold text-indigo-950 bg-indigo-100 border border-indigo-300 px-2.5 py-0.5 rounded-md">
+            <span className="font-semibold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-md">
               {incompleteTrCount} siswa perlu dicentang TP Optimal (T)
             </span>
           )}
@@ -342,7 +349,7 @@ export function InputNilaiPage({
       {rows.length === 0 ? (
         <EmptyStateBanner
           title="Daftar Siswa pada Kelas Aktif Masih Kosong"
-          description={`Tambahkan peserta didik ke ${activeClass.name} terlebih dahulu (manual atau import Excel) sebelum menginput nilai.`}
+          description={`Tambahkan peserta didik ke ${activeClass.name} terlebih dahulu (manual atau impor Excel) sebelum menginput nilai.`}
           actionLabel="Isi Daftar Siswa"
           targetPage="students"
           onNavigate={onNavigate}
@@ -354,10 +361,10 @@ export function InputNilaiPage({
               <tr>
                 <th className="px-3 py-3 text-left w-10">No</th>
                 <th className="px-3 py-3 text-left min-w-[170px]">Nama Siswa</th>
-                <th className="px-3 py-3 text-left w-28 bg-sky-100 text-sky-950">Nilai (0–100)</th>
+                <th className="px-3 py-3 text-left w-28 bg-[#CCFBF1] text-[#0A0E16]">Nilai (0–100)</th>
                 <th className="px-3 py-3 text-left min-w-[230px] bg-emerald-100 text-emerald-950">TP Tercapai Optimal (T)</th>
                 <th className="px-3 py-3 text-left min-w-[230px] bg-amber-100 text-amber-950">TP Perlu Peningkatan (R)</th>
-                <th className="px-3 py-3 text-left min-w-[250px] bg-indigo-100 text-indigo-950">Deskripsi Rapor</th>
+                <th className="px-3 py-3 text-left min-w-[250px] bg-wan-mist text-[#0A0E16]">Deskripsi Rapor</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -406,7 +413,7 @@ export function InputNilaiPage({
                 }
 
                 return (
-                  <tr key={r.student_enrollment_id} className="align-top hover:bg-sky-50">
+                  <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist">
                     <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? idx + 1}</td>
                     <td className="px-3 py-2.5">
                       <div className="font-semibold text-wan-ink">{r.student_name}</div>
@@ -458,7 +465,7 @@ export function InputNilaiPage({
                                 className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
                                   checked
                                     ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold"
-                                    : "bg-white border-wan-line text-wan-slate hover:bg-sky-100"
+                                    : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
                                 }`}
                               >
                                 <input
@@ -482,7 +489,7 @@ export function InputNilaiPage({
                       {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : is100 ? (
-                        <div className="rounded border border-wan-line bg-sky-100 px-2.5 py-2 text-[11px] text-slate-500">
+                        <div className="rounded border border-wan-line bg-wan-mist px-2.5 py-2 text-[11px] text-slate-600">
                           Nilai 100 tidak memerlukan TP perlu peningkatan (R).
                         </div>
                       ) : (
@@ -495,7 +502,7 @@ export function InputNilaiPage({
                                 className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
                                   checked
                                     ? "bg-amber-50 border-amber-500 text-amber-950 font-medium"
-                                    : "bg-white border-wan-line text-wan-slate hover:bg-sky-100"
+                                    : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
                                 }`}
                               >
                                 <input
@@ -635,12 +642,14 @@ export function KokurikulerPage({
   activeYear,
   onNavigate,
   onRefresh,
+  onDirtyChange,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const isLocked = Boolean(activeYear?.is_final_locked);
   const [dims, setDims] = useState<P5Dimension[]>([]);
@@ -661,6 +670,11 @@ export function KokurikulerPage({
   const [deletingProj, setDeletingProj] = useState(false);
 
   const classId = activeClass?.id ?? "";
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -792,7 +806,7 @@ export function KokurikulerPage({
       <div className="rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#0A0E16]">
         <Info className="w-4 h-4 text-wan-tealDeep mt-0.5 shrink-0" />
         <div>
-          <strong>Kokurikuler SD — Panduan BSKAP Kemendikdasmen 2025/2026:</strong> Berfokus pada{" "}
+          <strong>Kokurikuler SD · Panduan BSKAP Kemendikdasmen 2025/2026:</strong> Berfokus pada{" "}
           <strong>8 Dimensi Profil Lulusan</strong> (Keimanan &amp; Ketakwaan, Kewargaan,
           Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi) melalui
           Pembelajaran Kolaboratif Lintas Disiplin, Gerakan 7 Kebiasaan Anak Indonesia Hebat, atau
@@ -888,7 +902,7 @@ export function KokurikulerPage({
                   className={`flex items-start gap-2 rounded border p-2.5 cursor-pointer transition-colors ${
                     checked
                       ? "bg-[#CCFBF1] border-[#0F766E] text-wan-ink"
-                      : "bg-sky-50 border-wan-line text-wan-slate hover:bg-wan-mist"
+                      : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
                   }`}
                 >
                   <input
@@ -932,7 +946,7 @@ export function KokurikulerPage({
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.project_title} — {p.theme_name}
+                    {p.project_title} · {p.theme_name}
                   </option>
                 ))}
               </select>
@@ -947,7 +961,7 @@ export function KokurikulerPage({
                 </button>
               )}
               {rows.length > 0 && (
-                <span className="h-9 inline-flex items-center rounded-lg bg-sky-50 border border-sky-200 px-2.5 text-xs font-semibold text-[#0F766E]">
+                <span className="h-9 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-xs font-semibold text-[#0A0E16]">
                   Terisi catatan: {filledKokurikulerNotes}/{rows.length}
                 </span>
               )}
@@ -964,14 +978,14 @@ export function KokurikulerPage({
           </div>
 
           {activeProject && (
-            <div className="rounded bg-sky-100 border border-wan-line px-4 py-2.5 text-xs flex flex-wrap gap-4">
+            <div className="rounded bg-wan-mist border border-wan-line px-4 py-2.5 text-xs flex flex-wrap gap-4">
               <span>
                 Bentuk: <strong>{activeProject.activity_form || "-"}</strong>
               </span>
               <span>
                 Tema: <strong>{activeProject.theme_name}</strong>
               </span>
-              <span className="text-slate-500">
+              <span className="text-slate-600">
                 Rubrik: <strong>MB</strong> (Mulai Berkembang) · <strong>BSH</strong> (Berkembang
                 Sesuai Harapan) · <strong>SB</strong> (Sangat Berkembang)
               </span>
@@ -989,7 +1003,7 @@ export function KokurikulerPage({
           ) : (
             <div className="overflow-x-auto border border-wan-line rounded">
               <table className="w-full text-xs">
-                <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+                <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                   <tr>
                     <th className="px-3 py-3 text-left">Nama Siswa</th>
                     <th className="px-3 py-3 text-left">Dimensi Profil Lulusan</th>
@@ -1016,12 +1030,13 @@ export function KokurikulerPage({
                                 idx === i ? { ...x, achievement_level: val } : x
                               )
                             );
+                            setIsDirty(true);
                           }}
                           className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium"
                         >
-                          <option value="MB">MB — Mulai Berkembang</option>
-                          <option value="BSH">BSH — Berkembang Sesuai Harapan</option>
-                          <option value="SB">SB — Sangat Berkembang</option>
+                          <option value="MB">MB · Mulai Berkembang</option>
+                          <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
+                          <option value="SB">SB · Sangat Berkembang</option>
                         </select>
                       </td>
                       <td className={`px-3 py-2.5 ${!(r.process_note ?? "").trim() ? "bg-rose-100" : ""}`}>
@@ -1212,7 +1227,7 @@ export function EkstrakurikulerPage({
 
       {students.length > 0 && (
         <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-[#0F766E] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">
+          <span className="font-semibold text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-0.5 rounded-md">
             Sudah Memiliki Nilai Ekstrakurikuler: {uniqueEkskulStudents}/{students.length} Siswa ({rows.length} entri)
           </span>
           {students.length > uniqueEkskulStudents && (
@@ -1338,7 +1353,7 @@ export function EkstrakurikulerPage({
             ) : (
               <div className="overflow-x-auto">
               <table className="w-full text-xs min-w-[540px]">
-                <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+                <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                   <tr>
                     <th className="px-4 py-3 text-left">Siswa</th>
                     <th className="px-4 py-3 text-left">Ekstrakurikuler</th>
@@ -1404,12 +1419,14 @@ export function KehadiranNotesPage({
   activeYear,
   onNavigate,
   onRefresh,
+  onDirtyChange,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const isLocked = Boolean(activeYear?.is_final_locked);
   const [rows, setRows] = useState<AttendanceAndNoteRow[]>([]);
@@ -1419,6 +1436,11 @@ export function KehadiranNotesPage({
 
   const [isDirty, setIsDirty] = useState(false);
   const classId = activeClass?.id ?? "";
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -1479,10 +1501,10 @@ export function KehadiranNotesPage({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-display font-bold text-sm text-wan-ink">
-              Kehadiran &amp; Catatan Wali Kelas — {activeClass.name}
+              Kehadiran &amp; Catatan Wali Kelas · {activeClass.name}
             </h3>
             {rows.length > 0 && (
-              <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-semibold text-[#0A0E16]">
                 Terisi Catatan: {filledNotesCount}/{rows.length}
               </span>
             )}

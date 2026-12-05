@@ -146,7 +146,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   rapor_semester: "Rapor Akhir Semester (SAS)",
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
-  erapor_export: "E-Raport SD Dapodik (Ekspor Siap Upload)",
+  erapor_export: "E-Raport SD Dapodik (Ekspor Siap Unggah)",
   admin_users: "Manajemen Akun Pengguna Web",
 };
 

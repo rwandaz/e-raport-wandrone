@@ -984,12 +984,12 @@ export function EraporExportPage({
                                 <div className="rounded-lg border border-wan-line bg-white overflow-hidden shadow-2xs">
                                   <div className="px-3 py-2 bg-[#CCFBF1] border-b border-[#0F766E] flex items-center justify-between text-xs">
                                     <span className="font-bold text-[#0A0E16]">
-                                      Pratinjau Teks Ekspor TP — {sub.name} ({subTps.length} TP)
+                                      Pratinjau Teks Ekspor TP · {sub.name} ({subTps.length} TP)
                                     </span>
                                     <button
                                       type="button"
                                       onClick={() => setPreviewTpSubjectId(null)}
-                                      className="text-blue-800 hover:underline font-bold"
+                                      className="text-[#0F766E] hover:underline font-bold"
                                     >
                                       Tutup Pratinjau
                                     </button>
@@ -1218,7 +1218,7 @@ export function EraporExportPage({
                         <th className="px-2.5 py-2 text-left w-28">NISN</th>
                         <th className="px-2.5 py-2 text-left min-w-[160px]">Nama (E-Raport SD)</th>
                         <th className="px-2.5 py-2 text-center w-20">Cocok</th>
-                        <th className="px-2.5 py-2 text-center w-20 bg-sky-100">Nilai</th>
+                        <th className="px-2.5 py-2 text-center w-20 bg-[#CCFBF1] text-[#0A0E16]">Nilai</th>
                         {activeNilaiTemplate.parsed.tpColumns.map((col) => (
                           <th
                             key={col.colIndex}
@@ -1233,7 +1233,7 @@ export function EraporExportPage({
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {activeRows.map((r, idx) => (
-                        <tr key={r.rowIndex} className="even:bg-slate-100 hover:bg-blue-50">
+                        <tr key={r.rowIndex} className="even:bg-slate-100 hover:bg-wan-mist">
                           <td className="px-2.5 py-1.5 font-mono">{r.no}</td>
                           <td className="px-2.5 py-1.5 font-mono text-slate-600">{r.nisn}</td>
                           <td className="px-2.5 py-1.5 font-semibold text-slate-900">
@@ -1245,7 +1245,7 @@ export function EraporExportPage({
                                 r.matchedBy === "NISN"
                                   ? "bg-emerald-100 text-emerald-900"
                                   : r.matchedBy === "NAMA"
-                                  ? "bg-sky-100 text-sky-900"
+                                  ? "bg-[#CCFBF1] text-[#0F766E]"
                                   : "bg-slate-200 text-slate-700"
                               }`}
                             >

@@ -42,7 +42,7 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file e-Rapor SD Dapodik.",
     steps: [
       "Untuk sinkron cepat dari Dapodik, klik 'Impor dari File e-Rapor SD' dan unggah file f_nilai_*.xlsx atau ekspor Excel Data Siswa.",
-      "Anda juga dapat mengunduh Template Excel lalu mengunggahnya via Import Excel (.xlsx), atau mengisi 1 per 1.",
+      "Anda juga dapat mengunduh Template Excel lalu mengunggahnya via Impor Excel (.xlsx), atau mengisi 1 per 1.",
       "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Raport SD Dapodik berjalan otomatis.",
     ],
   },
@@ -60,7 +60,7 @@ export const PAGE_HELP_GUIDES: Record<
     steps: [
       "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator progres mata pelajaran mana yang sudah/belum memiliki TP.",
       "Masuk ke tab 'Susun TP dari CP' (atau jelajahi terlebih dahulu di 'Eksplorasi Katalog CP'), pilih/buat CP lalu klik Buat Draf TP dan Simpan.",
-      "Klik baris TP di 'Daftar TP Tersimpan' untuk melihat rumusan TP beserta CP asalnya, atau klik Lanjut Input Nilai.",
+      "Klik baris TP di 'Daftar TP Tersimpan' untuk melihat rumusan TP beserta CP asalnya, atau ubah dan hapus langsung dari tabel.",
     ],
     tip: "Jika Anda memilih CP dari Fase yang berbeda dengan kelas aktif Anda, aplikasi akan memberi peringatan konfirmasi terlebih dahulu.",
   },
@@ -124,7 +124,7 @@ export const PAGE_HELP_GUIDES: Record<
     ],
   },
   erapor_export: {
-    title: "Panduan E-Raport SD Dapodik (Ekspor Siap Upload)",
+    title: "Panduan E-Raport SD Dapodik (Ekspor Siap Unggah)",
     summary: "Unduh file Excel TP, Nilai, dan Ekstrakurikuler yang sudah kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",
     steps: [
       "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",

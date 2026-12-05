@@ -197,8 +197,8 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
 
       {/* Alur Pengerjaan Rapor & Cadangan Data */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        <div className="lg:col-span-2 bg-white rounded-lg border border-indigo-200 p-4 space-y-3">
-          <div className="flex items-center justify-between border-b border-indigo-100 pb-2.5">
+        <div className="lg:col-span-2 bg-white rounded-lg border border-[#D6DCE5] p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-[#D6DCE5] pb-2.5">
             <div>
               <h3 className="font-display font-bold text-base text-wan-ink">
                 Panduan Alur Penyusunan Rapor SD
@@ -213,7 +213,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             {stats.workflow_steps.map((step, i) => (
               <div
                 key={step.key}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 hover:bg-sky-50 transition-colors"
+                className="flex items-center justify-between gap-3 rounded-lg border border-[#D6DCE5] bg-wan-mist px-4 py-3 hover:border-[#0F766E] transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   {step.completed ? (

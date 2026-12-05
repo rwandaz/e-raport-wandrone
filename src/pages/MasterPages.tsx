@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   BookOpen,
   BookOpenText,
   Calendar,
@@ -45,11 +44,13 @@ export function SchoolAndClassPage({
   academicYearId,
   activeClass,
   onRefresh,
+  onDirtyChange,
 }: {
   session: UserSession;
   academicYearId: string;
   activeClass: ClassGroup | null;
   onRefresh: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [school, setSchool] = useState<School | null>(null);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
@@ -92,6 +93,11 @@ export function SchoolAndClassPage({
     ? JSON.stringify({ school, teacherName, teacherNip, gradeId, className })
     : "";
   const isDirty = Boolean(savedSnapshot && currentSnapshot && currentSnapshot !== savedSnapshot);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -620,7 +626,7 @@ export function AcademicYearsPage({
       <div className="space-y-3">
         {groupedYears.map((pkg) => (
           <div key={pkg.label} className="bg-white rounded-lg border border-wan-line overflow-hidden">
-            <div className="px-4 py-2.5 bg-sky-100 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#0F766E]" />
                 <span className="font-display font-bold text-sm text-wan-ink">
@@ -711,7 +717,7 @@ export function AcademicYearsPage({
                   {pkg.items.map((y) => {
                     const isEditingDate = editingDateId === y.id;
                     return (
-                      <tr key={y.id} className="hover:bg-sky-50">
+                      <tr key={y.id} className="hover:bg-wan-mist">
                         <td className="px-4 py-3 font-semibold text-wan-ink">
                           Semester {y.semester} ({y.semester === 1 ? "Ganjil" : "Genap"})
                         </td>
@@ -1128,7 +1134,7 @@ export function StudentsPage({
       <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-display font-bold text-base text-slate-900">
-            Peserta Didik — {activeClass.name} ({activeClass.grade_label} · Fase{" "}
+            Peserta Didik · {activeClass.name} ({activeClass.grade_label} · Fase{" "}
             {activeClass.phase_code})
           </h3>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -1140,27 +1146,27 @@ export function StudentsPage({
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("erapor")}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 text-xs font-bold text-indigo-900 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3.5 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
             <span>Impor dari File e-Rapor SD</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadTemplate}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 px-3 text-xs font-bold text-blue-900"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16]"
           >
-            <Download className="w-3.5 h-3.5 text-blue-700" />
+            <Download className="w-3.5 h-3.5 text-[#0F766E]" />
             <span>Template Excel</span>
           </button>
           <button
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("excel")}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{importing ? "Mengimpor..." : "Import Excel (.xlsx)"}</span>
+            <Upload className="w-3.5 h-3.5 text-[#2DD4BF]" />
+            <span>{importing ? "Mengimpor..." : "Impor Excel (.xlsx)"}</span>
           </button>
         </div>
       </div>
@@ -1197,7 +1203,7 @@ export function StudentsPage({
                 Belum lengkap: {missingNisn > 0 ? `${missingNisn} tanpa NISN` : ""}{missingNisn > 0 && missingNis > 0 ? ", " : ""}{missingNis > 0 ? `${missingNis} tanpa NIS` : ""}
               </span>
             ) : (
-              <span className="text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-1 rounded-md font-semibold">
+              <span className="text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-1 rounded-md font-semibold">
                 NIS &amp; NISN seluruh siswa sudah terisi lengkap
               </span>
             );
@@ -1295,11 +1301,11 @@ export function StudentsPage({
         <EmptyStateBanner
           tone="info"
           title="Daftar Siswa Masih Kosong"
-          description="Tambahkan siswa melalui formulir di atas atau gunakan tombol Unduh Template Excel lalu Import Excel Siswa (.xlsx) untuk mengisi daftar siswa dengan cepat."
+          description="Tambahkan siswa melalui formulir di atas atau gunakan tombol Unduh Template Excel lalu Impor Excel Siswa (.xlsx) untuk mengisi daftar siswa dengan cepat."
         />
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-hidden">
-          <div className="px-5 py-3 border-b border-wan-line bg-sky-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-wan-ink inline-flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-wan-tealDeep" />
               Total Siswa Terdaftar: {students.length}
@@ -1317,7 +1323,7 @@ export function StudentsPage({
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+              <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                 <tr>
                   <th className="px-4 py-3 text-left w-16">No</th>
                   <th className="px-4 py-3 text-left w-44">NIS / NISN</th>
@@ -1328,7 +1334,7 @@ export function StudentsPage({
               </thead>
               <tbody className="divide-y divide-wan-line">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="even:bg-slate-50 hover:bg-sky-50">
+                  <tr key={s.id} className="even:bg-slate-50 hover:bg-wan-mist">
                     <td className={`px-4 py-2.5 font-mono ${s.attendance_number ? "" : "bg-rose-100 text-rose-700 font-semibold"}`}>
                       {s.attendance_number ?? "Kosong"}
                     </td>
@@ -1693,7 +1699,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
             )}
           </div>
           {editingSubject && (
-            <div className="rounded border border-sky-200 bg-sky-100 px-3 py-2 text-[11px] text-sky-900 leading-relaxed">
+            <div className="rounded border border-[#0F766E] bg-[#CCFBF1] px-3 py-2 text-[11px] text-[#0A0E16] leading-relaxed">
               Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor e-Rapor SD) tanpa menghapus nilai yang sudah tersimpan.
             </div>
           )}
@@ -1762,17 +1768,17 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         </form>
 
         {availableTemplates.length > 0 && (
-          <div className="lg:col-span-6 bg-sky-100 rounded-lg border border-sky-300 shadow-xs p-3.5 sm:p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-200">
+          <div className="lg:col-span-6 bg-wan-mist rounded-lg border border-wan-line shadow-xs p-3.5 sm:p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
               <div>
-                <h3 className="font-display font-bold text-sm text-sky-950">
+                <h3 className="font-display font-bold text-sm text-[#0A0E16]">
                   Template Cepat Mata Pelajaran SD (Klik +)
                 </h3>
-                <p className="text-[11px] text-sky-900">
+                <p className="text-[11px] text-wan-slate">
                   Mata pelajaran yang sudah ada di tabel otomatis disembunyikan dari daftar ini.
                 </p>
               </div>
-              <span className="rounded-md bg-sky-100 border border-sky-300 px-2 py-0.5 text-[11px] font-mono font-bold text-sky-900">
+              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-mono font-bold text-[#0A0E16]">
                 {availableTemplates.length} tersisa
               </span>
             </div>
@@ -1783,7 +1789,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   type="button"
                   disabled={addingTplCode === tpl.code}
                   onClick={() => handleAddTemplate(tpl)}
-                  className="text-left rounded-lg border border-sky-200 bg-white hover:bg-sky-100 hover:border-sky-400 px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-2xs"
+                  className="text-left rounded-lg border border-wan-line bg-white hover:bg-[#CCFBF1] hover:border-[#0F766E] px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-2xs"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -1791,7 +1797,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                         {tpl.code}
                       </span>
                       {tpl.dapodik_code && (
-                        <span className="font-mono text-[10px] font-semibold text-indigo-700">
+                        <span className="font-mono text-[10px] font-semibold text-[#0F766E]">
                           {tpl.dapodik_code}
                         </span>
                       )}
@@ -1800,7 +1806,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                       {tpl.name}
                     </div>
                   </div>
-                  <span className="shrink-0 w-7 h-7 rounded-md bg-sky-600 text-white inline-flex items-center justify-center">
+                  <span className="shrink-0 w-7 h-7 rounded-md bg-[#0A0E16] text-[#2DD4BF] inline-flex items-center justify-center">
                     <Plus className="w-3.5 h-3.5" />
                   </span>
                 </button>
@@ -1819,7 +1825,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
           <div className="overflow-x-auto">
           <table className="w-full text-xs min-w-[580px]">
-            <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+            <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-4 py-3 text-left w-14">No</th>
                 <th className="px-4 py-3 text-left w-24">Kode</th>
@@ -1835,8 +1841,8 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   key={s.id}
                   className={`${
                     editingSubject?.id === s.id
-                      ? "bg-sky-100"
-                      : "even:bg-slate-50 hover:bg-sky-50"
+                      ? "bg-[#CCFBF1]"
+                      : "even:bg-slate-50 hover:bg-wan-mist"
                   }`}
                 >
                   <td className="px-4 py-3 font-mono font-semibold text-slate-700">{idx + 1}</td>
@@ -2327,7 +2333,7 @@ export function CpTpPage({
             <div className="px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="text-xs font-bold text-wan-ink">
-                  TP Aktif — {activeSubject.name} ({currentSubjectTps.length} TP)
+                  TP Aktif · {activeSubject.name} ({currentSubjectTps.length} TP)
                 </div>
                 <div className="inline-flex items-center rounded-lg border border-wan-line bg-white p-0.5 text-[11px]">
                   {(
@@ -2372,17 +2378,9 @@ export function CpTpPage({
                   type="button"
                   disabled={currentSubjectTps.length === 0}
                   onClick={handleDownloadEraporTp}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  <Download className="w-3.5 h-3.5" /> Unduh Format TP e-Rapor SD
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("input_nilai")}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 font-bold shadow-2xs"
-                >
-                  <span>Input Nilai</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5 text-[#0F766E]" /> Unduh Format TP e-Rapor SD
                 </button>
               </div>
             </div>
@@ -2390,7 +2388,7 @@ export function CpTpPage({
             {showManualForm && (
               <form
                 onSubmit={handleAddManualTp}
-                className="p-4 border-b border-wan-line bg-sky-50 space-y-2.5 text-xs"
+                className="p-4 border-b border-wan-line bg-wan-mist space-y-2.5 text-xs"
               >
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   <select
@@ -2454,7 +2452,7 @@ export function CpTpPage({
               <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-wan-line">
                 <div className="lg:col-span-7 overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+                    <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                       <tr>
                         <th className="px-3.5 py-2.5 text-left w-32">Kode &amp; Semester</th>
                         <th className="px-3 py-2.5 text-left">Rumusan TP</th>
@@ -2474,7 +2472,7 @@ export function CpTpPage({
                               if (!isEditing) setSelectedTp(tp);
                             }}
                             className={`cursor-pointer transition-colors align-top ${
-                              isSelected ? "bg-sky-100" : "hover:bg-sky-100"
+                              isSelected ? "bg-[#CCFBF1]" : "hover:bg-wan-mist"
                             }`}
                           >
                             <td className="px-3.5 py-3 space-y-1">
@@ -2593,12 +2591,12 @@ export function CpTpPage({
                 </div>
 
                 {/* Panel Kanan Detail Klik: TP Lengkap + CP Asal */}
-                <div className="lg:col-span-5 bg-sky-50 p-5 space-y-4">
+                <div className="lg:col-span-5 bg-wan-mist p-5 space-y-4">
                   {selectedTp ? (
                     <>
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-sky-200 px-2.5 py-1 rounded">
+                          <span className="font-mono text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E] px-2.5 py-1 rounded">
                             {selectedTp.tp_code}
                           </span>
                           <span className="text-[11px] font-semibold text-wan-slate">
@@ -2618,7 +2616,7 @@ export function CpTpPage({
                           Dasar Capaian Pembelajaran (CP Asal):
                         </div>
                         {selectedTp.cp_code || inspectedSourceCp ? (
-                          <div className="rounded border border-sky-200 bg-sky-100 p-3.5 space-y-1.5 text-xs">
+                          <div className="rounded border border-wan-line bg-white p-3.5 space-y-1.5 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-mono font-bold text-wan-ink">
                                 {selectedTp.cp_code || inspectedSourceCp?.cp_code}
@@ -2719,7 +2717,17 @@ export function CpTpPage({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             <div className="lg:col-span-7 bg-white rounded-lg border border-wan-line overflow-hidden">
               <div className="max-h-[480px] overflow-y-auto main-scroll divide-y divide-wan-line">
-                {filteredCatalogCps.map((cp) => {
+                {filteredCatalogCps.length === 0 ? (
+                  <div className="p-6 text-center space-y-1.5">
+                    <div className="text-xs font-bold text-wan-ink">
+                      Tidak Ada Data CP di Database
+                    </div>
+                    <p className="text-xs text-wan-slate">
+                      Tidak ditemukan Capaian Pembelajaran yang cocok dengan filter atau kata kunci pencarian Anda.
+                    </p>
+                  </div>
+                ) : (
+                  filteredCatalogCps.map((cp) => {
                   const active = selectedCatCp?.id === cp.id;
                   const phaseMismatch = cp.phase_code !== activeGrade.phase_code;
                   return (
@@ -2760,7 +2768,8 @@ export function CpTpPage({
                       </p>
                     </button>
                   );
-                })}
+                })
+                )}
               </div>
             </div>
 
@@ -2769,7 +2778,7 @@ export function CpTpPage({
                 <>
                   <div className="border-b border-wan-line pb-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-sky-200 px-2.5 py-1 rounded">
+                      <span className="font-mono text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E] px-2.5 py-1 rounded">
                         {selectedCatCp.cp_code}
                       </span>
                       <span className="text-[11px] font-mono text-wan-slate">
@@ -2777,7 +2786,7 @@ export function CpTpPage({
                       </span>
                     </div>
                     <h4 className="font-display font-bold text-sm sm:text-base text-wan-ink">
-                      {selectedCatCp.subject_name} — Fase {selectedCatCp.phase_code}
+                      {selectedCatCp.subject_name} · Fase {selectedCatCp.phase_code}
                     </h4>
                     <div className="text-xs font-semibold text-wan-tealDeep">
                       Elemen: {selectedCatCp.element_name}

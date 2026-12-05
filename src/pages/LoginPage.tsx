@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { BookOpenCheck, CheckCircle2, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
 import { api } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import type { UserSession } from "../types";
 
 interface LoginPageProps {
@@ -331,9 +332,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </div>
 
             {error && (
-              <div className="rounded bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 font-medium">
-                {error}
-              </div>
+              <AlertBanner tone="error" message={error} onClose={() => setError(null)} />
             )}
 
             <button

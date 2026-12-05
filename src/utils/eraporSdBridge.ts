@@ -725,7 +725,7 @@ export async function previewAndInjectEraporEkskul(params: {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(params.templateBuffer);
   const ws = wb.worksheets[0];
-  if (!ws) throw new Error("Sheet Worksheet pada template ekskul tidak ditemukan.");
+  if (!ws) throw new Error("Sheet Worksheet pada template ekstrakurikuler tidak ditemukan.");
 
   const c3 = cellText(ws.getCell("C3").value).toLowerCase();
   const k3 = cellText(ws.getCell("K3").value).toUpperCase();
