@@ -1918,8 +1918,10 @@ export function CpTpPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmDeleteTp, setConfirmDeleteTp] = useState<TujuanPembelajaran | null>(null);
+  const [confirmDeleteCp, setConfirmDeleteCp] = useState<CapaianPembelajaran | null>(null);
   const [confirmPhaseMismatchCp, setConfirmPhaseMismatchCp] = useState<CapaianPembelajaran | null>(null);
   const [deletingTp, setDeletingTp] = useState(false);
+  const [deletingCp, setDeletingCp] = useState(false);
 
   async function load() {
     const [cList, tList, sList, gList] = await Promise.all([
@@ -2128,6 +2130,24 @@ export function CpTpPage({
     }
   }
 
+  async function handleDeleteCustomCp() {
+    if (!confirmDeleteCp) return;
+    setDeletingCp(true);
+    setErr(null);
+    try {
+      await api.deleteCustomCapaianPembelajaran(confirmDeleteCp.id);
+      if (selectedCatCp?.id === confirmDeleteCp.id) setSelectedCatCp(null);
+      setMsg(`CP Mandiri "${confirmDeleteCp.cp_code}" berhasil dihapus.`);
+      setConfirmDeleteCp(null);
+      await load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setConfirmDeleteCp(null);
+    } finally {
+      setDeletingCp(false);
+    }
+  }
+
   if (subjects.length === 0) {
     return (
       <EmptyStateBanner
@@ -2177,23 +2197,23 @@ export function CpTpPage({
                     setActiveSubjectId(sub.id);
                     setActiveTab("COMPOSE");
                   }}
+                  title={`Susun TP untuk ${sub.name}`}
                   className="rounded-md border border-amber-400 bg-amber-50 hover:bg-amber-200 text-amber-950 px-2 py-0.5 font-bold text-[11px]"
                 >
-                  {sub.short_name || sub.code} +
+                  {sub.name} +
                 </button>
               ))}
             </div>
           ) : (
-            <span className="inline-flex items-center gap-1 font-bold text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-1 rounded-md">
+            <span className="inline-flex items-center gap-1 font-bold text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 py-1 rounded-md">
               Semua mata pelajaran sudah memiliki TP
             </span>
           )}
         </div>
       </div>
 
-      {/* Bar Kontrol Tunggal: Dropdown Mapel + Badge Kelas/Fase + 3 Tab Atas */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3 space-y-2">
-        {/* 1 Baris Sejajar: Dropdown Mapel + 3 Tombol Tab */}
+      {/* Bar Kontrol Tunggal: Dropdown Mata Pelajaran + 3 Tombol Tab Sejajar 1 Baris */}
+      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
@@ -2265,19 +2285,6 @@ export function CpTpPage({
             </button>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-wan-slate pt-1 border-t border-wan-line">
-          <span>
-            Kelas &amp; Fase Aktif:{" "}
-            <strong className="text-[#0F766E]">
-              {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
-              {activeGrade.phase_code})
-            </strong>
-          </span>
-          <span className="font-mono font-semibold text-wan-ink">
-            Paket Tahun Ajaran {activeYear?.year_label ?? ""}
-          </span>
-        </div>
       </div>
 
       {isLocked && (
@@ -2305,7 +2312,7 @@ export function CpTpPage({
       {activeTab === "LIST" && (
         <div className="space-y-4">
           <div className="bg-white rounded border border-wan-line overflow-hidden">
-            <div className="px-4 py-3 border-b border-wan-line bg-sky-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="text-xs font-bold text-wan-ink">
                   TP Aktif — {activeSubject.name} ({currentSubjectTps.length} TP)
@@ -2641,12 +2648,21 @@ export function CpTpPage({
           preselectedCpId={preselectedCpId}
           activeSemester={activeYear?.semester}
           locked={isLocked}
-          onSaved={async () => {
+          onCpsChanged={async () => {
+            await load();
+          }}
+          onSaved={async (summary) => {
             await load();
             onRefresh();
             setPreselectedCpId(null);
             setActiveTab("LIST");
-            setMsg(`Tujuan Pembelajaran untuk ${activeSubject.name} berhasil disimpan.`);
+            if (summary) {
+              setMsg(
+                `${summary.total} Tujuan Pembelajaran untuk ${activeSubject.name} berhasil disimpan (${summary.sem1} Semester 1, ${summary.sem2} Semester 2).`
+              );
+            } else {
+              setMsg(`Tujuan Pembelajaran untuk ${activeSubject.name} berhasil disimpan.`);
+            }
           }}
         />
       )}
@@ -2709,6 +2725,11 @@ export function CpTpPage({
                         <span className="font-mono text-[11px] font-bold bg-slate-100 border border-wan-line px-2 py-0.5 rounded">
                           {cp.cp_code}
                         </span>
+                        {cp.is_custom && (
+                          <span className="rounded bg-[#0A0E16] text-[#2DD4BF] px-1.5 py-0.5 text-[10px] font-bold">
+                            CP Mandiri
+                          </span>
+                        )}
                         <span className="text-[11px] font-semibold text-wan-tealDeep">
                           Fase {cp.phase_code} · {cp.subject_name}
                         </span>
@@ -2766,14 +2787,27 @@ export function CpTpPage({
                   <div className="rounded-lg border border-wan-line bg-slate-100 p-3 text-xs text-wan-ink leading-relaxed">
                     {selectedCatCp.description}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleUseCatalogCp(selectedCatCp)}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] text-xs font-bold transition-colors"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Gunakan CP Ini ke Susun TP →</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleUseCatalogCp(selectedCatCp)}
+                      className="flex-1 h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] text-xs font-bold transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Gunakan CP Ini ke Susun TP →</span>
+                    </button>
+                    {selectedCatCp.is_custom && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteCp(selectedCatCp)}
+                        className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 px-3 text-xs font-bold transition-colors"
+                        title="Hapus CP Mandiri ini"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>Hapus</span>
+                      </button>
+                    )}
+                  </div>
                 </>
               ) : (
                 <div className="text-xs text-wan-slate text-center py-8">
@@ -2802,6 +2836,21 @@ export function CpTpPage({
           setConfirmPhaseMismatchCp(null);
         }}
         onCancel={() => setConfirmPhaseMismatchCp(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCp)}
+        title="Hapus CP Mandiri"
+        message={`Yakin ingin menghapus CP Mandiri "${confirmDeleteCp?.cp_code ?? ""}" (${confirmDeleteCp?.element_name ?? ""})?`}
+        details={[
+          "CP Mandiri ini akan dihapus dari daftar CP Anda.",
+          "Tujuan Pembelajaran (TP) yang sudah tersimpan sebelumnya tidak akan ikut terhapus.",
+        ]}
+        confirmLabel="Ya, Hapus CP Mandiri"
+        tone="danger"
+        busy={deletingCp}
+        onConfirm={handleDeleteCustomCp}
+        onCancel={() => setConfirmDeleteCp(null)}
       />
 
       <ConfirmDialog

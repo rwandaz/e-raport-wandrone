@@ -112,8 +112,8 @@ export function EraporExportPage({
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     tp: true,
     nilai: true,
-    ekskul: false,
-    absensi: false,
+    ekskul: true,
+    absensi: true,
   });
 
   const [subjects, setSubjects] = useState<Subject[]>([]);

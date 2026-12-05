@@ -105,6 +105,8 @@ export interface CapaianPembelajaran {
   cp_code: string;
   description: string;
   sort_order: number;
+  school_id?: string | null;
+  is_custom?: boolean;
 }
 
 export interface TujuanPembelajaran {

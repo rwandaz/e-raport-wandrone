@@ -42,6 +42,31 @@ function unwrapOne<T>(val: T | T[] | null | undefined): T | null {
   return Array.isArray(val) ? val[0] ?? null : val;
 }
 
+function customCpStorageKey(schoolId: string): string {
+  return `eraport_custom_cp_${schoolId}`;
+}
+
+function readLocalCustomCps(schoolId: string): CapaianPembelajaran[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(customCpStorageKey(schoolId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CapaianPembelajaran[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCustomCps(schoolId: string, items: CapaianPembelajaran[]): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(customCpStorageKey(schoolId), JSON.stringify(items));
+  } catch {
+    // Abaikan jika penyimpanan browser penuh/terbatas
+  }
+}
+
 function normalizePhoneId(raw: string): string {
   let digits = raw.replace(/[^0-9]/g, "");
   if (digits.startsWith("0")) digits = "62" + digits.slice(1);
@@ -978,7 +1003,7 @@ export const webApi = {
     phaseCode?: string,
     _educationLevelCode?: string
   ): Promise<CapaianPembelajaran[]> {
-    await requireWebSession();
+    const session = await requireWebSession();
     const sb = getSupabase();
     let q = sb
       .from("capaian_pembelajaran")
@@ -989,7 +1014,8 @@ export const webApi = {
     if (phaseCode) q = q.eq("phase_code", phaseCode);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    return (data ?? []).map((row) => ({
+
+    const rows: CapaianPembelajaran[] = (data ?? []).map((row) => ({
       id: row.id,
       regulation_version_id: row.regulation_version_id,
       regulation_code: (row.regulation_versions as { code?: string } | null)?.code ?? null,
@@ -1001,7 +1027,137 @@ export const webApi = {
       cp_code: row.cp_code,
       description: row.description,
       sort_order: row.sort_order,
+      school_id: (row as { school_id?: string | null }).school_id ?? null,
+      is_custom: Boolean((row as { school_id?: string | null }).school_id),
     }));
+
+    // Gabungkan CP Mandiri lokal (jika ada sebelum migrasi 008 dijalankan di Supabase)
+    const localCustom = readLocalCustomCps(session.school_id).filter(
+      (c) => !phaseCode || c.phase_code === phaseCode
+    );
+    const seenIds = new Set(rows.map((r) => r.id));
+    for (const lc of localCustom) {
+      if (!seenIds.has(lc.id)) {
+        rows.unshift(lc);
+      }
+    }
+    return rows;
+  },
+
+  async createCustomCapaianPembelajaran(input: {
+    phase_code: string;
+    subject_code: string;
+    subject_name: string;
+    element_name: string;
+    cp_code?: string;
+    description: string;
+  }): Promise<CapaianPembelajaran> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const desc = input.description.trim();
+    if (desc.length < 15) {
+      throw new Error("Naskah CP Mandiri minimal 15 karakter.");
+    }
+    const element = input.element_name.trim() || "Mandiri";
+    const subCode = input.subject_code.trim().toUpperCase() || "UMUM";
+    const existingAll = await api.listCapaianPembelajaran(input.phase_code);
+    const existingForSub = existingAll.filter(
+      (c) => c.is_custom && c.subject_code.toUpperCase() === subCode
+    );
+    const seq = existingForSub.length + 1;
+    const cpCode =
+      input.cp_code?.trim().toUpperCase() || `CP-${input.phase_code}-${subCode}-M${seq}`;
+
+    // Cari regulation_version_id aktif (fallback ke ID standar seed)
+    const { data: regRow } = await sb
+      .from("regulation_versions")
+      .select("id, code")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+    const regId = regRow?.id ?? "reg-bskap-046-2025";
+    const regCode = regRow?.code ?? "CP-MANDIRI";
+
+    const cloudId = `cp-custom-${crypto.randomUUID()}`;
+    const payload = {
+      id: cloudId,
+      regulation_version_id: regId,
+      education_level_code: "SD",
+      phase_code: input.phase_code,
+      subject_code: subCode,
+      subject_name: input.subject_name.trim(),
+      element_name: element,
+      cp_code: cpCode,
+      description: desc,
+      sort_order: 900 + seq,
+      school_id: session.school_id,
+      created_by_user_id: session.user_id,
+    };
+
+    const { data, error } = await sb
+      .from("capaian_pembelajaran")
+      .insert(payload)
+      .select("*")
+      .single();
+
+    if (!error && data) {
+      return {
+        id: data.id,
+        regulation_version_id: data.regulation_version_id,
+        regulation_code: regCode,
+        education_level_code: data.education_level_code,
+        phase_code: data.phase_code,
+        subject_code: data.subject_code,
+        subject_name: data.subject_name,
+        element_name: data.element_name,
+        cp_code: data.cp_code,
+        description: data.description,
+        sort_order: data.sort_order,
+        school_id: session.school_id,
+        is_custom: true,
+      };
+    }
+
+    // Fallback lokal terisolasi per school_id jika migrasi 008 belum dijalankan di Supabase
+    const localItem: CapaianPembelajaran = {
+      id: `cp-local-${crypto.randomUUID()}`,
+      regulation_version_id: regId,
+      regulation_code: "CP-MANDIRI",
+      education_level_code: "SD",
+      phase_code: input.phase_code,
+      subject_code: subCode,
+      subject_name: input.subject_name.trim(),
+      element_name: element,
+      cp_code: cpCode,
+      description: desc,
+      sort_order: 900 + seq,
+      school_id: session.school_id,
+      is_custom: true,
+    };
+    const existingLocal = readLocalCustomCps(session.school_id);
+    writeLocalCustomCps(session.school_id, [localItem, ...existingLocal]);
+    return localItem;
+  },
+
+  async deleteCustomCapaianPembelajaran(cpId: string): Promise<void> {
+    const session = await requireWebSession();
+    const existingLocal = readLocalCustomCps(session.school_id);
+    const wasLocal = existingLocal.some((c) => c.id === cpId);
+    if (wasLocal) {
+      writeLocalCustomCps(
+        session.school_id,
+        existingLocal.filter((c) => c.id !== cpId)
+      );
+      if (cpId.startsWith("cp-local-")) return;
+    }
+
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("capaian_pembelajaran")
+      .delete()
+      .eq("id", cpId)
+      .eq("school_id", session.school_id);
+    if (error && !wasLocal) throw new Error(error.message);
   },
 
   async listTujuanPembelajaran(
@@ -1131,15 +1287,24 @@ export const webApi = {
     let cpText = input.custom_cp_text?.trim() ?? "";
 
     if (input.cp_id) {
-      const { data: cpRow } = await sb
-        .from("capaian_pembelajaran")
-        .select("cp_code, element_name, description")
-        .eq("id", input.cp_id)
-        .maybeSingle();
-      if (cpRow) {
-        sourceCpCode = cpRow.cp_code;
-        sourceElement = cpRow.element_name;
-        if (!cpText) cpText = cpRow.description;
+      if (input.cp_id.startsWith("cp-local-")) {
+        const localRow = readLocalCustomCps(session.school_id).find((c) => c.id === input.cp_id);
+        if (localRow) {
+          sourceCpCode = localRow.cp_code;
+          sourceElement = localRow.element_name;
+          if (!cpText) cpText = localRow.description;
+        }
+      } else {
+        const { data: cpRow } = await sb
+          .from("capaian_pembelajaran")
+          .select("cp_code, element_name, description")
+          .eq("id", input.cp_id)
+          .maybeSingle();
+        if (cpRow) {
+          sourceCpCode = cpRow.cp_code;
+          sourceElement = cpRow.element_name;
+          if (!cpText) cpText = cpRow.description;
+        }
       }
     }
 
@@ -1205,7 +1370,7 @@ export const webApi = {
         academic_year_id: ctx.bySemester[i.target_semester]?.id || i.academic_year_id,
         subject_id: i.subject_id,
         grade_level_id: i.grade_level_id,
-        cp_id: i.cp_id || null,
+        cp_id: i.cp_id && !i.cp_id.startsWith("cp-local-") ? i.cp_id : null,
         tp_code: i.tp_code.trim(),
         description: i.description.trim(),
         target_semester: i.target_semester,
