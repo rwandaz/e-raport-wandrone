@@ -205,6 +205,9 @@ export function EraporExportPage({
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
+  const allSectionsOpen =
+    openSections.tp && openSections.nilai && openSections.ekskul && openSections.absensi;
+
   function setAllSections(open: boolean) {
     setOpenSections({ tp: open, nilai: open, ekskul: open, absensi: open });
   }
@@ -699,29 +702,36 @@ export function EraporExportPage({
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
             <button
               type="button"
               disabled={zipBusy !== null}
               onClick={handleDownloadFullBundleZip}
-              className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>{zipBusy === "all" ? "Membuat ZIP..." : "Unduh Semua (.zip)"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setAllSections(true)}
-              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-2.5 font-semibold text-[#0A0E16]"
+              onClick={() => setAllSections(!allSectionsOpen)}
+              className={`h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 font-semibold transition-colors ${
+                allSectionsOpen
+                  ? "border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink"
+                  : "border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16]"
+              }`}
             >
-              <Eye className="w-3.5 h-3.5 text-[#0F766E]" /> Tampilkan Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => setAllSections(false)}
-              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-2.5 font-semibold text-wan-ink"
-            >
-              <EyeOff className="w-3.5 h-3.5" /> Sembunyikan Semua
+              {allSectionsOpen ? (
+                <>
+                  <EyeOff className="w-3.5 h-3.5" />
+                  <span>Sembunyikan Semua</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>Tampilkan Semua</span>
+                </>
+              )}
             </button>
           </div>
         </div>

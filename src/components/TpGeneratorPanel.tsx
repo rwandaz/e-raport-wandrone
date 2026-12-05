@@ -1057,22 +1057,22 @@ export function TpGeneratorPanel({
                   Hasil Susunan TP ({selectedCount}/{drafts.length} Dipilih)
                 </h4>
               </div>
-              <div className="flex items-center gap-3 text-xs shrink-0">
+              {drafts.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setDrafts((prev) => prev.map((d) => ({ ...d, selected: true })))}
-                  className="text-[#0F766E] font-semibold hover:underline"
+                  onClick={() => {
+                    const nextSelected = selectedCount < drafts.length;
+                    setDrafts((prev) => prev.map((d) => ({ ...d, selected: nextSelected })));
+                  }}
+                  className={`text-xs font-semibold shrink-0 px-2.5 py-1 rounded border transition-colors ${
+                    selectedCount === drafts.length
+                      ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      : "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
+                  }`}
                 >
-                  Pilih Semua
+                  {selectedCount === drafts.length ? "Kosongkan" : "Pilih Semua"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setDrafts((prev) => prev.map((d) => ({ ...d, selected: false })))}
-                  className="text-slate-600 hover:underline"
-                >
-                  Kosongkan
-                </button>
-              </div>
+              )}
             </div>
 
             {/* Body Scrollable Independen Kolom Kanan */}
