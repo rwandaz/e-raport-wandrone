@@ -154,6 +154,17 @@ function schoolTokenSimilarity(a: string, b: string): number {
   const wordsA = new Set(distA.length > 0 ? distA : rawA);
   const wordsB = new Set(distB.length > 0 ? distB : rawB);
 
+  // Jika kedua nama sekolah sama-sama menyebut nomor sekolah (mis. "18" vs "04" -> "4"),
+  // nomor sekolah wajib punya minimal 1 irisan; berbeda angka langsung skor 0 agar langsung terblokir.
+  const numsA = [...wordsA].filter((w) => /^\d+$/.test(w));
+  const numsB = [...wordsB].filter((w) => /^\d+$/.test(w));
+  if (numsA.length > 0 && numsB.length > 0) {
+    const numSetB = new Set(numsB);
+    if (!numsA.some((n) => numSetB.has(n))) {
+      return 0;
+    }
+  }
+
   // Cocokkan terhadap set yang lebih ringkas agar footer panjang ("SDN 01 Sukamaju Kec. X Kab. Y") tidak false-block,
   // namun pastikan kata non-angka pembeda ("sukamaju" vs "sukamulya") tidak berbeda total!
   const alphaA = [...wordsA].filter((w) => !/^\d+$/.test(w));
@@ -172,6 +183,63 @@ function schoolTokenSimilarity(a: string, b: string): number {
   return hits / Math.min(wordsA.size, wordsB.size);
 }
 
+const TEACHER_HONORIFIC_OR_DEGREE_TOKENS = new Set([
+  "spd",
+  "mpd",
+  "sag",
+  "skom",
+  "ssi",
+  "se",
+  "sh",
+  "ssos",
+  "gr",
+  "sd",
+  "mi",
+  "drs",
+  "dra",
+  "ir",
+  "prof",
+  "dr",
+  "hj",
+  "ibu",
+  "bu",
+  "bpk",
+  "bapak",
+  "pak",
+  "guru",
+  "wali",
+  "kelas",
+  "walas",
+  "nip",
+]);
+
+function extractPersonNameTokens(raw: string | null | undefined): string[] {
+  const cleaned = normalizeText(raw)
+    .replace(/\bs\.?\s*pd\.?\s*sd\b/g, " ")
+    .replace(/\bs\.?\s*(?:pd|ag|kom|si|sos|e|h|psi|hut|ked|ip|tr|i)\b/g, " ")
+    .replace(/\bm\.?\s*(?:pd|si|ag|kom|kes|sc|ba|hum|m)\b/g, " ");
+  return cleaned
+    .split(" ")
+    .filter(Boolean)
+    .filter((w) => !/^\d+$/.test(w) && w.length >= 2 && !TEACHER_HONORIFIC_OR_DEGREE_TOKENS.has(w));
+}
+
+function areTeacherNamesClearlyDifferent(wanName: string, tabName: string): boolean {
+  const tokA = extractPersonNameTokens(wanName);
+  const tokB = extractPersonNameTokens(tabName);
+  if (tokA.length === 0 || tokB.length === 0) return false;
+  const setB = new Set(tokB);
+  if (tokA.some((a) => setB.has(a))) return false;
+  for (const a of tokA) {
+    if (a.length < 4) continue;
+    for (const b of tokB) {
+      if (b.length < 4) continue;
+      if (a.startsWith(b) || b.startsWith(a)) return false;
+    }
+  }
+  return true;
+}
+
 export function evaluatePreflightChecks(params: {
   extStatus: ExtensionStatus;
   selectedTab: EraporTabInfo | null;
@@ -179,8 +247,19 @@ export function evaluatePreflightChecks(params: {
   activeClass: ClassGroup | null;
   school: School | null;
   subjects: Subject[];
+  teacherFullName?: string | null;
+  siteMap?: EraporSiteMap | null;
 }): PreflightEvaluation {
-  const { extStatus, selectedTab, activeYear, activeClass, school, subjects } = params;
+  const {
+    extStatus,
+    selectedTab,
+    activeYear,
+    activeClass,
+    school,
+    subjects,
+    teacherFullName,
+    siteMap,
+  } = params;
   const indicators: PreflightIndicator[] = [];
   const hardBlocks: string[] = [];
   const warnings: string[] = [];
@@ -296,17 +375,36 @@ export function evaluatePreflightChecks(params: {
     });
     hardBlocks.push("Guru belum login di Tab e-Rapor Dapodik (atau sesi login habis).");
   } else {
-    const who = selectedTab.teacherName
-      ? `Login aktif: ${selectedTab.teacherName}`
-      : "Sesi login guru aktif di tab e-Rapor";
-    indicators.push({
-      key: "session",
-      label: "Login Guru di e-Rapor",
-      tone: "ok",
-      detail: who,
-      required: true,
-      passed: true,
-    });
+    const tabTeacher = (selectedTab.teacherName || "").trim();
+    const wanTeacher = (teacherFullName || "").trim();
+    const teacherMismatch = Boolean(
+      tabTeacher && wanTeacher && areTeacherNamesClearlyDifferent(wanTeacher, tabTeacher)
+    );
+    if (teacherMismatch) {
+      indicators.push({
+        key: "session",
+        label: "Login Guru di e-Rapor",
+        tone: "warn",
+        detail: `e-Rapor: "${tabTeacher}" vs WanDrone: "${wanTeacher}" — nama akun guru berbeda.`,
+        required: true,
+        passed: true,
+      });
+      warnings.push(
+        `Peringatan Keras Akun Guru Berbeda: Login di Tab e-Rapor tercatat "${tabTeacher}", sedangkan akun WanDrone "${wanTeacher}". Pastikan Anda tidak salah akun wali kelas.`
+      );
+    } else {
+      const who = tabTeacher
+        ? `Login aktif: ${tabTeacher}`
+        : "Sesi login guru aktif di tab e-Rapor";
+      indicators.push({
+        key: "session",
+        label: "Login Guru di e-Rapor",
+        tone: "ok",
+        detail: who,
+        required: true,
+        passed: true,
+      });
+    }
   }
 
   // 4. School / NPSN Identity Match (Wajib)
@@ -324,9 +422,16 @@ export function evaluatePreflightChecks(params: {
     });
   } else {
     const wanNpsn = (school?.npsn || "").replace(/[^0-9]/g, "");
-    const tabNpsn = (selectedTab.npsn || "").replace(/[^0-9]/g, "");
+    const tabNpsnRaw = selectedTab.npsn || siteMap?.detectedNpsn || "";
+    const tabNpsn = tabNpsnRaw.replace(/[^0-9]/g, "");
+    const tabSchoolNameRaw = isPlausibleDetectedSchoolName(selectedTab.schoolName)
+      ? selectedTab.schoolName
+      : isPlausibleDetectedSchoolName(siteMap?.detectedSchoolName)
+      ? siteMap!.detectedSchoolName!
+      : "";
     const npsnMismatch = Boolean(wanNpsn.length === 8 && tabNpsn.length === 8 && wanNpsn !== tabNpsn);
     const npsnExactMatch = Boolean(wanNpsn.length === 8 && tabNpsn.length === 8 && wanNpsn === tabNpsn);
+    const hasEraporIdentity = Boolean(tabNpsn.length === 8 || tabSchoolNameRaw);
 
     if (npsnMismatch) {
       indicators.push({
@@ -345,21 +450,49 @@ export function evaluatePreflightChecks(params: {
     } else if (
       !npsnExactMatch &&
       school?.name &&
-      isPlausibleDetectedSchoolName(selectedTab.schoolName) &&
-      schoolTokenSimilarity(school.name, selectedTab.schoolName) < 0.5
+      tabSchoolNameRaw &&
+      schoolTokenSimilarity(school.name, tabSchoolNameRaw) < 0.5
     ) {
       indicators.push({
         key: "school_match",
         label: "Kecocokan Sekolah / NPSN",
         tone: "error",
-        detail: `Sekolah tidak cocok: WanDrone "${school.name}" vs e-Rapor "${selectedTab.schoolName}".`,
+        detail: `Sekolah tidak cocok: WanDrone "${school.name}" vs e-Rapor "${tabSchoolNameRaw}".`,
         required: true,
         passed: false,
         fixHint: "Pastikan akun WanDrone dan Tab e-Rapor Dapodik berasal dari sekolah yang sama.",
         hardBlock: true,
       });
       hardBlocks.push(
-        `Nama sekolah berbeda (${school.name} vs ${selectedTab.schoolName}) — diblokir agar tidak salah sekolah.`
+        `Nama sekolah berbeda (${school.name} vs ${tabSchoolNameRaw}) — diblokir agar tidak salah sekolah.`
+      );
+    } else if (!npsnExactMatch && wanNpsn.length !== 8) {
+      indicators.push({
+        key: "school_match",
+        label: "Kecocokan Sekolah / NPSN",
+        tone: "error",
+        detail: `NPSN di Profil Sekolah WanDrone belum diisi (${school?.name || "tanpa nama"}).`,
+        required: true,
+        passed: false,
+        fixHint: "Lengkapi NPSN 8 digit di menu Profil Sekolah WanDrone agar kecocokan sekolah dapat diverifikasi.",
+        hardBlock: true,
+      });
+      hardBlocks.push(
+        "NPSN (8 digit) pada Profil Sekolah WanDrone belum dilengkapi — isi terlebih dahulu agar aman."
+      );
+    } else if (!npsnExactMatch && !hasEraporIdentity) {
+      indicators.push({
+        key: "school_match",
+        label: "Kecocokan Sekolah / NPSN",
+        tone: "error",
+        detail: `Identitas sekolah / NPSN pada Tab e-Rapor belum terbaca (WanDrone: ${school?.name || "?"} · ${wanNpsn}).`,
+        required: true,
+        passed: false,
+        fixHint: "Buka halaman Profil Sekolah atau Dashboard pada Tab e-Rapor lalu klik Pindai Ulang.",
+        hardBlock: true,
+      });
+      hardBlocks.push(
+        "Identitas sekolah / NPSN di Tab e-Rapor belum terbaca — buka Profil Sekolah atau Dashboard e-Rapor lalu klik Pindai Ulang."
       );
     } else {
       indicators.push({
@@ -367,10 +500,8 @@ export function evaluatePreflightChecks(params: {
         label: "Kecocokan Sekolah / NPSN",
         tone: "ok",
         detail: npsnExactMatch
-          ? `NPSN cocok (${wanNpsn}) · ${school?.name || ""}`
-          : school?.name
-          ? `Selaras · ${school.name}`
-          : "Identitas sekolah tidak bertentangan.",
+          ? `NPSN cocok (${wanNpsn}) · ${school?.name || tabSchoolNameRaw || ""}`
+          : `Cocok · ${school?.name || tabSchoolNameRaw} vs ${tabSchoolNameRaw}`,
         required: true,
         passed: true,
       });

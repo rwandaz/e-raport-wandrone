@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.9";
+export const REQUIRED_EXTENSION_VERSION = "1.0.10";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -82,6 +82,7 @@ export interface EraporTabInfo {
     catatan?: EraporRouteRef | null;
     kenaikan?: EraporRouteRef | null;
     kokurikuler?: EraporRouteRef | null;
+    profil?: EraporRouteRef | null;
   };
   candidateRoutes?: Record<string, string[]>;
   forms: EraporFormInfo[];
@@ -183,7 +184,10 @@ export interface EraporSiteMap {
     catatan?: string | null;
     kenaikan?: string | null;
     kokurikuler?: string | null;
+    profil?: string | null;
   };
+  detectedSchoolName?: string;
+  detectedNpsn?: string;
   candidateRoutes?: Record<string, string[]>;
   pages: {
     active?: EraporDiscoveredPage;

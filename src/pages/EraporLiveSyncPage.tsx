@@ -420,12 +420,14 @@ export function EraporLiveSyncPage({
   academicYearId,
   activeClass,
   activeYear,
+  teacherFullName,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
+  teacherFullName?: string;
   onNavigate: (page: PageId) => void;
   onRefresh?: () => void;
 }) {
@@ -868,8 +870,10 @@ export function EraporLiveSyncPage({
         activeClass,
         school,
         subjects,
+        teacherFullName,
+        siteMap,
       }),
-    [extStatus, selectedTab, activeYear, activeClass, school, subjects]
+    [extStatus, selectedTab, activeYear, activeClass, school, subjects, teacherFullName, siteMap]
   );
 
   const isWandroneLocked = Boolean(activeYear?.is_final_locked);
@@ -4526,10 +4530,17 @@ export function EraporLiveSyncPage({
                     : "Langkah 1 · Syarat Wajib & Koneksi Tab e-Rapor"}
                 </h3>
                 {preflight.canOperate ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-bold">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat Terpenuhi
-                  </span>
+                  preflight.warnings.length > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat · Perlu Cek Peringatan
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-bold">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat Terpenuhi
+                    </span>
+                  )
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-0.5 text-[11px] font-bold">
                     <Lock className="w-3.5 h-3.5" />
@@ -4672,6 +4683,20 @@ export function EraporLiveSyncPage({
                     Download (.zip)
                   </a>
                 </div>
+              </div>
+            )}
+
+            {preflight.warnings.length > 0 && (
+              <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  Peringatan Keamanan Akun / Data:
+                </div>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  {preflight.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
               </div>
             )}
 

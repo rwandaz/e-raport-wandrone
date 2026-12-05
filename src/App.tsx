@@ -429,6 +429,7 @@ export function App() {
                   academicYearId={activeYearId}
                   activeClass={syncedActiveClass}
                   activeYear={activeAcademicYear}
+                  teacherFullName={session.full_name}
                   onNavigate={requestNavigate}
                   onRefresh={refresh}
                 />

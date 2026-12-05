@@ -172,9 +172,26 @@ function probeTabDomScript() {
     }
   }
 
-  // Extract NPSN (8 digit) jika tampil pada halaman
+  // Extract NPSN (8 digit) jika tampil pada halaman (teks, input, atau sel tabel)
   const npsnMatch = bodyText.match(/NPSN\s*[:\-]?\s*(\d{8})\b/i);
-  const npsn = npsnMatch ? npsnMatch[1] : "";
+  let npsn = npsnMatch ? npsnMatch[1] : "";
+  if (!npsn) {
+    const npsnInp = document.querySelector('input[name*="npsn" i], input[id*="npsn" i]');
+    const val = (npsnInp?.value || "").replace(/[^0-9]/g, "");
+    if (/^\d{8}$/.test(val)) npsn = val;
+  }
+  if (!npsn) {
+    for (const tr of Array.from(document.querySelectorAll("tr"))) {
+      const cells = Array.from(tr.querySelectorAll("th, td"));
+      if (cells.length >= 2 && /\bnpsn\b/i.test(cells[0].textContent || "")) {
+        const m = (cells[1].textContent || "").match(/\b(\d{8})\b/);
+        if (m) {
+          npsn = m[1];
+          break;
+        }
+      }
+    }
+  }
 
   // Extract school name line-by-line (never cross newlines like "e-Rapor SD\nDashboard")
   const schoolName = (() => {
@@ -358,6 +375,14 @@ function probeTabDomScript() {
       rules: [/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i],
       exclude: /cetak|rekap|pdf/i,
     },
+    profil: {
+      rules: [
+        /profil.?sekolah|data.?sekolah|identitas.?sekolah|ref.?sekolah|setting.?sekolah/i,
+        /\bsekolah\b|\bprofil\b/i,
+        /dashboard|beranda|\bhome\b/i,
+      ],
+      exclude: /ubah.?password|ganti.?password|cetak|rekap|pdf|siswa|guru|ekskul|nilai|absen/i,
+    },
   };
 
   const detectedRoutes = {};
@@ -437,15 +462,157 @@ function probeTabDomScript() {
   };
 }
 
+function fetchProfileIdentityScript(candidateUrls) {
+  return (async () => {
+    const fakeTailRe =
+      /^(?:dashboard|beranda|home|login|masuk|versi|terbaru|resmi|kurikulum|merdeka|dapodik|kemendikbud|kemdikbud|kemendikdasmen|semester|tahun|ajaran|pelajaran|ganjil|genap|nilai|ekskul|absensi|rapor|leger|cetak|pengaturan|profil|administrator|admin|operator|guru|wali|kelas|user|aplikasi|sistem|menu|berbasis|v?\d+(?:\.\d+)*)$/i;
+
+    const cleanMatch = (raw) =>
+      String(raw || "")
+        .replace(/^e-?rapor[ \t]+/i, "")
+        .replace(/[ \t]+-[ \t]+(?:dashboard|beranda|e-?rapor.*|login.*)$/i, "")
+        .replace(/[ \t]+/g, " ")
+        .replace(/[-–:\s]+$/, "")
+        .trim();
+
+    const isValidSchoolCandidate = (cand) => {
+      if (!cand || cand.length < 5 || /^e-?rapor\b/i.test(cand)) return false;
+      const tail = cand
+        .replace(
+          /^(?:uptd?[ \t]+(?:satuan[ \t]+pendidikan[ \t]+)?)?(?:sd[ \t]*n(?:egeri)?|sdn|sdk|sd[ \t]+(?:negeri|swasta|it|inpres|katolik|kristen|muhammadiyah|ma['’]?arif|islam|plus|terpadu)|sds|sdit|min|mis|mi|sd)[ \t]+/i,
+          ""
+        )
+        .trim();
+      if (!tail || tail.length < 2) return false;
+      const tailWords = tail.split(/\s+/).filter(Boolean);
+      if (tailWords.every((w) => fakeTailRe.test(w))) return false;
+      return true;
+    };
+
+    const extractFromDoc = (doc) => {
+      const text = (doc.body?.innerText || doc.body?.textContent || "").slice(0, 12000);
+      let npsn = "";
+      let schoolName = "";
+
+      const npsnInp = doc.querySelector('input[name*="npsn" i], input[id*="npsn" i]');
+      const inpVal = (npsnInp?.value || "").replace(/[^0-9]/g, "");
+      if (/^\d{8}$/.test(inpVal)) npsn = inpVal;
+
+      if (!npsn) {
+        const m = text.match(/NPSN\s*[:\-]?\s*(\d{8})\b/i);
+        if (m) npsn = m[1];
+      }
+
+      const schInp = doc.querySelector(
+        'input[name*="nama_sekolah" i], input[id*="nama_sekolah" i], input[name*="sekolah" i]'
+      );
+      if (schInp?.value) {
+        const c = cleanMatch(schInp.value);
+        if (isValidSchoolCandidate(c)) schoolName = c;
+      }
+
+      for (const tr of Array.from(doc.querySelectorAll("tr"))) {
+        const cells = Array.from(tr.querySelectorAll("th, td"));
+        if (cells.length < 2) continue;
+        const lbl = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const valText = (cells[cells.length - 1].textContent || "").replace(/^[:\s]+/, "").replace(/\s+/g, " ").trim();
+        if (!npsn && /\bnpsn\b/i.test(lbl)) {
+          const m = valText.match(/\b(\d{8})\b/);
+          if (m) npsn = m[1];
+        }
+        if (!schoolName && /(nama\s+sekolah|satuan\s+pendidikan|nama\s+lembaga)/i.test(lbl)) {
+          const c = cleanMatch(valText);
+          if (isValidSchoolCandidate(c)) schoolName = c;
+        }
+      }
+
+      if (!schoolName) {
+        const re =
+          /\b((?:UPTD?[ \t]+(?:SATUAN[ \t]+PENDIDIKAN[ \t]+)?)?(?:SD[ \t]*N(?:EGERI)?|SDN|SDK|SD[ \t]+(?:NEGERI|SWASTA|IT|INPRES|KATOLIK|KRISTEN|MUHAMMADIYAH|MA['’]?ARIF|ISLAM|PLUS|TERPADU)|SDS|SDIT|MIN|MIS|MI)[ \t]+[A-Z0-9][^\r\n|•;]{1,60})/gi;
+        for (const line of `${doc.title || ""}\n${text}`.split(/[\r\n|•]+/)) {
+          re.lastIndex = 0;
+          const m = re.exec(line.trim());
+          if (m) {
+            const c = cleanMatch(m[1]);
+            if (isValidSchoolCandidate(c)) {
+              schoolName = c;
+              break;
+            }
+          }
+        }
+      }
+      return { npsn, schoolName };
+    };
+
+    let foundNpsn = "";
+    let foundSchool = "";
+    const urls = Array.isArray(candidateUrls) ? candidateUrls.slice(0, 3) : [];
+    for (const u of urls) {
+      try {
+        const res = await fetch(u, { credentials: "include", redirect: "follow" });
+        if (!res.ok) continue;
+        const html = await res.text();
+        if (/<input[^>]+type=["']password["']/i.test(html.slice(0, 10000)) && !/logout|main-sidebar/i.test(html.slice(0, 10000))) {
+          continue;
+        }
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const parsed = extractFromDoc(doc);
+        if (!foundNpsn && parsed.npsn) foundNpsn = parsed.npsn;
+        if (!foundSchool && parsed.schoolName) foundSchool = parsed.schoolName;
+        if (foundNpsn && foundSchool) break;
+      } catch {
+        // ignore fetch error
+      }
+    }
+    return { npsn: foundNpsn, schoolName: foundSchool };
+  })();
+}
+
 async function inspectTab(tab) {
   const started = Date.now();
   const res = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: probeTabDomScript,
   });
-  const latencyMs = Date.now() - started;
-  const info = res && res[0] ? res[0].result : null;
+  let info = res && res[0] ? res[0].result : null;
   if (!info || info.isWandrone) return null;
+
+  // Jika login aktif di e-Rapor tetapi NPSN atau nama sekolah belum tampil di halaman aktif,
+  // intip halaman Profil Sekolah / Dashboard untuk mengambil identitas sekolah asli.
+  if (info.loggedIn && info.looksLikeErapor && (!info.npsn || !info.schoolName)) {
+    const profileUrls = [];
+    for (const u of info.candidateRoutes?.profil || []) {
+      if (u && !profileUrls.includes(u)) profileUrls.push(u);
+    }
+    if (info.origin && !profileUrls.includes(info.origin + "/")) {
+      profileUrls.push(info.origin + "/");
+    }
+    if (profileUrls.length > 0) {
+      try {
+        const profRes = await withTimeout(
+          chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: fetchProfileIdentityScript,
+            args: [profileUrls],
+          }),
+          1800,
+          null
+        );
+        const prof = profRes?.[0]?.result;
+        if (prof) {
+          info = {
+            ...info,
+            npsn: info.npsn || prof.npsn || "",
+            schoolName: info.schoolName || prof.schoolName || "",
+          };
+        }
+      } catch {
+        // Ignore profile peek failure
+      }
+    }
+  }
+
+  const latencyMs = Date.now() - started;
 
   return {
     tabId: tab.id,
@@ -462,12 +629,12 @@ async function scanEraporTabs() {
   const candidates = tabs.filter((t) => shouldProbeCandidateTab(t));
   const results = [];
 
-  // Bounded concurrency (4 tab paralel) dengan batas 3 detik per tab agar 1 tab macet tidak membuat timeout
+  // Bounded concurrency (4 tab paralel) dengan batas 4,5 detik per tab (termasuk intip Profil Sekolah bila perlu)
   const poolSize = 4;
   for (let i = 0; i < candidates.length; i += poolSize) {
     const batch = candidates.slice(i, i + poolSize);
     const inspectedList = await Promise.all(
-      batch.map((tab) => withTimeout(inspectTab(tab), 3000, null))
+      batch.map((tab) => withTimeout(inspectTab(tab), 4500, null))
     );
     for (const inspected of inspectedList) {
       if (!inspected) continue;
@@ -1345,6 +1512,13 @@ function discoverEraporSiteMapScript() {
         rules: [/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i],
         exclude: /cetak|rekap|pdf/i,
       },
+      profil: {
+        rules: [
+          /profil.?sekolah|data.?sekolah|identitas.?sekolah|ref.?sekolah|setting.?sekolah/i,
+          /\bsekolah\b|\bprofil\b/i,
+        ],
+        exclude: /ubah.?password|ganti.?password|cetak|rekap|pdf|siswa|guru|ekskul|nilai|absen/i,
+      },
     };
 
     const routeUrls = {};
@@ -1356,6 +1530,8 @@ function discoverEraporSiteMapScript() {
     }
 
     const pages = { active: activePage };
+    let detectedNpsn = "";
+    let detectedSchoolName = "";
     const fetchedCache = new Map();
     fetchedCache.set(`${activeUrl}|active`, activePage);
 
@@ -1380,6 +1556,41 @@ function discoverEraporSiteMapScript() {
         }
         const doc = new DOMParser().parseFromString(html, "text/html");
         const parsed = extractPageArtifacts(doc, finalUrl, pageKey);
+        if (pageKey === "profil" || !detectedNpsn || !detectedSchoolName) {
+          const pText = (doc.body?.innerText || doc.body?.textContent || "").slice(0, 12000);
+          const npsnInp = doc.querySelector('input[name*="npsn" i], input[id*="npsn" i]');
+          const valN = (npsnInp?.value || "").replace(/[^0-9]/g, "");
+          if (!detectedNpsn && /^\d{8}$/.test(valN)) detectedNpsn = valN;
+          if (!detectedNpsn) {
+            const mN = pText.match(/NPSN\s*[:\-]?\s*(\d{8})\b/i);
+            if (mN) detectedNpsn = mN[1];
+          }
+          if (!detectedSchoolName) {
+            const sInp = doc.querySelector(
+              'input[name*="nama_sekolah" i], input[id*="nama_sekolah" i], input[name*="sekolah" i]'
+            );
+            const rawS = (sInp?.value || "").replace(/\s+/g, " ").trim();
+            if (rawS.length >= 5 && !/^e-?rapor/i.test(rawS)) detectedSchoolName = rawS;
+          }
+          for (const tr of Array.from(doc.querySelectorAll("tr"))) {
+            const cells = Array.from(tr.querySelectorAll("th, td"));
+            if (cells.length < 2) continue;
+            const lbl = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+            const val = (cells[cells.length - 1].textContent || "").replace(/^[:\s]+/, "").replace(/\s+/g, " ").trim();
+            if (!detectedNpsn && /\bnpsn\b/i.test(lbl)) {
+              const m = val.match(/\b(\d{8})\b/);
+              if (m) detectedNpsn = m[1];
+            }
+            if (
+              !detectedSchoolName &&
+              /(nama\s+sekolah|satuan\s+pendidikan|nama\s+lembaga)/i.test(lbl) &&
+              val.length >= 5 &&
+              !/^e-?rapor/i.test(val)
+            ) {
+              detectedSchoolName = val;
+            }
+          }
+        }
         fetchedCache.set(cacheKey, parsed);
         fetchedCache.set(`${finalUrl}|${pageKey}`, parsed);
         return parsed;
@@ -1456,6 +1667,8 @@ function discoverEraporSiteMapScript() {
       scannedAt: new Date().toISOString(),
       routeUrls,
       candidateRoutes,
+      detectedSchoolName: detectedSchoolName || undefined,
+      detectedNpsn: detectedNpsn || undefined,
       pages,
     };
   })();
