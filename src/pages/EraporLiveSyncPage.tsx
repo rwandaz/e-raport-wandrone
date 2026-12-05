@@ -106,6 +106,14 @@ function toneIcon(tone: IndicatorTone) {
   return <Wifi className="w-4 h-4 text-slate-400 shrink-0" />;
 }
 
+function preflightPurposeHint(key: "extension" | "tab" | "session" | "semester" | "class_subject"): string {
+  if (key === "extension") return "Fungsi: penghubung aman WanDrone ↔ Tab e-Rapor.";
+  if (key === "tab") return "Fungsi: deteksi tab localhost / Radmin VPN & ping.";
+  if (key === "session") return "Fungsi: memastikan akun Guru aktif & tidak expired.";
+  if (key === "semester") return "Fungsi: cegah salah kirim nilai beda semester.";
+  return "Fungsi: cek kelas aktif & kode mapel Dapodik.";
+}
+
 function pushCategoryRank(cat: PushRowCategory): number {
   if (cat === "CONFLICT") return 0; // Konflik paling atas agar tidak terlewat!
   if (cat === "BLOCKED") return 1;
@@ -192,7 +200,7 @@ export function EraporLiveSyncPage({
 
   const [direction, setDirection] = useState<SyncDirection>("push");
   const [pullKind, setPullKind] = useState<PullDataKind>("siswa");
-  const [pushKind, setPushKind] = useState<PushDataKind>("nilai");
+  const [pushKind, setPushKind] = useState<PushDataKind>("tp");
 
   // Advanced / operator overrides
   const [customTemplateUrl, setCustomTemplateUrl] = useState("");
@@ -209,18 +217,24 @@ export function EraporLiveSyncPage({
   const [parsedTemplate, setParsedTemplate] = useState<ParsedEraporNilaiTemplate | null>(null);
   const [pushGradeRows, setPushGradeRows] = useState<PushGradeDiffRow[]>([]);
   const [pushRombelMismatch, setPushRombelMismatch] = useState(false);
+  const [pushMissingEraporTpWarn, setPushMissingEraporTpWarn] = useState(false);
   const [pushTpRows, setPushTpRows] = useState<PushTpDiffRow[]>([]);
   const [pushAnalyzedKind, setPushAnalyzedKind] = useState<PushDataKind | null>(null);
 
-  // Step 4 completion banner for "Anti-Lupa Lanjut Mapel Berikutnya"
-  const [lastCompletedSubjectName, setLastCompletedSubjectName] = useState<string | null>(null);
+  // Step 4 completion banner for "TP -> Nilai -> Mapel Berikutnya"
+  const [lastCompletedStage, setLastCompletedStage] = useState<{
+    subjectId: string;
+    subjectName: string;
+    kind: PushDataKind;
+  } | null>(null);
 
   // Overwrite double-confirm & progress
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
   const [overwritePendingCount, setOverwritePendingCount] = useState(0);
   const [busyAction, setBusyAction] = useState(false);
   const [progressText, setProgressText] = useState<string | null>(null);
-  const [subjectStatuses, setSubjectStatuses] = useState<Record<string, SubjectSyncState>>({});
+  const [subjectTpStatuses, setSubjectTpStatuses] = useState<Record<string, SubjectSyncState>>({});
+  const [subjectNilaiStatuses, setSubjectNilaiStatuses] = useState<Record<string, SubjectSyncState>>({});
 
   // 20-step History & Rollback Console
   const [restorePoints, setRestorePoints] = useState<RestorePointRecord[]>([]);
@@ -252,9 +266,14 @@ export function EraporLiveSyncPage({
     );
   }, [allTps, selectedSubjectId, activeClass, activeYear]);
 
-  const syncedSubjectsCount = useMemo(
-    () => subjects.filter((s) => subjectStatuses[s.id] === "synced").length,
-    [subjects, subjectStatuses]
+  const syncedTpCount = useMemo(
+    () => subjects.filter((s) => subjectTpStatuses[s.id] === "synced").length,
+    [subjects, subjectTpStatuses]
+  );
+
+  const syncedNilaiCount = useMemo(
+    () => subjects.filter((s) => subjectNilaiStatuses[s.id] === "synced").length,
+    [subjects, subjectNilaiStatuses]
   );
 
   const nextPendingSubject = useMemo(() => {
@@ -264,8 +283,12 @@ export function EraporLiveSyncPage({
       afterCurrentIdx >= 0
         ? [...subjects.slice(afterCurrentIdx + 1), ...subjects.slice(0, afterCurrentIdx + 1)]
         : subjects;
-    return ordered.find((s) => subjectStatuses[s.id] !== "synced") ?? null;
-  }, [subjects, selectedSubjectId, subjectStatuses]);
+    return (
+      ordered.find(
+        (s) => subjectTpStatuses[s.id] !== "synced" || subjectNilaiStatuses[s.id] !== "synced"
+      ) ?? null
+    );
+  }, [subjects, selectedSubjectId, subjectTpStatuses, subjectNilaiStatuses]);
 
   const sortedPushGradeRows = useMemo(
     () =>
@@ -400,7 +423,7 @@ export function EraporLiveSyncPage({
     const kind = kindOverride || pullKind;
     setPullKind(kind);
     setDirection("pull");
-    setLastCompletedSubjectName(null);
+    setLastCompletedStage(null);
     setBannerErr(null);
     setBannerMsg(null);
     if (!preflight.canOperate) {
@@ -790,17 +813,25 @@ export function EraporLiveSyncPage({
   // PUSH: Inspect, Diff & Safeguarded Execution
   // ============================================================================
 
-  async function handleInspectForPush(subjectIdOverride?: string) {
+  async function handleInspectForPush(
+    subjectIdOverride?: string,
+    kindOverride?: PushDataKind
+  ) {
     const targetSubjId = subjectIdOverride || selectedSubjectId;
+    const targetKind = kindOverride || pushKind;
     const targetSubj = subjects.find((s) => s.id === targetSubjId) ?? selectedSubject;
     if (!targetSubj || !activeClass) return;
 
     if (subjectIdOverride && subjectIdOverride !== selectedSubjectId) {
       setSelectedSubjectId(subjectIdOverride);
     }
+    if (kindOverride && kindOverride !== pushKind) {
+      setPushKind(kindOverride);
+    }
 
     setDirection("push");
-    setLastCompletedSubjectName(null);
+    setLastCompletedStage(null);
+    setPushMissingEraporTpWarn(false);
     setBannerErr(null);
     setBannerMsg(null);
     if (!preflight.canOperate) {
@@ -809,11 +840,12 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
-    setProgressText(`Memeriksa nilai ${targetSubj.name} & membandingkan dengan Tab e-Rapor...`);
+    setProgressText(
+      `Memeriksa ${targetKind === "tp" ? "TP" : "nilai"} ${targetSubj.name} & membandingkan dengan Tab e-Rapor...`
+    );
     try {
       const freshTab = await assertTabSessionFresh();
 
-      // Load fresh grades & TPs for targetSubjId so 1-click switch & inspect always uses fresh data
       const [freshGrades, freshTps] = await Promise.all([
         api.listSubjectGrades(academicYearId, activeClass.id, targetSubj.id, "AKHIR_SEMESTER"),
         Promise.resolve(
@@ -827,7 +859,7 @@ export function EraporLiveSyncPage({
       ]);
       setGradeRows(freshGrades);
 
-      if (pushKind === "nilai") {
+      if (targetKind === "nilai") {
         const targetUrl =
           customTemplateUrl.trim() ||
           freshTab.excelLinks.find((l) => /f_nilai|nilai/i.test(`${l.text} ${l.href}`))?.absUrl;
@@ -856,6 +888,7 @@ export function EraporLiveSyncPage({
         setParsedTemplate(parsed);
         setPushGradeRows(analysis.rows);
         setPushRombelMismatch(analysis.rombelMismatchBlock);
+        setPushMissingEraporTpWarn(parsed.tpColumns.length === 0 && freshTps.length > 0);
         setPushAnalyzedKind("nilai");
 
         const nextState: SubjectSyncState =
@@ -866,7 +899,7 @@ export function EraporLiveSyncPage({
             : analysis.summary.readyNew === 0 && analysis.summary.same > 0
             ? "synced"
             : "idle";
-        setSubjectStatuses((prev) => ({ ...prev, [targetSubj.id]: nextState }));
+        setSubjectNilaiStatuses((prev) => ({ ...prev, [targetSubj.id]: nextState }));
 
         if (analysis.rombelMismatchBlock) {
           setBannerErr(
@@ -876,7 +909,7 @@ export function EraporLiveSyncPage({
           );
         } else {
           setBannerMsg(
-            `Langkah 3 siap (${targetSubj.name}): ${analysis.summary.readyNew} siap isi baru, ${analysis.summary.conflict} konflik berbeda, ${analysis.summary.same} sudah sama, ${analysis.summary.blocked} tertahan.`
+            `Langkah 3 siap (Nilai ${targetSubj.name}): ${analysis.summary.readyNew} siap isi baru, ${analysis.summary.conflict} konflik berbeda, ${analysis.summary.same} sudah sama, ${analysis.summary.blocked} tertahan.`
           );
         }
       } else {
@@ -885,6 +918,14 @@ export function EraporLiveSyncPage({
         const diff = analyzePushTps(existingTps, freshTps);
         setPushTpRows(diff);
         setPushAnalyzedKind("tp");
+
+        const hasConflict = diff.some((d) => d.category === "CONFLICT");
+        const allSame = diff.length > 0 && diff.every((d) => d.category === "SAME");
+        setSubjectTpStatuses((prev) => ({
+          ...prev,
+          [targetSubj.id]: allSame ? "synced" : hasConflict ? "conflict" : "idle",
+        }));
+
         setBannerMsg(
           `Langkah 3 siap (TP ${targetSubj.name}): ${
             diff.filter((d) => d.category === "READY_NEW").length
@@ -1134,8 +1175,12 @@ export function EraporLiveSyncPage({
         });
         setRestorePoints(nextPoints);
 
-        setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
-        setLastCompletedSubjectName(selectedSubject.name);
+        setSubjectNilaiStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
+        setLastCompletedStage({
+          subjectId: selectedSubject.id,
+          subjectName: selectedSubject.name,
+          kind: "nilai",
+        });
         setPushAnalyzedKind(null);
         setBannerMsg(
           `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab e-Rapor! Titik pemulihan tercatat di Konsol Riwayat.`
@@ -1175,8 +1220,12 @@ export function EraporLiveSyncPage({
             },
           });
           setRestorePoints(nextPoints);
-          setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
-          setLastCompletedSubjectName(selectedSubject.name);
+          setSubjectNilaiStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
+          setLastCompletedStage({
+            subjectId: selectedSubject.id,
+            subjectName: selectedSubject.name,
+            kind: "nilai",
+          });
           setBannerMsg(
             `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab e-Rapor yang terbuka. Silakan klik tombol Simpan di Tab e-Rapor.`
           );
@@ -1270,8 +1319,12 @@ export function EraporLiveSyncPage({
       });
       setRestorePoints(nextPoints);
 
-      setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
-      setLastCompletedSubjectName(selectedSubject.name);
+      setSubjectTpStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
+      setLastCompletedStage({
+        subjectId: selectedSubject.id,
+        subjectName: selectedSubject.name,
+        kind: "tp",
+      });
       setPushAnalyzedKind(null);
       setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab e-Rapor!`);
     } catch (e) {
@@ -1675,9 +1728,19 @@ export function EraporLiveSyncPage({
                     {toneIcon(ind.tone)}
                     <span className="truncate">{ind.label}</span>
                   </div>
-                  <p className="text-[11px] leading-relaxed">{ind.detail}</p>
+                  <p className="text-[11px] leading-relaxed font-medium">{ind.detail}</p>
+                  <p className="text-[10px] opacity-80 leading-snug border-t border-current/15 pt-1">
+                    {preflightPurposeHint(ind.key)}
+                  </p>
                 </div>
               ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-1.5">
+              <span className="font-bold text-wan-ink">Arti Warna Indikator:</span>
+              <span>🟢 <strong>Siap</strong> (normal)</span>
+              <span>🟡 <strong>Perlu Cek Manual</strong> (periksa ulang)</span>
+              <span>🔴 <strong>Diblokir</strong> (wajib dibenahi dulu)</span>
             </div>
 
             {preflight.hardBlocks.length > 0 && (
@@ -1810,7 +1873,7 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
 
-              {/* KARTU KANAN: KIRIM DATA (PUSH) + PROGRESS MAPEL */}
+              {/* KARTU KANAN: KIRIM DATA (PUSH) — TP DAHULU BARU NILAI */}
               <div
                 className={`rounded-xl border p-4 space-y-3 transition-colors ${
                   direction === "push"
@@ -1818,60 +1881,70 @@ export function EraporLiveSyncPage({
                     : "border-[#D6DCE5] bg-[#F3F5F8]/60"
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
-                      <ArrowUpFromLine className="w-4 h-4 text-[#0A0E16]" />
-                      Kirim Data ke e-Rapor Dapodik (Push)
-                    </div>
-                    <p className="text-xs text-wan-slate">
-                      Diproses per-mapel agar aman di Radmin VPN &amp; konflik mudah dicek.
-                    </p>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
+                    <ArrowUpFromLine className="w-4 h-4 text-[#0A0E16]" />
+                    Kirim Data ke e-Rapor Dapodik (Push)
                   </div>
-
-                  <div className="inline-flex rounded-lg bg-white border border-[#D6DCE5] p-0.5">
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() => {
-                        setPushKind("nilai");
-                        setPushAnalyzedKind(null);
-                      }}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold ${
-                        pushKind === "nilai"
-                          ? "bg-[#0A0E16] text-[#2DD4BF]"
-                          : "text-wan-slate"
-                      }`}
-                    >
-                      Nilai &amp; T/R
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() => {
-                        setPushKind("tp");
-                        setPushAnalyzedKind(null);
-                      }}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold ${
-                        pushKind === "tp"
-                          ? "bg-[#0A0E16] text-[#2DD4BF]"
-                          : "text-wan-slate"
-                      }`}
-                    >
-                      Kirim TP
-                    </button>
-                  </div>
+                  <p className="text-xs text-wan-slate">
+                    Urutan wajib: <strong>1. Kirim TP Dulu</strong> agar kolom TP terbentuk di e-Rapor,
+                    baru <strong>2. Kirim Nilai &amp; T/R</strong>.
+                  </p>
                 </div>
 
-                {/* Progress Bar Mapel */}
+                {/* Urutan 2 Tahap: TP Dulu -> Nilai */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => {
+                      setPushKind("tp");
+                      setPushAnalyzedKind(null);
+                    }}
+                    className={`rounded-lg border p-2.5 text-left transition-colors ${
+                      pushKind === "tp"
+                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
+                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
+                    }`}
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
+                      Tahap A (Wajib Dulu)
+                    </div>
+                    <div className="text-xs font-bold mt-0.5">1. Kirim TP Dulu</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => {
+                      setPushKind("nilai");
+                      setPushAnalyzedKind(null);
+                    }}
+                    className={`rounded-lg border p-2.5 text-left transition-colors ${
+                      pushKind === "nilai"
+                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
+                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
+                    }`}
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
+                      Tahap B (Setelah TP)
+                    </div>
+                    <div className="text-xs font-bold mt-0.5">2. Kirim Nilai &amp; T/R</div>
+                  </button>
+                </div>
+
+                {/* Progress Bar TP & Nilai */}
                 <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-wan-ink">
-                      Progres Mapel: {syncedSubjectsCount} dari {subjects.length} Selesai Terkirim
+                      Progres: TP {syncedTpCount}/{subjects.length} · Nilai {syncedNilaiCount}/
+                      {subjects.length} Selesai
                     </span>
                     <span className="font-mono font-bold text-[#0F766E]">
                       {subjects.length > 0
-                        ? Math.round((syncedSubjectsCount / subjects.length) * 100)
+                        ? Math.round(
+                            ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
+                          )
                         : 0}
                       %
                     </span>
@@ -1881,7 +1954,9 @@ export function EraporLiveSyncPage({
                       className="h-full bg-[#2DD4BF] transition-all"
                       style={{
                         width: `${
-                          subjects.length > 0 ? (syncedSubjectsCount / subjects.length) * 100 : 0
+                          subjects.length > 0
+                            ? ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
+                            : 0
                         }%`,
                       }}
                     />
@@ -1889,9 +1964,10 @@ export function EraporLiveSyncPage({
 
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {subjects.map((s) => {
-                      const st = subjectStatuses[s.id] || "idle";
+                      const tpSt = subjectTpStatuses[s.id] || "idle";
+                      const valSt = subjectNilaiStatuses[s.id] || "idle";
                       const isSel = s.id === selectedSubjectId;
-                      const icon =
+                      const iconOf = (st: SubjectSyncState) =>
                         st === "synced"
                           ? "🟢"
                           : st === "conflict"
@@ -1908,19 +1984,50 @@ export function EraporLiveSyncPage({
                             setSelectedSubjectId(s.id);
                             setPushAnalyzedKind(null);
                           }}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                             isSel
                               ? "border-[#0F766E] bg-[#0A0E16] text-[#2DD4BF]"
                               : "border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink"
                           }`}
                         >
-                          <span>{icon}</span>
-                          <span>{s.code || s.name}</span>
+                          <span className="font-bold">{s.code || s.name}</span>
+                          <span className="text-[10px] opacity-90">
+                            TP {iconOf(tpSt)} | Nilai {iconOf(valSt)}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
+
+                  {/* Keterangan Indikator Checklist Mapel */}
+                  <div className="text-[10px] text-wan-slate border-t border-[#D6DCE5] pt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                    <span>⚪ Belum diperiksa</span>
+                    <span>🟡 Ada konflik beda</span>
+                    <span>🔴 Tertahan/tidak valid</span>
+                    <span>🟢 Selesai terkirim</span>
+                  </div>
                 </div>
+
+                {pushKind === "nilai" &&
+                  selectedSubject &&
+                  subjectTpStatuses[selectedSubject.id] !== "synced" && (
+                    <div className="rounded-lg bg-amber-50 border border-amber-300 p-2.5 text-[11px] text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong>Pengingat Urutan:</strong> Mapel <strong>{selectedSubject.name}</strong>{" "}
+                        belum melewati tahap <strong>1. Kirim TP</strong> pada sesi ini.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPushKind("tp");
+                          setPushAnalyzedKind(null);
+                        }}
+                        className="rounded bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 font-bold"
+                      >
+                        Pindah ke Kirim TP Dulu
+                      </button>
+                    </div>
+                  )}
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1930,40 +2037,66 @@ export function EraporLiveSyncPage({
                     className="flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                   >
                     <ShieldAlert className="w-4 h-4" />
-                    Periksa &amp; Siapkan Kirim ({selectedSubject?.name || "Pilih Mapel"})
+                    Periksa &amp; Siapkan {pushKind === "tp" ? "1. Kirim TP" : "2. Kirim Nilai"} (
+                    {selectedSubject?.name || "Pilih Mapel"})
                   </button>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* LANGKAH 4 BANNER SUKSES + TOMBOL AJAKAN MAPEL BERIKUTNYA */}
-          {lastCompletedSubjectName && (
+          {/* LANGKAH 4 BANNER SUKSES + TOMBOL AJAKAN (TP -> NILAI MAPEL SAMA -> MAPEL BERIKUTNYA) */}
+          {lastCompletedStage && (
             <div className="rounded-xl bg-emerald-50 border-2 border-emerald-400 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-display font-bold text-sm text-emerald-950">
-                    Langkah 4 Selesai · {lastCompletedSubjectName} Berhasil Masuk ke e-Rapor!
+                    Langkah 4 Selesai · {lastCompletedStage.kind === "tp" ? "TP" : "Nilai"}{" "}
+                    {lastCompletedStage.subjectName} Berhasil Masuk ke e-Rapor!
                   </div>
                   <div className="text-xs text-emerald-900 mt-0.5">
-                    Titik pemulihan sudah tersimpan di Konsol Riwayat.{" "}
-                    {nextPendingSubject
-                      ? `Masih ada ${subjects.length - syncedSubjectsCount} mapel lagi yang belum dikirim.`
-                      : "Semua mata pelajaran di daftar sudah selesai dikirim!"}
+                    {lastCompletedStage.kind === "tp"
+                      ? `TP ${lastCompletedStage.subjectName} sudah masuk. Langkah berikutnya adalah mengirim Nilai & T/R untuk mapel yang sama.`
+                      : nextPendingSubject
+                      ? `Masih ada mapel berikutnya yang belum lengkap (TP ${syncedTpCount}/${subjects.length} · Nilai ${syncedNilaiCount}/${subjects.length}).`
+                      : "Semua TP dan Nilai mata pelajaran di daftar sudah selesai dikirim!"}
                   </div>
                 </div>
               </div>
-              {nextPendingSubject && (
+              {lastCompletedStage.kind === "tp" ? (
                 <button
                   type="button"
                   disabled={busyAction || !preflight.canOperate}
-                  onClick={() => handleInspectForPush(nextPendingSubject.id)}
+                  onClick={() => handleInspectForPush(lastCompletedStage.subjectId, "nilai")}
                   className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
                 >
-                  <span>Lanjut Periksa {nextPendingSubject.name}</span>
+                  <span>Lanjut Tahap B: Kirim Nilai {lastCompletedStage.subjectName}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
+              ) : (
+                nextPendingSubject && (
+                  <button
+                    type="button"
+                    disabled={busyAction || !preflight.canOperate}
+                    onClick={() =>
+                      handleInspectForPush(
+                        nextPendingSubject.id,
+                        subjectTpStatuses[nextPendingSubject.id] === "synced" ? "nilai" : "tp"
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
+                  >
+                    <span>
+                      Lanjut Mapel Berikutnya:{" "}
+                      {subjectTpStatuses[nextPendingSubject.id] === "synced"
+                        ? "Kirim Nilai"
+                        : "1. Kirim TP"}{" "}
+                      {nextPendingSubject.name}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )
               )}
             </div>
           )}
@@ -1978,6 +2111,12 @@ export function EraporLiveSyncPage({
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   Langkah 3 · Periksa Data Siswa Sebelum Disimpan ke WanDrone
                 </h3>
+              </div>
+
+              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                <span>🟢 <strong>Siswa Baru:</strong> Belum ada di WanDrone, siap ditambahkan.</span>
+                <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di WanDrone.</span>
+                <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
               </div>
 
               {pullOnlyWandrone.length > 0 && (
@@ -2197,29 +2336,65 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
 
-              {/* 3 Kotak Angka Besar */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3">
+              {pushMissingEraporTpWarn && (
+                <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>Perhatian:</strong> Template nilai di Tab e-Rapor memiliki{" "}
+                    <strong>0 kolom TP</strong>, padahal di WanDrone mapel ini memiliki TP.
+                    Sebaiknya jalankan <strong>1. Kirim TP Dulu</strong> sebelum mengirim nilai agar
+                    penanda T/R tidak kosong.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleInspectForPush(selectedSubject?.id, "tp")}
+                    className="rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 font-bold"
+                  >
+                    Kirim TP {selectedSubject?.code} Dulu
+                  </button>
+                </div>
+              )}
+
+              {/* 4 Kotak Angka Besar + Keterangan Arti Tiap Indikator */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-1">
                   <div className="text-[11px] font-bold text-emerald-800">🟢 Siap Isi Baru</div>
-                  <div className="text-xl font-display font-bold text-emerald-950 mt-0.5">
+                  <div className="text-xl font-display font-bold text-emerald-950">
                     {pushGradeRows.filter((r) => r.category === "READY_NEW").length} Siswa
                   </div>
+                  <p className="text-[10px] text-emerald-900 leading-snug">
+                    Di e-Rapor masih kosong &amp; data WanDrone valid — aman langsung dikirim.
+                  </p>
                 </div>
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-1">
                   <div className="text-[11px] font-bold text-amber-800">
-                    🟡 Butuh Pilihan (Nilai Beda)
+                    🟡 Butuh Pilihan (Konflik)
                   </div>
-                  <div className="text-xl font-display font-bold text-amber-950 mt-0.5">
+                  <div className="text-xl font-display font-bold text-amber-950">
                     {pushGradeRows.filter((r) => r.category === "CONFLICT").length} Siswa
                   </div>
+                  <p className="text-[10px] text-amber-900 leading-snug">
+                    Di e-Rapor sudah ada nilai berbeda — pilih pertahankan, timpa, atau tarik balik.
+                  </p>
                 </div>
-                <div className="rounded-lg border border-rose-300 bg-rose-50 p-3">
-                  <div className="text-[11px] font-bold text-rose-800">
-                    🔴 Tertahan / Ditolak
+                <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 space-y-1">
+                  <div className="text-[11px] font-bold text-slate-700">⚪ Sudah Sama</div>
+                  <div className="text-xl font-display font-bold text-slate-900">
+                    {pushGradeRows.filter((r) => r.category === "SAME").length} Siswa
                   </div>
-                  <div className="text-xl font-display font-bold text-rose-950 mt-0.5">
+                  <p className="text-[10px] text-slate-700 leading-snug">
+                    Nilai &amp; T/R di kedua aplikasi sudah identik — dilewati otomatis.
+                  </p>
+                </div>
+                <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 space-y-1">
+                  <div className="text-[11px] font-bold text-rose-800">
+                    🔴 Tertahan / Diblokir
+                  </div>
+                  <div className="text-xl font-display font-bold text-rose-950">
                     {pushGradeRows.filter((r) => r.category === "BLOCKED").length} Siswa
                   </div>
+                  <p className="text-[10px] text-rose-900 leading-snug">
+                    Siswa tidak cocok atau nilai/T-R belum valid — ditolak otomatis demi keamanan.
+                  </p>
                 </div>
               </div>
 
@@ -2359,6 +2534,11 @@ export function EraporLiveSyncPage({
               <h3 className="font-display font-bold text-sm text-wan-ink">
                 Langkah 3 · Pilih TP untuk Dikirim ke Tab e-Rapor ({selectedSubject?.name})
               </h3>
+              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                <span>🟢 <strong>TP Baru:</strong> Belum ada di tabel Tab e-Rapor — siap dikirim.</span>
+                <span>🟡 <strong>Mirip di e-Rapor:</strong> Sudah ada TP serupa — periksa agar tidak ganda.</span>
+                <span>⚪ <strong>Sudah Ada:</strong> Teks TP sudah sama persis di e-Rapor.</span>
+              </div>
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">

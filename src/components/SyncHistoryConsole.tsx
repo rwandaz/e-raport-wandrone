@@ -83,6 +83,19 @@ export function SyncHistoryConsole({
         </div>
       </div>
 
+      {/* Keterangan Indikator Riwayat */}
+      <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+        <span>
+          <strong>📥 Tarik ke WanDrone:</strong> Mengubah data di WanDrone; bisa dikembalikan 1-klik.
+        </span>
+        <span>
+          <strong>📤 Kirim ke e-Rapor:</strong> Mengirim data ke Tab e-Rapor; nilai lama tersimpan untuk pemulihan.
+        </span>
+        <span>
+          <strong>↩️ Rollback:</strong> Catatan pemulihan yang pernah dijalankan.
+        </span>
+      </div>
+
       {records.length === 0 ? (
         <div className="rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-5 text-center text-xs text-wan-slate">
           Belum ada riwayat langkah sinkronisasi. Setiap aksi <strong>Ambil (Pull)</strong> atau{" "}
