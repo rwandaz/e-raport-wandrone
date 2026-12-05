@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { GraduationCap, LogOut, ShieldCheck } from "lucide-react";
 import { api } from "./api/webApi";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
@@ -68,16 +69,24 @@ export function App() {
       .getCurrentSession()
       .then((s) => {
         setSession(s);
+        const returnPage = consumeReturnPageAfterRefresh();
         if (s?.role === "super_admin") {
           const saved = sessionStorage.getItem(ADMIN_MODE_STORAGE_KEY);
           if (saved === "teacher" || saved === "admin") {
             setAdminMode(saved);
-            setActivePage(saved === "admin" ? "admin_users" : "dashboard");
+            if (saved === "teacher" && returnPage === "erapor_live_sync") {
+              setActivePage("erapor_live_sync");
+            } else {
+              setActivePage(saved === "admin" ? "admin_users" : "dashboard");
+            }
           } else {
             setAdminMode(null);
           }
         } else if (s) {
           setAdminMode("teacher");
+          if (returnPage === "erapor_live_sync") {
+            setActivePage("erapor_live_sync");
+          }
         }
       })
       .finally(() => setCheckingSession(false));

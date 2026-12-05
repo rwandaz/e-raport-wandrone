@@ -4,6 +4,11 @@
     return;
   }
 
+  if (window.__WANDRONE_BRIDGE_LOADED__) {
+    return;
+  }
+  window.__WANDRONE_BRIDGE_LOADED__ = true;
+
   const manifest = chrome.runtime.getManifest();
 
   function postReady() {

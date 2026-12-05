@@ -454,6 +454,33 @@ function fillActivePageInputsScript(rowsToFill) {
   };
 }
 
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (!tab.id || !isInspectableHttpUrl(tab.url)) continue;
+      const u = tab.url;
+      if (
+        u.startsWith("https://eraport.wandrone.web.id/") ||
+        u.includes(".github.io/") ||
+        u.startsWith("http://localhost") ||
+        u.startsWith("http://127.0.0.1")
+      ) {
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ["wandrone-bridge.js"],
+          });
+        } catch {
+          // Ignore tabs where injection is not permitted
+        }
+      }
+    }
+  } catch {
+    // Ignore onInstalled scan failure
+  }
+});
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const { action, payload } = message || {};
 

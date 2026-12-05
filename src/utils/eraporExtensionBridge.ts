@@ -1,5 +1,32 @@
 export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
-export const REQUIRED_EXTENSION_VERSION = "1.0.0";
+export const REQUIRED_EXTENSION_VERSION = "1.0.1";
+const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
+
+/**
+ * Menyimpan halaman tujuan secara sementara di sessionStorage lalu memuat ulang tab
+ * agar content script ekstensi langsung aktif dan user kembali ke halaman yang sama.
+ */
+export function reloadReturningToPage(pageId: string): void {
+  try {
+    sessionStorage.setItem(RETURN_PAGE_STORAGE_KEY, pageId);
+  } catch {
+    // Abaikan jika sessionStorage tidak tersedia
+  }
+  window.location.reload();
+}
+
+/**
+ * Mengambil dan langsung menghapus penanda halaman kembali setelah refresh (1x pakai).
+ */
+export function consumeReturnPageAfterRefresh(): string | null {
+  try {
+    const val = sessionStorage.getItem(RETURN_PAGE_STORAGE_KEY);
+    if (val) sessionStorage.removeItem(RETURN_PAGE_STORAGE_KEY);
+    return val;
+  } catch {
+    return null;
+  }
+}
 
 export type HostType = "localhost" | "radmin_vpn" | "lan" | "other";
 

@@ -7,11 +7,13 @@ import {
   FolderOpen,
   Puzzle,
   RefreshCw,
+  RotateCw,
   ShieldCheck,
   X,
 } from "lucide-react";
 import {
   EXTENSION_DOWNLOAD_URL,
+  reloadReturningToPage,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
 
@@ -241,15 +243,25 @@ export function ExtensionSetupModal({
 
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3 bg-[#F3F5F8] border-t border-[#D6DCE5] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onRecheck}
-            disabled={checking}
-            className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0F766E] px-3.5 text-xs font-bold transition-colors disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />
-            {checking ? "Memeriksa..." : "Cek Ulang Koneksi Ekstensi"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => reloadReturningToPage("erapor_live_sync")}
+              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors shadow-xs"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              Refresh Halaman Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={onRecheck}
+              disabled={checking}
+              className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0F766E] px-3.5 text-xs font-bold transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />
+              {checking ? "Memeriksa..." : "Cek Ulang Koneksi"}
+            </button>
+          </div>
 
           <button
             type="button"

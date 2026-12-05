@@ -10,6 +10,7 @@ import {
   Lock,
   Puzzle,
   RefreshCw,
+  RotateCw,
   ShieldAlert,
   ShieldCheck,
   Wifi,
@@ -43,6 +44,7 @@ import {
   onExtensionReady,
   pingExtension,
   readActiveTable,
+  reloadReturningToPage,
   scanEraporTabs,
   submitFormUpload,
   type EraporTabInfo,
@@ -77,6 +79,7 @@ import {
 type SyncDirection = "pull" | "push";
 type PullDataKind = "siswa" | "tp" | "nilai";
 type PushDataKind = "nilai" | "tp";
+type SubjectSyncState = "idle" | "conflict" | "blocked" | "synced";
 
 function toneBadgeClass(tone: IndicatorTone): string {
   if (tone === "ok") return "bg-emerald-50 border-emerald-300 text-emerald-900";
@@ -195,6 +198,7 @@ export function EraporLiveSyncPage({
   const [overwritePendingCount, setOverwritePendingCount] = useState(0);
   const [busyAction, setBusyAction] = useState(false);
   const [progressText, setProgressText] = useState<string | null>(null);
+  const [subjectStatuses, setSubjectStatuses] = useState<Record<string, SubjectSyncState>>({});
 
   const [snapshots, setSnapshots] = useState<SyncSnapshotRecord[]>(() => loadSyncSnapshotHistory());
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
@@ -677,6 +681,17 @@ export function EraporLiveSyncPage({
         setPushRombelMismatch(analysis.rombelMismatchBlock);
         setPushAnalyzedKind("nilai");
 
+        if (selectedSubject) {
+          const nextState: SubjectSyncState = analysis.rombelMismatchBlock || analysis.summary.blocked > 0
+            ? "blocked"
+            : analysis.summary.conflict > 0
+            ? "conflict"
+            : analysis.summary.readyNew === 0 && analysis.summary.same > 0
+            ? "synced"
+            : "idle";
+          setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: nextState }));
+        }
+
         if (analysis.rombelMismatchBlock) {
           setBannerErr(
             `DIBLOKIR: Kecocokan siswa antara kelas aktif WanDrone dan template e-Rapor di bawah 50% (${Math.round(
@@ -894,6 +909,7 @@ export function EraporLiveSyncPage({
         setBannerMsg(
           `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab e-Rapor! Cadangan nilai lama tersimpan di Riwayat Snapshot.`
         );
+        setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
       } else {
         // Fallback: try direct DOM input fill if user is on manual grading page, else download ready Excel
         const fillRes = await fillActivePageInputs(
@@ -908,6 +924,7 @@ export function EraporLiveSyncPage({
           setBannerMsg(
             `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab e-Rapor yang terbuka. Silakan klik tombol Simpan di Tab e-Rapor.`
           );
+          setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
         } else {
           triggerExcelDownload(outBuffer, `f_nilai_${selectedSubject.code}_siap_upload.xlsx`);
           setBannerMsg(
@@ -976,6 +993,7 @@ export function EraporLiveSyncPage({
       }
 
       setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab e-Rapor!`);
+      setSubjectStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1048,8 +1066,18 @@ export function EraporLiveSyncPage({
           </button>
           <button
             type="button"
+            onClick={() => reloadReturningToPage("erapor_live_sync")}
+            disabled={busyAction}
+            title="Muat ulang halaman agar ekstensi yang baru dipasang langsung aktif"
+            className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-[#334155] bg-[#161F2E] hover:bg-[#1E293B] text-[#E8EEF4] px-3.5 text-xs font-semibold transition-colors disabled:opacity-60"
+          >
+            <RotateCw className="w-3.5 h-3.5 text-[#2DD4BF]" />
+            Refresh Halaman
+          </button>
+          <button
+            type="button"
             onClick={refreshExtensionAndTabs}
-            disabled={checkingExt || scanningTabs}
+            disabled={checkingExt || scanningTabs || busyAction}
             className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-[#0F766E] bg-[#132229] hover:bg-[#0F766E] text-[#E8EEF4] px-3.5 text-xs font-semibold transition-colors disabled:opacity-60"
           >
             <RefreshCw
@@ -1076,8 +1104,9 @@ export function EraporLiveSyncPage({
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={selectedTab?.tabId ?? ""}
+                disabled={busyAction}
                 onChange={(e) => setSelectedTabId(Number(e.target.value))}
-                className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold text-wan-ink"
+                className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold text-wan-ink disabled:opacity-60"
               >
                 {tabs.map((t) => (
                   <option key={t.tabId} value={t.tabId}>
@@ -1149,8 +1178,9 @@ export function EraporLiveSyncPage({
           <div className="inline-flex rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-1">
             <button
               type="button"
+              disabled={busyAction}
               onClick={() => setDirection("push")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-bold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-bold transition-colors disabled:opacity-60 ${
                 direction === "push"
                   ? "bg-[#0A0E16] text-[#2DD4BF]"
                   : "text-wan-slate hover:bg-white"
@@ -1161,8 +1191,9 @@ export function EraporLiveSyncPage({
             </button>
             <button
               type="button"
+              disabled={busyAction}
               onClick={() => setDirection("pull")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-bold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-bold transition-colors disabled:opacity-60 ${
                 direction === "pull"
                   ? "bg-[#0A0E16] text-[#2DD4BF]"
                   : "text-wan-slate hover:bg-white"
@@ -1176,11 +1207,12 @@ export function EraporLiveSyncPage({
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={selectedSubjectId}
+              disabled={busyAction}
               onChange={(e) => {
                 setSelectedSubjectId(e.target.value);
                 setPushAnalyzedKind(null);
               }}
-              className="h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-semibold text-wan-ink"
+              className="h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-semibold text-wan-ink disabled:opacity-60"
             >
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -1192,11 +1224,12 @@ export function EraporLiveSyncPage({
             {direction === "pull" ? (
               <select
                 value={pullKind}
+                disabled={busyAction}
                 onChange={(e) => {
                   setPullKind(e.target.value as PullDataKind);
                   setPullAnalyzedKind(null);
                 }}
-                className="h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-semibold text-wan-ink"
+                className="h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-semibold text-wan-ink disabled:opacity-60"
               >
                 <option value="siswa">Data Siswa</option>
                 <option value="tp">Tujuan Pembelajaran (TP)</option>
@@ -1205,11 +1238,12 @@ export function EraporLiveSyncPage({
             ) : (
               <select
                 value={pushKind}
+                disabled={busyAction}
                 onChange={(e) => {
                   setPushKind(e.target.value as PushDataKind);
                   setPushAnalyzedKind(null);
                 }}
-                className="h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-semibold text-wan-ink"
+                className="h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-semibold text-wan-ink disabled:opacity-60"
               >
                 <option value="nilai">Nilai Intrakurikuler &amp; T/R</option>
                 <option value="tp">Tujuan Pembelajaran (TP)</option>
@@ -1217,6 +1251,48 @@ export function EraporLiveSyncPage({
             )}
           </div>
         </div>
+
+        {/* Checklist Status Mapel (Per-Mapel Aman) */}
+        {subjects.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-wan-slate">
+              Daftar Checklist Mapel (Klik untuk Pindah Mapel dengan Aman):
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {subjects.map((s) => {
+                const st = subjectStatuses[s.id] || "idle";
+                const isSelected = s.id === selectedSubjectId;
+                const badgeIcon =
+                  st === "synced"
+                    ? "🟢"
+                    : st === "conflict"
+                    ? "🟡"
+                    : st === "blocked"
+                    ? "🔴"
+                    : "⚪";
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => {
+                      setSelectedSubjectId(s.id);
+                      setPushAnalyzedKind(null);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                      isSelected
+                        ? "border-[#0F766E] bg-[#0A0E16] text-[#2DD4BF]"
+                        : "border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink"
+                    }`}
+                  >
+                    <span>{badgeIcon}</span>
+                    <span>{s.code || s.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Detected links / manual route override */}
         <details className="rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-3 text-xs">
