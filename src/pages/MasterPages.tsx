@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
@@ -58,6 +59,7 @@ export function SchoolAndClassPage({
   const [className, setClassName] = useState(activeClass?.name ?? "");
   const [saving, setSaving] = useState(false);
   const [confirmGradeChange, setConfirmGradeChange] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>("");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -65,16 +67,41 @@ export function SchoolAndClassPage({
     Promise.all([api.getSchoolProfile(), api.listGradeLevels()]).then(([s, g]) => {
       setSchool(s);
       setGrades(g);
-      if (!gradeId) {
-        setGradeId(
-          activeClass?.grade_level_id ?? g.find((x) => x.grade_number === 4)?.id ?? g[0]?.id ?? 0
-        );
-      }
-      if (!className && activeClass?.name) {
-        setClassName(activeClass.name);
-      }
+      const nextGradeId =
+        gradeId ||
+        activeClass?.grade_level_id ||
+        g.find((x) => x.grade_number === 4)?.id ||
+        g[0]?.id ||
+        0;
+      const nextClassName = className || activeClass?.name || "";
+      if (!gradeId) setGradeId(nextGradeId);
+      if (!className && activeClass?.name) setClassName(activeClass.name);
+      setSavedSnapshot(
+        JSON.stringify({
+          school: s,
+          teacherName: session.full_name,
+          teacherNip: session.nip ?? "",
+          gradeId: nextGradeId,
+          className: nextClassName,
+        })
+      );
     });
   }, [activeClass?.id]);
+
+  const currentSnapshot = school
+    ? JSON.stringify({ school, teacherName, teacherNip, gradeId, className })
+    : "";
+  const isDirty = Boolean(savedSnapshot && currentSnapshot && currentSnapshot !== savedSnapshot);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   const selectedGrade = grades.find((g) => g.id === gradeId);
 
@@ -95,6 +122,15 @@ export function SchoolAndClassPage({
           name: className.trim() || selectedGrade?.label || "Kelas SD",
         });
       }
+      setSavedSnapshot(
+        JSON.stringify({
+          school: updated,
+          teacherName,
+          teacherNip,
+          gradeId,
+          className,
+        })
+      );
       setMsg("Profil guru, satuan pendidikan SD, dan kelas aktif berhasil disimpan.");
       onRefresh();
     } catch (e) {
@@ -125,14 +161,22 @@ export function SchoolAndClassPage({
 
   return (
     <form onSubmit={handleSave} className="w-full space-y-3">
-      {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-          {err}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
+      {isDirty && (
+        <div className="sticky top-0 z-20 rounded-lg border-2 border-amber-400 bg-amber-100 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-amber-950 flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            Ada perubahan pada profil guru/sekolah yang belum disimpan.
+          </span>
+          <button
+            type="submit"
+            disabled={saving}
+            className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
+          </button>
         </div>
       )}
 
@@ -495,16 +539,8 @@ export function AcademicYearsPage({
         />
       )}
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       <form
         onSubmit={handleAddPackage}
@@ -1172,16 +1208,8 @@ export function StudentsPage({
         </span>
       </div>
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {importResult && importResult.failed_rows > 0 && (
         <div className="rounded bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 space-y-1">
@@ -1613,16 +1641,8 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
 
   return (
     <div className="space-y-3 w-full">
-      {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {/* Indikator Kelengkapan Mapel */}
       <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1633,11 +1653,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
           </span>
           {availableTemplates.length > 0 ? (
             <span className="text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md font-semibold">
-              {availableTemplates.length} template mapel SD belum ditambahkan (tersedia di samping)
+              {availableTemplates.length} template mata pelajaran SD belum ditambahkan (tersedia di samping)
             </span>
           ) : (
-            <span className="text-sky-950 bg-sky-100 border border-sky-300 px-2.5 py-1 rounded-md font-semibold">
-              Semua template mapel SD standar sudah terdaftar
+            <span className="text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-1 rounded-md font-semibold">
+              Semua template mata pelajaran SD standar sudah terdaftar
             </span>
           )}
         </div>
@@ -2297,16 +2317,8 @@ export function CpTpPage({
         </div>
       )}
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {/* TAB 1: DAFTAR TP TERSIMPAN */}
       {activeTab === "LIST" && (

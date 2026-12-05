@@ -19,6 +19,7 @@ import {
   Upload,
 } from "lucide-react";
 import { api, triggerExcelDownload } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
   AcademicYear,
@@ -669,70 +670,138 @@ export function EraporExportPage({
   const validCount = activeRows.filter((r) => r.validStatus === "Valid").length;
   const invalidCount = activeRows.filter((r) => r.validStatus === "Tidak Valid").length;
 
+  function jumpToSection(key: SectionKey) {
+    setOpenSections((prev) => ({ ...prev, [key]: true }));
+    setTimeout(() => {
+      document.getElementById(`erapor-sec-${key}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 30);
+  }
+
   return (
     <div className="space-y-3 w-full">
-      {/* Header Ringkas + Download Paket Lengkap ZIP + Hide/Show */}
-      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-blue-100 border border-blue-300 text-blue-700 flex items-center justify-center shrink-0">
-            <FileUp className="w-5 h-5" />
+      {/* Header Ringkas + Unduh Paket Lengkap ZIP + Tampilkan/Sembunyikan Semua */}
+      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
+              <FileUp className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink truncate">
+                Ekspor Siap Unggah ke E-Raport SD Dapodik (2025.1)
+              </h3>
+              <p className="text-xs text-wan-slate">
+                Unduh satuan per file <code>.xlsx</code> atau unduh sekaligus per arsip{" "}
+                <code>.zip</code> sesuai urutan unggah e-Rapor SD.
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
-              Ekspor Siap Upload ke E-Raport SD Dapodik (2025.1)
-            </h3>
-            <p className="text-xs text-slate-600">
-              Download satuan per file <code>.xlsx</code> atau unduh sekaligus per arsip{" "}
-              <code>.zip</code> di setiap bagian.
-            </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+            <button
+              type="button"
+              disabled={zipBusy !== null}
+              onClick={handleDownloadFullBundleZip}
+              className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>{zipBusy === "all" ? "Membuat ZIP..." : "Unduh Semua (.zip)"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAllSections(true)}
+              className="h-9 inline-flex items-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-2.5 font-semibold text-[#0A0E16]"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#0F766E]" /> Tampilkan Semua
+            </button>
+            <button
+              type="button"
+              onClick={() => setAllSections(false)}
+              className="h-9 inline-flex items-center gap-1 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-2.5 font-semibold text-wan-ink"
+            >
+              <EyeOff className="w-3.5 h-3.5" /> Sembunyikan Semua
+            </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
-          <span className="h-8 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-2.5 font-bold text-sky-900">
-            {activeClass.name} ({activeClass.grade_label})
-          </span>
+
+        {/* Ringkasan Alur 4 Langkah Interaktif */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-2.5 border-t border-wan-line text-xs">
           <button
             type="button"
-            disabled={zipBusy !== null}
-            onClick={handleDownloadFullBundleZip}
-            className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-3 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            onClick={() => jumpToSection("tp")}
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
           >
-            <Archive className="w-3.5 h-3.5" />
-            <span>{zipBusy === "all" ? "Membuat ZIP..." : "Download Semua (.zip)"}</span>
+            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
+              <span>1. Unggah TP</span>
+              <span className="font-mono text-[10px] text-[#0F766E]">
+                {readyTpSubjectsCount}/{subjects.length}
+              </span>
+            </div>
+            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+              Unduh &amp; unggah f_tp_*.xlsx dulu
+            </div>
           </button>
           <button
             type="button"
-            onClick={() => setAllSections(true)}
-            className="h-8 inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 hover:bg-blue-100 px-2.5 font-semibold text-blue-900"
+            onClick={() => jumpToSection("nilai")}
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
           >
-            <Eye className="w-3.5 h-3.5 text-blue-700" /> Buka Semua
+            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
+              <span>2. Nilai Intrakurikuler</span>
+              <span className="font-mono text-[10px] text-[#0F766E]">
+                {nilaiTemplates.length} template
+              </span>
+            </div>
+            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+              Isi template f_nilai_*.xlsx dari e-Rapor
+            </div>
           </button>
           <button
             type="button"
-            onClick={() => setAllSections(false)}
-            className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 hover:bg-slate-200 px-2.5 font-semibold text-slate-800"
+            onClick={() => jumpToSection("ekskul")}
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
           >
-            <EyeOff className="w-3.5 h-3.5" /> Hide Semua
+            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
+              <span>3. Ekstrakurikuler</span>
+              <span className="font-mono text-[10px] text-[#0F766E]">
+                {ekskulRows.length} data
+              </span>
+            </div>
+            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+              Isi template nilai ekstrakurikuler
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpToSection("absensi")}
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
+          >
+            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
+              <span>4. Absensi &amp; Catatan</span>
+              <span className="font-mono text-[10px] text-[#0F766E]">
+                {filledAttCount}/{attRows.length}
+              </span>
+            </div>
+            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+              Salin cepat atau unduh Excel/ZIP
+            </div>
           </button>
         </div>
       </div>
 
-      {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-300 px-3.5 py-2 text-xs text-emerald-900 font-semibold">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-300 px-3.5 py-2 text-xs text-rose-800 font-semibold">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-      {/* BAGIAN 1: DAFTAR LENGKAP EKSPOR TP SEMUA MAPEL */}
-      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-blue-100 border-b border-blue-200 flex flex-wrap items-center justify-between gap-2">
+      {/* BAGIAN 1: DAFTAR LENGKAP EKSPOR TP SEMUA MATA PELAJARAN */}
+      <section
+        id="erapor-sec-tp"
+        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+      >
+        <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Sparkles className="w-4 h-4 text-blue-700 shrink-0" />
+            <Sparkles className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
               1. Tujuan Pembelajaran per Mata Pelajaran (f_tp_*.xlsx)
             </span>
@@ -756,10 +825,10 @@ export function EraporExportPage({
               type="button"
               disabled={readyTpSubjectsCount === 0 || zipBusy !== null}
               onClick={handleDownloadAllTpZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5" />
-              <span>{zipBusy === "tp" ? "Membuat ZIP..." : "Download TP (.zip)"}</span>
+              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span>{zipBusy === "tp" ? "Membuat ZIP..." : "Unduh TP (.zip)"}</span>
             </button>
             <button
               type="button"
@@ -781,13 +850,13 @@ export function EraporExportPage({
 
         {openSections.tp && (
           <div className="p-3.5 sm:p-4 space-y-3">
-            <div className="rounded-lg border border-blue-200 bg-blue-100 px-3.5 py-2 text-[11px] text-blue-950 leading-relaxed flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>Tujuan Upload:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport SD Dapodik{" "}
+                <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport SD Dapodik{" "}
                 {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mata Pelajaran Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli dari e-Rapor sebelum unduh.
               </span>
               {activeYear && (
-                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none bg-white border border-blue-200 rounded px-2 py-1">
+                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none bg-white border border-wan-line rounded px-2 py-1">
                   <input
                     type="checkbox"
                     checked={showAllSemTps}
@@ -800,11 +869,11 @@ export function EraporExportPage({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-600">
-                Klik <strong>Download f_tp.xlsx</strong> untuk mengunduh satuan, atau klik{" "}
-                <strong>Download TP (.zip)</strong> di atas untuk mengunduh semua mata pelajaran sekaligus.
+                Klik <strong>Unduh f_tp.xlsx</strong> untuk mengunduh satuan, atau klik{" "}
+                <strong>Unduh TP (.zip)</strong> di atas untuk mengunduh semua mata pelajaran sekaligus.
               </span>
-              <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 px-3 font-semibold cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
+              <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-semibold cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
                 <span>
                   {tpTemplateName
                     ? `Template: ${tpTemplateName}`
@@ -834,9 +903,9 @@ export function EraporExportPage({
                     <tr>
                       <th className="px-3 py-2.5 text-left w-10">No</th>
                       <th className="px-3 py-2.5 text-left">Mata Pelajaran</th>
-                      <th className="px-3 py-2.5 text-left w-32 bg-indigo-100">Kode Dapodik</th>
+                      <th className="px-3 py-2.5 text-left w-32 bg-wan-mist">Kode Dapodik</th>
                       <th className="px-3 py-2.5 text-center w-28">Status TP</th>
-                      <th className="px-3 py-2.5 text-right w-56">Aksi Download Langsung</th>
+                      <th className="px-3 py-2.5 text-right w-56">Aksi Unduh Langsung</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -849,8 +918,8 @@ export function EraporExportPage({
                           <tr
                             className={`transition-colors ${
                               isPreview
-                                ? "bg-blue-100"
-                                : "even:bg-slate-50 hover:bg-blue-50"
+                                ? "bg-[#CCFBF1]"
+                                : "even:bg-slate-50 hover:bg-wan-mist"
                             }`}
                           >
                             <td className="px-3 py-2 font-mono font-semibold text-slate-700">{idx + 1}</td>
@@ -858,7 +927,7 @@ export function EraporExportPage({
                               {sub.name}{" "}
                               <span className="font-mono text-[11px] text-slate-500">({sub.code})</span>
                             </td>
-                            <td className="px-3 py-2 font-mono font-semibold text-indigo-800 bg-indigo-50">
+                            <td className="px-3 py-2 font-mono font-semibold text-[#0F766E] bg-wan-mist">
                               {dapCode || <span className="text-slate-400">-</span>}
                             </td>
                             <td className="px-3 py-2 text-center">
@@ -882,7 +951,7 @@ export function EraporExportPage({
                                     }
                                     className={`h-8 inline-flex items-center gap-1 rounded-md border px-2.5 font-semibold ${
                                       isPreview
-                                        ? "border-blue-400 bg-blue-100 text-blue-950"
+                                        ? "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16]"
                                         : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
                                     }`}
                                   >
@@ -891,10 +960,10 @@ export function EraporExportPage({
                                   <button
                                     type="button"
                                     onClick={() => handleDownloadTpForSubject(sub)}
-                                    className="h-8 inline-flex items-center gap-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white px-3 font-bold shadow-2xs"
+                                    className="h-8 inline-flex items-center gap-1 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-2xs"
                                   >
                                     <Download className="w-3.5 h-3.5" />
-                                    <span>Download f_tp.xlsx</span>
+                                    <span>Unduh f_tp.xlsx</span>
                                   </button>
                                 </>
                               ) : (
@@ -910,11 +979,11 @@ export function EraporExportPage({
                           </tr>
 
                           {isPreview && subTps.length > 0 && (
-                            <tr className="bg-blue-50">
-                              <td colSpan={5} className="px-3 py-2.5 border-t border-blue-200">
-                                <div className="rounded-lg border border-blue-300 bg-white overflow-hidden shadow-2xs">
-                                  <div className="px-3 py-2 bg-blue-100 border-b border-blue-200 flex items-center justify-between text-xs">
-                                    <span className="font-bold text-blue-950">
+                            <tr className="bg-wan-mist">
+                              <td colSpan={5} className="px-3 py-2.5 border-t border-wan-line">
+                                <div className="rounded-lg border border-wan-line bg-white overflow-hidden shadow-2xs">
+                                  <div className="px-3 py-2 bg-[#CCFBF1] border-b border-[#0F766E] flex items-center justify-between text-xs">
+                                    <span className="font-bold text-[#0A0E16]">
                                       Pratinjau Teks Ekspor TP — {sub.name} ({subTps.length} TP)
                                     </span>
                                     <button
@@ -972,10 +1041,13 @@ export function EraporExportPage({
       </section>
 
       {/* BAGIAN 2: SUNTIK FORMAT NILAI RAPOR (SINGLE / MULTI FILE -> ZIP) */}
-      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-indigo-100 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+      <section
+        id="erapor-sec-nilai"
+        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+      >
+        <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <ClipboardCheck className="w-4 h-4 text-indigo-700 shrink-0" />
+            <ClipboardCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
               2. Format Nilai Rapor (f_nilai_*.xlsx)
             </span>
@@ -984,7 +1056,7 @@ export function EraporExportPage({
                 {nilaiTemplates.length} File Dimuat · {validCount} Valid · {invalidCount} Perlu Cek
               </span>
             ) : (
-              <span className="rounded-md bg-white border border-indigo-200 text-indigo-800 px-2 py-0.5 text-[11px] font-semibold">
+              <span className="rounded-md bg-white border border-wan-line text-slate-700 px-2 py-0.5 text-[11px] font-semibold">
                 Bisa pilih 1 atau banyak file f_nilai_*.xlsx sekaligus
               </span>
             )}
@@ -995,13 +1067,13 @@ export function EraporExportPage({
                 type="button"
                 disabled={zipBusy !== null}
                 onClick={handleDownloadAllNilaiZip}
-                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
               >
-                <Archive className="w-3.5 h-3.5" />
+                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
                 <span>
                   {zipBusy === "nilai"
                     ? "Membuat ZIP..."
-                    : `Download Nilai (.zip)`}
+                    : `Unduh Nilai (.zip)`}
                 </span>
               </button>
             )}
@@ -1047,8 +1119,8 @@ export function EraporExportPage({
                   <label className="block font-bold text-slate-900 mb-1">
                     2. Unggah 1 atau Banyak Template f_nilai_*.xlsx
                   </label>
-                  <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 px-3.5 font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
+                  <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
                     <span>
                       {nilaiTemplates.length > 0
                         ? `${nilaiTemplates.length} template dipilih (Ganti / Tambah)`
@@ -1070,19 +1142,19 @@ export function EraporExportPage({
                   <button
                     type="button"
                     onClick={handleDownloadInjectedNilai}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3.5 font-bold shadow-xs"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Download .xlsx Aktif</span>
+                    <span>Unduh .xlsx Aktif</span>
                   </button>
                   <button
                     type="button"
                     disabled={zipBusy !== null}
                     onClick={handleDownloadAllNilaiZip}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                   >
-                    <Archive className="w-4 h-4" />
-                    <span>Download ZIP ({nilaiTemplates.length})</span>
+                    <Archive className="w-4 h-4 text-[#2DD4BF]" />
+                    <span>Unduh ZIP ({nilaiTemplates.length})</span>
                   </button>
                 </div>
               )}
@@ -1103,7 +1175,7 @@ export function EraporExportPage({
                       onClick={() => setActiveNilaiTplId(tpl.id)}
                       className={`rounded-md border px-2.5 py-1 font-semibold ${
                         isAct
-                          ? "bg-indigo-600 border-indigo-600 text-white"
+                          ? "bg-[#0A0E16] border-[#0A0E16] text-white"
                           : "bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200"
                       }`}
                     >
@@ -1115,8 +1187,8 @@ export function EraporExportPage({
             )}
 
             {!activeNilaiTemplate ? (
-              <div className="rounded-lg border border-sky-200 bg-sky-100 px-3.5 py-2.5 text-xs text-sky-900">
-                <strong>Tujuan Upload (/import_nilai):</strong> Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
+              <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
+                <strong>Tujuan Unggah (/import_nilai):</strong> Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
                 Import Nilai Rapor E-Raport SD Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
               </div>
             ) : (
@@ -1234,11 +1306,14 @@ export function EraporExportPage({
         )}
       </section>
 
-      {/* BAGIAN 3: FORMAT EKSKUL */}
-      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-amber-100 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+      {/* BAGIAN 3: FORMAT EKSTRAKURIKULER */}
+      <section
+        id="erapor-sec-ekskul"
+        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+      >
+        <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Award className="w-4 h-4 text-amber-700 shrink-0" />
+            <Award className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
               3. Format Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx)
             </span>
@@ -1251,10 +1326,10 @@ export function EraporExportPage({
               type="button"
               disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
               onClick={handleDownloadEkskulZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5" />
-              <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Download Ekstrakurikuler (.zip)"}</span>
+              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Unduh Ekstrakurikuler (.zip)"}</span>
             </button>
             <button
               type="button"
@@ -1277,8 +1352,8 @@ export function EraporExportPage({
         {openSections.ekskul && (
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 px-3.5 font-semibold cursor-pointer">
-                <FileSpreadsheet className="w-4 h-4" />
+              <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
+                <FileSpreadsheet className="w-4 h-4 text-[#0F766E]" />
                 <span>
                   {ekskulFileName
                     ? ekskulFileName
@@ -1297,29 +1372,29 @@ export function EraporExportPage({
                   <button
                     type="button"
                     onClick={handleDownloadEkskul}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-4 font-bold shadow-xs"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shadow-xs"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Download File Ekstrakurikuler (.xlsx)</span>
+                    <span>Unduh File Ekstrakurikuler (.xlsx)</span>
                   </button>
                 )}
                 <button
                   type="button"
                   disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
                   onClick={handleDownloadEkskulZip}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  <Archive className="w-4 h-4" />
-                  <span>Download Ekstrakurikuler (.zip)</span>
+                  <Archive className="w-4 h-4 text-[#2DD4BF]" />
+                  <span>Unduh Ekstrakurikuler (.zip)</span>
                 </button>
               </div>
             </div>
 
             {!ekskulBuf ? (
-              <div className="rounded-lg border border-sky-200 bg-sky-100 px-3.5 py-2.5 text-xs text-sky-900">
-                <strong>Tujuan Upload (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport SD Dapodik
-                untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Download Ekstrakurikuler (.zip)</strong> untuk
-                mengunduh rekap Excel ekskul kelas Anda.
+              <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
+                <strong>Tujuan Unggah (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport SD Dapodik
+                untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Unduh Ekstrakurikuler (.zip)</strong> untuk
+                mengunduh rekap Excel ekstrakurikuler kelas Anda.
               </div>
             ) : matchedEkskulRows.length === 0 ? (
               <EmptyStateBanner
@@ -1358,11 +1433,14 @@ export function EraporExportPage({
         )}
       </section>
 
-      {/* BAGIAN 4: SALIN & UNDUH ZIP ABSENSI & CATATAN WALAS */}
-      <section className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-hidden">
-        <div className="px-3.5 sm:px-4 py-2.5 bg-emerald-100 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+      {/* BAGIAN 4: SALIN & UNDUH ZIP ABSENSI & CATATAN WALI KELAS */}
+      <section
+        id="erapor-sec-absensi"
+        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+      >
+        <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-emerald-700 shrink-0" />
+            <GraduationCap className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
               4. Absensi &amp; Catatan Wali Kelas
             </span>
@@ -1381,10 +1459,10 @@ export function EraporExportPage({
               type="button"
               disabled={attRows.length === 0 || zipBusy !== null}
               onClick={handleDownloadAttendanceZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5" />
-              <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Download Absensi (.zip)"}</span>
+              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Unduh Absensi (.zip)"}</span>
             </button>
             <button
               type="button"
@@ -1416,19 +1494,19 @@ export function EraporExportPage({
                   <button
                     type="button"
                     onClick={handleDownloadAttendanceExcel}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white px-3 font-bold"
+                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download Excel (.xlsx)</span>
+                    <span>Unduh Excel (.xlsx)</span>
                   </button>
                   <button
                     type="button"
                     disabled={zipBusy !== null}
                     onClick={handleDownloadAttendanceZip}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                   >
-                    <Archive className="w-3.5 h-3.5" />
-                    <span>Download Absensi (.zip)</span>
+                    <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                    <span>Unduh Absensi (.zip)</span>
                   </button>
                 </div>
               </div>

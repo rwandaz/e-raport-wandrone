@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, FileCheck, Lock, Printer } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Download, FileCheck, Lock, Printer } from "lucide-react";
 import { api } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
@@ -35,9 +36,12 @@ export function RaporViewPage({
 }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedEnr, setSelectedEnr] = useState("");
+  const [finalizedIds, setFinalizedIds] = useState<Set<string>>(new Set());
   const [card, setCard] = useState<StudentReportCard | null>(null);
   const [finalizing, setFinalizing] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
+  const [showConfirmFinalizeAll, setShowConfirmFinalizeAll] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -47,10 +51,15 @@ export function RaporViewPage({
     if (!classId) {
       setStudents([]);
       setSelectedEnr("");
+      setFinalizedIds(new Set());
       return;
     }
-    api.listStudents(academicYearId, classId).then((st) => {
+    Promise.all([
+      api.listStudents(academicYearId, classId),
+      api.listFinalizedEnrollmentIds(academicYearId, "AKHIR_SEMESTER"),
+    ]).then(([st, finIds]) => {
       setStudents(st);
+      setFinalizedIds(new Set(finIds));
       if (st[0]?.enrollment_id) {
         setSelectedEnr(st[0].enrollment_id);
       } else {
@@ -62,7 +71,6 @@ export function RaporViewPage({
 
   useEffect(() => {
     if (selectedEnr) {
-      setMsg(null);
       setErr(null);
       api.getStudentReportCard(selectedEnr, "AKHIR_SEMESTER").then(setCard);
     } else {
@@ -77,12 +85,40 @@ export function RaporViewPage({
     try {
       const res = await api.finalizeReportCardSnapshot(selectedEnr, "AKHIR_SEMESTER");
       setCard(res);
+      setFinalizedIds((prev) => new Set(prev).add(selectedEnr));
       setShowConfirmFinalize(false);
       setMsg(`Rapor "${res.student.full_name}" telah difinalisasi dan dikunci sebagai arsip resmi.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setShowConfirmFinalize(false);
     } finally {
+      setFinalizing(false);
+    }
+  }
+
+  async function handleConfirmFinalizeAll() {
+    const targets = students.filter((s) => Boolean(s.enrollment_id));
+    if (targets.length === 0) return;
+    setFinalizing(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      const nextFin = new Set(finalizedIds);
+      for (let i = 0; i < targets.length; i++) {
+        const enrId = targets[i].enrollment_id!;
+        setBatchProgress(`Memproses ${i + 1}/${targets.length}...`);
+        const res = await api.finalizeReportCardSnapshot(enrId, "AKHIR_SEMESTER");
+        nextFin.add(enrId);
+        if (enrId === selectedEnr) setCard(res);
+      }
+      setFinalizedIds(nextFin);
+      setShowConfirmFinalizeAll(false);
+      setMsg(`Seluruh ${targets.length} rapor siswa berhasil difinalisasi sebagai arsip resmi.`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setShowConfirmFinalizeAll(false);
+    } finally {
+      setBatchProgress(null);
       setFinalizing(false);
     }
   }
@@ -99,53 +135,105 @@ export function RaporViewPage({
     );
   }
 
+  const currentIdx = students.findIndex((s) => s.enrollment_id === selectedEnr);
+  const finalizedCount = students.filter(
+    (s) => s.enrollment_id && finalizedIds.has(s.enrollment_id)
+  ).length;
+
+  function goPrevStudent() {
+    if (currentIdx > 0) {
+      const prev = students[currentIdx - 1];
+      if (prev?.enrollment_id) setSelectedEnr(prev.enrollment_id);
+    }
+  }
+
+  function goNextStudent() {
+    if (currentIdx >= 0 && currentIdx < students.length - 1) {
+      const next = students[currentIdx + 1];
+      if (next?.enrollment_id) setSelectedEnr(next.enrollment_id);
+    }
+  }
+
   return (
     <div className="space-y-3 w-full">
       {/* Toolbar */}
-      <div className="no-print bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-          <span className="h-9 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-3 text-xs font-bold text-sky-900">
-            {activeClass.name} ({activeClass.grade_label})
-          </span>
-          <select
-            value={selectedEnr}
-            onChange={(e) => setSelectedEnr(e.target.value)}
-            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[240px]"
-            disabled={students.length === 0}
-          >
-            {students.length === 0 ? (
-              <option value="">-- Belum Ada Siswa --</option>
-            ) : (
-              students.map((s) => (
-                <option key={s.id} value={s.enrollment_id ?? ""}>
-                  {s.attendance_number ? `${s.attendance_number}. ` : ""}
-                  {s.full_name}
-                </option>
-              ))
-            )}
-          </select>
+      <div className="no-print bg-white rounded-lg border border-wan-line shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="inline-flex items-center gap-1 flex-1 sm:flex-none">
+            <button
+              type="button"
+              disabled={currentIdx <= 0}
+              onClick={goPrevStudent}
+              title="Siswa sebelumnya"
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <select
+              value={selectedEnr}
+              onChange={(e) => setSelectedEnr(e.target.value)}
+              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[240px]"
+              disabled={students.length === 0}
+            >
+              {students.length === 0 ? (
+                <option value="">-- Belum Ada Siswa --</option>
+              ) : (
+                students.map((s) => (
+                  <option key={s.id} value={s.enrollment_id ?? ""}>
+                    {s.attendance_number ? `${s.attendance_number}. ` : ""}
+                    {s.full_name}
+                    {s.enrollment_id && finalizedIds.has(s.enrollment_id) ? " ✓" : ""}
+                  </option>
+                ))
+              )}
+            </select>
+            <button
+              type="button"
+              disabled={currentIdx < 0 || currentIdx >= students.length - 1}
+              onClick={goNextStudent}
+              title="Siswa berikutnya"
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {students.length > 0 && (
+            <span className="h-9 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-xs font-bold text-[#0F766E]">
+              Terarsip: {finalizedCount}/{students.length} Siswa
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {card?.is_finalized && (
-            <span className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 text-xs font-bold">
+            <span className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 px-3 text-xs font-bold">
               <Lock className="w-3.5 h-3.5" /> Arsip Terkunci
             </span>
           )}
           <button
             type="button"
+            disabled={students.length === 0 || finalizing}
+            onClick={() => setShowConfirmFinalizeAll(true)}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {batchProgress || "Finalisasi Semua Siswa"}
+          </button>
+          <button
+            type="button"
             disabled={!card || finalizing}
             onClick={() => setShowConfirmFinalize(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <FileCheck className="w-3.5 h-3.5" />
-            {card?.is_finalized ? "Perbarui Arsip Rapor" : "Finalisasi Rapor"}
+            {card?.is_finalized ? "Perbarui Arsip" : "Finalisasi Rapor"}
           </button>
           <button
             type="button"
             disabled={!card}
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
@@ -153,7 +241,7 @@ export function RaporViewPage({
       </div>
 
       {activeYear?.is_final_locked && (
-        <div className="no-print rounded-lg bg-amber-50 border border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center gap-2 font-medium">
+        <div className="no-print rounded-lg bg-amber-100 border border-amber-300 px-4 py-2 text-xs text-amber-950 flex items-center gap-2 font-medium">
           <Lock className="w-4 h-4 text-amber-700 shrink-0" />
           <span>
             Tahun Ajaran {activeYear.year_label} Semester {activeYear.semester} berstatus <strong>Terkunci</strong>. Anda tetap bisa mencetak PDF atau mengarsipkan snapshot rapor resmi.
@@ -161,16 +249,8 @@ export function RaporViewPage({
         </div>
       )}
 
-      {msg && (
-        <div className="no-print rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="no-print rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} className="no-print" />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} className="no-print" />}
 
       {students.length === 0 && (
         <EmptyStateBanner
@@ -452,6 +532,21 @@ export function RaporViewPage({
         </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={showConfirmFinalizeAll}
+        title="Finalisasi Semua Rapor Siswa"
+        message={`Finalisasi dan kunci arsip rapor untuk seluruh ${students.length} siswa di kelas ${activeClass.name}?`}
+        details={[
+          "Seluruh nilai, deskripsi kompetensi, kokurikuler, ekstrakurikuler, kehadiran, dan catatan wali kelas tiap siswa akan dibekukan sebagai arsip resmi.",
+          "Arsip siswa yang sebelumnya sudah pernah difinalisasi akan diperbarui ke data terbaru.",
+        ]}
+        confirmLabel={batchProgress || `Ya, Finalisasi ${students.length} Siswa`}
+        tone="primary"
+        busy={finalizing}
+        onConfirm={handleConfirmFinalizeAll}
+        onCancel={() => setShowConfirmFinalizeAll(false)}
+      />
 
       <ConfirmDialog
         open={showConfirmFinalize}

@@ -607,9 +607,11 @@ export const webApi = {
         {
           key: "school_students",
           title: "Lengkapi Profil Guru/Sekolah & Daftar Siswa Kelas Anda",
-          description: `${studentCount} siswa terdaftar di kelas aktif`,
+          description: !schoolFilled
+            ? `Profil sekolah (NPSN / Kepala Sekolah) belum lengkap · ${studentCount} siswa terdaftar`
+            : `${studentCount} siswa terdaftar di kelas aktif`,
           completed: schoolFilled && studentCount > 0,
-          target_page: "students",
+          target_page: !schoolFilled ? "school" : "students",
         },
         {
           key: "subjects_tp",
@@ -2078,6 +2080,37 @@ export const webApi = {
     if (error) throw new Error(error.message);
   },
 
+  async listSubjectGradeProgress(
+    academicYearId: string,
+    classGroupId: string,
+    periodType: PeriodType
+  ): Promise<Record<string, number>> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const [{ data: enrs }, { data: sums }] = await Promise.all([
+      sb
+        .from("student_enrollments")
+        .select("id")
+        .eq("school_id", session.school_id)
+        .eq("academic_year_id", academicYearId)
+        .eq("class_group_id", classGroupId),
+      sb
+        .from("student_subject_summaries")
+        .select("subject_id, student_enrollment_id, final_score")
+        .eq("school_id", session.school_id)
+        .eq("academic_year_id", academicYearId)
+        .eq("period_type", periodType)
+        .not("final_score", "is", null),
+    ]);
+    const validEnrs = new Set((enrs ?? []).map((e) => e.id));
+    const counts: Record<string, number> = {};
+    for (const s of sums ?? []) {
+      if (!validEnrs.has(s.student_enrollment_id)) continue;
+      counts[s.subject_id] = (counts[s.subject_id] ?? 0) + 1;
+    }
+    return counts;
+  },
+
   async listSubjectGrades(
     academicYearId: string,
     classGroupId: string,
@@ -2806,6 +2839,23 @@ export const webApi = {
       is_finalized: snapRes.data?.is_finalized ?? false,
       finalized_at: snapRes.data?.finalized_at ?? null,
     };
+  },
+
+  async listFinalizedEnrollmentIds(
+    academicYearId: string,
+    reportType: PeriodType
+  ): Promise<string[]> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { data, error } = await sb
+      .from("report_card_snapshots")
+      .select("student_enrollment_id")
+      .eq("school_id", session.school_id)
+      .eq("academic_year_id", academicYearId)
+      .eq("report_type", reportType)
+      .eq("is_finalized", true);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => r.student_enrollment_id);
   },
 
   async finalizeReportCardSnapshot(

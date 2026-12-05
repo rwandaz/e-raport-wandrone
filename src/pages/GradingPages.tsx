@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Download, Info, Layers, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Download, Info, Layers, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type {
@@ -35,10 +36,13 @@ export function InputNilaiPage({
 }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState("");
+  const [subjectProgress, setSubjectProgress] = useState<Record<string, number>>({});
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
+  const [isDirty, setIsDirty] = useState(false);
+  const [pendingSubjectId, setPendingSubjectId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -46,6 +50,16 @@ export function InputNilaiPage({
 
   const classId = activeClass?.id ?? "";
   const isLocked = Boolean(activeYear?.is_final_locked);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   const displayedTps = useMemo(() => {
     if (showAllSemTps || !activeYear?.semester) return tps;
@@ -68,14 +82,18 @@ export function InputNilaiPage({
     if (!classId || !subjectId) {
       setRows([]);
       setTps([]);
+      setIsDirty(false);
       return;
     }
-    const [gradeRows, tpList] = await Promise.all([
+    const [gradeRows, tpList, prog] = await Promise.all([
       api.listSubjectGrades(academicYearId, classId, subjectId, "AKHIR_SEMESTER"),
       api.listTujuanPembelajaran(academicYearId, subjectId, activeClass?.grade_level_id),
+      api.listSubjectGradeProgress(academicYearId, classId, "AKHIR_SEMESTER"),
     ]);
     setRows(gradeRows);
     setTps(tpList);
+    setSubjectProgress(prog);
+    setIsDirty(false);
   }
 
   useEffect(() => {
@@ -84,6 +102,16 @@ export function InputNilaiPage({
 
   function updateRow(idx: number, patch: Partial<SubjectGradeRow>) {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+    setIsDirty(true);
+  }
+
+  function handleSelectSubject(nextId: string) {
+    if (nextId === subjectId) return;
+    if (isDirty && !isLocked) {
+      setPendingSubjectId(nextId);
+      return;
+    }
+    setSubjectId(nextId);
   }
 
   async function handleSave() {
@@ -189,25 +217,30 @@ export function InputNilaiPage({
   return (
     <div className="space-y-3 w-full">
       {/* Toolbar */}
-      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="h-9 inline-flex items-center rounded-md bg-sky-100 border border-sky-300 px-3 text-xs font-bold text-sky-900">
-            {activeClass.name} ({activeClass.grade_label})
-            {activeYear ? ` · Semester ${activeYear.semester}` : ""}
-          </span>
           <select
             value={subjectId}
-            onChange={(e) => setSubjectId(e.target.value)}
-            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 w-full sm:w-auto sm:min-w-[220px]"
+            onChange={(e) => handleSelectSubject(e.target.value)}
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[260px]"
           >
-            {subjects.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.code})
-              </option>
-            ))}
+            {subjects.map((s) => {
+              const filledForSub = subjectProgress[s.id] ?? 0;
+              const totalStu = rows.length;
+              const statusTag =
+                totalStu > 0
+                  ? ` (${filledForSub}/${totalStu}${filledForSub >= totalStu ? " ✓" : ""})`
+                  : "";
+              return (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {statusTag}
+                </option>
+              );
+            })}
           </select>
           {otherSemTpCount > 0 && (
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer select-none bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
               <input
                 type="checkbox"
                 checked={showAllSemTps}
@@ -224,7 +257,7 @@ export function InputNilaiPage({
             type="button"
             disabled={rows.length === 0}
             onClick={handleExportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 px-3 text-xs font-bold text-blue-900 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" /> Template Excel
           </button>
@@ -232,7 +265,7 @@ export function InputNilaiPage({
             type="button"
             disabled={isLocked || rows.length === 0}
             onClick={() => setConfirmImport(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3 text-xs font-bold text-indigo-900 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Upload className="w-3.5 h-3.5" /> Import Excel
           </button>
@@ -295,16 +328,8 @@ export function InputNilaiPage({
         />
       )}
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {importRes && importRes.failed_rows > 0 && (
         <div className="rounded bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900">
@@ -521,6 +546,52 @@ export function InputNilaiPage({
         </div>
       )}
 
+      {isDirty && !isLocked && rows.length > 0 && (
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-4 py-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold flex items-center gap-2 text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Ada perubahan nilai yang belum disimpan.
+          </span>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Menyimpan..." : "Simpan Semua Nilai"}</span>
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingSubjectId)}
+        title="Perubahan Nilai Belum Disimpan"
+        message="Anda telah mengubah nilai pada mata pelajaran saat ini tetapi belum menyimpannya. Pilih tindakan sebelum berpindah mata pelajaran:"
+        details={[
+          "Simpan & Pindah: menyimpan seluruh nilai saat ini lalu membuka mata pelajaran tujuan.",
+          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah.",
+        ]}
+        confirmLabel="Simpan & Pindah"
+        altLabel="Buang Perubahan"
+        altTone="danger"
+        tone="warning"
+        busy={saving}
+        onConfirm={async () => {
+          const nextId = pendingSubjectId;
+          await handleSave();
+          setPendingSubjectId(null);
+          if (nextId) setSubjectId(nextId);
+        }}
+        onAlt={() => {
+          const nextId = pendingSubjectId;
+          setIsDirty(false);
+          setPendingSubjectId(null);
+          if (nextId) setSubjectId(nextId);
+        }}
+        onCancel={() => setPendingSubjectId(null)}
+      />
+
       <ConfirmDialog
         open={confirmImport}
         title="Import Nilai dari Excel (.xlsx)"
@@ -584,11 +655,22 @@ export function KokurikulerPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
   const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
   const [deletingProj, setDeletingProj] = useState(false);
 
   const classId = activeClass?.id ?? "";
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   async function loadMaster() {
     const [d, p] = await Promise.all([
@@ -611,9 +693,13 @@ export function KokurikulerPage({
 
   useEffect(() => {
     if (classId && selectedProj) {
-      api.listP5Assessments(classId, selectedProj).then(setRows);
+      api.listP5Assessments(classId, selectedProj).then((list) => {
+        setRows(list);
+        setIsDirty(false);
+      });
     } else {
       setRows([]);
+      setIsDirty(false);
     }
   }, [classId, selectedProj]);
 
@@ -675,6 +761,7 @@ export function KokurikulerPage({
           process_note: r.process_note ?? null,
         }))
       );
+      setIsDirty(false);
       setMsg("Asesmen kokurikuler siswa berhasil disimpan ke rapor.");
       onRefresh();
     } catch (e) {
@@ -702,7 +789,7 @@ export function KokurikulerPage({
   return (
     <div className="space-y-3 w-full">
       {/* Panduan Acuan Kemendikdasmen 2025/2026 */}
-      <div className="rounded-lg bg-sky-50 border border-sky-200 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-sky-950">
+      <div className="rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#0A0E16]">
         <Info className="w-4 h-4 text-wan-tealDeep mt-0.5 shrink-0" />
         <div>
           <strong>Kokurikuler SD — Panduan BSKAP Kemendikdasmen 2025/2026:</strong> Berfokus pada{" "}
@@ -713,16 +800,8 @@ export function KokurikulerPage({
         </div>
       </div>
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {isLocked && (
         <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
@@ -949,13 +1028,14 @@ export function KokurikulerPage({
                         <input
                           value={r.process_note ?? ""}
                           placeholder="Deskripsi perkembangan yang terlihat..."
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            setIsDirty(true);
                             setRows((prev) =>
                               prev.map((x, idx) =>
                                 idx === i ? { ...x, process_note: e.target.value } : x
                               )
-                            )
-                          }
+                            );
+                          }}
                           className={`w-full h-9 rounded border px-2.5 ${!(r.process_note ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
                         />
                       </td>
@@ -965,6 +1045,24 @@ export function KokurikulerPage({
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {isDirty && !isLocked && rows.length > 0 && (
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-4 py-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold flex items-center gap-2 text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Ada perubahan asesmen kokurikuler yang belum disimpan.
+          </span>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSaveScores}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}</span>
+          </button>
         </div>
       )}
 
@@ -1109,16 +1207,8 @@ export function EkstrakurikulerPage({
           </span>
         </div>
       )}
-      {msg && (
-        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {students.length > 0 && (
         <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
@@ -1127,7 +1217,7 @@ export function EkstrakurikulerPage({
           </span>
           {students.length > uniqueEkskulStudents && (
             <span className="font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-md">
-              Belum diisi ekskul: {students.length - uniqueEkskulStudents} siswa
+              Belum diisi ekstrakurikuler: {students.length - uniqueEkskulStudents} siswa
             </span>
           )}
         </div>
@@ -1327,13 +1417,28 @@ export function KehadiranNotesPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  const [isDirty, setIsDirty] = useState(false);
   const classId = activeClass?.id ?? "";
 
   useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
+
+  useEffect(() => {
     if (classId) {
-      api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER").then(setRows);
+      api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER").then((list) => {
+        setRows(list);
+        setIsDirty(false);
+      });
     } else {
       setRows([]);
+      setIsDirty(false);
     }
   }, [classId, academicYearId]);
 
@@ -1344,6 +1449,7 @@ export function KehadiranNotesPage({
     setErr(null);
     try {
       await api.saveAttendanceAndNotes(academicYearId, "AKHIR_SEMESTER", rows);
+      setIsDirty(false);
       setMsg("Ketidakhadiran & catatan wali kelas berhasil disimpan.");
       onRefresh();
     } catch (e) {
@@ -1407,7 +1513,7 @@ export function KehadiranNotesPage({
       )}
 
       {activeYear && (
-        <div className="rounded-lg bg-sky-100 border border-sky-200 px-3.5 py-2 text-[11px] text-sky-900">
+        <div className="rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-3.5 py-2 text-[11px] text-[#0A0E16]">
           <strong>Info Semester {activeYear.semester}:</strong>{" "}
           {activeYear.semester === 1
             ? "Pada Semester 1 (Ganjil), Rapor tidak mencetak keputusan kenaikan kelas (kolom Status Kenaikan opsional sebagai arsip internal)."
@@ -1415,16 +1521,8 @@ export function KehadiranNotesPage({
         </div>
       )}
 
-      {msg && (
-        <div className="rounded bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 font-medium">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-medium">
-          {err}
-        </div>
-      )}
+      {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
+      {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {rows.length === 0 ? (
         <EmptyStateBanner
@@ -1437,7 +1535,7 @@ export function KehadiranNotesPage({
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
+            <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
                 <th className="px-3 py-3 text-center w-20">Sakit</th>
@@ -1449,7 +1547,7 @@ export function KehadiranNotesPage({
             </thead>
             <tbody className="divide-y divide-wan-line">
               {rows.map((r, i) => (
-                <tr key={r.student_enrollment_id} className="hover:bg-sky-50">
+                <tr key={r.student_enrollment_id} className="hover:bg-wan-mist">
                   <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
                   {(["sick_days", "permission_days", "absent_days"] as const).map((field) => (
                     <td key={field} className="px-3 py-2.5 text-center">
@@ -1457,15 +1555,16 @@ export function KehadiranNotesPage({
                         type="number"
                         min={0}
                         value={r[field]}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setIsDirty(true);
                           setRows((prev) =>
                             prev.map((x, idx) =>
                               idx === i
                                 ? { ...x, [field]: Math.max(0, Number(e.target.value)) }
                                 : x
                             )
-                          )
-                        }
+                          );
+                        }}
                         className="w-16 h-9 rounded border border-wan-line px-2 text-center font-mono"
                       />
                     </td>
@@ -1474,28 +1573,30 @@ export function KehadiranNotesPage({
                     <input
                       value={r.teacher_note ?? ""}
                       placeholder="Pertahankan semangat belajarnya..."
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setIsDirty(true);
                         setRows((prev) =>
                           prev.map((x, idx) =>
                             idx === i ? { ...x, teacher_note: e.target.value } : x
                           )
-                        )
-                      }
+                        );
+                      }}
                       className={`w-full h-9 rounded border px-2.5 ${!(r.teacher_note ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
                     />
                   </td>
                   <td className={`px-3 py-2.5 ${!(r.promotion_status ?? "").trim() ? "bg-rose-100" : ""}`}>
                     <select
                       value={r.promotion_status ?? ""}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setIsDirty(true);
                         setRows((prev) =>
                           prev.map((x, idx) =>
                             idx === i
                               ? { ...x, promotion_status: e.target.value || null }
                               : x
                           )
-                        )
-                      }
+                        );
+                      }}
                       className={`w-full h-9 rounded border px-2 ${!(r.promotion_status ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
                     >
                       <option value="">-- Semester 1 / Belum --</option>
@@ -1509,6 +1610,24 @@ export function KehadiranNotesPage({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {isDirty && !isLocked && rows.length > 0 && (
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-4 py-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold flex items-center gap-2 text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Ada perubahan kehadiran/catatan wali kelas yang belum disimpan.
+          </span>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}</span>
+          </button>
         </div>
       )}
     </div>
