@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WanDrone e-Rapor SD Bridge",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Jembatan sinkronisasi 2-tab yang aman antara e-Rapor WanDrone dan e-Rapor SD Dapodik (localhost / Radmin VPN).",
   "icons": {
     "16": "icon.png",

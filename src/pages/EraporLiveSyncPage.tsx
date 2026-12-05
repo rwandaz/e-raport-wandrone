@@ -13,7 +13,7 @@ import {
   Puzzle,
   RefreshCw,
   RotateCw,
-  ShieldAlert,
+  Settings2,
   ShieldCheck,
   Wifi,
   XCircle,
@@ -45,6 +45,7 @@ import {
   base64ToArrayBuffer,
   discoverEraporSiteMap,
   EXTENSION_DOWNLOAD_URL,
+  fetchEraporTpForSubject,
   fetchTabResource,
   fillActivePageInputs,
   fillAttendancePage,
@@ -66,10 +67,12 @@ import {
 } from "../utils/eraporExtensionBridge";
 import {
   buildEraporTpExcel,
+  inferDapodikSubjectCode,
   injectEraporNilaiExcel,
   parseEraporNilaiTemplate,
   parseFlexibleDateToIso,
   parseStudentsFromEraporExcel,
+  parseTpsFromEraporExcel,
   parseTtlField,
   previewAndInjectEraporEkskul,
   sortSubjectsDapodikOrder,
@@ -91,6 +94,7 @@ import {
   analyzePushGrades,
   analyzePushTps,
   checkTemplateSubjectMatch,
+  checkTpSubjectContextMatch,
   evaluatePreflightChecks,
   isExtensionVersionOlder,
   mapEraporTpFlagsToWandroneIds,
@@ -227,14 +231,38 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
   return out;
 }
 
-function parseTpsFromHtmlTable(headers: string[], rows: string[][]): { text: string; semester?: number }[] {
+function parseTpsFromHtmlTable(
+  headers: string[],
+  rows: string[][],
+  subject?: Subject | null
+): { text: string; semester?: number; matchedSubjectRows?: number }[] {
   const lower = headers.map((h) => h.toLowerCase());
-  const tpIdx = lower.findIndex((h) => h.includes("tujuan") || h.includes("deskripsi") || h.includes("tp"));
+  const tpIdx = lower.findIndex((h) => h.includes("tujuan") || h.includes("deskripsi") || h === "tp");
   const semIdx = lower.findIndex((h) => h.includes("semester"));
+  const mapelIdx = lower.findIndex((h) => h.includes("mapel") || h.includes("mata pelajaran"));
   const resolvedIdx = tpIdx >= 0 ? tpIdx : Math.max(0, lower.length - 1);
 
   const out: { text: string; semester?: number }[] = [];
   for (const r of rows) {
+    if (subject && mapelIdx >= 0) {
+      const cellMapel = (r[mapelIdx] || "").trim();
+      if (cellMapel) {
+        const matchRes = checkTpSubjectContextMatch(cellMapel, subject);
+        if (!matchRes.ok) continue;
+        // Also require positive name/code token overlap if subject didn't trigger core keyword
+        const normCell = cellMapel.toLowerCase();
+        const normName = subject.name.toLowerCase();
+        const normShort = (subject.short_name || subject.code || "").toLowerCase();
+        const coreOk = matchRes.ok;
+        if (coreOk && !normCell.includes(normName) && !(normShort.length >= 2 && normCell.includes(normShort))) {
+          // If neither direct name nor core regex matches positively when cell clearly names another subject word
+          const subjWords = normName.split(/\s+/).filter((w) => w.length >= 4);
+          if (subjWords.length > 0 && !subjWords.some((w) => normCell.includes(w))) {
+            continue;
+          }
+        }
+      }
+    }
     const text = (r[resolvedIdx] || "").trim();
     if (!text || text.length < 6 || /tidak ada data|no data/i.test(text)) continue;
     const semVal = semIdx >= 0 ? Number(r[semIdx]) : undefined;
@@ -289,6 +317,8 @@ export function EraporLiveSyncPage({
 
   const [pullKind, setPullKind] = useState<PullDataKind>("siswa");
   const [pushKind, setPushKind] = useState<PushDataKind>("tp");
+  const [showSyncOptions, setShowSyncOptions] = useState(false);
+  const [showBatchPanel, setShowBatchPanel] = useState(false);
 
   // Pengaturan URL terpisah per mode (Ambil vs Kirim tidak saling menimpa)
   const [pullCustomTemplateUrl, setPullCustomTemplateUrl] = useState("");
@@ -614,6 +644,303 @@ export function EraporLiveSyncPage({
     [extStatus, selectedTab, activeYear, activeClass, school, subjects]
   );
 
+  const isWandroneLocked = Boolean(activeYear?.is_final_locked);
+  const controlsLocked = busyAction || auditBusy;
+  const headerSyncDisabled = controlsLocked || !extStatus.installed;
+
+  // Anti-stale preview interlocks: reset active preview whenever settings or tab change
+  useEffect(() => {
+    setPullAnalyzedKind(null);
+  }, [
+    selectedTabId,
+    pullKind,
+    pullSubjectId,
+    pullStudentMode,
+    pullTpSemFilter,
+    pullTpMode,
+    pullNilaiMode,
+    pullIncludeTr,
+    pullEkskulMode,
+    pullAbsensiMode,
+    pullCustomTemplateUrl,
+  ]);
+
+  useEffect(() => {
+    setPushAnalyzedKind(null);
+    setBatchQueue([]);
+  }, [
+    selectedTabId,
+    pushKind,
+    selectedSubjectId,
+    pushTpSemFilter,
+    pushTpOnlyNew,
+    pushNilaiDefaultChoice,
+    pushIncludeTr,
+    pushEkskulMode,
+    pushAbsensiScope,
+    customTemplateUrl,
+    customUploadAction,
+  ]);
+
+  useEffect(() => {
+    if (!preflight.canOperate) {
+      setPullAnalyzedKind(null);
+      setPushAnalyzedKind(null);
+    }
+  }, [preflight.canOperate]);
+
+  const pullStudentActionableCount = useMemo(
+    () =>
+      pullStudentRows.filter(
+        (r) =>
+          r.decision === "import_new" ||
+          r.decision === "update_existing" ||
+          (r.decision === "pair_manual" && Boolean(r.manualPairStudentId))
+      ).length,
+    [pullStudentRows]
+  );
+
+  const pullTpSelectedCount = useMemo(
+    () => pullTpItems.filter((x) => x.selected).length,
+    [pullTpItems]
+  );
+
+  const pullNilaiActionableCount = useMemo(
+    () =>
+      pullGradeRows.filter(
+        (r) =>
+          Boolean(r.studentEnrollmentId) &&
+          r.eraporScore !== null &&
+          (pullNilaiMode === "overwrite" || r.wandroneScore === null)
+      ).length,
+    [pullGradeRows, pullNilaiMode]
+  );
+
+  const pullEkskulActionableCount = useMemo(
+    () =>
+      pullEkskulItems.filter(
+        (r) => (r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim()
+      ).length,
+    [pullEkskulItems]
+  );
+
+  const pullAbsensiActionableCount = useMemo(
+    () =>
+      pullAttendanceRows.filter((r) => {
+        const hasE =
+          r.eraporSick !== null ||
+          r.eraporPermission !== null ||
+          r.eraporAbsent !== null ||
+          Boolean(r.eraporNote);
+        if (!hasE) return false;
+        if (pullAbsensiMode === "fill_empty") {
+          const hasW =
+            Boolean(r.wandroneNote.trim()) ||
+            r.wandroneSick > 0 ||
+            r.wandronePermission > 0 ||
+            r.wandroneAbsent > 0;
+          return !hasW;
+        }
+        return true;
+      }).length,
+    [pullAttendanceRows, pullAbsensiMode]
+  );
+
+  const pushTpSelectedCount = useMemo(
+    () => pushTpRows.filter((r) => r.includeInPush).length,
+    [pushTpRows]
+  );
+
+  const filledPushGradeCount = useMemo(
+    () => gradeRows.filter((g) => g.final_score !== null).length,
+    [gradeRows]
+  );
+
+  function getPullLockReason(kind: PullDataKind): string | null {
+    if (isWandroneLocked) {
+      return "Semester berstatus terkunci — pengambilan data ke WanDrone dinonaktifkan.";
+    }
+    if (!preflight.canOperate) {
+      return preflight.hardBlocks[0] || "Prasyarat koneksi Tab e-Rapor belum terpenuhi.";
+    }
+    if ((kind === "nilai" || kind === "ekskul" || kind === "absensi") && students.length === 0) {
+      return "Daftar siswa WanDrone masih kosong. Ambil atau tambahkan Daftar Siswa terlebih dahulu.";
+    }
+    if ((kind === "tp" || kind === "nilai") && !pullSubjectId) {
+      return "Pilih mata pelajaran terlebih dahulu.";
+    }
+    return null;
+  }
+
+  function getPushLockReason(kind: PushDataKind): string | null {
+    if (!preflight.canOperate) {
+      return preflight.hardBlocks[0] || "Prasyarat koneksi Tab e-Rapor belum terpenuhi.";
+    }
+    if (kind === "tp") {
+      if (!selectedSubject) return "Pilih mata pelajaran terlebih dahulu.";
+      if (subjectTps.length === 0) return `Belum ada TP untuk ${selectedSubject.name} di WanDrone.`;
+    } else if (kind === "nilai") {
+      if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
+      if (!selectedSubject) return "Pilih mata pelajaran terlebih dahulu.";
+      if (filledPushGradeCount === 0) {
+        return `Belum ada nilai terisi pada ${selectedSubject.name} di WanDrone.`;
+      }
+    } else if (kind === "ekskul") {
+      if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
+      if (ekskulRows.length === 0) return "Belum ada data ekstrakurikuler di kelas ini.";
+    } else if (kind === "absensi") {
+      if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
+      if (attRows.length === 0) return "Belum ada data kehadiran & catatan wali kelas di WanDrone.";
+    }
+    return null;
+  }
+
+  /**
+   * Memuat TP dari e-Rapor secara akurat sesuai mata pelajaran target (sub-link, dropdown <select>,
+   * atau file Excel f_tp_*), dan memblokir jika halaman/tabel yang terbaca milik mapel lain.
+   */
+  async function loadEraporTpsForSubject(params: {
+    tab: EraporTabInfo;
+    targetSubj: Subject;
+    customTpExcelUrl?: string;
+    strictMismatchError?: boolean;
+  }): Promise<{
+    tps: { text: string; semester?: number }[];
+    uploadForm: EraporFormInfo | null;
+    mismatchReason?: string;
+  }> {
+    const { tab, targetSubj, customTpExcelUrl = "", strictMismatchError = true } = params;
+    const bgTp = resolveSubjectArtifactsFromSiteMap({
+      siteMap,
+      subject: targetSubj,
+      kind: "tp",
+      activeClass,
+    });
+
+    let tpUploadForm: EraporFormInfo | null = bgTp.uploadForm;
+    let subjectExcelUrl =
+      customTpExcelUrl.trim() ||
+      bgTp.templateUrl ||
+      tab.excelLinks.find(
+        (l) =>
+          /f_tp|tp/i.test(`${l.text} ${l.href}`) &&
+          checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetSubj).ok
+      )?.absUrl ||
+      null;
+
+    let liveFetch: Awaited<ReturnType<typeof fetchEraporTpForSubject>> | null = null;
+    try {
+      liveFetch = await fetchEraporTpForSubject(tab.tabId, {
+        tpUrl: siteMap?.routeUrls.tp || tab.detectedRoutes.tp?.url || bgTp.page?.url || null,
+        subjectName: targetSubj.name,
+        subjectCode: targetSubj.code,
+        dapodikCode: inferDapodikSubjectCode(targetSubj),
+        className: activeClass?.name,
+      });
+      if (liveFetch?.sessionExpired) {
+        throw new Error(liveFetch.error || "Sesi login guru di Tab e-Rapor habis.");
+      }
+      if (liveFetch?.forms?.length) {
+        const matchedForm = liveFetch.forms.find((f) => f.hasFileInput) || null;
+        if (matchedForm) tpUploadForm = matchedForm;
+      }
+      if (!subjectExcelUrl && liveFetch?.excelLinks?.length) {
+        const pickedEx =
+          liveFetch.excelLinks.find((l) =>
+            checkTpSubjectContextMatch(`${l.contextText} ${l.text} ${l.href}`, targetSubj).ok
+          ) || liveFetch.excelLinks[0];
+        if (pickedEx) subjectExcelUrl = pickedEx.absUrl;
+      }
+    } catch (e) {
+      if (e instanceof Error && /sesi login/i.test(e.message)) throw e;
+      liveFetch = null;
+    }
+
+    // 1. Jika ada file Excel TP khusus mapel target, gunakan parseTpsFromEraporExcel (paling akurat!)
+    if (subjectExcelUrl) {
+      const ctxCheck = checkTpSubjectContextMatch(subjectExcelUrl, targetSubj);
+      if (ctxCheck.ok) {
+        const fetched = await fetchTabResource(tab.tabId, subjectExcelUrl, "base64");
+        if (fetched.sessionExpired) throw new Error(fetched.error);
+        if (fetched.ok && fetched.base64) {
+          try {
+            const parsedExcelTps = await parseTpsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
+            if (parsedExcelTps.length > 0) {
+              return {
+                tps: parsedExcelTps.map((r) => ({
+                  text: r.description,
+                  semester: r.semester,
+                })),
+                uploadForm: tpUploadForm,
+              };
+            }
+          } catch {
+            // Lanjutkan fallback pembacaan tabel HTML bila file bukan format standar f_tp_*
+          }
+        }
+      }
+    }
+
+    // 2. Gunakan tabel HTML hasil fetch khusus mapel (liveFetch) lalu cek kecocokan mapel
+    const candidates: { headers: string[]; rows: string[][]; label: string }[] = [];
+    if (liveFetch && liveFetch.tableRows.length > 0) {
+      candidates.push({
+        headers: liveFetch.tableHeaders,
+        rows: liveFetch.tableRows,
+        label: `${liveFetch.title} ${liveFetch.detectedSubjectLabel}`,
+      });
+    } else if (siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0) {
+      const selectCtx = (siteMap.pages.tp.selectControls || [])
+        .map((s) => s.selectedText)
+        .filter(Boolean)
+        .join(" ");
+      candidates.push({
+        headers: siteMap.pages.tp.tableHeaders,
+        rows: siteMap.pages.tp.tableRows,
+        label: `${siteMap.pages.tp.title} ${selectCtx}`,
+      });
+    }
+
+    for (const cand of candidates) {
+      const hasMapelColumn = cand.headers.some((h) =>
+        /mapel|mata\s*pelajaran/i.test(h)
+      );
+      if (!hasMapelColumn) {
+        const ctxCheck = checkTpSubjectContextMatch(cand.label, targetSubj);
+        if (!ctxCheck.ok) {
+          if (strictMismatchError) {
+            throw new Error(ctxCheck.reason);
+          }
+          return { tps: [], uploadForm: tpUploadForm, mismatchReason: ctxCheck.reason };
+        }
+      }
+      const parsed = parseTpsFromHtmlTable(cand.headers, cand.rows, targetSubj);
+      if (parsed.length > 0) {
+        return { tps: parsed, uploadForm: tpUploadForm };
+      }
+    }
+
+    // 3. Fallback terakhir: active tab table HANYA jika halaman aktif memang halaman TP & cocok mapelnya
+    if (/tp|tujuan/i.test(`${tab.pathname} ${tab.title}`)) {
+      const tbl = await readActiveTable(tab.tabId);
+      const hasMapelCol = tbl.headers.some((h) => /mapel|mata\s*pelajaran/i.test(h));
+      const selectCtx = tab.activeSelectSummary.map((s) => s.selectedText).join(" ");
+      if (!hasMapelCol) {
+        const ctxCheck = checkTpSubjectContextMatch(`${tbl.pageTitle} ${selectCtx}`, targetSubj);
+        if (!ctxCheck.ok) {
+          if (strictMismatchError) {
+            throw new Error(ctxCheck.reason);
+          }
+          return { tps: [], uploadForm: tpUploadForm, mismatchReason: ctxCheck.reason };
+        }
+      }
+      const parsed = parseTpsFromHtmlTable(tbl.headers, tbl.rows, targetSubj);
+      return { tps: parsed, uploadForm: tpUploadForm };
+    }
+
+    return { tps: [], uploadForm: tpUploadForm };
+  }
+
   async function assertTabSessionFresh(): Promise<EraporTabInfo> {
     if (!extStatus.installed) {
       throw new Error("Ekstensi belum terdeteksi. Pasang ekstensi terlebih dahulu.");
@@ -649,8 +976,9 @@ export function EraporLiveSyncPage({
     setActiveMode("pull");
     setBannerErr(null);
     setBannerMsg(null);
-    if (!preflight.canOperate) {
-      setBannerErr(preflight.hardBlocks[0] || "Prasyarat kesiapan belum terpenuhi.");
+    const lockReason = getPullLockReason(kind);
+    if (lockReason) {
+      setBannerErr(lockReason);
       return;
     }
 
@@ -732,49 +1060,41 @@ export function EraporLiveSyncPage({
         setPullStudentRows(tunedRows);
         setPullOnlyWandrone(analysis.onlyInWandrone);
         setPullAnalyzedKind("siswa");
-        setBannerMsg(
-          `Pratinjau siap: Terbaca ${incoming.length} siswa dari e-Rapor. Periksa kecocokan di bawah sebelum disimpan.`
-        );
-      } else if (kind === "tp") {
-        let tps =
-          siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0
-            ? parseTpsFromHtmlTable(siteMap.pages.tp.tableHeaders, siteMap.pages.tp.tableRows)
-            : [];
-        if (tps.length === 0) {
-          const tbl = await readActiveTable(freshTab.tabId);
-          tps = parseTpsFromHtmlTable(tbl.headers, tbl.rows);
-        }
-        if (tps.length === 0 && freshTab.detectedRoutes.tp) {
-          const fetched = await fetchTabResource(
-            freshTab.tabId,
-            freshTab.detectedRoutes.tp.url,
-            "text"
+        const matchedStuCnt = analysis.rows.filter((r) => Boolean(r.matchedStudent)).length;
+        if (students.length >= 3 && incoming.length >= 3 && matchedStuCnt / incoming.length < 0.35) {
+          setBannerErr(
+            `Peringatan Keras: Hanya ${matchedStuCnt} dari ${incoming.length} siswa e-Rapor yang cocok dengan kelas ${
+              activeClass?.name || "aktif"
+            }. Pastikan kelas/rombel di WanDrone dan e-Rapor sudah sama sebelum menyimpan!`
           );
-          if (fetched.sessionExpired) throw new Error(fetched.error);
-          if (fetched.ok && fetched.text) {
-            const doc = new DOMParser().parseFromString(fetched.text, "text/html");
-            const headers = Array.from(doc.querySelectorAll("table thead th")).map((th) =>
-              (th.textContent || "").trim()
-            );
-            const rows = Array.from(doc.querySelectorAll("table tbody tr")).map((tr) =>
-              Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim())
-            );
-            tps = parseTpsFromHtmlTable(headers, rows);
-          }
+        } else {
+          setBannerMsg(
+            `Pratinjau siap: Terbaca ${incoming.length} siswa dari e-Rapor. Periksa kecocokan di bawah sebelum disimpan.`
+          );
         }
+      } else if (kind === "tp") {
+        if (!targetPullSubj) {
+          throw new Error("Pilih mata pelajaran terlebih dahulu sebelum mengambil TP.");
+        }
+        const tpRes = await loadEraporTpsForSubject({
+          tab: freshTab,
+          targetSubj: targetPullSubj,
+          customTpExcelUrl: pullCustomTemplateUrl,
+          strictMismatchError: true,
+        });
         const filteredTps =
           pullTpSemFilter === "ALL"
-            ? tps
-            : tps.filter((t) => !t.semester || t.semester === pullTpSemFilter);
+            ? tpRes.tps
+            : tpRes.tps.filter((t) => !t.semester || t.semester === pullTpSemFilter);
         if (filteredTps.length === 0) {
           throw new Error(
-            "Belum ada tabel Tujuan Pembelajaran (TP) yang terbaca di e-Rapor untuk filter semester tersebut."
+            `Belum ada data Tujuan Pembelajaran (TP) untuk ${targetPullSubj.name} yang terbaca dari e-Rapor.`
           );
         }
         setPullTpItems(filteredTps.map((t) => ({ ...t, selected: true })));
         setPullAnalyzedKind("tp");
         setBannerMsg(
-          `Pratinjau siap: Terbaca ${filteredTps.length} TP untuk ${targetPullSubj?.name || "mapel"} dari e-Rapor.`
+          `Pratinjau siap: Terbaca ${filteredTps.length} TP khusus ${targetPullSubj.name} dari e-Rapor.`
         );
       } else if (kind === "nilai") {
         if (!targetPullSubj || !activeClass) {
@@ -1389,24 +1709,27 @@ export function EraporLiveSyncPage({
         });
       }
 
-      // 2. Tujuan Pembelajaran (TP) dari tabel e-Rapor (mapel terpilih)
+      // 2. Tujuan Pembelajaran (TP) dari e-Rapor untuk mapel terpilih
       const auditSubj = selectedSubject || pullSubject || subjects[0] || null;
-      let tpListErapor =
-        siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0
-          ? parseTpsFromHtmlTable(siteMap.pages.tp.tableHeaders, siteMap.pages.tp.tableRows).map((t) => t.text)
-          : [];
-      if (tpListErapor.length === 0 && freshTab.detectedRoutes.tp) {
-        const fetched = await fetchTabResource(freshTab.tabId, freshTab.detectedRoutes.tp.url, "text");
-        if (fetched.ok && fetched.text) {
-          const doc = new DOMParser().parseFromString(fetched.text, "text/html");
-          const headers = Array.from(doc.querySelectorAll("table thead th")).map((th) => (th.textContent || "").trim());
-          const rows = Array.from(doc.querySelectorAll("table tbody tr")).map((tr) =>
-            Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim())
-          );
-          tpListErapor = parseTpsFromHtmlTable(headers, rows).map((t) => t.text);
-        }
-      }
-      if (auditSubj && tpListErapor.length > 0) {
+      const auditTpRes = auditSubj
+        ? await loadEraporTpsForSubject({
+            tab: freshTab,
+            targetSubj: auditSubj,
+            strictMismatchError: false,
+          })
+        : { tps: [], uploadForm: null, mismatchReason: undefined };
+      const tpListErapor = auditTpRes.tps.map((t) => t.text);
+      if (auditSubj && auditTpRes.mismatchReason) {
+        sections.push({
+          key: "tp",
+          title: `Tujuan Pembelajaran (${auditSubj.name})`,
+          status: "unscanned",
+          matchedCount: 0,
+          diffCount: 0,
+          note: auditTpRes.mismatchReason,
+          diffs: [],
+        });
+      } else if (auditSubj && tpListErapor.length > 0) {
         const wTps = allTps.filter(
           (t) => t.subject_id === auditSubj.id && t.grade_level_id === activeClass.grade_level_id
         );
@@ -1661,8 +1984,9 @@ export function EraporLiveSyncPage({
     setPushMissingEraporTpWarn(false);
     setBannerErr(null);
     setBannerMsg(null);
-    if (!preflight.canOperate) {
-      setBannerErr(preflight.hardBlocks[0] || "Prasyarat kesiapan belum terpenuhi.");
+    const pushLockReason = getPushLockReason(targetKind);
+    if (pushLockReason) {
+      setBannerErr(pushLockReason);
       return;
     }
 
@@ -1771,42 +2095,14 @@ export function EraporLiveSyncPage({
           );
         }
       } else if (targetKind === "tp" && targetSubj) {
-        const bgTp = resolveSubjectArtifactsFromSiteMap({
-          siteMap,
-          subject: targetSubj,
-          kind: "tp",
-          activeClass,
+        const tpRes = await loadEraporTpsForSubject({
+          tab: freshTab,
+          targetSubj,
+          customTpExcelUrl: customTemplateUrl,
+          strictMismatchError: true,
         });
-        setResolvedUploadForm(bgTp.uploadForm);
-
-        let existingTps =
-          siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0
-            ? parseTpsFromHtmlTable(siteMap.pages.tp.tableHeaders, siteMap.pages.tp.tableRows).map(
-                (t) => t.text
-              )
-            : [];
-        if (existingTps.length === 0) {
-          const tbl = await readActiveTable(freshTab.tabId);
-          existingTps = parseTpsFromHtmlTable(tbl.headers, tbl.rows).map((t) => t.text);
-        }
-        if (existingTps.length === 0 && freshTab.detectedRoutes.tp) {
-          const fetched = await fetchTabResource(
-            freshTab.tabId,
-            freshTab.detectedRoutes.tp.url,
-            "text"
-          );
-          if (fetched.sessionExpired) throw new Error(fetched.error);
-          if (fetched.ok && fetched.text) {
-            const doc = new DOMParser().parseFromString(fetched.text, "text/html");
-            const headers = Array.from(doc.querySelectorAll("table thead th")).map((th) =>
-              (th.textContent || "").trim()
-            );
-            const rows = Array.from(doc.querySelectorAll("table tbody tr")).map((tr) =>
-              Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim())
-            );
-            existingTps = parseTpsFromHtmlTable(headers, rows).map((t) => t.text);
-          }
-        }
+        setResolvedUploadForm(tpRes.uploadForm);
+        const existingTps = tpRes.tps.map((t) => t.text);
         const rawDiff = analyzePushTps(existingTps, freshTps);
         const diff = pushTpOnlyNew
           ? rawDiff
@@ -1939,10 +2235,13 @@ export function EraporLiveSyncPage({
 
   const pullBackConflictRows = useMemo(
     () =>
-      pushGradeRows.filter(
-        (r) => r.category === "CONFLICT" && r.choice === "pull_to_wandrone" && r.studentEnrollmentId
-      ),
-    [pushGradeRows]
+      isWandroneLocked
+        ? []
+        : pushGradeRows.filter(
+            (r) =>
+              r.category === "CONFLICT" && r.choice === "pull_to_wandrone" && r.studentEnrollmentId
+          ),
+    [pushGradeRows, isWandroneLocked]
   );
 
   function requestExecutePush() {
@@ -2431,9 +2730,11 @@ export function EraporLiveSyncPage({
     const toPush = pushAttendanceRows.filter(
       (r) => r.category !== "BLOCKED" && r.choice === "overwrite_erapor"
     );
-    const toPull = pushAttendanceRows.filter(
-      (r) => r.category === "CONFLICT" && r.choice === "pull_to_wandrone"
-    );
+    const toPull = isWandroneLocked
+      ? []
+      : pushAttendanceRows.filter(
+          (r) => r.category === "CONFLICT" && r.choice === "pull_to_wandrone"
+        );
     if (toPush.length === 0 && toPull.length === 0) {
       setBannerErr("Tidak ada baris absensi/catatan yang dipilih untuk dikirim atau ditarik.");
       return;
@@ -2603,34 +2904,34 @@ export function EraporLiveSyncPage({
         });
 
         if (queueKind === "tp") {
-          const existingTps =
-            siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0
-              ? parseTpsFromHtmlTable(
-                  siteMap.pages.tp.tableHeaders,
-                  siteMap.pages.tp.tableRows
-                ).map((t) => t.text)
-              : [];
+          const tpRes = await loadEraporTpsForSubject({
+            tab: freshTab,
+            targetSubj: subj,
+            strictMismatchError: false,
+          });
+          const existingTps = tpRes.tps.map((t) => t.text);
+          const effectiveUploadForm = tpRes.uploadForm || artifacts.uploadForm;
           const diff = analyzePushTps(existingTps, subjTps);
           const readyCnt = diff.filter((d) => d.category === "READY_NEW").length;
           const confCnt = diff.filter((d) => d.category === "CONFLICT").length;
           reports.push({
             subject: subj,
             kind: "tp",
-            status: !artifacts.uploadForm
+            status: !effectiveUploadForm
               ? "blocked"
               : confCnt > 0
               ? "has_conflict"
               : "ready",
             readyCount: readyCnt,
             conflictCount: confCnt,
-            blockedCount: !artifacts.uploadForm ? 1 : 0,
-            note: !artifacts.uploadForm
+            blockedCount: !effectiveUploadForm ? 1 : 0,
+            note: !effectiveUploadForm
               ? "Form upload TP belum terdeteksi di peta menu."
               : confCnt > 0
               ? `${confCnt} TP mirip di e-Rapor (ditahan untuk cek manual).`
               : `${readyCnt} TP siap kirim aman.`,
             tpDiffRows: diff,
-            uploadForm: artifacts.uploadForm,
+            uploadForm: effectiveUploadForm,
           });
         } else {
           if (!artifacts.templateUrl) {
@@ -2867,6 +3168,10 @@ export function EraporLiveSyncPage({
   async function handleRollbackRecord(record: RestorePointRecord) {
     setBannerErr(null);
     setBannerMsg(null);
+    if (isWandroneLocked && record.direction === "pull") {
+      setBannerErr("Semester berstatus terkunci — rollback ke data WanDrone dinonaktifkan.");
+      return;
+    }
     setBusyAction(true);
     setProgressText(`Memulihkan data sebelum Langkah #${record.stepNumber}...`);
 
@@ -3080,9 +3385,10 @@ export function EraporLiveSyncPage({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            disabled={controlsLocked}
             onClick={toggleExpertMode}
             title="Beralih antara Mode Terpandu (langkah lengkap & penjelasan) dan Mode Ringkas (tampilan padat)"
-            className={`inline-flex items-center gap-1.5 h-9 rounded-lg border px-3 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 rounded-lg border px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               expertMode
                 ? "border-amber-400 bg-amber-950 text-amber-300"
                 : "border-[#334155] bg-[#161F2E] text-[#E8EEF4] hover:bg-[#1E293B]"
@@ -3093,8 +3399,10 @@ export function EraporLiveSyncPage({
           </button>
           <button
             type="button"
+            disabled={headerSyncDisabled}
+            title={!extStatus.installed ? "Pasang ekstensi terlebih dahulu" : undefined}
             onClick={() => setActiveMode("pull")}
-            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               activeMode === "pull"
                 ? "bg-[#2DD4BF] text-[#0A0E16]"
                 : "border border-[#334155] bg-[#161F2E] text-[#E8EEF4] hover:bg-[#1E293B]"
@@ -3105,8 +3413,10 @@ export function EraporLiveSyncPage({
           </button>
           <button
             type="button"
+            disabled={headerSyncDisabled}
+            title={!extStatus.installed ? "Pasang ekstensi terlebih dahulu" : undefined}
             onClick={() => setActiveMode("push")}
-            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               activeMode === "push"
                 ? "bg-[#2DD4BF] text-[#0A0E16]"
                 : "border border-[#334155] bg-[#161F2E] text-[#E8EEF4] hover:bg-[#1E293B]"
@@ -3117,8 +3427,10 @@ export function EraporLiveSyncPage({
           </button>
           <button
             type="button"
+            disabled={headerSyncDisabled}
+            title={!extStatus.installed ? "Pasang ekstensi terlebih dahulu" : undefined}
             onClick={() => setActiveMode("audit")}
-            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               activeMode === "audit"
                 ? "bg-[#2DD4BF] text-[#0A0E16]"
                 : "border border-[#334155] bg-[#161F2E] text-[#E8EEF4] hover:bg-[#1E293B]"
@@ -3140,8 +3452,9 @@ export function EraporLiveSyncPage({
           </button>
           <button
             type="button"
+            disabled={controlsLocked}
             onClick={() => setActiveMode("history")}
-            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 rounded-lg px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               activeMode === "history"
                 ? "bg-[#2DD4BF] text-[#0A0E16]"
                 : "border border-[#334155] bg-[#161F2E] text-[#E8EEF4] hover:bg-[#1E293B]"
@@ -3152,6 +3465,16 @@ export function EraporLiveSyncPage({
           </button>
         </div>
       </div>
+
+      {isWandroneLocked && (
+        <div className="rounded-lg bg-rose-50 border border-rose-300 px-4 py-2.5 text-xs text-rose-900 flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>
+            <strong>Semester Terkunci:</strong> Perubahan data ke WanDrone (Ambil Data, Tarik Konflik, dan Rollback ke WanDrone) dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}. Anda tetap dapat membaca data &amp; mengirim ke Tab e-Rapor.
+          </span>
+        </div>
+      )}
 
       {bannerMsg && <AlertBanner tone="success" message={bannerMsg} onClose={() => setBannerMsg(null)} />}
       {bannerErr && <AlertBanner tone="error" message={bannerErr} onClose={() => setBannerErr(null)} />}
@@ -3165,7 +3488,8 @@ export function EraporLiveSyncPage({
       {activeMode === "history" ? (
         <SyncHistoryConsole
           records={restorePoints}
-          busy={busyAction}
+          busy={controlsLocked}
+          wandroneLocked={isWandroneLocked}
           onRollback={handleRollbackRecord}
           onClearAll={handleClearHistory}
         />
@@ -3539,7 +3863,7 @@ export function EraporLiveSyncPage({
             </div>
           ) : (
           <>
-          <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-4">
+          <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {!expertMode && (
@@ -3551,386 +3875,506 @@ export function EraporLiveSyncPage({
                   {direction === "pull"
                     ? expertMode
                       ? "Ambil Data (e-Rapor → WanDrone)"
-                      : "Langkah 2 · Pilih & Atur Data yang Akan Diambil (e-Rapor → WanDrone)"
+                      : "Langkah 2 · Pilih Data yang Akan Diambil (e-Rapor → WanDrone)"
                     : expertMode
                     ? "Kirim Data (WanDrone → e-Rapor)"
-                    : "Langkah 2 · Pilih & Atur Data yang Akan Dikirim (WanDrone → e-Rapor)"}
+                    : "Langkah 2 · Pilih Data yang Akan Dikirim (WanDrone → e-Rapor)"}
                 </h3>
               </div>
+
+              <button
+                type="button"
+                disabled={controlsLocked}
+                onClick={() => setShowSyncOptions((v) => !v)}
+                className={`inline-flex items-center gap-1.5 h-8 rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                  showSyncOptions
+                    ? "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16]"
+                    : "border-[#D6DCE5] bg-[#F8FAFC] hover:bg-slate-200 text-wan-slate"
+                }`}
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span>Opsi Tambahan</span>
+              </button>
             </div>
 
             {direction === "pull" ? (
-              /* TAB AMBIL DATA (PULL) — 5 KARTU MANDIRI DENGAN SETTINGAN MASING-MASING */
+              /* TAB AMBIL DATA (PULL) — 1 BARIS PEMILIH + 1 PANEL AKSI AKTIF */
               <div className="space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {/* KARTU 1: AMBIL SISWA */}
-                  <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 flex flex-col justify-between gap-2.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-wan-ink">1. Ambil Daftar Siswa</span>
-                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
-                          {students.length} siswa ({studentsWithNisnCount} NISN)
-                        </span>
-                      </div>
-                      <label className="block text-[11px] text-wan-slate space-y-1">
-                        {!expertMode && <span>Pengaturan simpan biodata:</span>}
-                        <select
-                          value={pullStudentMode}
-                          onChange={(e) => setPullStudentMode(e.target.value as "all" | "fill_empty" | "only_new")}
-                          className="w-full h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
-                        >
-                          <option value="fill_empty">Lengkapi biodata yang kosong saja</option>
-                          <option value="all">Samakan semua biodata sesuai e-Rapor</option>
-                          <option value="only_new">Tambahkan siswa baru saja</option>
-                        </select>
-                      </label>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busyAction || !preflight.canOperate}
-                      onClick={() => handleInspectForPull("siswa")}
-                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
-                    >
-                      Periksa &amp; Ambil Siswa
-                    </button>
-                  </div>
-
-                  {/* KARTU 2: AMBIL TP */}
-                  <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 flex flex-col justify-between gap-2.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-wan-ink">2. Ambil Daftar TP</span>
-                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
-                          {pullSubjectTps.length} TP
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                        <select
-                          value={pullSubjectId}
-                          onChange={(e) => setPullSubjectId(e.target.value)}
-                          className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
-                        >
-                          {subjects.map((s) => (
-                            <option key={s.id} value={s.id}>{s.short_name || s.name}</option>
-                          ))}
-                        </select>
-                        <select
-                          value={String(pullTpSemFilter)}
-                          onChange={(e) =>
-                            setPullTpSemFilter(e.target.value === "ALL" ? "ALL" : (Number(e.target.value) as 1 | 2))
-                          }
-                          className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
-                        >
-                          <option value="ALL">Semua Sem</option>
-                          <option value="1">Semester 1</option>
-                          <option value="2">Semester 2</option>
-                        </select>
-                      </div>
-                      <select
-                        value={pullTpMode}
-                        onChange={(e) => setPullTpMode(e.target.value as "add_new" | "replace")}
-                        className="w-full h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                  {(
+                    [
+                      {
+                        key: "siswa" as const,
+                        label: "Daftar Siswa",
+                        badge: `${students.length} siswa (${studentsWithNisnCount} NISN)`,
+                      },
+                      { key: "tp" as const, label: "Tujuan Pembelajaran", badge: `${pullSubjectTps.length} TP` },
+                      {
+                        key: "nilai" as const,
+                        label: "Nilai & T/R",
+                        badge: `${pullSubjectGradeRows.filter((r) => r.final_score !== null).length}/${students.length}`,
+                      },
+                      { key: "ekskul" as const, label: "Ekstrakurikuler", badge: `${ekskulRows.length} data` },
+                      { key: "absensi" as const, label: "Kehadiran & Catatan", badge: `${attRows.length} siswa` },
+                    ] as const
+                  ).map((item) => {
+                    const active = pullKind === item.key;
+                    const itemLock = getPullLockReason(item.key);
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        disabled={controlsLocked}
+                        onClick={() => setPullKind(item.key)}
+                        className={`rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-50 ${
+                          active
+                            ? "border-[#0F766E] bg-[#0F766E] text-white shadow-xs"
+                            : "border-[#D6DCE5] bg-[#F8FAFC] hover:bg-slate-100 text-wan-ink"
+                        }`}
                       >
-                        <option value="add_new">Tambahkan TP baru saja (aman)</option>
-                        <option value="replace">Ganti daftar TP mapel ini</option>
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busyAction || !preflight.canOperate || !pullSubjectId}
-                      onClick={() => handleInspectForPull("tp", pullSubjectId)}
-                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
-                    >
-                      Periksa &amp; Ambil TP
-                    </button>
-                  </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-bold truncate">{item.label}</span>
+                          {itemLock && <Lock className={`w-3 h-3 shrink-0 ${active ? "text-amber-200" : "text-slate-400"}`} />}
+                        </div>
+                        <div className={`text-[10px] font-mono mt-0.5 ${active ? "text-[#CCFBF1]" : "text-wan-slate"}`}>
+                          {item.badge}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                  {/* KARTU 3: AMBIL NILAI */}
-                  <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 flex flex-col justify-between gap-2.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-wan-ink">3. Ambil Nilai &amp; T/R</span>
-                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
-                          {pullSubjectGradeRows.filter((r) => r.final_score !== null).length}/{students.length} terisi
-                        </span>
-                      </div>
+                {/* PANEL AKSI TUNGGAL AMBIL DATA */}
+                <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                    {(pullKind === "tp" || pullKind === "nilai") && (
                       <select
                         value={pullSubjectId}
+                        disabled={controlsLocked}
                         onChange={(e) => setPullSubjectId(e.target.value)}
-                        className="w-full h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
+                        className="h-10 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-bold text-wan-ink sm:min-w-[240px] disabled:opacity-50"
                       >
                         {subjects.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
                         ))}
                       </select>
-                      <select
-                        value={pullNilaiMode}
-                        onChange={(e) => setPullNilaiMode(e.target.value as "fill_empty" | "overwrite")}
-                        className="w-full h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
-                      >
-                        <option value="fill_empty">Isi nilai WanDrone yang kosong saja</option>
-                        <option value="overwrite">Timpa nilai WanDrone dengan e-Rapor</option>
-                      </select>
-                      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={pullIncludeTr}
-                          onChange={(e) => setPullIncludeTr(e.target.checked)}
-                        />
-                        <span>Sertakan penanda T/R otomatis</span>
-                      </label>
-                    </div>
+                    )}
+
                     <button
                       type="button"
-                      disabled={busyAction || !preflight.canOperate || !pullSubjectId}
-                      onClick={() => handleInspectForPull("nilai", pullSubjectId)}
-                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
+                      disabled={controlsLocked || Boolean(getPullLockReason(pullKind))}
+                      onClick={() =>
+                        handleInspectForPull(
+                          pullKind,
+                          pullKind === "tp" || pullKind === "nilai" ? pullSubjectId : undefined
+                        )
+                      }
+                      className="flex-1 h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                     >
-                      Periksa &amp; Ambil Nilai
+                      <ArrowDownToLine className="w-4 h-4" />
+                      <span>
+                        Periksa &amp; Ambil{" "}
+                        {pullKind === "siswa"
+                          ? "Daftar Siswa"
+                          : pullKind === "tp"
+                          ? `TP (${pullSubject?.name || "Pilih Mapel"})`
+                          : pullKind === "nilai"
+                          ? `Nilai (${pullSubject?.name || "Pilih Mapel"})`
+                          : pullKind === "ekskul"
+                          ? "Ekstrakurikuler"
+                          : "Kehadiran & Catatan"}
+                      </span>
                     </button>
                   </div>
 
-                  {/* KARTU 4: AMBIL EKSKUL */}
-                  <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 flex flex-col justify-between gap-2.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-wan-ink">4. Ambil Ekstrakurikuler</span>
-                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
-                          {ekskulRows.length} data
-                        </span>
-                      </div>
-                      <select
-                        value={pullEkskulMode}
-                        onChange={(e) => setPullEkskulMode(e.target.value as "fill_empty" | "overwrite")}
-                        className="w-full h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
-                      >
-                        <option value="fill_empty">Isi siswa yang belum punya ekskul ini</option>
-                        <option value="overwrite">Perbarui predikat &amp; deskripsi semua baris</option>
-                      </select>
+                  {getPullLockReason(pullKind) && (
+                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 flex items-center gap-1.5 font-medium">
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      <span>{getPullLockReason(pullKind)}</span>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyAction || !preflight.canOperate}
-                      onClick={() => handleInspectForPull("ekskul")}
-                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
-                    >
-                      Periksa &amp; Ambil Ekskul
-                    </button>
-                  </div>
+                  )}
 
-                  {/* KARTU 5: AMBIL KEHADIRAN & CATATAN */}
-                  <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 flex flex-col justify-between gap-2.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-xs text-wan-ink">5. Ambil Kehadiran &amp; Catatan</span>
-                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
-                          {attRows.length} siswa
-                        </span>
-                      </div>
-                      <select
-                        value={pullAbsensiMode}
-                        onChange={(e) => setPullAbsensiMode(e.target.value as "fill_empty" | "overwrite")}
-                        className="w-full h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold text-wan-ink"
-                      >
-                        <option value="fill_empty">Isi data WanDrone yang kosong saja</option>
-                        <option value="overwrite">Timpa kehadiran &amp; catatan dari e-Rapor</option>
-                      </select>
+                  {showSyncOptions && (
+                    <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 text-xs flex flex-wrap items-center gap-3">
+                      {pullKind === "siswa" && (
+                        <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                          <span>Mode simpan siswa:</span>
+                          <select
+                            value={pullStudentMode}
+                            disabled={controlsLocked}
+                            onChange={(e) =>
+                              setPullStudentMode(e.target.value as "all" | "fill_empty" | "only_new")
+                            }
+                            className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                          >
+                            <option value="fill_empty">Lengkapi biodata yang kosong saja (aman)</option>
+                            <option value="all">Samakan semua biodata sesuai e-Rapor</option>
+                            <option value="only_new">Tambahkan siswa baru saja</option>
+                          </select>
+                        </label>
+                      )}
+                      {pullKind === "tp" && (
+                        <>
+                          <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                            <span>Semester TP:</span>
+                            <select
+                              value={String(pullTpSemFilter)}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                setPullTpSemFilter(
+                                  e.target.value === "ALL" ? "ALL" : (Number(e.target.value) as 1 | 2)
+                                )
+                              }
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                            >
+                              <option value="ALL">Semua Semester</option>
+                              <option value="1">Semester 1</option>
+                              <option value="2">Semester 2</option>
+                            </select>
+                          </label>
+                          <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                            <span>Mode simpan TP:</span>
+                            <select
+                              value={pullTpMode}
+                              disabled={controlsLocked}
+                              onChange={(e) => setPullTpMode(e.target.value as "add_new" | "replace")}
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                            >
+                              <option value="add_new">Tambahkan TP baru saja (aman)</option>
+                              <option value="replace">Ganti daftar TP mapel ini</option>
+                            </select>
+                          </label>
+                        </>
+                      )}
+                      {pullKind === "nilai" && (
+                        <>
+                          <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                            <span>Mode simpan nilai:</span>
+                            <select
+                              value={pullNilaiMode}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                setPullNilaiMode(e.target.value as "fill_empty" | "overwrite")
+                              }
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                            >
+                              <option value="fill_empty">Isi nilai WanDrone yang kosong saja (aman)</option>
+                              <option value="overwrite">Timpa nilai WanDrone dengan e-Rapor</option>
+                            </select>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={controlsLocked}
+                              checked={pullIncludeTr}
+                              onChange={(e) => setPullIncludeTr(e.target.checked)}
+                            />
+                            <span>Sertakan penanda T/R otomatis</span>
+                          </label>
+                        </>
+                      )}
+                      {pullKind === "ekskul" && (
+                        <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                          <span>Mode simpan ekskul:</span>
+                          <select
+                            value={pullEkskulMode}
+                            disabled={controlsLocked}
+                            onChange={(e) =>
+                              setPullEkskulMode(e.target.value as "fill_empty" | "overwrite")
+                            }
+                            className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                          >
+                            <option value="fill_empty">Isi siswa yang belum punya ekskul ini (aman)</option>
+                            <option value="overwrite">Perbarui predikat &amp; deskripsi semua baris</option>
+                          </select>
+                        </label>
+                      )}
+                      {pullKind === "absensi" && (
+                        <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                          <span>Mode simpan kehadiran:</span>
+                          <select
+                            value={pullAbsensiMode}
+                            disabled={controlsLocked}
+                            onChange={(e) =>
+                              setPullAbsensiMode(e.target.value as "fill_empty" | "overwrite")
+                            }
+                            className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                          >
+                            <option value="fill_empty">Isi data WanDrone yang kosong saja (aman)</option>
+                            <option value="overwrite">Timpa kehadiran &amp; catatan dari e-Rapor</option>
+                          </select>
+                        </label>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyAction || !preflight.canOperate}
-                      onClick={() => handleInspectForPull("absensi")}
-                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
-                    >
-                      Periksa &amp; Ambil Kehadiran
-                    </button>
-                  </div>
+                  )}
                 </div>
               </div>
             ) : (
-              /* TAB KIRIM DATA (PUSH) — 4 KATEGORI MANDIRI DENGAN SETTINGAN MASING-MASING */
-              <div className="rounded-xl border border-[#0A0E16] bg-[#F3F5F8] p-4 space-y-3">
-                {!expertMode && (
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
-                      <ArrowUpFromLine className="w-4 h-4 text-[#0A0E16]" />
-                      Pilih Jenis Data yang Mau Dikirim ke e-Rapor Dapodik
-                    </div>
-                    <p className="text-xs text-wan-slate">
-                      Setiap kategori berdiri sendiri dengan pengaturan masing-masing dan bisa dijalankan sesuai kebutuhan Anda.
-                    </p>
-                  </div>
-                )}
-
+              /* TAB KIRIM DATA (PUSH) — 1 BARIS PEMILIH + 1 PANEL AKSI AKTIF */
+              <div className="space-y-3">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => {
-                      setPushKind("tp");
-                      setPushAnalyzedKind(null);
-                    }}
-                    className={`rounded-lg border p-2.5 text-left transition-colors ${
-                      pushKind === "tp"
-                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
-                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Per Mapel
-                    </div>
-                    <div className="text-xs font-bold mt-0.5">Kirim TP</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => {
-                      setPushKind("nilai");
-                      setPushAnalyzedKind(null);
-                    }}
-                    className={`rounded-lg border p-2.5 text-left transition-colors ${
-                      pushKind === "nilai"
-                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
-                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Per Mapel
-                    </div>
-                    <div className="text-xs font-bold mt-0.5">Kirim Nilai &amp; T/R</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => {
-                      setPushKind("ekskul");
-                      setPushAnalyzedKind(null);
-                    }}
-                    className={`rounded-lg border p-2.5 text-left transition-colors ${
-                      pushKind === "ekskul"
-                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
-                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Per Kelas ({ekskulRows.length} data)
-                    </div>
-                    <div className="text-xs font-bold mt-0.5">Kirim Ekskul</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => {
-                      setPushKind("absensi");
-                      setPushAnalyzedKind(null);
-                    }}
-                    className={`rounded-lg border p-2.5 text-left transition-colors ${
-                      pushKind === "absensi"
-                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
-                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Per Kelas ({attRows.length} siswa)
-                    </div>
-                    <div className="text-xs font-bold mt-0.5">Kirim Kehadiran &amp; Catatan</div>
-                  </button>
+                  {(
+                    [
+                      {
+                        key: "tp" as const,
+                        label: "Kirim TP",
+                        sub: `Per Mapel · ${syncedTpCount}/${subjects.length} selesai`,
+                      },
+                      {
+                        key: "nilai" as const,
+                        label: "Kirim Nilai & T/R",
+                        sub: `Per Mapel · ${syncedNilaiCount}/${subjects.length} selesai`,
+                      },
+                      {
+                        key: "ekskul" as const,
+                        label: "Kirim Ekskul",
+                        sub: `Per Kelas · ${ekskulRows.length} data`,
+                      },
+                      {
+                        key: "absensi" as const,
+                        label: "Kirim Kehadiran & Catatan",
+                        sub: `Per Kelas · ${attRows.length} siswa`,
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const active = pushKind === item.key;
+                    const itemLock = getPushLockReason(item.key);
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        disabled={controlsLocked}
+                        onClick={() => setPushKind(item.key)}
+                        className={`rounded-lg border p-2.5 text-left transition-colors disabled:opacity-50 ${
+                          active
+                            ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4] shadow-xs"
+                            : "border-[#D6DCE5] bg-[#F8FAFC] hover:bg-slate-100 text-wan-ink"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`text-[10px] font-bold uppercase tracking-wide ${active ? "text-[#2DD4BF]" : "text-[#0F766E]"}`}>
+                            {item.key === "tp" || item.key === "nilai" ? "Per Mapel" : "Per Kelas"}
+                          </span>
+                          {itemLock && <Lock className="w-3 h-3 text-slate-400 shrink-0" />}
+                        </div>
+                        <div className="text-xs font-bold mt-0.5 truncate">{item.label}</div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-wan-slate"}`}>
+                          {item.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Progress Bar & Checklist Mapel (hanya tampil saat Kirim TP atau Nilai) */}
-                {(pushKind === "tp" || pushKind === "nilai") && (
-                  <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-wan-ink">
-                        Progres: TP {syncedTpCount}/{subjects.length} · Nilai {syncedNilaiCount}/
-                        {subjects.length} Selesai
-                      </span>
-                      <span className="font-mono font-bold text-[#0F766E]">
-                        {subjects.length > 0
-                          ? Math.round(
-                              ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
-                            )
-                          : 0}
-                        %
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-                      <div
-                        className="h-full bg-[#2DD4BF] transition-all"
-                        style={{
-                          width: `${
-                            subjects.length > 0
-                              ? ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
-                              : 0
-                          }%`,
-                        }}
-                      />
-                    </div>
+                {/* PANEL AKSI TUNGGAL KIRIM DATA */}
+                <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                    {(pushKind === "tp" || pushKind === "nilai") && (
+                      <select
+                        value={selectedSubjectId}
+                        disabled={controlsLocked}
+                        onChange={(e) => setSelectedSubjectId(e.target.value)}
+                        className="h-10 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs font-bold text-wan-ink sm:min-w-[260px] disabled:opacity-50"
+                      >
+                        {subjects.map((s) => {
+                          const tpDone = subjectTpStatuses[s.id] === "synced";
+                          const valDone = subjectNilaiStatuses[s.id] === "synced";
+                          const statusTag =
+                            pushKind === "tp"
+                              ? tpDone
+                                ? " (Terkirim)"
+                                : ""
+                              : valDone
+                              ? " (Terkirim)"
+                              : "";
+                          return (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                              {statusTag}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    )}
 
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {subjects.map((s) => {
-                        const tpSt = subjectTpStatuses[s.id] || "idle";
-                        const valSt = subjectNilaiStatuses[s.id] || "idle";
-                        const isSel = s.id === selectedSubjectId;
-                        const iconOf = (st: SubjectSyncState) =>
-                          st === "synced"
-                            ? "🟢"
-                            : st === "conflict"
-                            ? "🟡"
-                            : st === "blocked"
-                            ? "🔴"
-                            : "⚪";
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            disabled={busyAction}
-                            onClick={() => {
-                              setSelectedSubjectId(s.id);
-                              setPushAnalyzedKind(null);
-                            }}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                              isSel
-                                ? "border-[#0F766E] bg-[#0A0E16] text-[#2DD4BF]"
-                                : "border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink"
-                            }`}
-                          >
-                            <span className="font-bold">{s.code || s.name}</span>
-                            <span className="text-[10px] opacity-90">
-                              TP {iconOf(tpSt)} | Nilai {iconOf(valSt)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <button
+                      type="button"
+                      disabled={controlsLocked || Boolean(getPushLockReason(pushKind))}
+                      onClick={() => handleInspectForPush()}
+                      className="flex-1 h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                    >
+                      <ArrowUpFromLine className="w-4 h-4" />
+                      <span>
+                        Periksa &amp; Siapkan{" "}
+                        {pushKind === "tp"
+                          ? `Kirim TP (${selectedSubject?.name || "Pilih Mapel"})`
+                          : pushKind === "nilai"
+                          ? `Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
+                          : pushKind === "ekskul"
+                          ? `Kirim Ekskul (${activeClass.name})`
+                          : `Kirim Kehadiran & Catatan (${activeClass.name})`}
+                      </span>
+                    </button>
 
-                    {/* Keterangan Indikator Checklist Mapel */}
-                    {!expertMode && (
-                      <div className="text-[10px] text-wan-slate border-t border-[#D6DCE5] pt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span>⚪ Belum diperiksa</span>
-                        <span>🟡 Ada konflik beda</span>
-                        <span>🔴 Tertahan/tidak valid</span>
-                        <span>🟢 Selesai terkirim</span>
-                      </div>
+                    {expertMode && (pushKind === "tp" || pushKind === "nilai") && (
+                      <button
+                        type="button"
+                        disabled={controlsLocked || !preflight.canOperate || students.length === 0}
+                        onClick={() => setShowBatchPanel((v) => !v)}
+                        className={`h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition-colors disabled:opacity-50 ${
+                          showBatchPanel || batchQueue.length > 0
+                            ? "border-amber-400 bg-amber-50 text-amber-900"
+                            : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Multi-Mapel</span>
+                      </button>
                     )}
                   </div>
-                )}
 
-                {/* ANTREAN MULTI-MAPEL (MODE RINGKAS / KIRIM MAPEL SEKALIGUS) */}
-                {(expertMode || batchQueue.length > 0) &&
-                  (pushKind === "tp" || pushKind === "nilai") && (
-                  <div className="rounded-lg bg-white border border-amber-300 p-3 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-wan-ink flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-amber-600" />
-                        Antrean Multi-Mapel (Mode Ringkas · Berhenti Otomatis Jika Ada Konflik)
+                  {getPushLockReason(pushKind) && (
+                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 flex items-center gap-1.5 font-medium">
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      <span>{getPushLockReason(pushKind)}</span>
+                    </div>
+                  )}
+
+                  {!expertMode && (pushKind === "tp" || pushKind === "nilai") && selectedSubject && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-wan-slate px-0.5">
+                      <span>
+                        Data WanDrone siap:{" "}
+                        <strong className="text-wan-ink">
+                          {pushKind === "tp"
+                            ? `${subjectTps.length} TP pada ${selectedSubject.name}`
+                            : `${filledPushGradeCount}/${students.length} siswa bernilai pada ${selectedSubject.name}`}
+                        </strong>
+                        {!inferDapodikSubjectCode(selectedSubject) && (
+                          <span className="ml-2 text-rose-700 font-semibold">
+                            (Kode Dapodik belum diisi di menu Mapel)
+                          </span>
+                        )}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <span>
+                        Progres kirim: TP {syncedTpCount}/{subjects.length} · Nilai {syncedNilaiCount}/{subjects.length}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* OPSI TAMBAHAN TERLIPAT UNTUK KIRIM DATA */}
+                  {showSyncOptions && (
+                    <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 text-xs flex flex-wrap items-center gap-3">
+                      {pushKind === "tp" && (
+                        <>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
+                            <span>Semester TP:</span>
+                            <select
+                              value={String(pushTpSemFilter)}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                setPushTpSemFilter(
+                                  e.target.value === "ALL" ? "ALL" : (Number(e.target.value) as 1 | 2)
+                                )
+                              }
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                            >
+                              <option value="ALL">Sesuai Semester Aktif</option>
+                              <option value="1">Semester 1</option>
+                              <option value="2">Semester 2</option>
+                            </select>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={controlsLocked}
+                              checked={pushTpOnlyNew}
+                              onChange={(e) => setPushTpOnlyNew(e.target.checked)}
+                            />
+                            <span>Centang otomatis TP baru saja</span>
+                          </label>
+                        </>
+                      )}
+                      {pushKind === "nilai" && (
+                        <>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
+                            <span>Mode konflik default:</span>
+                            <select
+                              value={pushNilaiDefaultChoice}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                setPushNilaiDefaultChoice(
+                                  e.target.value as "only_empty" | "overwrite_all_diff"
+                                )
+                              }
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                            >
+                              <option value="only_empty">Isi yang kosong saja (aman)</option>
+                              <option value="overwrite_all_diff">Pilih timpa nilai yang berbeda</option>
+                            </select>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={controlsLocked}
+                              checked={pushIncludeTr}
+                              onChange={(e) => setPushIncludeTr(e.target.checked)}
+                            />
+                            <span>Sertakan T/R otomatis</span>
+                          </label>
+                        </>
+                      )}
+                      {pushKind === "ekskul" && (
+                        <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
+                          <span>Mode kirim ekskul:</span>
+                          <select
+                            value={pushEkskulMode}
+                            disabled={controlsLocked}
+                            onChange={(e) =>
+                              setPushEkskulMode(e.target.value as "fill_empty" | "overwrite_all")
+                            }
+                            className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                          >
+                            <option value="fill_empty">Isi baris kosong di e-Rapor saja (aman)</option>
+                            <option value="overwrite_all">Timpa semua data yang cocok</option>
+                          </select>
+                        </label>
+                      )}
+                      {pushKind === "absensi" && (
+                        <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
+                          <span>Cakupan pengiriman:</span>
+                          <select
+                            value={pushAbsensiScope}
+                            disabled={controlsLocked}
+                            onChange={(e) =>
+                              setPushAbsensiScope(
+                                e.target.value as "both" | "attendance_only" | "note_only"
+                              )
+                            }
+                            className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                          >
+                            <option value="both">Kehadiran &amp; Catatan Wali Kelas</option>
+                            <option value="attendance_only">Kehadiran (Sakit/Izin/Alpa) saja</option>
+                            <option value="note_only">Catatan Wali Kelas saja</option>
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  )}
+
+                  {/* PANEL ANTREAN MULTI-MAPEL (MUNCUL SAAT DIMINTA DI MODE RINGKAS) */}
+                  {(showBatchPanel || batchQueue.length > 0) &&
+                    (pushKind === "tp" || pushKind === "nilai") && (
+                    <div className="rounded-lg bg-white border border-amber-300 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-wan-ink flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5 text-amber-600" />
+                          Antrean Multi-Mapel ({pushKind === "tp" ? "TP" : "Nilai"} · Berhenti jika konflik)
+                        </span>
                         <button
                           type="button"
+                          disabled={controlsLocked}
                           onClick={() =>
                             setBatchSelectedIds(
                               batchSelectedIds.length === subjects.length
@@ -3938,201 +4382,97 @@ export function EraporLiveSyncPage({
                                 : subjects.map((s) => s.id)
                             )
                           }
-                          className="text-[11px] font-bold text-[#0F766E] hover:underline"
+                          className="text-[11px] font-bold text-[#0F766E] hover:underline disabled:opacity-50"
                         >
                           {batchSelectedIds.length === subjects.length
                             ? "Kosongkan"
                             : "Pilih Semua"}
                         </button>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {subjects.map((s) => {
-                        const checked = batchSelectedIds.includes(s.id);
-                        return (
-                          <label
-                            key={s.id}
-                            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
-                              checked
-                                ? "border-[#0F766E] bg-[#CCFBF1] text-[#0F766E]"
-                                : "border-[#D6DCE5] bg-[#F3F5F8] text-wan-slate"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={busyAction}
-                              onChange={(e) =>
-                                setBatchSelectedIds((prev) =>
-                                  e.target.checked
-                                    ? [...prev, s.id]
-                                    : prev.filter((id) => id !== s.id)
-                                )
-                              }
-                            />
-                            <span>{s.code || s.name}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {subjects.map((s) => {
+                          const checked = batchSelectedIds.includes(s.id);
+                          return (
+                            <label
+                              key={s.id}
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                                checked
+                                  ? "border-[#0F766E] bg-[#CCFBF1] text-[#0F766E]"
+                                  : "border-[#D6DCE5] bg-[#F3F5F8] text-wan-slate"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={controlsLocked}
+                                onChange={(e) =>
+                                  setBatchSelectedIds((prev) =>
+                                    e.target.checked
+                                      ? [...prev, s.id]
+                                      : prev.filter((id) => id !== s.id)
+                                  )
+                                }
+                              />
+                              <span>{s.code || s.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busyAction || !preflight.canOperate || batchSelectedIds.length === 0}
-                        onClick={() => handleInspectBatchQueue(pushKind === "tp" ? "tp" : "nilai")}
-                        className="h-8 rounded bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3 text-[11px] font-bold disabled:opacity-50"
-                      >
-                        Periksa Antrean ({batchSelectedIds.length} Mapel ·{" "}
-                        {pushKind === "tp" ? "TP" : "Nilai"})
-                      </button>
-                      {batchQueue.some((q) => q.status === "ready") && (
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          disabled={busyAction}
-                          onClick={handleExecuteBatchSafeSubjects}
-                          className="h-8 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-3 text-[11px] font-bold disabled:opacity-50"
+                          disabled={
+                            controlsLocked ||
+                            !preflight.canOperate ||
+                            students.length === 0 ||
+                            batchSelectedIds.length === 0
+                          }
+                          onClick={() => handleInspectBatchQueue(pushKind === "tp" ? "tp" : "nilai")}
+                          className="h-8 rounded bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3 text-[11px] font-bold disabled:opacity-50"
                         >
-                          Kirim {batchQueue.filter((q) => q.status === "ready").length} Mapel Aman
-                          Sekaligus
+                          Periksa Antrean ({batchSelectedIds.length} Mapel)
                         </button>
+                        {batchQueue.some((q) => q.status === "ready") && (
+                          <button
+                            type="button"
+                            disabled={controlsLocked}
+                            onClick={handleExecuteBatchSafeSubjects}
+                            className="h-8 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-3 text-[11px] font-bold disabled:opacity-50"
+                          >
+                            Kirim {batchQueue.filter((q) => q.status === "ready").length} Mapel Aman Sekaligus
+                          </button>
+                        )}
+                      </div>
+
+                      {batchQueue.length > 0 && (
+                        <div className="divide-y divide-[#D6DCE5] border border-[#D6DCE5] rounded bg-[#F3F5F8]/50 text-[11px]">
+                          {batchQueue.map((q) => (
+                            <div
+                              key={`${q.subject.id}_${q.kind}`}
+                              className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <span className="font-bold text-wan-ink">
+                                {q.subject.name} ({q.kind.toUpperCase()})
+                              </span>
+                              <span
+                                className={
+                                  q.status === "sent" || q.status === "ready"
+                                    ? "text-emerald-700 font-semibold"
+                                    : q.status === "has_conflict"
+                                    ? "text-amber-700 font-semibold"
+                                    : "text-rose-700 font-semibold"
+                                }
+                              >
+                                {q.note}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
-
-                    {batchQueue.length > 0 && (
-                      <div className="divide-y divide-[#D6DCE5] border border-[#D6DCE5] rounded bg-[#F3F5F8]/50 text-[11px]">
-                        {batchQueue.map((q) => (
-                          <div
-                            key={`${q.subject.id}_${q.kind}`}
-                            className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <span className="font-bold text-wan-ink">
-                              {q.subject.name} ({q.kind.toUpperCase()})
-                            </span>
-                            <span
-                              className={
-                                q.status === "sent" || q.status === "ready"
-                                  ? "text-emerald-700 font-semibold"
-                                  : q.status === "has_conflict"
-                                  ? "text-amber-700 font-semibold"
-                                  : "text-rose-700 font-semibold"
-                              }
-                            >
-                              {q.note}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* PENGATURAN MANDIRI SESUAI KATEGORI YANG DIPILIH */}
-                <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 text-xs flex flex-wrap items-center gap-3">
-                  {pushKind === "tp" && (
-                    <>
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
-                        <span>Semester TP:</span>
-                        <select
-                          value={String(pushTpSemFilter)}
-                          onChange={(e) =>
-                            setPushTpSemFilter(e.target.value === "ALL" ? "ALL" : (Number(e.target.value) as 1 | 2))
-                          }
-                          className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
-                        >
-                          <option value="ALL">Sesuai Semester Aktif</option>
-                          <option value="1">Semester 1</option>
-                          <option value="2">Semester 2</option>
-                        </select>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={pushTpOnlyNew}
-                          onChange={(e) => setPushTpOnlyNew(e.target.checked)}
-                        />
-                        <span>Centang otomatis TP baru saja</span>
-                      </label>
-                    </>
                   )}
-                  {pushKind === "nilai" && (
-                    <>
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
-                        <span>Mode konflik default:</span>
-                        <select
-                          value={pushNilaiDefaultChoice}
-                          onChange={(e) =>
-                            setPushNilaiDefaultChoice(e.target.value as "only_empty" | "overwrite_all_diff")
-                          }
-                          className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
-                        >
-                          <option value="only_empty">Isi yang kosong saja (aman)</option>
-                          <option value="overwrite_all_diff">Pilih timpa nilai yang berbeda</option>
-                        </select>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={pushIncludeTr}
-                          onChange={(e) => setPushIncludeTr(e.target.checked)}
-                        />
-                        <span>Sertakan T/R otomatis</span>
-                      </label>
-                    </>
-                  )}
-                  {pushKind === "ekskul" && (
-                    <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
-                      <span>Mode kirim ekskul:</span>
-                      <select
-                        value={pushEkskulMode}
-                        onChange={(e) => setPushEkskulMode(e.target.value as "fill_empty" | "overwrite_all")}
-                        className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
-                      >
-                        <option value="fill_empty">Isi baris kosong di e-Rapor saja</option>
-                        <option value="overwrite_all">Timpa semua data yang cocok</option>
-                      </select>
-                    </label>
-                  )}
-                  {pushKind === "absensi" && (
-                    <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
-                      <span>Cakupan pengiriman:</span>
-                      <select
-                        value={pushAbsensiScope}
-                        onChange={(e) =>
-                          setPushAbsensiScope(e.target.value as "both" | "attendance_only" | "note_only")
-                        }
-                        className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
-                      >
-                        <option value="both">Kehadiran &amp; Catatan Wali Kelas</option>
-                        <option value="attendance_only">Kehadiran (Sakit/Izin/Alpa) saja</option>
-                        <option value="note_only">Catatan Wali Kelas saja</option>
-                      </select>
-                    </label>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={
-                      busyAction ||
-                      !preflight.canOperate ||
-                      ((pushKind === "tp" || pushKind === "nilai") && !selectedSubject)
-                    }
-                    onClick={() => handleInspectForPush()}
-                    className="flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
-                  >
-                    <ShieldAlert className="w-4 h-4" />
-                    Periksa &amp; Siapkan{" "}
-                    {pushKind === "tp"
-                      ? `Kirim TP (${selectedSubject?.name || "Pilih Mapel"})`
-                      : pushKind === "nilai"
-                      ? `Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
-                      : pushKind === "ekskul"
-                      ? `Kirim Ekskul (${activeClass.name})`
-                      : `Kirim Kehadiran & Catatan (${activeClass.name})`}
-                  </button>
                 </div>
               </div>
             )}
@@ -4355,12 +4695,17 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={handleApplyPullStudents}
-                  disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold"
+                  disabled={
+                    controlsLocked ||
+                    isWandroneLocked ||
+                    !preflight.canOperate ||
+                    pullStudentActionableCount === 0
+                  }
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   {expertMode
-                    ? "Simpan Pilihan Siswa ke WanDrone"
-                    : "Langkah 4 · Simpan Pilihan Siswa ke WanDrone"}
+                    ? `Simpan ${pullStudentActionableCount} Siswa ke WanDrone`
+                    : `Langkah 4 · Simpan ${pullStudentActionableCount} Siswa ke WanDrone`}
                 </button>
               </div>
             </div>
@@ -4425,12 +4770,17 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={handleApplyPullTps}
-                  disabled={busyAction || pullTpItems.filter((x) => x.selected).length === 0}
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  disabled={
+                    controlsLocked ||
+                    isWandroneLocked ||
+                    !preflight.canOperate ||
+                    pullTpSelectedCount === 0
+                  }
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   {expertMode
-                    ? `Simpan ${pullTpItems.filter((x) => x.selected).length} TP ke WanDrone`
-                    : `Langkah 4 · Simpan ${pullTpItems.filter((x) => x.selected).length} TP ke WanDrone`}
+                    ? `Simpan ${pullTpSelectedCount} TP ke WanDrone`
+                    : `Langkah 4 · Simpan ${pullTpSelectedCount} TP ke WanDrone`}
                 </button>
               </div>
             </div>
@@ -4489,10 +4839,17 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={handleApplyPullGradesFromErapor}
-                  disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  disabled={
+                    controlsLocked ||
+                    isWandroneLocked ||
+                    !preflight.canOperate ||
+                    pullNilaiActionableCount === 0
+                  }
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  {expertMode ? "Simpan Nilai ke WanDrone" : "Langkah 4 · Simpan Nilai ke WanDrone"}
+                  {expertMode
+                    ? `Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`
+                    : `Langkah 4 · Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`}
                 </button>
               </div>
             </div>
@@ -4531,12 +4888,17 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={handleApplyPullEkskul}
-                  disabled={busyAction || pullEkskulItems.length === 0}
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  disabled={
+                    controlsLocked ||
+                    isWandroneLocked ||
+                    !preflight.canOperate ||
+                    pullEkskulActionableCount === 0
+                  }
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   {expertMode
-                    ? "Simpan Ekstrakurikuler ke WanDrone"
-                    : "Langkah 4 · Simpan Ekstrakurikuler ke WanDrone"}
+                    ? `Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`
+                    : `Langkah 4 · Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`}
                 </button>
               </div>
             </div>
@@ -4550,7 +4912,11 @@ export function EraporLiveSyncPage({
                   : "Langkah 3 · Pratinjau Tarik Kehadiran & Catatan dari e-Rapor"}
               </h3>
               <p className="text-xs text-wan-slate">
-                Mode:{" "}
+                Siap disimpan:{" "}
+                <strong>
+                  {pullAbsensiActionableCount} dari {pullAttendanceRows.length} siswa
+                </strong>{" "}
+                · Mode:{" "}
                 <strong>
                   {pullAbsensiMode === "fill_empty"
                     ? "Isi data WanDrone yang kosong saja"
@@ -4561,12 +4927,17 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={handleApplyPullAbsensi}
-                  disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  disabled={
+                    controlsLocked ||
+                    isWandroneLocked ||
+                    !preflight.canOperate ||
+                    pullAbsensiActionableCount === 0
+                  }
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   {expertMode
-                    ? "Simpan Kehadiran & Catatan ke WanDrone"
-                    : "Langkah 4 · Simpan Kehadiran & Catatan ke WanDrone"}
+                    ? `Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`
+                    : `Langkah 4 · Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`}
                 </button>
               </div>
             </div>
@@ -4768,7 +5139,7 @@ export function EraporLiveSyncPage({
                                   ? "Kirim ke e-Rapor"
                                   : "Timpa dengan Nilai WanDrone"}
                               </option>
-                              {row.category === "CONFLICT" && row.studentEnrollmentId && (
+                              {row.category === "CONFLICT" && row.studentEnrollmentId && !isWandroneLocked && (
                                 <option value="pull_to_wandrone">
                                   Tarik Nilai e-Rapor ke WanDrone
                                 </option>
@@ -4792,11 +5163,12 @@ export function EraporLiveSyncPage({
                   type="button"
                   onClick={requestExecutePush}
                   disabled={
-                    busyAction ||
+                    controlsLocked ||
+                    !preflight.canOperate ||
                     pushRombelMismatch ||
                     (actionablePushRows.length === 0 && pullBackConflictRows.length === 0)
                   }
-                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
                   {expertMode
@@ -4895,13 +5267,15 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={requestExecutePush}
-                  disabled={busyAction}
-                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
+                  disabled={
+                    controlsLocked || !preflight.canOperate || pushTpSelectedCount === 0
+                  }
+                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
                   {expertMode
-                    ? "Kirim TP Terpilih ke Tab e-Rapor"
-                    : "Langkah 4 · Kirim TP Terpilih ke Tab e-Rapor"}
+                    ? `Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`
+                    : `Langkah 4 · Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`}
                 </button>
               </div>
             </div>
@@ -4961,8 +5335,12 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={requestExecutePush}
-                  disabled={busyAction || matchedEkskulRows.filter((r) => r.matched).length === 0}
-                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  disabled={
+                    controlsLocked ||
+                    !preflight.canOperate ||
+                    matchedEkskulRows.filter((r) => r.matched).length === 0
+                  }
+                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
                   {expertMode
@@ -5051,7 +5429,7 @@ export function EraporLiveSyncPage({
                             >
                               <option value="keep_erapor">Pertahankan e-Rapor</option>
                               <option value="overwrite_erapor">Kirim / Timpa ke e-Rapor</option>
-                              {row.category === "CONFLICT" && (
+                              {row.category === "CONFLICT" && !isWandroneLocked && (
                                 <option value="pull_to_wandrone">Tarik ke WanDrone</option>
                               )}
                             </select>
@@ -5067,12 +5445,16 @@ export function EraporLiveSyncPage({
                   type="button"
                   onClick={requestExecutePush}
                   disabled={
-                    busyAction ||
+                    controlsLocked ||
+                    !preflight.canOperate ||
                     pushAttendanceRows.filter(
-                      (r) => r.category !== "BLOCKED" && r.choice !== "keep_erapor"
+                      (r) =>
+                        r.category !== "BLOCKED" &&
+                        r.choice !== "keep_erapor" &&
+                        !(isWandroneLocked && r.choice === "pull_to_wandrone")
                     ).length === 0
                   }
-                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
                   {expertMode

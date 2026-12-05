@@ -20,6 +20,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 interface SyncHistoryConsoleProps {
   records: RestorePointRecord[];
   busy?: boolean;
+  wandroneLocked?: boolean;
   onRollback: (record: RestorePointRecord) => void | Promise<void>;
   onClearAll: () => void | Promise<void>;
 }
@@ -27,6 +28,7 @@ interface SyncHistoryConsoleProps {
 export function SyncHistoryConsole({
   records,
   busy = false,
+  wandroneLocked = false,
   onRollback,
   onClearAll,
 }: SyncHistoryConsoleProps) {
@@ -188,11 +190,16 @@ export function SyncHistoryConsole({
                     {rec.canAutoRollback && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || (wandroneLocked && rec.direction === "pull")}
+                        title={
+                          wandroneLocked && rec.direction === "pull"
+                            ? "Semester berstatus terkunci — rollback data WanDrone dinonaktifkan."
+                            : undefined
+                        }
                         onClick={() =>
                           setPendingRollback({ record: rec, newerStepsCount: idx })
                         }
-                        className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 text-xs font-bold transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         Rollback ke Sebelum Ini

@@ -901,6 +901,23 @@ export function checkTemplateSubjectMatch(
   return { ok: true };
 }
 
+export function checkTpSubjectContextMatch(
+  contextText: string,
+  subject: Subject
+): { ok: boolean; detectedLabel?: string; reason?: string } {
+  if (!contextText.trim()) return { ok: true };
+  const detectedCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(contextText));
+  const subjCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(`${subject.name} ${subject.code}`));
+  if (detectedCore && subjCore && detectedCore.key !== subjCore.key) {
+    return {
+      ok: false,
+      detectedLabel: detectedCore.label,
+      reason: `DIBLOKIR: Halaman/tabel TP yang terbaca dari e-Rapor milik "${detectedCore.label}", bukan "${subject.name}". Pastikan sub-menu atau filter "${subject.name}" tersedia di e-Rapor lalu klik Pindai Ulang.`,
+    };
+  }
+  return { ok: true };
+}
+
 export function mapEraporTpFlagsToWandroneIds(
   eraporTpStatuses: Record<number, "" | "T" | "R">,
   tpColumns: ParsedEraporTpCol[],
@@ -1012,6 +1029,7 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
       if (kind === "nilai" && !/f_nilai|nilai/i.test(hay)) continue;
       if (kind === "nilai" && /ekskul/i.test(hay)) continue;
       if (kind === "tp" && !/f_tp|tujuan|tp/i.test(hay)) continue;
+      if (subject && kind !== "ekskul" && !checkTpSubjectContextMatch(hay, subject).ok) continue;
 
       const s =
         (page === siteMap.pages[kind] ? 20 : 0) +
@@ -1037,6 +1055,7 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
     for (const f of page.forms) {
       if (!f.hasFileInput) continue;
       const hay = `${f.action} ${f.contextText || ""} ${page.url} ${page.title}`;
+      if (subject && kind !== "ekskul" && !checkTpSubjectContextMatch(hay, subject).ok) continue;
       const s =
         (page === siteMap.pages[kind] ? 30 : 0) +
         (kind === "ekskul" && /ekskul/i.test(hay) ? 70 : 0) +

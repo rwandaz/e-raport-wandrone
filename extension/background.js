@@ -390,11 +390,9 @@ function submitFormUploadInTabScript(params) {
     const blob = new Blob([arr], { type: mimeType || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const fd = new FormData();
 
-    // Collect fresh hidden CSRF inputs from matching form in DOM if available
+    // Collect fresh hidden CSRF inputs only when DOM form exactly matches target formAction
     const domForms = Array.from(document.querySelectorAll("form"));
-    const matchedForm =
-      domForms.find((f) => (f.action || window.location.href) === formAction) ||
-      domForms.find((f) => Boolean(f.querySelector('input[type="file"]')));
+    const matchedForm = domForms.find((f) => (f.action || window.location.href) === formAction);
     if (matchedForm) {
       matchedForm.querySelectorAll('input[type="hidden"]').forEach((inp) => {
         if (inp.name) fd.set(inp.name, inp.value || "");
@@ -598,12 +596,30 @@ function discoverEraporSiteMapScript() {
           .filter((r) => r.length > 0 && r.some((v) => v !== ""));
       }
 
+      const selectControls = Array.from(doc.querySelectorAll("select"))
+        .slice(0, 8)
+        .map((sel) => {
+          const selectedOpt = sel.options[sel.selectedIndex];
+          return {
+            name: sel.getAttribute("name") || sel.getAttribute("id") || "",
+            selectedValue: sel.value || "",
+            selectedText: (selectedOpt?.textContent || "").replace(/\s+/g, " ").trim(),
+            options: Array.from(sel.options)
+              .slice(0, 60)
+              .map((o) => ({
+                value: o.value || "",
+                text: (o.textContent || "").replace(/\s+/g, " ").trim(),
+              })),
+          };
+        });
+
       return {
         url: pageUrl,
         title: doc.title || "",
         forms,
         excelLinks,
         subjectPageLinks,
+        selectControls,
         tableHeaders,
         tableRows,
       };
@@ -668,14 +684,16 @@ function discoverEraporSiteMapScript() {
       }
     }
 
-    // If nilai page links to sub-pages (e.g. import_nilai per subject/class) and has no direct .xlsx yet, crawl up to 10 sub-links
-    if (pages.nilai && pages.nilai.excelLinks.length === 0 && pages.nilai.subjectPageLinks.length > 0) {
-      const subLinks = pages.nilai.subjectPageLinks.slice(0, 10);
+    // Crawl sub-pages (per subject/class) for nilai & tp if excelLinks haven't been discovered directly (up to 30 links)
+    for (const sectionKey of ["nilai", "tp"]) {
+      const sec = pages[sectionKey];
+      if (!sec || sec.excelLinks.length > 0 || sec.subjectPageLinks.length === 0) continue;
+      const subLinks = sec.subjectPageLinks.slice(0, 30);
       for (const sub of subLinks) {
         const subParsed = await fetchAndParse(sub.absUrl);
         if (subParsed && !subParsed.sessionExpired) {
           if (subParsed.excelLinks.length > 0) {
-            pages.nilai.excelLinks.push(
+            sec.excelLinks.push(
               ...subParsed.excelLinks.map((ex) => ({
                 ...ex,
                 contextText: `${sub.contextText} · ${ex.contextText}`.slice(0, 260),
@@ -683,11 +701,13 @@ function discoverEraporSiteMapScript() {
             );
           }
           if (subParsed.forms.some((f) => f.hasFileInput)) {
-            pages.nilai.forms.push(
-              ...subParsed.forms.filter((f) => f.hasFileInput).map((f) => ({
-                ...f,
-                contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
-              }))
+            sec.forms.push(
+              ...subParsed.forms
+                .filter((f) => f.hasFileInput)
+                .map((f) => ({
+                  ...f,
+                  contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
+                }))
             );
           }
         }
@@ -701,6 +721,261 @@ function discoverEraporSiteMapScript() {
       routeUrls,
       pages,
     };
+  })();
+}
+
+function fetchTpForSubjectScript(params) {
+  return (async () => {
+    const { tpUrl, subjectName, subjectCode, dapodikCode, className } = params || {};
+    const origin = window.location.origin;
+    const baseUrl = tpUrl || window.location.href;
+
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const targetAliases = [norm(subjectName), norm(subjectCode), norm(dapodikCode)].filter(
+      (x) => x.length >= 2
+    );
+    const addAlias = (re, list) => {
+      if (re.test(norm(subjectName) + " " + norm(subjectCode) + " " + norm(dapodikCode))) {
+        list.forEach((a) => targetAliases.push(a));
+      }
+    };
+    addAlias(/bahasa indonesia|\bbin\b|\bbind\b|\bind\b/, ["bahasa indonesia", "b indonesia", "b indo", "bin", "bind"]);
+    addAlias(/pancasila|\bppkn\b|\bpkn\b/, ["pendidikan pancasila", "ppkn", "pkn", "kewarganegaraan"]);
+    addAlias(/matematika|\bmtk\b|\bmat\b/, ["matematika", "mtk", "mat"]);
+    addAlias(/ipas|ilmu pengetahuan alam|\bipa\b|\bips\b/, ["ipas", "ilmu pengetahuan alam dan sosial", "ipa", "ips"]);
+    addAlias(/agama islam|\bpai\b|budi pekerti/, ["pendidikan agama islam", "agama islam", "pai"]);
+    addAlias(/pjok|jasmani|olahraga/, ["pjok", "penjas", "pendidikan jasmani"]);
+    addAlias(/seni|\bsbdp\b/, ["seni rupa", "seni musik", "seni tari", "seni teater", "seni budaya", "sbdp", "seni"]);
+    addAlias(/inggris|\bbig\b|\bing\b/, ["bahasa inggris", "b inggris", "inggris"]);
+    addAlias(/jawa/, ["bahasa jawa", "b jawa", "jawa"]);
+    addAlias(/sunda/, ["bahasa sunda", "b sunda", "sunda"]);
+
+    const scoreSubjectText = (rawText) => {
+      const h = norm(rawText);
+      if (!h) return 0;
+      let sc = 0;
+      for (const al of targetAliases) {
+        if (h === al) sc += 100;
+        else if (h.includes(al)) sc += al.length >= 5 ? 60 : 25;
+      }
+      if (className && h.includes(norm(className))) sc += 10;
+      return sc;
+    };
+
+    const resolveAbs = (rawHref, currentUrl) => {
+      try {
+        return new URL(rawHref, currentUrl).href;
+      } catch {
+        return "";
+      }
+    };
+
+    const fetchDoc = async (url, options = {}) => {
+      const res = await fetch(url, { credentials: "include", redirect: "follow", ...options });
+      const finalUrl = res.url || url;
+      if (finalUrl.toLowerCase().includes("/login") && !url.toLowerCase().includes("/login")) {
+        return { sessionExpired: true };
+      }
+      if (!res.ok) return { error: `HTTP ${res.status}`, finalUrl };
+      const html = await res.text();
+      return {
+        finalUrl,
+        doc: new DOMParser().parseFromString(html, "text/html"),
+      };
+    };
+
+    const extractTpArtifacts = (doc, pageUrl) => {
+      const forms = Array.from(doc.querySelectorAll("form")).map((f, idx) => {
+        const absAction = resolveAbs(f.getAttribute("action") || pageUrl, pageUrl) || pageUrl;
+        const fileInput = f.querySelector('input[type="file"]');
+        const hiddenFields = {};
+        f.querySelectorAll('input[type="hidden"]').forEach((inp) => {
+          if (inp.name) hiddenFields[inp.name] = inp.value || "";
+        });
+        const contextText = (f.closest("tr, .card, .box, .panel, section")?.textContent || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 220);
+        return {
+          index: idx,
+          action: absAction,
+          method: (f.getAttribute("method") || "POST").toUpperCase(),
+          hasFileInput: Boolean(fileInput),
+          fileFieldName: fileInput?.getAttribute("name") || "file",
+          hiddenFields,
+          contextText,
+        };
+      });
+
+      const anchors = Array.from(doc.querySelectorAll("a[href]"))
+        .map((a) => {
+          const href = a.getAttribute("href") || "";
+          const absUrl = resolveAbs(href, pageUrl);
+          const text = (a.textContent || "").replace(/\s+/g, " ").trim();
+          const row = a.closest("tr, .card, .box, li");
+          const contextText = (row?.textContent || text).replace(/\s+/g, " ").trim().slice(0, 240);
+          return { text, href, absUrl, contextText };
+        })
+        .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar|login/i.test(l.href));
+
+      const excelLinks = anchors.filter((l) =>
+        /f_tp|tujuan|download|export|format|template|\.xlsx/i.test(`${l.text} ${l.href}`)
+      );
+
+      const tables = Array.from(doc.querySelectorAll("table"));
+      let bestTable = null;
+      let bestCount = -1;
+      for (const t of tables) {
+        const cnt = t.querySelectorAll("tbody tr").length || t.querySelectorAll("tr").length;
+        if (cnt > bestCount) {
+          bestTable = t;
+          bestCount = cnt;
+        }
+      }
+
+      let tableHeaders = [];
+      let tableRows = [];
+      if (bestTable) {
+        tableHeaders = Array.from(
+          bestTable.querySelectorAll("thead tr:last-child th, thead tr:last-child td")
+        ).map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
+        const trList = Array.from(bestTable.querySelectorAll("tbody tr"));
+        const rowsSrc = trList.length > 0 ? trList : Array.from(bestTable.querySelectorAll("tr")).slice(1);
+        tableRows = rowsSrc
+          .slice(0, 150)
+          .map((tr) =>
+            Array.from(tr.querySelectorAll("td, th")).map((c) =>
+              (c.textContent || "").replace(/\s+/g, " ").trim()
+            )
+          )
+          .filter((r) => r.length > 0 && r.some((v) => v !== ""));
+      }
+
+      const selectedSubjectTexts = Array.from(doc.querySelectorAll("select"))
+        .map((sel) => {
+          const opt = sel.options[sel.selectedIndex];
+          return (opt?.textContent || "").replace(/\s+/g, " ").trim();
+        })
+        .filter(Boolean);
+      const headingText = Array.from(doc.querySelectorAll("h1, h2, h3, h4, .card-title, .box-title"))
+        .map((el) => (el.textContent || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(" · ");
+
+      return {
+        finalUrl: pageUrl,
+        title: doc.title || "",
+        detectedSubjectLabel: [headingText, ...selectedSubjectTexts].filter(Boolean).join(" | ").slice(0, 200),
+        excelLinks,
+        forms,
+        tableHeaders,
+        tableRows,
+      };
+    };
+
+    const firstRes = await fetchDoc(baseUrl);
+    if (firstRes.sessionExpired) {
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di Tab e-Rapor sudah habis." };
+    }
+    if (firstRes.error || !firstRes.doc) {
+      return { ok: false, error: firstRes.error || "Gagal membaca halaman Tujuan Pembelajaran di e-Rapor." };
+    }
+
+    let activeDoc = firstRes.doc;
+    let activeUrl = firstRes.finalUrl;
+
+    // 1. Cari sub-link <a href> yang cocok dengan mapel target
+    const pageLinks = Array.from(activeDoc.querySelectorAll("a[href]"))
+      .map((a) => {
+        const href = a.getAttribute("href") || "";
+        const absUrl = resolveAbs(href, activeUrl);
+        const text = (a.textContent || "").replace(/\s+/g, " ").trim();
+        const ctx = (a.closest("tr, .card, .box, li")?.textContent || text).replace(/\s+/g, " ").trim();
+        return { href, absUrl, text, ctx, sc: scoreSubjectText(`${text} ${href} ${ctx}`) };
+      })
+      .filter(
+        (l) =>
+          l.absUrl &&
+          l.absUrl.startsWith(origin) &&
+          l.sc >= 45 &&
+          !/logout|keluar|login/i.test(l.href) &&
+          !/\.xlsx|download|export|format|template|f_tp/i.test(`${l.text} ${l.href}`)
+      )
+      .sort((a, b) => b.sc - a.sc);
+
+    if (pageLinks[0] && pageLinks[0].absUrl !== activeUrl) {
+      const subRes = await fetchDoc(pageLinks[0].absUrl);
+      if (subRes.sessionExpired) {
+        return { ok: false, sessionExpired: true, error: "Sesi login guru habis." };
+      }
+      if (subRes.doc) {
+        activeDoc = subRes.doc;
+        activeUrl = subRes.finalUrl;
+      }
+    } else {
+      // 2. Cari <select> filter mapel & submit di latar belakang bila tersedia
+      const selects = Array.from(activeDoc.querySelectorAll("select"));
+      let bestSel = null;
+      let bestOpt = null;
+      let bestOptScore = 0;
+      for (const sel of selects) {
+        for (const opt of Array.from(sel.options)) {
+          if (!opt.value) continue;
+          const sc = scoreSubjectText(opt.textContent || "");
+          if (sc > bestOptScore) {
+            bestOptScore = sc;
+            bestSel = sel;
+            bestOpt = opt;
+          }
+        }
+      }
+
+      if (bestSel && bestOpt && bestOptScore >= 45 && bestSel.value !== bestOpt.value) {
+        bestSel.value = bestOpt.value;
+        bestOpt.selected = true;
+        const form = bestSel.closest("form");
+        const paramName = bestSel.getAttribute("name") || bestSel.getAttribute("id") || "mapel_id";
+        if (form) {
+          const method = (form.getAttribute("method") || "GET").toUpperCase();
+          const actionUrl = resolveAbs(form.getAttribute("action") || activeUrl, activeUrl) || activeUrl;
+          const fd = new FormData(form);
+          fd.set(paramName, bestOpt.value);
+          if (method === "POST") {
+            const subRes = await fetchDoc(actionUrl, { method: "POST", body: fd });
+            if (subRes.doc) {
+              activeDoc = subRes.doc;
+              activeUrl = subRes.finalUrl;
+            }
+          } else {
+            const u = new URL(actionUrl);
+            fd.forEach((v, k) => u.searchParams.set(k, String(v)));
+            const subRes = await fetchDoc(u.href);
+            if (subRes.doc) {
+              activeDoc = subRes.doc;
+              activeUrl = subRes.finalUrl;
+            }
+          }
+        } else {
+          const u = new URL(activeUrl);
+          u.searchParams.set(paramName, bestOpt.value);
+          const subRes = await fetchDoc(u.href);
+          if (subRes.doc) {
+            activeDoc = subRes.doc;
+            activeUrl = subRes.finalUrl;
+          }
+        }
+      }
+    }
+
+    const artifacts = extractTpArtifacts(activeDoc, activeUrl);
+    return { ok: true, ...artifacts };
   })();
 }
 
@@ -934,6 +1209,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: discoverEraporSiteMapScript,
+      });
+      const out = res[0]?.result;
+      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+    }
+
+    if (action === "FETCH_TP_FOR_SUBJECT") {
+      const res = await chrome.scripting.executeScript({
+        target: { tabId: payload.tabId },
+        func: fetchTpForSubjectScript,
+        args: [payload],
       });
       const out = res[0]?.result;
       return { ok: Boolean(out?.ok), data: out, error: out?.error };

@@ -1,5 +1,5 @@
 export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
-export const REQUIRED_EXTENSION_VERSION = "1.0.4";
+export const REQUIRED_EXTENSION_VERSION = "1.0.5";
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
 /**
@@ -132,14 +132,35 @@ export interface EraporDiscoveredForm extends EraporFormInfo {
   contextText?: string;
 }
 
+export interface EraporSelectControl {
+  name: string;
+  selectedValue: string;
+  selectedText: string;
+  options: { value: string; text: string }[];
+}
+
 export interface EraporDiscoveredPage {
   url: string;
   title: string;
   forms: EraporDiscoveredForm[];
   excelLinks: EraporDiscoveredLink[];
   subjectPageLinks: EraporDiscoveredLink[];
+  selectControls?: EraporSelectControl[];
   tableHeaders: string[];
   tableRows: string[][];
+}
+
+export interface SubjectTpFetchResult {
+  ok: boolean;
+  finalUrl: string;
+  title: string;
+  detectedSubjectLabel: string;
+  excelLinks: EraporDiscoveredLink[];
+  forms: EraporDiscoveredForm[];
+  tableHeaders: string[];
+  tableRows: string[][];
+  sessionExpired?: boolean;
+  error?: string;
 }
 
 export interface EraporSiteMap {
@@ -298,6 +319,23 @@ export function fillActivePageInputs(
 
 export function discoverEraporSiteMap(tabId: number): Promise<EraporSiteMap> {
   return sendBridgeRequest<EraporSiteMap>("DISCOVER_ERAPOR_MAP", { tabId }, 30000);
+}
+
+export function fetchEraporTpForSubject(
+  tabId: number,
+  params: {
+    tpUrl?: string | null;
+    subjectName: string;
+    subjectCode: string;
+    dapodikCode?: string;
+    className?: string;
+  }
+): Promise<SubjectTpFetchResult> {
+  return sendBridgeRequest<SubjectTpFetchResult>(
+    "FETCH_TP_FOR_SUBJECT",
+    { tabId, ...params },
+    25000
+  );
 }
 
 export interface AttendanceSyncRowPayload {
