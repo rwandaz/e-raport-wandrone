@@ -181,7 +181,7 @@ export function Layout({
           <img
             src="/favicon.png"
             alt="Logo E-RAPORT"
-            className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[#2DD4BF]"
+            className="w-8 h-8 object-contain shrink-0"
           />
           <div className="min-w-0">
             <h1 className="font-display font-bold text-[#E8EEF4] text-sm tracking-tight leading-tight truncate">

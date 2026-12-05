@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { BookOpenCheck, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
+import { BookOpenCheck, CheckCircle2, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
 import { api } from "../api/webApi";
 import type { UserSession } from "../types";
 
@@ -64,13 +64,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     <div className="min-h-screen flex items-center justify-center bg-[#F3F5F8] p-3 sm:p-5">
       <div className="w-full max-w-4xl bg-white rounded-xl border border-[#D6DCE5] overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-md">
         {/* Left WanDrone Dark Obsidian Info Panel (Desktop) */}
-        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-[#0A0E16] text-[#E8EEF4]">
+        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between gap-6 p-7 bg-[#0A0E16] text-[#E8EEF4]">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT WanDrone"
-                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm border border-[#2DD4BF]"
+                className="w-11 h-11 object-contain shrink-0"
               />
               <div>
                 <h1 className="font-display font-bold text-xl tracking-tight text-[#E8EEF4] leading-tight">
@@ -81,24 +81,37 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 </p>
               </div>
             </div>
-            <p className="text-[#9FB0C4] text-xs leading-relaxed">
-              Sistem pengolahan nilai dan rapor Kurikulum Merdeka untuk{" "}
-              <strong className="text-[#E8EEF4]">Guru Kelas Sekolah Dasar</strong> — mulai dari
-              penyusunan Tujuan Pembelajaran hingga ekspor format siap unggah ke{" "}
-              <strong className="text-[#2DD4BF]">E-Raport SD Dapodik</strong>.
+            <p className="text-[#CBD5E1] text-xs leading-relaxed">
+              Aplikasi pengolahan nilai dan rapor Kurikulum Merdeka khusus{" "}
+              <strong className="text-white font-semibold">Guru Kelas Sekolah Dasar</strong>. Kelola
+              Tujuan Pembelajaran, penilaian harian, hingga ekspor siap unggah ke{" "}
+              <strong className="text-[#2DD4BF] font-semibold">E-Raport SD Dapodik</strong> dalam
+              satu alur kerja.
             </p>
           </div>
 
-          <div className="space-y-2 text-[11px] text-[#E8EEF4] bg-[#131B29] border border-[#0F766E] rounded-lg p-4">
-            <div className="font-semibold text-[#2DD4BF] flex items-center gap-1.5">
-              <BookOpenCheck className="w-4 h-4" />
+          <div className="space-y-3 text-xs bg-[#131B29] border border-[#232B38] rounded-lg p-4">
+            <div className="font-display font-bold text-sm text-[#2DD4BF] flex items-center gap-2 pb-2.5 border-b border-[#232B38]">
+              <BookOpenCheck className="w-4 h-4 shrink-0" />
               <span>Terpadu &amp; Praktis dalam Satu Alur</span>
             </div>
-            <ul className="space-y-1.5 list-disc list-inside text-[#E8EEF4]">
-              <li>Kelas 1–6 dan Fase A–C otomatis menyesuaikan rombongan belajar Anda</li>
-              <li>Penyusunan TP dari katalog CP resmi dengan kalimat rapi</li>
-              <li>Ekspor Excel &amp; ZIP siap unggah ke E-Raport SD Dapodik</li>
-              <li>Cetak rapor A4 yang terstruktur dan siap ditandatangani</li>
+            <ul className="space-y-2.5 text-[11.5px] leading-snug text-[#E8EEF4]">
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
+                <span>Menyesuaikan Kelas 1–6 dan Fase A–C secara otomatis sesuai rombongan belajar</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
+                <span>Penyusunan Tujuan Pembelajaran dari katalog CP resmi dengan kalimat rapi</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
+                <span>Ekspor Excel &amp; ZIP siap unggah langsung ke E-Raport SD Dapodik</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
+                <span>Cetak rapor ukuran A4 yang rapi, terstruktur, dan siap ditandatangani</span>
+              </li>
             </ul>
           </div>
         </div>
@@ -110,7 +123,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT"
-                className="w-9 h-9 rounded-lg object-cover shrink-0"
+                className="w-9 h-9 object-contain shrink-0"
               />
               <div>
                 <div className="font-display font-bold text-base text-wan-ink leading-tight">

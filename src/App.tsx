@@ -130,7 +130,7 @@ export function App() {
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT"
-                className="w-10 h-10 rounded-lg object-cover shrink-0 border border-[#2DD4BF]"
+                className="w-10 h-10 object-contain shrink-0"
               />
               <div>
                 <h1 className="font-display font-bold text-base sm:text-lg text-[#E8EEF4]">
