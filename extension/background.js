@@ -1317,8 +1317,11 @@ function discoverEraporSiteMapScript() {
     // Crawl sub-pages (per mapel/kelas) untuk nilai & tp dengan concurrency 4 & batas waktu aman
     for (const sectionKey of ["nilai", "tp"]) {
       const sec = pages[sectionKey];
-      if (!sec || sec.excelLinks.length > 0 || sec.subjectPageLinks.length === 0) continue;
-      const subLinks = sec.subjectPageLinks.slice(0, 12);
+      if (!sec || sec.subjectPageLinks.length === 0) continue;
+      if (sec.excelLinks.length >= sec.subjectPageLinks.length) continue;
+      const seenExcelUrls = new Set(sec.excelLinks.map((e) => e.absUrl));
+      const seenFormKeys = new Set(sec.forms.map((f) => `${f.action}|${f.fileFieldName}`));
+      const subLinks = sec.subjectPageLinks.slice(0, 14);
       for (let i = 0; i < subLinks.length && Date.now() < deadline; i += 4) {
         const batch = subLinks.slice(i, i + 4);
         const batchRes = await Promise.all(batch.map((sub) => fetchAndParse(sub.absUrl)));
@@ -1327,22 +1330,25 @@ function discoverEraporSiteMapScript() {
           const subParsed = batchRes[j];
           if (subParsed && !subParsed.sessionExpired) {
             if (subParsed.excelLinks.length > 0) {
-              sec.excelLinks.push(
-                ...subParsed.excelLinks.map((ex) => ({
+              for (const ex of subParsed.excelLinks) {
+                if (seenExcelUrls.has(ex.absUrl)) continue;
+                seenExcelUrls.add(ex.absUrl);
+                sec.excelLinks.push({
                   ...ex,
                   contextText: `${sub.contextText} · ${ex.contextText}`.slice(0, 260),
-                }))
-              );
+                });
+              }
             }
             if (subParsed.forms.some((f) => f.hasFileInput)) {
-              sec.forms.push(
-                ...subParsed.forms
-                  .filter((f) => f.hasFileInput)
-                  .map((f) => ({
-                    ...f,
-                    contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
-                  }))
-              );
+              for (const f of subParsed.forms.filter((item) => item.hasFileInput)) {
+                const key = `${f.action}|${f.fileFieldName}`;
+                if (seenFormKeys.has(key)) continue;
+                seenFormKeys.add(key);
+                sec.forms.push({
+                  ...f,
+                  contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
+                });
+              }
             }
           }
         }
@@ -2176,6 +2182,758 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
 });
 
+// SELF-CONTAINED (dijalankan di Tab Bayangan world: MAIN agar jQuery/Select2/DataTables aktif penuh!)
+function shadowExtractPageScript(params) {
+  return (async () => {
+    const {
+      preferredKind = null,
+      className = "",
+      subjectName = "",
+      subjectCode = "",
+      dapodikCode = "",
+      allowSubPageRedirect = true,
+    } = params || {};
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const origin = window.location.origin;
+
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const checkSessionExpired = () => {
+      const p = window.location.pathname.toLowerCase();
+      const visiblePwd = Array.from(
+        document.querySelectorAll('input[type="password"]:not([disabled])')
+      ).find((el) => {
+        const st = window.getComputedStyle(el);
+        return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+      });
+      const hasShell = Boolean(
+        document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+      );
+      return Boolean(visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell));
+    };
+
+    if (checkSessionExpired()) {
+      return {
+        ok: false,
+        sessionExpired: true,
+        error: "Sesi login guru di e-Rapor SD Dapodik telah habis.",
+      };
+    }
+
+    const triggerSelect = (sel, opt) => {
+      if (!sel || !opt) return false;
+      if (sel.value === opt.value) return false;
+      Array.from(sel.options).forEach((o) => {
+        o.selected = o === opt;
+      });
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      try {
+        const jq = window.jQuery || window.$;
+        if (typeof jq === "function") {
+          jq(sel).val(opt.value).trigger("change");
+          jq(sel).trigger("select2:select");
+        }
+      } catch {
+        // Ignore jQuery trigger error
+      }
+      return true;
+    };
+
+    const scoreClassOption = (optText) => {
+      const normClass = norm(className);
+      if (!normClass) return 0;
+      const cand = norm(optText);
+      if (!cand || /pilih|semua|--/.test(cand)) return 0;
+      if (cand === normClass) return 100;
+      if (cand.includes(normClass) || normClass.includes(cand)) return 85;
+      const clsTokens = normClass.split(" ").filter((t) => t.length >= 1);
+      const romanMap = { "1": "i", "2": "ii", "3": "iii", "4": "iv", "5": "v", "6": "vi" };
+      let hits = 0;
+      for (const tok of clsTokens) {
+        const roman = romanMap[tok];
+        if (
+          new RegExp(`(^|\\s)${escapeRe(tok)}(\\s|$)`).test(cand) ||
+          (roman && new RegExp(`(^|\\s)${escapeRe(roman)}(\\s|$)`).test(cand))
+        ) {
+          hits++;
+        }
+      }
+      return clsTokens.length > 0 ? Math.round((hits / clsTokens.length) * 80) : 0;
+    };
+
+    const normSubj = norm(subjectName);
+    const normCode = norm(subjectCode);
+    const normDap = norm(dapodikCode);
+    const subjTokens = normSubj
+      .split(" ")
+      .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
+
+    const scoreSubjectText = (text) => {
+      const c = norm(text);
+      if (!c || /pilih|semua|--/.test(c)) return 0;
+      let sc = 0;
+      if (normSubj && c.includes(normSubj)) sc += 100;
+      if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) {
+        sc += 65;
+      }
+      if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
+      if (subjTokens.length > 0) {
+        const hits = subjTokens.filter((t) => c.includes(t)).length;
+        sc += Math.round((hits / subjTokens.length) * 60);
+      }
+      return sc;
+    };
+
+    const waitForDomSettle = async (maxWaitMs = 2600) => {
+      const started = Date.now();
+      let lastSig = "";
+      let stableTicks = 0;
+      while (Date.now() - started < maxWaitMs) {
+        const processing = Array.from(
+          document.querySelectorAll(".dataTables_processing, .loading, .spinner-border")
+        ).some((el) => {
+          const st = window.getComputedStyle(el);
+          return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+        });
+        const tableRows = document.querySelectorAll("table tbody tr").length;
+        const optCount = document.querySelectorAll("select option").length;
+        const linkCount = document.querySelectorAll("a[href]").length;
+        const sig = `${tableRows}:${optCount}:${linkCount}:${processing ? 1 : 0}`;
+        if (!processing && sig === lastSig && (tableRows > 0 || optCount > 2)) {
+          stableTicks++;
+          if (stableTicks >= 2) break;
+        } else {
+          stableTicks = 0;
+          lastSig = sig;
+        }
+        await sleep(260);
+      }
+    };
+
+    // 1. Tunggu render awal DataTables / AJAX
+    await waitForDomSettle(2400);
+
+    // 2. Pilih dropdown Kelas/Rombel bila ada & cocok
+    let classSelected = false;
+    if (className) {
+      const selects = Array.from(document.querySelectorAll("select:not([disabled])"));
+      let bestSel = null;
+      let bestOpt = null;
+      let bestSc = 0;
+      for (const sel of selects) {
+        const selHint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""} ${
+          sel.closest("div, td, label, .form-group")?.textContent || ""
+        }`.toLowerCase();
+        const looksClassSel = /kelas|rombel|rombongan|tingkat/.test(selHint);
+        for (const opt of Array.from(sel.options)) {
+          if (!opt.value) continue;
+          const sc = scoreClassOption(opt.textContent || "") + (looksClassSel ? 20 : 0);
+          if (sc > bestSc) {
+            bestSc = sc;
+            bestSel = sel;
+            bestOpt = opt;
+          }
+        }
+      }
+      if (bestSel && bestOpt && bestSc >= 65) {
+        const changed = triggerSelect(bestSel, bestOpt);
+        classSelected = true;
+        if (changed) {
+          await sleep(450);
+          await waitForDomSettle(2600);
+        }
+      }
+    }
+
+    // 3. Pilih dropdown Mata Pelajaran bila dibutuhkan (tp / nilai / ekskul)
+    let subjectSelected = false;
+    if (normSubj || normCode || normDap) {
+      const selects = Array.from(document.querySelectorAll("select:not([disabled])"));
+      let bestSel = null;
+      let bestOpt = null;
+      let bestSc = 0;
+      for (const sel of selects) {
+        const selHint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""}`.toLowerCase();
+        if (/length|entries|per_page|datatable/i.test(selHint)) continue;
+        for (const opt of Array.from(sel.options)) {
+          if (!opt.value) continue;
+          const sc = scoreSubjectText(opt.textContent || "");
+          if (sc > bestSc) {
+            bestSc = sc;
+            bestSel = sel;
+            bestOpt = opt;
+          }
+        }
+      }
+      if (bestSel && bestOpt && bestSc >= 45) {
+        const changed = triggerSelect(bestSel, bestOpt);
+        subjectSelected = true;
+        if (changed) {
+          await sleep(500);
+          await waitForDomSettle(3200);
+        }
+      }
+    }
+
+    // Jika tabel memakai DataTables length selector (10/25/50/100/All), pilih opsi terbesar agar semua siswa/TP terbaca!
+    for (const sel of Array.from(document.querySelectorAll('select[name$="_length"], .dataTables_length select'))) {
+      let pick = null;
+      let maxNum = 0;
+      for (const opt of Array.from(sel.options)) {
+        const num = Number(opt.value);
+        if (num === -1 || /semua|all/i.test(opt.textContent || "")) {
+          pick = opt;
+          break;
+        }
+        if (Number.isFinite(num) && num > maxNum) {
+          maxNum = num;
+          pick = opt;
+        }
+      }
+      if (pick && sel.value !== pick.value) {
+        triggerSelect(sel, pick);
+        await sleep(350);
+        await waitForDomSettle(1800);
+      }
+    }
+
+    // Cek ulang kalau navigasi memicu login
+    if (checkSessionExpired()) {
+      return {
+        ok: false,
+        sessionExpired: true,
+        error: "Sesi login guru di e-Rapor SD Dapodik habis saat memilih filter.",
+      };
+    }
+
+    // 4. Cari sub-page link mapel jika tidak ada dropdown mapel yang cocok
+    let nextSubPageUrl = "";
+    if (allowSubPageRedirect && !subjectSelected && (normSubj || normCode || normDap)) {
+      const pageLinks = Array.from(document.querySelectorAll("a[href]"))
+        .map((a) => {
+          const href = a.getAttribute("href") || "";
+          let absUrl = "";
+          try {
+            const u = new URL(href, window.location.href);
+            if (u.origin === origin) absUrl = u.href;
+          } catch {
+            // ignore
+          }
+          const ctx = (
+            a.closest("tr, .card, .box, li")?.textContent ||
+            a.textContent ||
+            ""
+          )
+            .replace(/\s+/g, " ")
+            .trim();
+          return {
+            absUrl,
+            href,
+            text: (a.textContent || "").replace(/\s+/g, " ").trim(),
+            sc: scoreSubjectText(`${ctx} ${href}`),
+          };
+        })
+        .filter(
+          (l) =>
+            l.absUrl &&
+            l.absUrl !== window.location.href &&
+            l.sc >= 45 &&
+            !/logout|keluar|login|hapus|delete/i.test(`${l.text} ${l.href}`) &&
+            !/\.xlsx|download|export|format|template|f_tp|f_nilai/i.test(`${l.text} ${l.href}`)
+        )
+        .sort((a, b) => b.sc - a.sc);
+      if (pageLinks[0]) {
+        nextSubPageUrl = pageLinks[0].absUrl;
+      }
+    }
+
+    // 5. Ekstrak tabel terbaik dengan penjaga kecocokan header ketat (sama seperti readActiveTableScript)
+    const tableList = Array.from(document.querySelectorAll("table"));
+    const scoreTable = (t) => {
+      const headerRow = t.querySelector("thead tr:last-child") || t.querySelector("tr");
+      const hdrs = headerRow
+        ? Array.from(headerRow.querySelectorAll("th, td")).map((c) =>
+            (c.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+          )
+        : [];
+      const hJoined = hdrs.join(" | ");
+      const tbodyRows = Array.from(t.querySelectorAll("tbody tr")).filter((tr) => {
+        const txt = (tr.textContent || "").trim().toLowerCase();
+        return txt.length > 0 && !/tidak ada data|no data available|empty|belum ada/i.test(txt);
+      });
+      const rowCount = tbodyRows.length;
+      if (rowCount === 0) return -10000;
+      const firstRowCells = tbodyRows[0]?.querySelectorAll("td, th").length || 0;
+      const isSummaryTable =
+        hdrs.length > 0 &&
+        /(jumlah\s+siswa|jumlah\s+guru|jumlah\s+rombel|progres|status\s+kirim|statistik|rekap\s+dashboard|info\s+sekolah)/i.test(
+          hJoined
+        );
+      let score = Math.min(rowCount, 120) * 2 + Math.min(firstRowCells, 10) * 3;
+      if (isSummaryTable) score -= 350;
+      if (preferredKind === "siswa") {
+        const hasNisn = /\b(nisn|nis|nipd)\b/.test(hJoined);
+        const hasNama = /\b(nama|peserta\s+didik|siswa)\b/.test(hJoined);
+        if (hasNisn && hasNama) score += 500;
+        else if (hasNisn || hasNama) score += 160;
+        else score -= 450;
+      } else if (preferredKind === "tp") {
+        const hasTp = /(tujuan\s+pembelajaran|deskripsi\s+tp|kode\s+tp|rumusan|kompetensi|\btp\b)/.test(hJoined);
+        if (hasTp) score += 500;
+        else score -= 450;
+      } else if (preferredKind === "nilai") {
+        const hasNilai = /(nilai|skor|angka|sumatif|capaian|kompetensi|nisn|nama)/.test(hJoined);
+        if (hasNilai) score += 400;
+        else score -= 350;
+      } else if (preferredKind === "ekskul") {
+        const hasEks = /(ekskul|ekstrakurikuler|kegiatan|predikat|keterangan|pembina)/.test(hJoined);
+        if (hasEks) score += 450;
+        else score -= 450;
+      } else if (preferredKind === "absensi") {
+        const hasAtt = /(sakit|izin|alpa|alpha|tanpa\s+keterangan|kehadiran|catatan\s+wali|kenaikan|kelulusan)/.test(
+          hJoined
+        );
+        if (hasAtt) score += 500;
+        else score -= 450;
+      }
+      return score;
+    };
+
+    let bestTable = null;
+    let bestTableScore = -9999;
+    for (const t of tableList) {
+      const sc = scoreTable(t);
+      if (sc > bestTableScore) {
+        bestTableScore = sc;
+        bestTable = t;
+      }
+    }
+
+    let headers = [];
+    let rows = [];
+    if (bestTable && (!preferredKind || bestTableScore >= 0)) {
+      const headerRow = bestTable.querySelector("thead tr:last-child") || bestTable.querySelector("tr");
+      headers = headerRow
+        ? Array.from(headerRow.querySelectorAll("th, td")).map((c) =>
+            (c.textContent || "").replace(/\s+/g, " ").trim()
+          )
+        : [];
+      const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr"));
+      const srcRows = bodyRows.length > 0 ? bodyRows : Array.from(bestTable.querySelectorAll("tr")).slice(1);
+      rows = srcRows
+        .map((tr) =>
+          Array.from(tr.querySelectorAll("td, th")).map((cell) => {
+            const inp = cell.querySelector("input, textarea, select");
+            if (inp) {
+              if (inp.tagName === "SELECT") {
+                const s = inp;
+                return (s.options[s.selectedIndex]?.text || s.value || "").trim();
+              }
+              return (inp.value || "").trim();
+            }
+            return (cell.textContent || "").replace(/\s+/g, " ").trim();
+          })
+        )
+        .filter((r) => r.some((c) => c.length > 0));
+    }
+
+    // 6. Ekstrak link Excel & form upload di halaman yang sudah selesai dirender JS
+    const seenExcel = new Set();
+    const excelLinks = [];
+    for (const a of Array.from(document.querySelectorAll("a[href]"))) {
+      const href = a.getAttribute("href") || "";
+      const text = (a.textContent || "").replace(/\s+/g, " ").trim();
+      const ctx = (a.closest("tr, .card, .box, li, div")?.textContent || text)
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 220);
+      if (!/(\.xlsx|\.xls|download|unduh|export|format|template|f_nilai|f_tp)/i.test(`${text} ${href}`)) {
+        continue;
+      }
+      if (/logout|keluar|hapus|delete/i.test(`${text} ${href}`)) continue;
+      try {
+        const u = new URL(href, window.location.href);
+        if (u.origin !== origin || seenExcel.has(u.href)) continue;
+        seenExcel.add(u.href);
+        excelLinks.push({ text, href, absUrl: u.href, contextText: ctx });
+      } catch {
+        // ignore
+      }
+    }
+
+    const forms = Array.from(document.querySelectorAll("form"))
+      .map((f, idx) => {
+        const fileInp = f.querySelector('input[type="file"]');
+        const hiddenFields = {};
+        f.querySelectorAll('input[type="hidden"]').forEach((h) => {
+          if (h.name) hiddenFields[h.name] = h.value;
+        });
+        let actionUrl = window.location.href;
+        try {
+          actionUrl = new URL(f.getAttribute("action") || window.location.href, window.location.href).href;
+        } catch {
+          // keep current href
+        }
+        return {
+          index: idx,
+          action: actionUrl,
+          method: (f.getAttribute("method") || "POST").toUpperCase(),
+          hasFileInput: Boolean(fileInp),
+          fileFieldName: fileInp?.getAttribute("name") || "file",
+          hiddenFields,
+          contextText: (f.closest(".card, .box, .modal, section")?.textContent || f.textContent || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 220),
+        };
+      })
+      .filter((f) => f.hasFileInput);
+
+    const activeSelectSummary = Array.from(document.querySelectorAll("select"))
+      .slice(0, 8)
+      .map((s) => ({
+        name: s.getAttribute("name") || s.getAttribute("id") || "",
+        selectedText: (s.options[s.selectedIndex]?.text || "").trim(),
+        selectedValue: s.value || "",
+      }))
+      .filter((s) => s.selectedText);
+
+    return {
+      ok: true,
+      pageUrl: window.location.href,
+      pageTitle: document.title || "",
+      classSelected,
+      subjectSelected,
+      nextSubPageUrl,
+      headers,
+      rows,
+      excelLinks,
+      forms,
+      activeSelectSummary,
+    };
+  })();
+}
+
+// SELF-CONTAINED: Isi dan simpan form Absensi/Catatan/Kenaikan di Tab Bayangan (world: MAIN)
+function shadowSubmitAttendanceScript(params) {
+  return (async () => {
+    const { rows = [], className = "" } = params || {};
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/[_.,'`’‘-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const normNisn = (s) => {
+      const d = String(s || "").replace(/[^0-9]/g, "");
+      if (!d || /^0+$/.test(d)) return "";
+      return d.length <= 10 ? d.padStart(10, "0") : d;
+    };
+
+    const p = window.location.pathname.toLowerCase();
+    const visiblePwd = Array.from(
+      document.querySelectorAll('input[type="password"]:not([disabled])')
+    ).find((el) => {
+      const st = window.getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+    });
+    const hasShell = Boolean(
+      document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+    );
+    if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di e-Rapor habis." };
+    }
+
+    // Pilih dropdown kelas jika tersedia
+    if (className) {
+      const normCls = norm(className);
+      for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+        const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
+        if (!/kelas|rombel|rombongan/.test(hint)) continue;
+        const opt = Array.from(sel.options).find((o) => o.value && norm(o.textContent).includes(normCls));
+        if (opt && sel.value !== opt.value) {
+          sel.value = opt.value;
+          opt.selected = true;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          try {
+            const jq = window.jQuery || window.$;
+            if (typeof jq === "function") jq(sel).val(opt.value).trigger("change");
+          } catch {
+            // ignore
+          }
+          await sleep(1600);
+          break;
+        }
+      }
+    }
+
+    // Tunggu tabel input muncul
+    let best = null;
+    let bestScore = -9999;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      best = null;
+      bestScore = -9999;
+      for (const t of Array.from(document.querySelectorAll("table"))) {
+        const trs = t.querySelectorAll("tbody tr");
+        if (trs.length === 0) continue;
+        const inputs = t.querySelectorAll("input, textarea, select").length;
+        const hdrText = (t.querySelector("thead")?.textContent || "").toLowerCase();
+        const hasAttHdr = /(sakit|izin|alpa|alpha|tanpa\s+keterangan|kehadiran|catatan\s+wali|kenaikan|kelulusan)/.test(
+          hdrText
+        );
+        let sc = Math.min(trs.length, 100) * 2 + inputs;
+        if (hasAttHdr) sc += 300;
+        if (inputs === 0) sc -= 250;
+        if (!hasAttHdr && inputs === 0) sc -= 200;
+        if (sc > bestScore) {
+          best = t;
+          bestScore = sc;
+        }
+      }
+      if (best && bestScore >= 0) break;
+      await sleep(350);
+    }
+
+    if (!best || bestScore < 0) {
+      return {
+        ok: false,
+        filledCount: 0,
+        needsActiveTabFill: true,
+        error: "Tabel input absensi/catatan tidak ditemukan di halaman tujuan.",
+      };
+    }
+
+    const matchPromotionOption = (options, rawPromo) => {
+      const code = String(rawPromo || "").trim().toUpperCase();
+      const normPromo = norm(rawPromo);
+      return Array.from(options).find((o) => {
+        const txt = norm(o.textContent);
+        const val = norm(o.value);
+        if (code === "NAIK_KELAS") return (txt.includes("naik") && !txt.includes("tidak naik")) || val === "naik";
+        if (code === "TINGGAL_KELAS") return txt.includes("tinggal") || txt.includes("tidak naik");
+        if (code === "TIDAK_LULUS") return txt.includes("tidak lulus") || txt.includes("belum lulus");
+        if (code === "LULUS") return txt.includes("lulus") && !txt.includes("tidak") && !txt.includes("belum");
+        return Boolean(normPromo) && (txt.includes(normPromo) || val.includes(normPromo));
+      });
+    };
+
+    const tableHeaderText = norm(best.querySelector("thead")?.textContent || "");
+    const pageLooksAttendance = /sakit|izin|alpa|alpha|tanpa keterangan|absen|kehadiran/.test(
+      tableHeaderText
+    );
+    const trs = Array.from(best.querySelectorAll("tbody tr"));
+    const usedRows = new Set();
+    let filledCount = 0;
+
+    const setEl = (el, val) => {
+      if (!el || val === undefined || val === null) return;
+      el.value = String(val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      try {
+        const jq = window.jQuery || window.$;
+        if (typeof jq === "function") jq(el).val(String(val)).trigger("change");
+      } catch {
+        // ignore
+      }
+    };
+
+    for (const item of rows) {
+      const targetNisn = normNisn(item.nisn);
+      const targetName = norm(item.name);
+      const tr = trs.find((r) => {
+        if (usedRows.has(r)) return false;
+        const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
+          (c.textContent || "").replace(/\s+/g, " ").trim()
+        );
+        if (targetNisn) {
+          const hit = cells.some((ct) => {
+            const digits = ct.replace(/[^0-9]/g, "");
+            return digits.length >= 8 && normNisn(digits) === targetNisn;
+          });
+          if (hit) return true;
+        }
+        if (targetName) {
+          if (cells.some((ct) => norm(ct) === targetName)) return true;
+        }
+        return false;
+      });
+      if (!tr) continue;
+      usedRows.add(tr);
+
+      const numInputs = Array.from(
+        tr.querySelectorAll('input[type="number"]:not([readonly]):not([disabled]), input[type="text"]:not([readonly]):not([disabled])')
+      );
+      const findByName = (rx) =>
+        numInputs.find((i) => rx.test(`${i.name || ""} ${i.id || ""} ${i.placeholder || ""}`));
+      const sakitInp = findByName(/sakit/i) || (pageLooksAttendance ? numInputs[0] : null);
+      const izinInp = findByName(/izin/i) || (pageLooksAttendance ? numInputs[1] : null);
+      const alpaInp = findByName(/alpa|alpha|tanpa/i) || (pageLooksAttendance ? numInputs[2] : null);
+      const noteEl =
+        tr.querySelector('textarea:not([readonly]):not([disabled]), input[name*="catatan" i]') ||
+        (!pageLooksAttendance ? numInputs[0] : null);
+      const promoSel = tr.querySelector("select:not([disabled])");
+
+      if (sakitInp) setEl(sakitInp, item.sick ?? 0);
+      if (izinInp) setEl(izinInp, item.permission ?? 0);
+      if (alpaInp) setEl(alpaInp, item.absent ?? 0);
+      if (noteEl && item.note !== undefined && item.note !== null) setEl(noteEl, item.note);
+      if (promoSel && item.promotion) {
+        const opt = matchPromotionOption(promoSel.options, item.promotion);
+        if (opt) {
+          opt.selected = true;
+          setEl(promoSel, opt.value);
+        }
+      }
+      filledCount++;
+    }
+
+    if (filledCount === 0) {
+      return {
+        ok: false,
+        filledCount: 0,
+        needsActiveTabFill: true,
+        error: "Tidak ada baris siswa yang cocok di tabel absensi/catatan e-Rapor.",
+      };
+    }
+
+    const form = best.closest("form");
+    const submitBtn =
+      (form &&
+        form.querySelector(
+          'button[type="submit"], input[type="submit"], button.btn-primary, button.btn-success'
+        )) ||
+      Array.from(document.querySelectorAll('button, input[type="submit"]')).find((b) =>
+        /simpan|save|kirim|proses/i.test((b.textContent || b.value || "").trim())
+      );
+
+    if (submitBtn) {
+      submitBtn.click();
+      await sleep(2200);
+      return { ok: true, filledCount, submitted: true };
+    }
+    if (form) {
+      form.submit();
+      await sleep(2200);
+      return { ok: true, filledCount, submitted: true };
+    }
+
+    return {
+      ok: false,
+      filledCount,
+      needsActiveTabFill: true,
+      error: "Tombol Simpan tidak ditemukan otomatis pada halaman absensi/catatan.",
+    };
+  })();
+}
+
+function waitForTabLoad(tabId, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      clearTimeout(timer);
+    };
+    const finish = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(arg);
+    };
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId === tabId && changeInfo.status === "complete") {
+        finish(resolve, true);
+      }
+    };
+    const onRemoved = (removedTabId) => {
+      if (removedTabId === tabId) {
+        finish(reject, new Error("Tab bayangan ditutup sebelum selesai dimuat."));
+      }
+    };
+    const timer = setTimeout(() => {
+      finish(resolve, false);
+    }, timeoutMs);
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+
+    chrome.tabs
+      .get(tabId)
+      .then((t) => {
+        if (t?.status === "complete") {
+          finish(resolve, true);
+        }
+      })
+      .catch(() => {
+        finish(reject, new Error("Tab bayangan tidak dapat diakses."));
+      });
+  });
+}
+
+async function executeScriptInTab(tabId, func, args = []) {
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      func,
+      args,
+    });
+    return res[0]?.result;
+  } catch {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func,
+      args,
+    });
+    return res[0]?.result;
+  }
+}
+
+async function runInShadowTab(sourceTabId, targetUrl, runnerFunc, runnerArgs = [], options = {}) {
+  const sourceTab = await assertValidTargetTab(sourceTabId, targetUrl);
+  const useActiveTab = Boolean(options.useActiveTab);
+
+  if (useActiveTab) {
+    if (targetUrl && sourceTab.url !== targetUrl) {
+      await chrome.tabs.update(sourceTabId, { url: targetUrl });
+      await waitForTabLoad(sourceTabId, 15000);
+    }
+    return executeScriptInTab(sourceTabId, runnerFunc, runnerArgs);
+  }
+
+  const tempTab = await chrome.tabs.create({
+    url: targetUrl || sourceTab.url,
+    active: false,
+    windowId: sourceTab.windowId,
+    index: typeof sourceTab.index === "number" ? sourceTab.index + 1 : undefined,
+  });
+
+  if (!tempTab?.id) {
+    throw new Error("Gagal membuka Tab Bayangan latar belakang.");
+  }
+
+  try {
+    await waitForTabLoad(tempTab.id, 15000);
+    return await executeScriptInTab(tempTab.id, runnerFunc, runnerArgs);
+  } finally {
+    await chrome.tabs.remove(tempTab.id).catch(() => {});
+  }
+}
+
 async function assertValidTargetTab(tabId, optionalUrlToCheck) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab?.id || !isInspectableHttpUrl(tab.url)) {
@@ -2311,6 +3069,84 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
       const out = res[0]?.result;
       if (!out) return { ok: false, error: "Gagal mengirim form absensi ke Tab e-Rapor." };
+      return { ok: true, data: out };
+    }
+
+    if (action === "SHADOW_SYNC_EXTRACT") {
+      const targetUrl = payload.targetUrl || undefined;
+      const sourceTab = await assertValidTargetTab(payload.tabId, targetUrl);
+      const finalTargetUrl = targetUrl || sourceTab.url;
+      const useActiveTab = Boolean(payload.useActiveTab);
+
+      if (useActiveTab) {
+        let out = await runInShadowTab(
+          payload.tabId,
+          finalTargetUrl,
+          shadowExtractPageScript,
+          [payload],
+          { useActiveTab: true }
+        );
+        if (
+          out?.ok &&
+          out.nextSubPageUrl &&
+          isSameOriginUrl(sourceTab.url, out.nextSubPageUrl) &&
+          (out.rows?.length || 0) === 0 &&
+          (out.excelLinks?.length || 0) === 0
+        ) {
+          out = await runInShadowTab(
+            payload.tabId,
+            out.nextSubPageUrl,
+            shadowExtractPageScript,
+            [{ ...payload, allowSubPageRedirect: false }],
+            { useActiveTab: true }
+          );
+        }
+        if (!out) return { ok: false, error: "Gagal membaca halaman target di Tab e-Rapor." };
+        return { ok: true, data: out };
+      }
+
+      const tempTab = await chrome.tabs.create({
+        url: finalTargetUrl,
+        active: false,
+        windowId: sourceTab.windowId,
+        index: typeof sourceTab.index === "number" ? sourceTab.index + 1 : undefined,
+      });
+      if (!tempTab?.id) {
+        return { ok: false, error: "Gagal membuka Tab Bayangan latar belakang." };
+      }
+      try {
+        await waitForTabLoad(tempTab.id, 15000);
+        let out = await executeScriptInTab(tempTab.id, shadowExtractPageScript, [payload]);
+        if (
+          out?.ok &&
+          out.nextSubPageUrl &&
+          isSameOriginUrl(sourceTab.url, out.nextSubPageUrl) &&
+          (out.rows?.length || 0) === 0 &&
+          (out.excelLinks?.length || 0) === 0
+        ) {
+          await chrome.tabs.update(tempTab.id, { url: out.nextSubPageUrl });
+          await waitForTabLoad(tempTab.id, 15000);
+          out = await executeScriptInTab(tempTab.id, shadowExtractPageScript, [
+            { ...payload, allowSubPageRedirect: false },
+          ]);
+        }
+        if (!out) return { ok: false, error: "Gagal mengekstrak data melalui Tab Bayangan." };
+        return { ok: true, data: out };
+      } finally {
+        await chrome.tabs.remove(tempTab.id).catch(() => {});
+      }
+    }
+
+    if (action === "SHADOW_SUBMIT_ATTENDANCE") {
+      await assertValidTargetTab(payload.tabId, payload.pageUrl);
+      const out = await runInShadowTab(
+        payload.tabId,
+        payload.pageUrl,
+        shadowSubmitAttendanceScript,
+        [{ rows: payload.rows || [], className: payload.className || "" }],
+        { useActiveTab: Boolean(payload.useActiveTab) }
+      );
+      if (!out) return { ok: false, error: "Gagal menyimpan absensi melalui Tab Bayangan." };
       return { ok: true, data: out };
     }
 

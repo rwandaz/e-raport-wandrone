@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.7";
+export const REQUIRED_EXTENSION_VERSION = "1.0.8";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -386,6 +386,51 @@ export function submitAttendanceForm(
   error?: string;
 }> {
   return sendBridgeRequest("SUBMIT_ATTENDANCE_FORM", { tabId, pageUrl, rows }, 25000);
+}
+
+export interface ShadowExtractResult {
+  ok: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+  pageUrl?: string;
+  pageTitle?: string;
+  classSelected?: boolean;
+  subjectSelected?: boolean;
+  headers: string[];
+  rows: string[][];
+  excelLinks: (EraporExcelLink & { contextText?: string })[];
+  forms: (EraporFormInfo & { contextText?: string })[];
+  activeSelectSummary?: { name: string; selectedText: string; selectedValue: string }[];
+}
+
+export function shadowSyncExtract(params: {
+  tabId: number;
+  targetUrl?: string;
+  preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
+  className?: string;
+  subjectName?: string;
+  subjectCode?: string;
+  dapodikCode?: string;
+  useActiveTab?: boolean;
+}): Promise<ShadowExtractResult> {
+  return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 38000);
+}
+
+export function shadowSubmitAttendance(params: {
+  tabId: number;
+  pageUrl: string;
+  rows: AttendanceSyncRowPayload[];
+  className?: string;
+  useActiveTab?: boolean;
+}): Promise<{
+  ok: boolean;
+  filledCount?: number;
+  submitted?: boolean;
+  needsActiveTabFill?: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+}> {
+  return sendBridgeRequest("SHADOW_SUBMIT_ATTENDANCE", params, 38000);
 }
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {

@@ -59,6 +59,8 @@ import {
   reloadReturningToPage,
   REQUIRED_EXTENSION_VERSION,
   scanEraporTabs,
+  shadowSubmitAttendance,
+  shadowSyncExtract,
   submitAttendanceForm,
   submitFormUpload,
   type EraporFormInfo,
@@ -109,6 +111,7 @@ import {
   resolveSubjectArtifactsFromSiteMap,
   type IncomingEraporStudent,
   type IndicatorTone,
+  type PreflightIndicatorKey,
   type PullStudentAnalysisRow,
   type PullStudentDecision,
   type PushAttendanceDiffRow,
@@ -157,12 +160,13 @@ function toneIcon(tone: IndicatorTone) {
   return <Wifi className="w-4 h-4 text-slate-400 shrink-0" />;
 }
 
-function preflightPurposeHint(key: "extension" | "tab" | "session" | "semester" | "class_subject"): string {
-  if (key === "extension") return "Fungsi: penghubung aman WanDrone ↔ Tab e-Rapor.";
-  if (key === "tab") return "Fungsi: deteksi tab localhost / Radmin VPN & ping.";
-  if (key === "session") return "Fungsi: memastikan akun Guru aktif & tidak expired.";
-  if (key === "semester") return "Fungsi: cegah salah kirim nilai beda semester.";
-  return "Fungsi: cek kelas aktif & kode mapel Dapodik.";
+function preflightPurposeHint(key: PreflightIndicatorKey): string {
+  if (key === "extension") return "Fungsi: penghubung aman WanDrone ↔ Tab e-Rapor (termasuk Tab Bayangan).";
+  if (key === "tab") return "Fungsi: memastikan tab sebelah benar-benar e-Rapor SD Dapodik.";
+  if (key === "session") return "Fungsi: memastikan akun Guru/Wali Kelas sedang login aktif.";
+  if (key === "school_match") return "Fungsi: cegah salah tarik/kirim data antar sekolah berbeda.";
+  if (key === "semester") return "Fungsi: cegah salah kirim nilai ke semester/tahun ajaran lain.";
+  return "Fungsi: pastikan kelas aktif & kode mapel Dapodik terisi.";
 }
 
 function pushCategoryRank(cat: PushRowCategory): number {
@@ -485,6 +489,22 @@ export function EraporLiveSyncPage({
   const [overwritePendingCount, setOverwritePendingCount] = useState(0);
   const [busyAction, setBusyAction] = useState(false);
   const [progressText, setProgressText] = useState<string | null>(null);
+  const [useShadowTab, setUseShadowTab] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("wandrone_live_sync_shadow_tab");
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleShadowTabMode = (enabled: boolean) => {
+    setUseShadowTab(enabled);
+    try {
+      localStorage.setItem("wandrone_live_sync_shadow_tab", enabled ? "1" : "0");
+    } catch {
+      // ignore storage error
+    }
+  };
   const [subjectTpStatuses, setSubjectTpStatuses] = useState<Record<string, SubjectSyncState>>({});
   const [subjectNilaiStatuses, setSubjectNilaiStatuses] = useState<Record<string, SubjectSyncState>>({});
 
@@ -1125,6 +1145,82 @@ export function EraporLiveSyncPage({
       }
     }
 
+    // 2B. Jalankan Tab Bayangan (active: false) jika fetch statis kosong — mengeksekusi JS/AJAX/dropdown e-Rapor tanpa mengganggu Tab utama!
+    const tpRouteUrl = siteMap?.routeUrls.tp || tab.detectedRoutes.tp?.url;
+    if (tpRouteUrl) {
+      try {
+        setProgressText(
+          `Membuka halaman TP ${targetSubj.name} di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+        );
+        const shadowRes = await shadowSyncExtract({
+          tabId: tab.tabId,
+          targetUrl: tpRouteUrl,
+          preferredKind: "tp",
+          className: activeClass?.name || "",
+          subjectName: targetSubj.name,
+          subjectCode: targetSubj.code || "",
+          dapodikCode: inferDapodikSubjectCode(targetSubj) || "",
+          useActiveTab: !useShadowTab,
+        });
+        if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+        if (shadowRes.ok) {
+          if (!tpUploadForm && shadowRes.forms.length > 0) {
+            tpUploadForm = shadowRes.forms[0];
+          }
+          const shadowExcel =
+            shadowRes.excelLinks.find((l) =>
+              checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${stripOrigin(l.href || l.absUrl)}`, targetSubj).ok
+            ) || (shadowRes.subjectSelected ? shadowRes.excelLinks[0] : undefined);
+
+          if (shadowExcel?.absUrl) {
+            const fetched = await fetchTabResource(tab.tabId, shadowExcel.absUrl, "base64");
+            if (fetched.sessionExpired) throw new Error(fetched.error);
+            if (fetched.ok && fetched.base64) {
+              fetchedTemplateBuffer = base64ToArrayBuffer(fetched.base64);
+              try {
+                const parsedExcelTps = await parseTpsFromEraporExcel(fetchedTemplateBuffer, defaultSem);
+                if (parsedExcelTps.length > 0) {
+                  return {
+                    tps: parsedExcelTps.map((r) => ({
+                      text: r.description,
+                      semester: r.semester,
+                    })),
+                    uploadForm: tpUploadForm,
+                    templateBuffer: fetchedTemplateBuffer,
+                  };
+                }
+              } catch {
+                // fallback to HTML table extracted by shadow tab
+              }
+            }
+          }
+
+          if (shadowRes.rows.length > 0) {
+            const hasMapelCol = shadowRes.headers.some((h) => /mapel|mata\s*pelajaran/i.test(h));
+            const selectCtx = (shadowRes.activeSelectSummary || [])
+              .map((s) => s.selectedText)
+              .join(" ");
+            const ctxOk =
+              hasMapelCol ||
+              shadowRes.subjectSelected ||
+              checkTpSubjectContextMatch(`${shadowRes.pageTitle || ""} ${selectCtx}`, targetSubj).ok;
+            if (ctxOk) {
+              const parsed = parseTpsFromHtmlTable(shadowRes.headers, shadowRes.rows, targetSubj);
+              if (parsed.length > 0) {
+                return {
+                  tps: parsed,
+                  uploadForm: tpUploadForm,
+                  templateBuffer: fetchedTemplateBuffer,
+                };
+              }
+            }
+          }
+        }
+      } catch (e) {
+        if (e instanceof Error && /sesi login/i.test(e.message)) throw e;
+      }
+    }
+
     // 3. Fallback terakhir: active tab table HANYA jika halaman aktif memang halaman TP & cocok mapelnya
     if (/\btp\b|f_tp|tujuan/i.test(`${tab.pathname} ${tab.title}`)) {
       const tbl = await readActiveTable(tab.tabId, "tp");
@@ -1248,6 +1344,36 @@ export function EraporLiveSyncPage({
           }
         }
 
+        if (incoming.length === 0 && (siteMap?.routeUrls.siswa || freshTab.detectedRoutes.siswa?.url)) {
+          const siswaUrl = siteMap?.routeUrls.siswa || freshTab.detectedRoutes.siswa?.url;
+          setProgressText(
+            `Membaca daftar siswa melalui ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: siswaUrl,
+            preferredKind: "siswa",
+            className: activeClass?.name || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok && shadowRes.rows.length > 0) {
+            incoming = parseStudentsFromHtmlTable(shadowRes.headers, shadowRes.rows);
+          }
+          if (incoming.length === 0 && shadowRes.ok && shadowRes.excelLinks.length > 0) {
+            const exLink = shadowRes.excelLinks[0].absUrl;
+            const fetched = await fetchTabResource(freshTab.tabId, exLink, "base64");
+            if (fetched.sessionExpired) throw new Error(fetched.error);
+            if (fetched.ok && fetched.base64) {
+              try {
+                incoming = await parseStudentsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
+              } catch {
+                incoming = [];
+              }
+            }
+          }
+        }
+
         if (incoming.length === 0 && freshTab.primaryTableRows > 0) {
           const tbl = await readActiveTable(freshTab.tabId, "siswa");
           if (tbl.rows.length > 0) {
@@ -1320,7 +1446,7 @@ export function EraporLiveSyncPage({
           kind: "nilai",
           activeClass,
         });
-        const targetUrl =
+        let targetUrl =
           pullCustomTemplateUrl.trim() ||
           bgNilai.templateUrl ||
           freshTab.excelLinks.find(
@@ -1330,6 +1456,35 @@ export function EraporLiveSyncPage({
               !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
               checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetPullSubj).ok
           )?.absUrl;
+        if (!targetUrl && (siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url)) {
+          const nilaiRoute = siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url;
+          setProgressText(
+            `Mencari template nilai ${targetPullSubj.name} di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: nilaiRoute,
+            preferredKind: "nilai",
+            className: activeClass.name,
+            subjectName: targetPullSubj.name,
+            subjectCode: targetPullSubj.code || "",
+            dapodikCode: inferDapodikSubjectCode(targetPullSubj) || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok && shadowRes.excelLinks.length > 0) {
+            const matchedEx =
+              shadowRes.excelLinks.find(
+                (l) =>
+                  !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
+                  checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${l.href}`, targetPullSubj).ok
+              ) ||
+              (shadowRes.subjectSelected
+                ? shadowRes.excelLinks.find((l) => !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`))
+                : undefined);
+            if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+          }
+        }
         if (!targetUrl) {
           throw new Error(
             "Link template f_nilai_*.xlsx untuk mapel ini belum ditemukan. Buka halaman Import Nilai mapel terkait di Tab e-Rapor atau isi link manual di pengaturan Ambil Data."
@@ -1376,7 +1531,7 @@ export function EraporLiveSyncPage({
           kind: "ekskul",
           activeClass,
         });
-        const targetUrl =
+        let targetUrl =
           pullCustomTemplateUrl.trim() ||
           bgEks.templateUrl ||
           freshTab.excelLinks.find(
@@ -1384,6 +1539,26 @@ export function EraporLiveSyncPage({
               /f_nilai_ekskul|ekskul/i.test(`${l.text} ${l.href}`) &&
               /f_nilai|\.xlsx|download|export|format/i.test(`${l.text} ${l.href}`)
           )?.absUrl;
+        if (!targetUrl && (siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url)) {
+          const eksRoute = siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url;
+          setProgressText(
+            `Mencari template ekstrakurikuler di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: eksRoute,
+            preferredKind: "ekskul",
+            className: activeClass?.name || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok && shadowRes.excelLinks.length > 0) {
+            const matchedEx =
+              shadowRes.excelLinks.find((l) => /f_nilai_ekskul|ekskul/i.test(`${l.contextText || ""} ${l.text} ${l.href}`)) ||
+              shadowRes.excelLinks[0];
+            if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+          }
+        }
         if (!targetUrl) {
           throw new Error(
             "Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor."
@@ -1410,6 +1585,27 @@ export function EraporLiveSyncPage({
       } else {
         let headers = siteMap?.pages.absensi?.tableHeaders || [];
         let rows = siteMap?.pages.absensi?.tableRows || [];
+        if (
+          (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) &&
+          (siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url)
+        ) {
+          const absRoute = siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url;
+          setProgressText(
+            `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: absRoute,
+            preferredKind: "absensi",
+            className: activeClass?.name || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok && shadowRes.rows.length > 0 && isValidAttendanceTableHeaders(shadowRes.headers)) {
+            headers = shadowRes.headers;
+            rows = shadowRes.rows;
+          }
+        }
         if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
           const tbl = await readActiveTable(freshTab.tabId, "absensi");
           headers = tbl.headers;
@@ -2414,9 +2610,8 @@ export function EraporLiveSyncPage({
           kind: "nilai",
           activeClass,
         });
-        setResolvedUploadForm(bgNilai.uploadForm);
-
-        const targetUrl =
+        let resolvedForm = bgNilai.uploadForm;
+        let targetUrl =
           customTemplateUrl.trim() ||
           bgNilai.templateUrl ||
           freshTab.excelLinks.find(
@@ -2426,6 +2621,42 @@ export function EraporLiveSyncPage({
               !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
               checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetSubj).ok
           )?.absUrl;
+
+        if ((!targetUrl || !resolvedForm) && (siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url)) {
+          const nilaiRoute = siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url;
+          setProgressText(
+            `Menyiapkan template & form nilai ${targetSubj.name} via ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: nilaiRoute,
+            preferredKind: "nilai",
+            className: activeClass.name,
+            subjectName: targetSubj.name,
+            subjectCode: targetSubj.code || "",
+            dapodikCode: inferDapodikSubjectCode(targetSubj) || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok) {
+            if (!resolvedForm && shadowRes.forms.length > 0) {
+              resolvedForm = shadowRes.forms[0];
+            }
+            if (!targetUrl && shadowRes.excelLinks.length > 0) {
+              const matchedEx =
+                shadowRes.excelLinks.find(
+                  (l) =>
+                    !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
+                    checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${l.href}`, targetSubj).ok
+                ) ||
+                (shadowRes.subjectSelected
+                  ? shadowRes.excelLinks.find((l) => !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`))
+                  : undefined);
+              if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+            }
+          }
+        }
+        setResolvedUploadForm(resolvedForm);
 
         if (!targetUrl) {
           throw new Error(
@@ -2526,9 +2757,8 @@ export function EraporLiveSyncPage({
           kind: "ekskul",
           activeClass,
         });
-        setResolvedUploadForm(bgEks.uploadForm);
-
-        const targetUrl =
+        let resolvedEksForm = bgEks.uploadForm;
+        let targetUrl =
           customTemplateUrl.trim() ||
           bgEks.templateUrl ||
           freshTab.excelLinks.find(
@@ -2536,6 +2766,33 @@ export function EraporLiveSyncPage({
               /f_nilai_ekskul|ekskul/i.test(`${l.text} ${l.href}`) &&
               /f_nilai|\.xlsx|download|export|format/i.test(`${l.text} ${l.href}`)
           )?.absUrl;
+        if ((!targetUrl || !resolvedEksForm) && (siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url)) {
+          const eksRoute = siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url;
+          setProgressText(
+            `Menyiapkan template & form ekstrakurikuler via ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: eksRoute,
+            preferredKind: "ekskul",
+            className: activeClass?.name || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok) {
+            if (!resolvedEksForm && shadowRes.forms.length > 0) {
+              resolvedEksForm = shadowRes.forms[0];
+            }
+            if (!targetUrl && shadowRes.excelLinks.length > 0) {
+              const matchedEx =
+                shadowRes.excelLinks.find((l) =>
+                  /f_nilai_ekskul|ekskul/i.test(`${l.contextText || ""} ${l.text} ${l.href}`)
+                ) || shadowRes.excelLinks[0];
+              if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+            }
+          }
+        }
+        setResolvedUploadForm(resolvedEksForm);
         if (!targetUrl) {
           throw new Error(
             "Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan di Tab e-Rapor. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor terlebih dahulu."
@@ -2564,6 +2821,27 @@ export function EraporLiveSyncPage({
         // Absensi & Catatan Wali Kelas
         let headers = siteMap?.pages.absensi?.tableHeaders || [];
         let rows = siteMap?.pages.absensi?.tableRows || [];
+        if (
+          (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) &&
+          (siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url)
+        ) {
+          const absRoute = siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url;
+          setProgressText(
+            `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          );
+          const shadowRes = await shadowSyncExtract({
+            tabId: freshTab.tabId,
+            targetUrl: absRoute,
+            preferredKind: "absensi",
+            className: activeClass?.name || "",
+            useActiveTab: !useShadowTab,
+          });
+          if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+          if (shadowRes.ok && shadowRes.rows.length > 0 && isValidAttendanceTableHeaders(shadowRes.headers)) {
+            headers = shadowRes.headers;
+            rows = shadowRes.rows;
+          }
+        }
         if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
           const tbl = await readActiveTable(freshTab.tabId, "absensi");
           headers = tbl.headers;
@@ -3228,7 +3506,10 @@ export function EraporLiveSyncPage({
           promotion: r.wandronePromotion,
         }));
 
-        const absUrl = siteMap?.routeUrls.absensi || siteMap?.pages.absensi?.url;
+        const absUrl =
+          siteMap?.routeUrls.absensi ||
+          siteMap?.pages.absensi?.url ||
+          freshTab.detectedRoutes.absensi?.url;
         let doneCount = 0;
 
         if (absUrl) {
@@ -3237,9 +3518,26 @@ export function EraporLiveSyncPage({
           if (submitRes.ok) {
             doneCount = submitRes.filledCount || payload.length;
           } else if (submitRes.needsActiveTabFill) {
-            const fillRes = await fillAttendancePage(freshTab.tabId, payload);
-            if (!fillRes.ok) throw new Error(fillRes.error);
-            doneCount = fillRes.filledCount;
+            setProgressText(
+              `Mengisi & menyimpan absensi melalui ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+            );
+            const shadowSub = await shadowSubmitAttendance({
+              tabId: freshTab.tabId,
+              pageUrl: absUrl,
+              rows: payload,
+              className: activeClass.name,
+              useActiveTab: !useShadowTab,
+            });
+            if (shadowSub.sessionExpired) throw new Error(shadowSub.error);
+            if (shadowSub.ok) {
+              doneCount = shadowSub.filledCount || payload.length;
+            } else {
+              const fillRes = await fillAttendancePage(freshTab.tabId, payload);
+              if (!fillRes.ok) {
+                throw new Error(shadowSub.error || fillRes.error);
+              }
+              doneCount = fillRes.filledCount;
+            }
           } else {
             throw new Error(submitRes.error || "Gagal mengirim absensi ke Tab e-Rapor.");
           }
@@ -4025,80 +4323,121 @@ export function EraporLiveSyncPage({
           onClearAll={handleClearHistory}
         />
       ) : !extStatus.installed ? (
-        /* LANGKAH 1 KHUSUS JIKA EKSTENSI BELUM TERPASANG (FOKUS, TIDAK MEMBINGUNGKAN) */
-        <div className="rounded-xl bg-white border-2 border-[#0F766E] p-5 sm:p-6 space-y-4">
-          <div className="space-y-1">
-            <span className="inline-flex rounded-full bg-[#CCFBF1] text-[#0F766E] px-2.5 py-0.5 text-[11px] font-bold">
-              Langkah 1 dari 4 · Pasang Penghubung 1 Kali Saja
-            </span>
-            <h3 className="font-display font-bold text-base sm:text-lg text-wan-ink">
-              Pasang Ekstensi Browser Terlebih Dahulu
-            </h3>
-            <p className="text-xs text-wan-slate leading-relaxed max-w-2xl">
-              Agar browser mengizinkan WanDrone berbicara langsung dengan Tab e-Rapor Dapodik
-              (<code>localhost</code> maupun <strong>Radmin VPN</strong>), cukup pasang ekstensi
-              kecil ini 1 kali saja. Ikuti 3 tombol berurutan di bawah:
+        /* LANGKAH 1 KHUSUS JIKA EKSTENSI BELUM TERPASANG + SYARAT WAJIB */
+        <div className="space-y-4">
+          <div className="rounded-xl bg-white border border-rose-300 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-rose-600 shrink-0" />
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  Syarat Wajib Menggunakan Sinkronisasi Live ({preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Terpenuhi)
+                </h3>
+              </div>
+              <span className="rounded-full bg-rose-100 border border-rose-300 px-2.5 py-0.5 text-[11px] font-bold text-rose-900">
+                Belum Memenuhi Syarat · Fitur Dikunci
+              </span>
+            </div>
+            <p className="text-xs text-wan-slate">
+              Semua <strong>{preflight.indicators.length} syarat wajib</strong> di bawah harus terpenuhi sebelum menarik atau mengirim data. Jika 1 syarat saja gagal, tombol sinkronisasi otomatis dikunci demi keamanan data.
             </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+              {preflight.indicators.map((ind, idx) => (
+                <div
+                  key={ind.key}
+                  className={`rounded-lg border p-2.5 space-y-1 ${toneBadgeClass(ind.tone)}`}
+                >
+                  <div className="flex items-center justify-between gap-1.5 text-xs font-bold">
+                    <span className="flex items-center gap-1.5 truncate">
+                      {toneIcon(ind.tone)}
+                      <span className="truncate">{idx + 1}. {ind.label}</span>
+                    </span>
+                    <span className="text-[10px] uppercase shrink-0">
+                      {ind.passed ? "Lulus" : "Wajib"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug">{ind.detail}</p>
+                  {!ind.passed && ind.fixHint && (
+                    <p className="text-[10px] opacity-90 border-t border-current/15 pt-1">
+                      <strong>Solusi:</strong> {ind.fixHint}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <a
-              href={EXTENSION_DOWNLOAD_URL}
-              download="wandrone-erapor-bridge.zip"
-              className="flex flex-col justify-between rounded-xl bg-[#0F766E] hover:bg-[#0D625B] text-white p-4 transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold opacity-80">TOMBOL 1</span>
-                <Download className="w-5 h-5" />
-              </div>
-              <div className="mt-3">
-                <div className="font-bold text-sm">Download Ekstensi (.zip)</div>
-                <div className="text-[11px] opacity-90 mt-0.5">Unduh &amp; ekstrak ke folder</div>
-              </div>
-            </a>
+          <div className="rounded-xl bg-white border-2 border-[#0F766E] p-5 sm:p-6 space-y-4">
+            <div className="space-y-1">
+              <span className="inline-flex rounded-full bg-[#CCFBF1] text-[#0F766E] px-2.5 py-0.5 text-[11px] font-bold">
+                Syarat 1 · Pasang Ekstensi Bridge v{REQUIRED_EXTENSION_VERSION} (1 Kali Saja)
+              </span>
+              <h3 className="font-display font-bold text-base sm:text-lg text-wan-ink">
+                Pasang Ekstensi Browser Terlebih Dahulu
+              </h3>
+              <p className="text-xs text-wan-slate leading-relaxed max-w-2xl">
+                Agar WanDrone bisa membaca &amp; mengirim data lewat <strong>Tab Bayangan</strong> tanpa bolak-balik pindah tab di e-Rapor Dapodik (<code>localhost</code> maupun <strong>Radmin VPN</strong>), cukup pasang ekstensi ini 1 kali saja:
+              </p>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setSetupModalOpen(true)}
-              className="flex flex-col justify-between text-left rounded-xl border border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink p-4 transition-colors"
-            >
-              <div className="flex items-center justify-between w-full">
-                <span className="text-[11px] font-bold text-[#0F766E]">TOMBOL 2</span>
-                <Puzzle className="w-5 h-5 text-[#0F766E]" />
-              </div>
-              <div className="mt-3">
-                <div className="font-bold text-sm">Lihat Panduan Pasang</div>
-                <div className="text-[11px] text-wan-slate mt-0.5">
-                  Salin <code>chrome://extensions</code> &amp; Load unpacked
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <a
+                href={EXTENSION_DOWNLOAD_URL}
+                download="wandrone-erapor-bridge.zip"
+                className="flex flex-col justify-between rounded-xl bg-[#0F766E] hover:bg-[#0D625B] text-white p-4 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold opacity-80">TOMBOL 1</span>
+                  <Download className="w-5 h-5" />
                 </div>
-              </div>
-            </button>
+                <div className="mt-3">
+                  <div className="font-bold text-sm">Download Ekstensi (.zip)</div>
+                  <div className="text-[11px] opacity-90 mt-0.5">Unduh &amp; ekstrak ke folder</div>
+                </div>
+              </a>
 
-            <button
-              type="button"
-              onClick={() => reloadReturningToPage("erapor_live_sync")}
-              className="flex flex-col justify-between text-left rounded-xl bg-[#0A0E16] hover:bg-[#1E293B] text-[#E8EEF4] p-4 transition-colors"
-            >
-              <div className="flex items-center justify-between w-full">
-                <span className="text-[11px] font-bold text-[#2DD4BF]">TOMBOL 3</span>
-                <RotateCw className="w-5 h-5 text-[#2DD4BF]" />
-              </div>
-              <div className="mt-3">
-                <div className="font-bold text-sm">Refresh Halaman Ini</div>
-                <div className="text-[11px] text-[#9FB0C4] mt-0.5">
-                  Klik setelah selesai pasang ekstensi
+              <button
+                type="button"
+                onClick={() => setSetupModalOpen(true)}
+                className="flex flex-col justify-between text-left rounded-xl border border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink p-4 transition-colors"
+              >
+                <div className="flex items-center justify-between w-full">
+                  <span className="text-[11px] font-bold text-[#0F766E]">TOMBOL 2</span>
+                  <Puzzle className="w-5 h-5 text-[#0F766E]" />
                 </div>
-              </div>
-            </button>
+                <div className="mt-3">
+                  <div className="font-bold text-sm">Lihat Panduan Pasang</div>
+                  <div className="text-[11px] text-wan-slate mt-0.5">
+                    Salin <code>chrome://extensions</code> &amp; Load unpacked
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => reloadReturningToPage("erapor_live_sync")}
+                className="flex flex-col justify-between text-left rounded-xl bg-[#0A0E16] hover:bg-[#1E293B] text-[#E8EEF4] p-4 transition-colors"
+              >
+                <div className="flex items-center justify-between w-full">
+                  <span className="text-[11px] font-bold text-[#2DD4BF]">TOMBOL 3</span>
+                  <RotateCw className="w-5 h-5 text-[#2DD4BF]" />
+                </div>
+                <div className="mt-3">
+                  <div className="font-bold text-sm">Refresh Halaman Ini</div>
+                  <div className="text-[11px] text-[#9FB0C4] mt-0.5">
+                    Klik setelah selesai pasang ekstensi
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
         </div>
       ) : (
         /* WIZARD TERPANDU LANGKAH 1 -> 2 -> 3 -> 4 */
         <div className="space-y-4">
-          {/* LANGKAH 1: KONEKSI & INDIKATOR KESIAPAN (PENUH DI MODE TERPANDU, RINGKAS 1 BARIS DI MODE RINGKAS) */}
-          <div className={`rounded-xl bg-white border border-[#D6DCE5] ${expertMode ? "px-4 py-3 space-y-2.5" : "p-4 space-y-3"}`}>
+          {/* LANGKAH 1: SYARAT WAJIB & KONEKSI TAB SEBELAH */}
+          <div className={`rounded-xl bg-white border ${preflight.canOperate ? "border-[#D6DCE5]" : "border-rose-300"} ${expertMode && preflight.canOperate ? "px-4 py-3 space-y-2.5" : "p-4 space-y-3"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {!expertMode && (
                   <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
                     1
@@ -4106,15 +4445,23 @@ export function EraporLiveSyncPage({
                 )}
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {expertMode
-                    ? "Koneksi & Tab e-Rapor"
-                    : "Langkah 1 · Cek Koneksi & Kesiapan Tab Sebelah"}
+                    ? "Syarat Wajib & Koneksi e-Rapor"
+                    : "Langkah 1 · Syarat Wajib & Koneksi Tab e-Rapor"}
                 </h3>
-                {preflight.canOperate && (
+                {preflight.canOperate ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-bold">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Semua Siap!
+                    {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat Terpenuhi
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-0.5 text-[11px] font-bold">
+                    <Lock className="w-3.5 h-3.5" />
+                    {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat · Dikunci
                   </span>
                 )}
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E]/30 px-2 py-0.5 text-[10px] font-bold">
+                  {useShadowTab ? "Mode: Tab Bayangan (Otomatis)" : "Mode: Tab e-Rapor Utama"}
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -4172,7 +4519,7 @@ export function EraporLiveSyncPage({
               </div>
             </div>
 
-            {expertMode ? (
+            {expertMode && preflight.canOperate ? (
               <div className="flex flex-wrap items-center gap-2">
                 {preflight.indicators.map((ind) => (
                   <span
@@ -4187,29 +4534,40 @@ export function EraporLiveSyncPage({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
-                  {preflight.indicators.map((ind) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  {preflight.indicators.map((ind, idx) => (
                     <div
                       key={ind.key}
                       className={`rounded-lg border p-3 space-y-1 ${toneBadgeClass(ind.tone)}`}
                     >
-                      <div className="flex items-center gap-1.5 font-bold text-xs">
-                        {toneIcon(ind.tone)}
-                        <span className="truncate">{ind.label}</span>
+                      <div className="flex items-center justify-between gap-1.5 font-bold text-xs">
+                        <span className="flex items-center gap-1.5 truncate">
+                          {toneIcon(ind.tone)}
+                          <span className="truncate">{idx + 1}. {ind.label}</span>
+                        </span>
+                        <span className="text-[10px] uppercase shrink-0">
+                          {ind.passed ? "Lulus" : "Wajib"}
+                        </span>
                       </div>
                       <p className="text-[11px] leading-relaxed font-medium">{ind.detail}</p>
-                      <p className="text-[10px] opacity-80 leading-snug border-t border-current/15 pt-1">
-                        {preflightPurposeHint(ind.key)}
+                      <p className="text-[10px] opacity-85 leading-snug border-t border-current/15 pt-1">
+                        {!ind.passed && ind.fixHint ? (
+                          <>
+                            <strong>Solusi:</strong> {ind.fixHint}
+                          </>
+                        ) : (
+                          preflightPurposeHint(ind.key)
+                        )}
                       </p>
                     </div>
                   ))}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-1.5">
-                  <span className="font-bold text-wan-ink">Arti Warna Indikator:</span>
-                  <span>🟢 <strong>Siap</strong> (normal)</span>
-                  <span>🟡 <strong>Perlu Cek Manual</strong> (periksa ulang)</span>
-                  <span>🔴 <strong>Diblokir</strong> (wajib dibenahi dulu)</span>
+                  <span className="font-bold text-wan-ink">Aturan Keamanan:</span>
+                  <span>🟢 <strong>Lulus</strong> (syarat terpenuhi)</span>
+                  <span>🟡 <strong>Cek Manual</strong> (pastikan sesuai)</span>
+                  <span>🔴 <strong>Wajib Diperbaiki</strong> (tombol sinkronisasi dikunci sampai semua syarat lulus)</span>
                 </div>
               </>
             )}
@@ -4536,6 +4894,18 @@ export function EraporLiveSyncPage({
 
                   {showSyncOptions && (
                     <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 text-xs flex flex-wrap items-center gap-3">
+                      <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
+                        <span>Mode navigasi e-Rapor:</span>
+                        <select
+                          value={useShadowTab ? "shadow" : "active"}
+                          disabled={controlsLocked}
+                          onChange={(e) => handleToggleShadowTabMode(e.target.value === "shadow")}
+                          className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                        >
+                          <option value="shadow">Tab Bayangan di latar belakang (disarankan)</option>
+                          <option value="active">Buka langsung di Tab e-Rapor utama</option>
+                        </select>
+                      </label>
                       {pullKind === "siswa" && (
                         <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
                           <span>Mode simpan siswa:</span>
@@ -4898,6 +5268,18 @@ export function EraporLiveSyncPage({
                           </select>
                         </label>
                       )}
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
+                        <span>Mode navigasi e-Rapor:</span>
+                        <select
+                          value={useShadowTab ? "shadow" : "active"}
+                          disabled={controlsLocked}
+                          onChange={(e) => handleToggleShadowTabMode(e.target.value === "shadow")}
+                          className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                        >
+                          <option value="shadow">Tab Bayangan di latar belakang (disarankan)</option>
+                          <option value="active">Buka langsung di Tab e-Rapor utama</option>
+                        </select>
+                      </label>
                     </div>
                   )}
 

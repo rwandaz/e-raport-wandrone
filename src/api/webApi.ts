@@ -10,6 +10,7 @@ import type {
   EducationLevel,
   ExcelImportResult,
   Extracurricular,
+  FeatureKey,
   GeneratedTpPreview,
   GradeLevel,
   P5AssessmentRow,
@@ -43,6 +44,7 @@ import {
   subjectMatchesStudentReligion,
 } from "../utils/eraporSdBridge";
 import { setSyncHistoryScope } from "../utils/eraporSyncHistory";
+import { normalizeEnabledFeatures } from "../utils/featureFlags";
 import {
   checkTemplateSubjectMatch,
   mapEraporTpFlagsToWandroneIds,
@@ -647,7 +649,7 @@ export const webApi = {
 
       const { data: profile, error: profErr } = await sb
         .from("users")
-        .select("id, email, username, phone, full_name, nip, role, is_active")
+        .select("id, email, username, phone, full_name, nip, role, is_active, enabled_features")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -687,6 +689,7 @@ export const webApi = {
         school_id: school.id,
         school_name: school.name,
         education_level_code: school.education_level_code,
+        enabled_features: normalizeEnabledFeatures(profile.enabled_features),
       };
       setSyncHistoryScope(sessionObj.school_id, sessionObj.user_id);
       cachedSession = { value: sessionObj, expiresAt: Date.now() + 15000 };
@@ -735,8 +738,25 @@ export const webApi = {
     is_active?: boolean;
     role?: "user" | "super_admin";
     new_password?: string;
+    enabled_features?: Record<string, boolean>;
   }): Promise<void> {
     await invokeAdminUsers({ action: "update", ...input });
+    if (input.enabled_features !== undefined) {
+      invalidateSessionCache();
+    }
+  },
+
+  async adminBulkToggleFeature(input: {
+    feature_key: FeatureKey;
+    enabled: boolean;
+    target_role: "all" | "super_admin" | "user";
+  }): Promise<{ updated_count: number }> {
+    const res = await invokeAdminUsers<{ ok: boolean; updated_count?: number }>({
+      action: "bulk_feature",
+      ...input,
+    });
+    invalidateSessionCache();
+    return { updated_count: Number(res.updated_count ?? 0) };
   },
 
   async adminDeleteUser(userId: string): Promise<void> {

@@ -33,6 +33,7 @@ import {
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
 import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
+import { hasFeatureAccess } from "../utils/featureFlags";
 import { HelpGuideModal } from "./HelpGuideModal";
 
 interface LayoutProps {
@@ -139,7 +140,7 @@ const TEACHER_MENU_GROUPS: {
       },
       {
         id: "erapor_export",
-        label: "Ekspor Manual Excel",
+        label: "Ekspor Excel",
         icon: FileUp,
       },
     ],
@@ -161,7 +162,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
   erapor_live_sync: "Sinkronisasi Live e-Rapor SD Dapodik (2-Tab)",
-  erapor_export: "e-Rapor SD Dapodik (Ekspor Manual Excel)",
+  erapor_export: "e-Rapor SD Dapodik (Ekspor Excel)",
   admin_users: "Manajemen Akun Pengguna Web",
 };
 
@@ -185,9 +186,10 @@ export function Layout({
 
   const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
   const levelCode = session.education_level_code || "SD";
+  const canUseLiveSync = hasFeatureAccess(session, "erapor_live_sync");
 
   useEffect(() => {
-    if (isAdminPanel) return;
+    if (isAdminPanel || !canUseLiveSync) return;
     let active = true;
     const checkExt = () => {
       pingExtension(900).then((st) => {
@@ -204,7 +206,7 @@ export function Layout({
       unsub();
       window.removeEventListener("focus", checkExt);
     };
-  }, [isAdminPanel]);
+  }, [isAdminPanel, canUseLiveSync]);
 
   function handleSelectPage(page: PageId) {
     onNavigate(page);
@@ -258,7 +260,12 @@ export function Layout({
             </button>
           </div>
         ) : (
-          TEACHER_MENU_GROUPS.map((grp) => (
+          TEACHER_MENU_GROUPS.map((grp) => {
+            const visibleItems = grp.items.filter(
+              (item) => item.id !== "erapor_live_sync" || canUseLiveSync
+            );
+            if (visibleItems.length === 0) return null;
+            return (
             <div
               key={grp.group}
               className={grp.special ? "pt-3 border-t border-[#232B38]" : undefined}
@@ -269,7 +276,7 @@ export function Layout({
                 {grp.group}
               </div>
               <div className="space-y-0.5">
-                {grp.items.map((item) => {
+                {visibleItems.map((item) => {
                   const Icon = item.icon;
                   const active = activePage === item.id;
                   const isLiveSyncItem = item.id === "erapor_live_sync";
@@ -322,7 +329,8 @@ export function Layout({
                 })}
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </nav>
 

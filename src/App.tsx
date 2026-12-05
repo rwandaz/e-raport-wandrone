@@ -4,6 +4,7 @@ import { api } from "./api/webApi";
 import { AlertBanner } from "./components/AlertBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
+import { hasFeatureAccess } from "./utils/featureFlags";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
@@ -88,7 +89,11 @@ export function App() {
           const saved = sessionStorage.getItem(ADMIN_MODE_STORAGE_KEY);
           if (saved === "teacher" || saved === "admin") {
             setAdminMode(saved);
-            if (saved === "teacher" && returnPage === "erapor_live_sync") {
+            if (
+              saved === "teacher" &&
+              returnPage === "erapor_live_sync" &&
+              hasFeatureAccess(s, "erapor_live_sync")
+            ) {
               setActivePage("erapor_live_sync");
             } else {
               setActivePage(saved === "admin" ? "admin_users" : "dashboard");
@@ -98,7 +103,7 @@ export function App() {
           }
         } else if (s) {
           setAdminMode("teacher");
-          if (returnPage === "erapor_live_sync") {
+          if (returnPage === "erapor_live_sync" && hasFeatureAccess(s, "erapor_live_sync")) {
             setActivePage("erapor_live_sync");
           }
         }
@@ -125,14 +130,40 @@ export function App() {
     }
   }
 
+  const refreshSession = useCallback(async () => {
+    try {
+      const latest = await api.getCurrentSession(true);
+      if (latest) {
+        setSession(latest);
+        if (
+          activePage === "erapor_live_sync" &&
+          !hasFeatureAccess(latest, "erapor_live_sync")
+        ) {
+          setActivePage("dashboard");
+        }
+      }
+    } catch {
+      // Abaikan jika gagal memuat ulang sementara
+    }
+  }, [activePage]);
+
   function handleSelectAdminMode(mode: "teacher" | "admin") {
     setHasUnsavedChanges(false);
     setAdminMode(mode);
     sessionStorage.setItem(ADMIN_MODE_STORAGE_KEY, mode);
     setActivePage(mode === "admin" ? "admin_users" : "dashboard");
+    if (mode === "teacher") {
+      void refreshSession();
+    }
   }
 
   function requestNavigate(nextPage: PageId) {
+    if (
+      nextPage === "erapor_live_sync" &&
+      !hasFeatureAccess(session, "erapor_live_sync")
+    ) {
+      return;
+    }
     if (nextPage === activePage) return;
     if (hasUnsavedChanges) {
       setPendingNavAction({ type: "page", page: nextPage });
@@ -328,7 +359,7 @@ export function App() {
           </div>
         )}
         {currentMode === "admin" && session.role === "super_admin" ? (
-          <AdminUsersPage session={session} />
+          <AdminUsersPage session={session} onSessionRefresh={refreshSession} />
         ) : (
           <>
             {activePage === "dashboard" && (
@@ -381,15 +412,16 @@ export function App() {
                 onNavigate={requestNavigate}
               />
             )}
-            {activePage === "erapor_live_sync" && (
-              <EraporLiveSyncPage
-                academicYearId={activeYearId}
-                activeClass={syncedActiveClass}
-                activeYear={activeAcademicYear}
-                onNavigate={requestNavigate}
-                onRefresh={refresh}
-              />
-            )}
+            {activePage === "erapor_live_sync" &&
+              hasFeatureAccess(session, "erapor_live_sync") && (
+                <EraporLiveSyncPage
+                  academicYearId={activeYearId}
+                  activeClass={syncedActiveClass}
+                  activeYear={activeAcademicYear}
+                  onNavigate={requestNavigate}
+                  onRefresh={refresh}
+                />
+              )}
             {activePage === "erapor_export" && (
               <EraporExportPage
                 academicYearId={activeYearId}

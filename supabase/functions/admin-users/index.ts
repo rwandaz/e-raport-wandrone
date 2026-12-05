@@ -13,6 +13,19 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+const ALLOWED_FEATURE_KEYS = new Set(["erapor_live_sync"]);
+
+function normalizeEnabledFeatures(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, boolean> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (ALLOWED_FEATURE_KEYS.has(key) && typeof val === "boolean") {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
 function normalizePhone(raw?: string | null): string | null {
   if (!raw) return null;
   let digits = raw.replace(/[^0-9]/g, "");
@@ -77,13 +90,14 @@ Deno.serve(async (req) => {
         full_name: string;
         role: string;
         is_active: boolean;
+        enabled_features: Record<string, boolean> | null;
         last_login_at: string | null;
         created_at: string;
       }[] = [];
       for (let from = 0; ; from += pageSize) {
         const { data: chunk, error } = await admin
           .from("users")
-          .select("id, email, username, phone, full_name, role, is_active, last_login_at, created_at")
+          .select("id, email, username, phone, full_name, role, is_active, enabled_features, last_login_at, created_at")
           .order("created_at", { ascending: false })
           .range(from, from + pageSize - 1);
         if (error) return jsonResponse({ error: error.message }, 400);
@@ -112,6 +126,7 @@ Deno.serve(async (req) => {
         const sch = schoolMap.get(u.id);
         return {
           ...u,
+          enabled_features: normalizeEnabledFeatures(u.enabled_features),
           school_name: sch?.name ?? "-",
           education_level_code: sch?.education_level_code ?? "-",
         };
@@ -172,7 +187,7 @@ Deno.serve(async (req) => {
 
       const { data: targetUser } = await admin
         .from("users")
-        .select("id, username, role")
+        .select("id, username, role, enabled_features")
         .eq("id", targetId)
         .maybeSingle();
 
@@ -210,6 +225,14 @@ Deno.serve(async (req) => {
         }
         updates.role = body.role;
       }
+      if (body.enabled_features !== undefined) {
+        const patch = normalizeEnabledFeatures(body.enabled_features);
+        const currentFeatures = normalizeEnabledFeatures(targetUser.enabled_features);
+        updates.enabled_features = {
+          ...currentFeatures,
+          ...patch,
+        };
+      }
 
       if (body.new_password !== undefined && String(body.new_password) !== "") {
         const pwStr = String(body.new_password);
@@ -235,6 +258,68 @@ Deno.serve(async (req) => {
       }
 
       return jsonResponse({ ok: true });
+    }
+
+    if (action === "bulk_feature") {
+      const featureKey = String(body.feature_key ?? "").trim();
+      if (!ALLOWED_FEATURE_KEYS.has(featureKey)) {
+        return jsonResponse({ error: `Fitur "${featureKey || "-"}" tidak terdaftar.` }, 400);
+      }
+      if (typeof body.enabled !== "boolean") {
+        return jsonResponse({ error: "Nilai enabled (boolean) wajib diisi." }, 400);
+      }
+      const targetRole = String(body.target_role ?? "all").trim();
+      if (targetRole !== "all" && targetRole !== "super_admin" && targetRole !== "user") {
+        return jsonResponse({ error: "Target kelompok tidak valid." }, 400);
+      }
+
+      const pageSize = 1000;
+      const targets: {
+        id: string;
+        username: string | null;
+        role: string;
+        enabled_features: Record<string, boolean> | null;
+      }[] = [];
+
+      for (let from = 0; ; from += pageSize) {
+        let query = admin
+          .from("users")
+          .select("id, username, role, enabled_features")
+          .range(from, from + pageSize - 1);
+        if (targetRole !== "all") {
+          query = query.eq("role", targetRole);
+        }
+        const { data: chunk, error } = await query;
+        if (error) return jsonResponse({ error: error.message }, 400);
+        if (!chunk || chunk.length === 0) break;
+        targets.push(...chunk);
+        if (chunk.length < pageSize) break;
+      }
+
+      let updatedCount = 0;
+      for (const u of targets) {
+        const isPrimaryRow = String(u.username ?? "").toLowerCase() === "rwandaz";
+        if (isPrimaryRow && !isPrimaryAdmin) {
+          continue;
+        }
+        const nextFeatures = {
+          ...normalizeEnabledFeatures(u.enabled_features),
+          [featureKey]: body.enabled,
+        };
+        const { error: updErr } = await admin
+          .from("users")
+          .update({ enabled_features: nextFeatures })
+          .eq("id", u.id);
+        if (updErr) {
+          return jsonResponse(
+            { error: `Gagal memperbarui fitur pada akun ${u.id}: ${updErr.message}` },
+            400
+          );
+        }
+        updatedCount += 1;
+      }
+
+      return jsonResponse({ ok: true, updated_count: updatedCount });
     }
 
     if (action === "delete") {

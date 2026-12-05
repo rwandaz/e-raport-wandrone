@@ -18,6 +18,8 @@ export type PageId =
 
 export type PeriodType = "AKHIR_SEMESTER";
 
+export type FeatureKey = "erapor_live_sync";
+
 export interface UserSession {
   user_id: string;
   username?: string | null;
@@ -28,6 +30,7 @@ export interface UserSession {
   school_id: string;
   school_name: string;
   education_level_code: string;
+  enabled_features?: Record<string, boolean>;
 }
 
 export interface School {
@@ -398,6 +401,7 @@ export interface AdminUserRecord {
   is_active: boolean;
   school_name: string;
   education_level_code: string;
+  enabled_features: Record<string, boolean>;
   last_login_at?: string | null;
   created_at: string;
 }
