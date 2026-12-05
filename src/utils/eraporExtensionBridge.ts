@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.8";
+export const REQUIRED_EXTENSION_VERSION = "1.0.9";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -83,6 +83,7 @@ export interface EraporTabInfo {
     kenaikan?: EraporRouteRef | null;
     kokurikuler?: EraporRouteRef | null;
   };
+  candidateRoutes?: Record<string, string[]>;
   forms: EraporFormInfo[];
   excelLinks: EraporExcelLink[];
   primaryTableRows: number;
@@ -183,6 +184,7 @@ export interface EraporSiteMap {
     kenaikan?: string | null;
     kokurikuler?: string | null;
   };
+  candidateRoutes?: Record<string, string[]>;
   pages: {
     active?: EraporDiscoveredPage;
     siswa?: EraporDiscoveredPage;
@@ -396,6 +398,7 @@ export interface ShadowExtractResult {
   pageTitle?: string;
   classSelected?: boolean;
   subjectSelected?: boolean;
+  visitedUrls?: string[];
   headers: string[];
   rows: string[][];
   excelLinks: (EraporExcelLink & { contextText?: string })[];
@@ -403,9 +406,38 @@ export interface ShadowExtractResult {
   activeSelectSummary?: { name: string; selectedText: string; selectedValue: string }[];
 }
 
+export function collectCandidateRouteUrls(
+  kind: "siswa" | "tp" | "nilai" | "ekskul" | "absensi",
+  tabInfo?: EraporTabInfo | null,
+  siteMap?: EraporSiteMap | null
+): string[] {
+  const urls: string[] = [];
+  const push = (u?: string | null) => {
+    if (!u || typeof u !== "string") return;
+    if (!urls.includes(u)) urls.push(u);
+  };
+  const mapCands = siteMap?.candidateRoutes?.[kind];
+  if (Array.isArray(mapCands)) mapCands.forEach((u) => push(u));
+  const tabCands = tabInfo?.candidateRoutes?.[kind];
+  if (Array.isArray(tabCands)) tabCands.forEach((u) => push(u));
+  push(siteMap?.routeUrls?.[kind]);
+  push(tabInfo?.detectedRoutes?.[kind]?.url);
+  if (kind === "absensi") {
+    const catMap = siteMap?.candidateRoutes?.catatan;
+    if (Array.isArray(catMap)) catMap.forEach((u) => push(u));
+    const catTab = tabInfo?.candidateRoutes?.catatan;
+    if (Array.isArray(catTab)) catTab.forEach((u) => push(u));
+    push(siteMap?.routeUrls?.catatan);
+    push(tabInfo?.detectedRoutes?.catatan?.url);
+  }
+  return urls.slice(0, 6);
+}
+
 export function shadowSyncExtract(params: {
   tabId: number;
   targetUrl?: string;
+  candidateUrls?: string[];
+  stopCriteria?: "rows" | "excel" | "excel_or_form" | "any";
   preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
   className?: string;
   subjectName?: string;
@@ -413,7 +445,7 @@ export function shadowSyncExtract(params: {
   dapodikCode?: string;
   useActiveTab?: boolean;
 }): Promise<ShadowExtractResult> {
-  return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 38000);
+  return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 45000);
 }
 
 export function shadowSubmitAttendance(params: {

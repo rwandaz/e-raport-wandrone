@@ -299,27 +299,74 @@ function probeTabDomScript() {
         !/logout|keluar/i.test(l.pathPart)
     );
 
-  const pickRoute = (regexList) => {
+  const collectCandidates = (regexList, excludeRegex) => {
+    const out = [];
+    const seen = new Set();
     for (const regex of regexList) {
-      const hit = links.find((l) => regex.test(`${l.text} ${l.pathPart}`));
-      if (hit) return { label: hit.text || hit.href, url: hit.absUrl };
+      for (const l of links) {
+        if (!l.absUrl || seen.has(l.absUrl)) continue;
+        if (/\.(xlsx?|pdf|docx?|zip|rar)(\?|$)/i.test(l.pathPart)) continue;
+        const hay = `${l.text} ${l.pathPart}`;
+        if (!regex.test(hay)) continue;
+        if (excludeRegex && excludeRegex.test(hay)) continue;
+        seen.add(l.absUrl);
+        out.push({ label: l.text || l.href, url: l.absUrl });
+        if (out.length >= 6) return out;
+      }
     }
-    return null;
+    return out;
   };
 
-  const detectedRoutes = {
-    siswa: pickRoute([/data_siswa|siswa_walas|peserta.?didik|data siswa/i]),
-    tp: pickRoute([/tujuan_pembelajaran|tujuan.?pembelajaran|import.?tp|f_tp/i, /\btp\b/i]),
-    nilai: pickRoute([
-      /import_nilai|impor.?nilai/i,
-      /nilai_akhir|input_nilai|nilai.?rapor|penilaian/i,
-    ]),
-    ekskul: pickRoute([/ekskul|ekstrakurikuler/i]),
-    absensi: pickRoute([/absen|kehadiran/i, /catatan.?walas/i]),
-    catatan: pickRoute([/catatan.?walas|catatan.?wali|catatan.?guru/i]),
-    kenaikan: pickRoute([/kenaikan|kelulusan/i]),
-    kokurikuler: pickRoute([/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i]),
+  const routeSpecs = {
+    siswa: {
+      rules: [/data_siswa|siswa_walas|peserta.?didik|data.?siswa/i],
+      exclude: /cetak|rekap|pdf|hapus|delete/i,
+    },
+    tp: {
+      rules: [/import.?tp|impor.?tp|unggah.?tp/i, /tujuan_pembelajaran|tujuan.?pembelajaran|\btp\b/i],
+      exclude: /cetak|rekap|pdf|hapus|delete/i,
+    },
+    nilai: {
+      rules: [
+        /import.?nilai|impor.?nilai|unggah.?nilai/i,
+        /download.?nilai|format.?nilai|template.?nilai/i,
+        /input.?nilai|nilai_akhir|nilai.?sumatif|nilai.?rapor|\bpenilaian\b/i,
+      ],
+      exclude: /ekskul|ekstrakurikuler|cetak|rekap|leger|status.?nilai|kirim.?nilai|grafik|statistik|pdf/i,
+    },
+    ekskul: {
+      rules: [/import.?ekskul|impor.?ekskul|unggah.?ekskul|import.?ekstra/i, /ekskul|ekstrakurikuler/i],
+      exclude: /cetak|rekap|pdf|hapus|delete/i,
+    },
+    absensi: {
+      rules: [
+        /input.?absen|input.?kehadiran|input.?ketidakhadiran|absen.?walas|absensi.?walas|ketidakhadiran/i,
+        /kehadiran|presensi|absensi|\babsen\b/i,
+        /catatan.?walas|catatan.?wali|perkembangan.?siswa/i,
+      ],
+      exclude: /cetak|rekap|pdf|grafik|statistik/i,
+    },
+    catatan: {
+      rules: [/catatan.?walas|catatan.?wali|catatan.?guru/i],
+      exclude: /cetak|rekap|pdf/i,
+    },
+    kenaikan: {
+      rules: [/kenaikan|kelulusan/i],
+      exclude: /cetak|rekap|pdf/i,
+    },
+    kokurikuler: {
+      rules: [/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i],
+      exclude: /cetak|rekap|pdf/i,
+    },
   };
+
+  const detectedRoutes = {};
+  const candidateRoutes = {};
+  for (const [k, spec] of Object.entries(routeSpecs)) {
+    const items = collectCandidates(spec.rules, spec.exclude);
+    detectedRoutes[k] = items[0] || null;
+    candidateRoutes[k] = items.map((x) => x.url);
+  }
 
   // Scan current page upload forms, Excel links, and tables
   const forms = Array.from(document.querySelectorAll("form")).map((f, idx) => {
@@ -382,6 +429,7 @@ function probeTabDomScript() {
     yearLabel,
     semester,
     detectedRoutes,
+    candidateRoutes,
     forms,
     excelLinks,
     primaryTableRows,
@@ -1238,27 +1286,74 @@ function discoverEraporSiteMapScript() {
       })
       .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar/i.test(l.pathPart));
 
-    const findMenuUrl = (regexList) => {
+    const collectMenuUrls = (regexList, excludeRegex) => {
+      const out = [];
+      const seen = new Set();
       for (const regex of regexList) {
-        const hit = allNavLinks.find((l) => regex.test(`${l.text} ${l.pathPart}`));
-        if (hit) return hit.absUrl;
+        for (const l of allNavLinks) {
+          if (!l.absUrl || seen.has(l.absUrl)) continue;
+          if (/\.(xlsx?|pdf|docx?|zip|rar)(\?|$)/i.test(l.pathPart)) continue;
+          const hay = `${l.text} ${l.pathPart}`;
+          if (!regex.test(hay)) continue;
+          if (excludeRegex && excludeRegex.test(hay)) continue;
+          seen.add(l.absUrl);
+          out.push(l.absUrl);
+          if (out.length >= 6) return out;
+        }
       }
-      return null;
+      return out;
     };
 
-    const routeUrls = {
-      siswa: findMenuUrl([/data_siswa|siswa_walas|peserta.?didik|data siswa/i]),
-      tp: findMenuUrl([/tujuan_pembelajaran|tujuan.?pembelajaran|import.?tp|f_tp/i, /\btp\b/i]),
-      nilai: findMenuUrl([
-        /import_nilai|impor.?nilai/i,
-        /nilai_akhir|input_nilai|nilai.?rapor|penilaian/i,
-      ]),
-      ekskul: findMenuUrl([/ekskul|ekstrakurikuler/i]),
-      absensi: findMenuUrl([/absen|kehadiran/i, /catatan.?walas/i]),
-      catatan: findMenuUrl([/catatan.?walas|catatan.?wali|catatan.?guru/i]),
-      kenaikan: findMenuUrl([/kenaikan|kelulusan/i]),
-      kokurikuler: findMenuUrl([/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i]),
+    const routeSpecs = {
+      siswa: {
+        rules: [/data_siswa|siswa_walas|peserta.?didik|data.?siswa/i],
+        exclude: /cetak|rekap|pdf|hapus|delete/i,
+      },
+      tp: {
+        rules: [/import.?tp|impor.?tp|unggah.?tp/i, /tujuan_pembelajaran|tujuan.?pembelajaran|\btp\b/i],
+        exclude: /cetak|rekap|pdf|hapus|delete/i,
+      },
+      nilai: {
+        rules: [
+          /import.?nilai|impor.?nilai|unggah.?nilai/i,
+          /download.?nilai|format.?nilai|template.?nilai/i,
+          /input.?nilai|nilai_akhir|nilai.?sumatif|nilai.?rapor|\bpenilaian\b/i,
+        ],
+        exclude: /ekskul|ekstrakurikuler|cetak|rekap|leger|status.?nilai|kirim.?nilai|grafik|statistik|pdf/i,
+      },
+      ekskul: {
+        rules: [/import.?ekskul|impor.?ekskul|unggah.?ekskul|import.?ekstra/i, /ekskul|ekstrakurikuler/i],
+        exclude: /cetak|rekap|pdf|hapus|delete/i,
+      },
+      absensi: {
+        rules: [
+          /input.?absen|input.?kehadiran|input.?ketidakhadiran|absen.?walas|absensi.?walas|ketidakhadiran/i,
+          /kehadiran|presensi|absensi|\babsen\b/i,
+          /catatan.?walas|catatan.?wali|perkembangan.?siswa/i,
+        ],
+        exclude: /cetak|rekap|pdf|grafik|statistik/i,
+      },
+      catatan: {
+        rules: [/catatan.?walas|catatan.?wali|catatan.?guru/i],
+        exclude: /cetak|rekap|pdf/i,
+      },
+      kenaikan: {
+        rules: [/kenaikan|kelulusan/i],
+        exclude: /cetak|rekap|pdf/i,
+      },
+      kokurikuler: {
+        rules: [/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i],
+        exclude: /cetak|rekap|pdf/i,
+      },
     };
+
+    const routeUrls = {};
+    const candidateRoutes = {};
+    for (const [k, spec] of Object.entries(routeSpecs)) {
+      const urls = collectMenuUrls(spec.rules, spec.exclude);
+      routeUrls[k] = urls[0] || null;
+      candidateRoutes[k] = urls;
+    }
 
     const pages = { active: activePage };
     const fetchedCache = new Map();
@@ -1360,6 +1455,7 @@ function discoverEraporSiteMapScript() {
       origin,
       scannedAt: new Date().toISOString(),
       routeUrls,
+      candidateRoutes,
       pages,
     };
   })();
@@ -2249,21 +2345,41 @@ function shadowExtractPageScript(params) {
       return true;
     };
 
+    const stripClassPrefix = (s) =>
+      norm(s)
+        .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
     const scoreClassOption = (optText) => {
       const normClass = norm(className);
       if (!normClass) return 0;
-      const cand = norm(optText);
-      if (!cand || /pilih|semua|--/.test(cand)) return 0;
-      if (cand === normClass) return 100;
-      if (cand.includes(normClass) || normClass.includes(cand)) return 85;
-      const clsTokens = normClass.split(" ").filter((t) => t.length >= 1);
+      const candRaw = norm(optText);
+      if (!candRaw || /pilih|semua|--/.test(candRaw)) return 0;
+      if (candRaw === normClass) return 100;
+      const baseClass = stripClassPrefix(className) || normClass;
+      const candBase = stripClassPrefix(optText) || candRaw;
+      if (candBase === baseClass) return 96;
       const romanMap = { "1": "i", "2": "ii", "3": "iii", "4": "iv", "5": "v", "6": "vi" };
+      if (romanMap[baseClass] && candBase === romanMap[baseClass]) return 92;
+      if (baseClass.length >= 2 && (candBase.includes(baseClass) || baseClass.includes(candBase))) {
+        return 85;
+      }
+      if (
+        baseClass.length === 1 &&
+        (new RegExp(`(^|\\s)${escapeRe(baseClass)}([a-z]|\\s|$)`).test(candBase) ||
+          (romanMap[baseClass] &&
+            new RegExp(`(^|\\s)${escapeRe(romanMap[baseClass])}([a-z]|\\s|$)`).test(candBase)))
+      ) {
+        return 82;
+      }
+      const clsTokens = baseClass.split(" ").filter((t) => t.length >= 1);
       let hits = 0;
       for (const tok of clsTokens) {
         const roman = romanMap[tok];
         if (
-          new RegExp(`(^|\\s)${escapeRe(tok)}(\\s|$)`).test(cand) ||
-          (roman && new RegExp(`(^|\\s)${escapeRe(roman)}(\\s|$)`).test(cand))
+          new RegExp(`(^|\\s)${escapeRe(tok)}([a-z]|\\s|$)`).test(candBase) ||
+          (roman && new RegExp(`(^|\\s)${escapeRe(roman)}([a-z]|\\s|$)`).test(candBase))
         ) {
           hits++;
         }
@@ -2290,6 +2406,21 @@ function shadowExtractPageScript(params) {
       if (subjTokens.length > 0) {
         const hits = subjTokens.filter((t) => c.includes(t)).length;
         sc += Math.round((hits / subjTokens.length) * 60);
+      }
+      const aliases = {
+        pai: /agama\s+islam/i,
+        pjok: /jasmani|olahraga/i,
+        ipas: /alam\s+dan\s+sosial/i,
+        ppkn: /pancasila/i,
+        mtk: /matematika/i,
+        sbdp: /seni/i,
+        bindo: /bahasa\s+indonesia/i,
+        bing: /bahasa\s+inggris/i,
+      };
+      for (const [abbr, pat] of Object.entries(aliases)) {
+        if ((pat.test(normSubj) || normSubj.includes(abbr)) && new RegExp(`\\b${abbr}\\b`, "i").test(c)) {
+          sc += 60;
+        }
       }
       return sc;
     };
@@ -2407,6 +2538,30 @@ function shadowExtractPageScript(params) {
       }
     }
 
+    // 3b. Klik tombol Tampilkan/Filter jika ada di form <select> (bukan form upload file!)
+    const allSelects = Array.from(document.querySelectorAll("select:not([disabled])"));
+    for (const sel of allSelects) {
+      const f = sel.closest("form");
+      if (!f || f.querySelector('input[type="file"]') || /multipart/i.test(f.enctype || "")) continue;
+      const filterBtn = Array.from(f.querySelectorAll('button, input[type="submit"]')).find((b) => {
+        const lbl = (b.textContent || b.value || "").replace(/\s+/g, " ").trim();
+        return (
+          /^(tampilkan|cari|filter|lihat|pilih|proses|muat|load|cek|ok)$/i.test(lbl) &&
+          !/simpan|save|upload|unggah|import|impor|hapus|delete|reset|kembali/i.test(lbl)
+        );
+      });
+      if (filterBtn) {
+        const beforeRows = document.querySelectorAll("table tbody tr").length;
+        const beforeLinks = document.querySelectorAll("a[href]").length;
+        filterBtn.click();
+        await sleep(400);
+        await waitForDomSettle(2400);
+        const afterRows = document.querySelectorAll("table tbody tr").length;
+        const afterLinks = document.querySelectorAll("a[href]").length;
+        if (afterRows !== beforeRows || afterLinks !== beforeLinks) break;
+      }
+    }
+
     // Cek ulang kalau navigasi memicu login
     if (checkSessionExpired()) {
       return {
@@ -2457,23 +2612,70 @@ function shadowExtractPageScript(params) {
       }
     }
 
-    // 5. Ekstrak tabel terbaik dengan penjaga kecocokan header ketat (sama seperti readActiveTableScript)
-    const tableList = Array.from(document.querySelectorAll("table"));
+    const extractFlatHeaders = (t) => {
+      const theadRows = Array.from(t.querySelectorAll("thead tr"));
+      const firstTr = theadRows.length === 0 ? t.querySelector("tr") : null;
+      const rowsToRead = theadRows.length > 0 ? theadRows : firstTr ? [firstTr] : [];
+      if (rowsToRead.length === 0) return [];
+      const grid = [];
+      for (let r = 0; r < rowsToRead.length; r++) {
+        grid[r] = grid[r] || [];
+        let col = 0;
+        for (const cell of Array.from(rowsToRead[r].querySelectorAll("th, td"))) {
+          while (grid[r][col] !== undefined) col++;
+          const rs = Math.max(1, parseInt(cell.getAttribute("rowspan") || "1", 10) || 1);
+          const cs = Math.max(1, parseInt(cell.getAttribute("colspan") || "1", 10) || 1);
+          const txt = (cell.textContent || "").replace(/\s+/g, " ").trim();
+          for (let dr = 0; dr < rs; dr++) {
+            grid[r + dr] = grid[r + dr] || [];
+            for (let dc = 0; dc < cs; dc++) {
+              if (dr === 0 || !grid[r + dr][col + dc]) {
+                grid[r + dr][col + dc] = txt;
+              }
+            }
+          }
+          col += cs;
+        }
+      }
+      const totalCols = Math.max(...grid.map((row) => row.length), 0);
+      const out = [];
+      for (let c = 0; c < totalCols; c++) {
+        let leaf = "";
+        for (let r = grid.length - 1; r >= 0; r--) {
+          const val = (grid[r]?.[c] || "").trim();
+          if (val) {
+            leaf = val;
+            break;
+          }
+        }
+        out.push(leaf);
+      }
+      return out;
+    };
+
     const scoreTable = (t) => {
-      const headerRow = t.querySelector("thead tr:last-child") || t.querySelector("tr");
-      const hdrs = headerRow
-        ? Array.from(headerRow.querySelectorAll("th, td")).map((c) =>
-            (c.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
-          )
-        : [];
+      const hdrs = extractFlatHeaders(t).map((h) => h.toLowerCase());
       const hJoined = hdrs.join(" | ");
       const tbodyRows = Array.from(t.querySelectorAll("tbody tr")).filter((tr) => {
         const txt = (tr.textContent || "").trim().toLowerCase();
-        return txt.length > 0 && !/tidak ada data|no data available|empty|belum ada/i.test(txt);
+        const hasInputs = tr.querySelectorAll("input:not([type='hidden']), textarea, select").length > 0;
+        return (txt.length > 0 || hasInputs) && !/tidak ada data|no data available|empty|belum ada/i.test(txt);
       });
-      const rowCount = tbodyRows.length;
+      const fallbackRows =
+        tbodyRows.length === 0 && t.querySelectorAll("tbody tr").length === 0
+          ? Array.from(t.querySelectorAll("tr"))
+              .slice(1)
+              .filter((tr) => {
+                const txt = (tr.textContent || "").trim().toLowerCase();
+                const hasInputs =
+                  tr.querySelectorAll("input:not([type='hidden']), textarea, select").length > 0;
+                return (txt.length > 0 || hasInputs) && !/tidak ada data|no data available|empty|belum ada/i.test(txt);
+              })
+          : [];
+      const rowCount = tbodyRows.length > 0 ? tbodyRows.length : fallbackRows.length;
       if (rowCount === 0) return -10000;
-      const firstRowCells = tbodyRows[0]?.querySelectorAll("td, th").length || 0;
+      const sampleRow = tbodyRows[0] || fallbackRows[0];
+      const firstRowCells = sampleRow?.querySelectorAll("td, th").length || 0;
       const isSummaryTable =
         hdrs.length > 0 &&
         /(jumlah\s+siswa|jumlah\s+guru|jumlah\s+rombel|progres|status\s+kirim|statistik|rekap\s+dashboard|info\s+sekolah)/i.test(
@@ -2509,67 +2711,159 @@ function shadowExtractPageScript(params) {
       return score;
     };
 
-    let bestTable = null;
-    let bestTableScore = -9999;
-    for (const t of tableList) {
-      const sc = scoreTable(t);
-      if (sc > bestTableScore) {
-        bestTableScore = sc;
-        bestTable = t;
+    const collectPageData = () => {
+      const tableList = Array.from(document.querySelectorAll("table"));
+      let bestTable = null;
+      let bestTableScore = -9999;
+      for (const t of tableList) {
+        const sc = scoreTable(t);
+        if (sc > bestTableScore) {
+          bestTableScore = sc;
+          bestTable = t;
+        }
       }
-    }
 
-    let headers = [];
-    let rows = [];
-    if (bestTable && (!preferredKind || bestTableScore >= 0)) {
-      const headerRow = bestTable.querySelector("thead tr:last-child") || bestTable.querySelector("tr");
-      headers = headerRow
-        ? Array.from(headerRow.querySelectorAll("th, td")).map((c) =>
-            (c.textContent || "").replace(/\s+/g, " ").trim()
-          )
-        : [];
-      const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr"));
-      const srcRows = bodyRows.length > 0 ? bodyRows : Array.from(bestTable.querySelectorAll("tr")).slice(1);
-      rows = srcRows
-        .map((tr) =>
-          Array.from(tr.querySelectorAll("td, th")).map((cell) => {
-            const inp = cell.querySelector("input, textarea, select");
-            if (inp) {
-              if (inp.tagName === "SELECT") {
-                const s = inp;
-                return (s.options[s.selectedIndex]?.text || s.value || "").trim();
+      let headers = [];
+      let rows = [];
+      if (bestTable && (!preferredKind || bestTableScore >= 0)) {
+        headers = extractFlatHeaders(bestTable);
+        const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr"));
+        const theadCnt = bestTable.querySelectorAll("thead tr").length;
+        const srcRows =
+          bodyRows.length > 0 ? bodyRows : Array.from(bestTable.querySelectorAll("tr")).slice(Math.max(1, theadCnt));
+        rows = srcRows
+          .map((tr) =>
+            Array.from(tr.querySelectorAll("td, th")).map((cell) => {
+              const inp = cell.querySelector("input:not([type='hidden']), textarea, select");
+              if (inp) {
+                if (inp.tagName === "SELECT") {
+                  const s = inp;
+                  return (s.options[s.selectedIndex]?.text || s.value || "").trim();
+                }
+                return (inp.value || "").trim();
               }
-              return (inp.value || "").trim();
-            }
-            return (cell.textContent || "").replace(/\s+/g, " ").trim();
-          })
+              return (cell.textContent || "").replace(/\s+/g, " ").trim();
+            })
+          )
+          .filter((r) => r.some((c) => c.length > 0));
+      }
+
+      const seenExcel = new Set();
+      const excelLinks = [];
+      const pushExcelUrl = (rawUrl, text, ctx) => {
+        if (!rawUrl || rawUrl === "#" || /^javascript:/i.test(rawUrl)) return;
+        try {
+          const u = new URL(rawUrl, window.location.href);
+          if (u.origin !== origin || seenExcel.has(u.href)) return;
+          seenExcel.add(u.href);
+          excelLinks.push({ text, href: rawUrl, absUrl: u.href, contextText: ctx });
+        } catch {
+          // ignore
+        }
+      };
+
+      const excelMatcher =
+        /(\.xlsx|\.xls|\bexcel\b|\bxls\b|download|unduh|export|ekspor|format|template|f_nilai|f_tp|f_ekskul|f_nilai_ekskul)/i;
+
+      for (const el of Array.from(
+        document.querySelectorAll("a[href], button, [data-href], [data-url], [data-download], [onclick]")
+      )) {
+        const href =
+          el.getAttribute("href") ||
+          el.getAttribute("data-href") ||
+          el.getAttribute("data-url") ||
+          el.getAttribute("data-download") ||
+          "";
+        const onclickAttr = el.getAttribute("onclick") || "";
+        const label = (
+          el.textContent ||
+          el.getAttribute("title") ||
+          el.getAttribute("aria-label") ||
+          ""
         )
-        .filter((r) => r.some((c) => c.length > 0));
+          .replace(/\s+/g, " ")
+          .trim();
+        const ctx = (el.closest("tr, .card, .box, li, .panel, div")?.textContent || label)
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 220);
+        const combined = `${label} ${href} ${onclickAttr}`;
+        if (!excelMatcher.test(combined)) continue;
+        if (/logout|keluar|hapus|delete/i.test(`${label} ${href}`)) continue;
+
+        if (href && href !== "#" && !/^javascript:/i.test(href)) {
+          pushExcelUrl(href, label, ctx);
+        } else if (onclickAttr) {
+          const m = onclickAttr.match(/['"]([^'"]*(?:\.xlsx?|[a-z0-9/_-]+(?:download|export|format|template|f_nilai|f_tp|f_ekskul)[^'"]*))['"]/i);
+          if (m && m[1]) pushExcelUrl(m[1], label, ctx);
+        }
+      }
+
+      // Tangkap GET <form> tombol Download/Format/Export
+      for (const f of Array.from(document.querySelectorAll("form"))) {
+        if (f.querySelector('input[type="file"]')) continue;
+        const method = (f.getAttribute("method") || "GET").toUpperCase();
+        if (method !== "GET") continue;
+        const action = f.getAttribute("action") || window.location.href;
+        const btnText = Array.from(f.querySelectorAll('button, input[type="submit"]'))
+          .map((b) => (b.textContent || b.value || "").replace(/\s+/g, " ").trim())
+          .join(" ");
+        if (!excelMatcher.test(`${action} ${btnText}`)) continue;
+        try {
+          const u = new URL(action, window.location.href);
+          for (const inp of Array.from(f.querySelectorAll("input[name], select[name]"))) {
+            const name = inp.getAttribute("name");
+            if (!name) continue;
+            if (inp.type === "checkbox" || inp.type === "radio") {
+              if (!inp.checked) continue;
+            }
+            u.searchParams.set(name, inp.value || "");
+          }
+          pushExcelUrl(u.href, btnText || "Download Format", btnText);
+        } catch {
+          // ignore
+        }
+      }
+
+      return { bestTableScore, headers, rows, excelLinks };
+    };
+
+    let extracted = collectPageData();
+
+    // 5b. Jika tabel absensi atau link Excel belum ditemukan, cek nav-tabs pada halaman yang sama
+    const needsTabProbe =
+      (preferredKind === "absensi" && (extracted.bestTableScore < 0 || extracted.rows.length === 0)) ||
+      ((preferredKind === "nilai" || preferredKind === "ekskul") && extracted.excelLinks.length === 0);
+    if (needsTabProbe) {
+      const tabRegex =
+        preferredKind === "absensi"
+          ? /absen|kehadiran|ketidakhadiran|presensi|catatan/i
+          : /import|impor|unggah|format|download|excel/i;
+      const tabLinks = Array.from(
+        document.querySelectorAll('.nav-tabs a, .nav-pills a, [role="tab"], [data-toggle="tab"], [data-bs-toggle="tab"]')
+      ).filter((t) => tabRegex.test((t.textContent || "").trim()));
+      for (const tl of tabLinks.slice(0, 3)) {
+        tl.click();
+        await sleep(350);
+        await waitForDomSettle(1800);
+        const cand = collectPageData();
+        const betterAbsensi = preferredKind === "absensi" && cand.bestTableScore > extracted.bestTableScore;
+        const betterExcel =
+          (preferredKind === "nilai" || preferredKind === "ekskul") &&
+          cand.excelLinks.length > extracted.excelLinks.length;
+        if (betterAbsensi || betterExcel) {
+          extracted = cand;
+          if (
+            (preferredKind === "absensi" && extracted.rows.length > 0 && extracted.bestTableScore >= 200) ||
+            ((preferredKind === "nilai" || preferredKind === "ekskul") && extracted.excelLinks.length > 0)
+          ) {
+            break;
+          }
+        }
+      }
     }
 
-    // 6. Ekstrak link Excel & form upload di halaman yang sudah selesai dirender JS
-    const seenExcel = new Set();
-    const excelLinks = [];
-    for (const a of Array.from(document.querySelectorAll("a[href]"))) {
-      const href = a.getAttribute("href") || "";
-      const text = (a.textContent || "").replace(/\s+/g, " ").trim();
-      const ctx = (a.closest("tr, .card, .box, li, div")?.textContent || text)
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 220);
-      if (!/(\.xlsx|\.xls|download|unduh|export|format|template|f_nilai|f_tp)/i.test(`${text} ${href}`)) {
-        continue;
-      }
-      if (/logout|keluar|hapus|delete/i.test(`${text} ${href}`)) continue;
-      try {
-        const u = new URL(href, window.location.href);
-        if (u.origin !== origin || seenExcel.has(u.href)) continue;
-        seenExcel.add(u.href);
-        excelLinks.push({ text, href, absUrl: u.href, contextText: ctx });
-      } catch {
-        // ignore
-      }
-    }
+    const { headers, rows, excelLinks } = extracted;
 
     const forms = Array.from(document.querySelectorAll("form"))
       .map((f, idx) => {
@@ -2884,6 +3178,47 @@ function waitForTabLoad(tabId, timeoutMs = 15000) {
   });
 }
 
+function navigateTabAndWait(tabId, url, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let sawLoading = false;
+    const cleanup = () => {
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      clearTimeout(timer);
+    };
+    const finish = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(arg);
+    };
+    const onUpdated = (updatedTabId, changeInfo) => {
+      if (updatedTabId !== tabId) return;
+      if (changeInfo.status === "loading") {
+        sawLoading = true;
+      } else if (changeInfo.status === "complete" && sawLoading) {
+        finish(resolve, true);
+      }
+    };
+    const onRemoved = (removedTabId) => {
+      if (removedTabId === tabId) {
+        finish(reject, new Error("Tab bayangan ditutup sebelum selesai dimuat."));
+      }
+    };
+    const timer = setTimeout(() => {
+      finish(resolve, true);
+    }, timeoutMs);
+
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+
+    chrome.tabs.update(tabId, { url }).catch((err) => {
+      finish(reject, err instanceof Error ? err : new Error(String(err)));
+    });
+  });
+}
+
 async function executeScriptInTab(tabId, func, args = []) {
   try {
     const res = await chrome.scripting.executeScript({
@@ -3075,8 +3410,64 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (action === "SHADOW_SYNC_EXTRACT") {
       const targetUrl = payload.targetUrl || undefined;
       const sourceTab = await assertValidTargetTab(payload.tabId, targetUrl);
-      const finalTargetUrl = targetUrl || sourceTab.url;
+      const urlsToTry = [];
+      const pushCandidate = (u) => {
+        if (!u || typeof u !== "string") return;
+        if (!isInspectableHttpUrl(u) || !isSameOriginUrl(sourceTab.url, u)) return;
+        if (!urlsToTry.includes(u)) urlsToTry.push(u);
+      };
+      if (targetUrl) pushCandidate(targetUrl);
+      if (Array.isArray(payload.candidateUrls)) {
+        for (const cu of payload.candidateUrls) {
+          pushCandidate(cu);
+          if (urlsToTry.length >= 6) break;
+        }
+      }
+      if (urlsToTry.length === 0) pushCandidate(sourceTab.url);
+
+      const finalTargetUrl = urlsToTry[0];
       const useActiveTab = Boolean(payload.useActiveTab);
+      const stopCriteria = payload.stopCriteria || "any";
+
+      const meetsStopCriteria = (out) => {
+        if (!out?.ok) return false;
+        const rowCnt = out.rows?.length || 0;
+        const linkCnt = out.excelLinks?.length || 0;
+        const formCnt = out.forms?.length || 0;
+        if (stopCriteria === "excel") return linkCnt > 0;
+        if (stopCriteria === "excel_or_form") return linkCnt > 0 || formCnt > 0;
+        if (stopCriteria === "rows") return rowCnt > 0;
+        return rowCnt > 0 || linkCnt > 0 || formCnt > 0;
+      };
+
+      const scoreExtract = (out) => {
+        if (!out?.ok) return -1;
+        return (out.excelLinks?.length || 0) * 100 + (out.forms?.length || 0) * 40 + (out.rows?.length || 0) * 5;
+      };
+
+      const runExtractSafe = async (tabId, basePayload) => {
+        let out = null;
+        try {
+          out = await executeScriptInTab(tabId, shadowExtractPageScript, [basePayload]);
+        } catch {
+          // Kemungkinan onchange <select> memicu full-page reload
+          await waitForTabLoad(tabId, 12000).catch(() => {});
+          out = await executeScriptInTab(tabId, shadowExtractPageScript, [basePayload]).catch(() => null);
+        }
+        if (
+          out?.ok &&
+          out.nextSubPageUrl &&
+          isSameOriginUrl(sourceTab.url, out.nextSubPageUrl) &&
+          (out.rows?.length || 0) === 0 &&
+          (out.excelLinks?.length || 0) === 0
+        ) {
+          await navigateTabAndWait(tabId, out.nextSubPageUrl, 15000);
+          out = await executeScriptInTab(tabId, shadowExtractPageScript, [
+            { ...basePayload, allowSubPageRedirect: false },
+          ]).catch(() => out);
+        }
+        return out;
+      };
 
       if (useActiveTab) {
         let out = await runInShadowTab(
@@ -3102,11 +3493,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           );
         }
         if (!out) return { ok: false, error: "Gagal membaca halaman target di Tab e-Rapor." };
-        return { ok: true, data: out };
+        return { ok: true, data: { ...out, visitedUrls: [finalTargetUrl] } };
       }
 
       const tempTab = await chrome.tabs.create({
-        url: finalTargetUrl,
+        url: urlsToTry[0],
         active: false,
         windowId: sourceTab.windowId,
         index: typeof sourceTab.index === "number" ? sourceTab.index + 1 : undefined,
@@ -3115,23 +3506,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { ok: false, error: "Gagal membuka Tab Bayangan latar belakang." };
       }
       try {
-        await waitForTabLoad(tempTab.id, 15000);
-        let out = await executeScriptInTab(tempTab.id, shadowExtractPageScript, [payload]);
-        if (
-          out?.ok &&
-          out.nextSubPageUrl &&
-          isSameOriginUrl(sourceTab.url, out.nextSubPageUrl) &&
-          (out.rows?.length || 0) === 0 &&
-          (out.excelLinks?.length || 0) === 0
-        ) {
-          await chrome.tabs.update(tempTab.id, { url: out.nextSubPageUrl });
-          await waitForTabLoad(tempTab.id, 15000);
-          out = await executeScriptInTab(tempTab.id, shadowExtractPageScript, [
-            { ...payload, allowSubPageRedirect: false },
-          ]);
+        const visitedUrls = [];
+        let bestOut = null;
+        let bestScore = -1;
+
+        for (let i = 0; i < urlsToTry.length; i++) {
+          const url = urlsToTry[i];
+          visitedUrls.push(url);
+          if (i === 0) {
+            await waitForTabLoad(tempTab.id, 15000);
+          } else {
+            await navigateTabAndWait(tempTab.id, url, 15000);
+          }
+          const out = await runExtractSafe(tempTab.id, payload);
+          if (out?.sessionExpired) {
+            return { ok: true, data: { ...out, visitedUrls } };
+          }
+          const sc = scoreExtract(out);
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestOut = out;
+          }
+          if (meetsStopCriteria(out)) {
+            return { ok: true, data: { ...out, visitedUrls } };
+          }
         }
-        if (!out) return { ok: false, error: "Gagal mengekstrak data melalui Tab Bayangan." };
-        return { ok: true, data: out };
+        if (!bestOut) return { ok: false, error: "Gagal mengekstrak data melalui Tab Bayangan." };
+        return { ok: true, data: { ...bestOut, visitedUrls } };
       } finally {
         await chrome.tabs.remove(tempTab.id).catch(() => {});
       }

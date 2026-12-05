@@ -45,6 +45,7 @@ type LiveSyncViewMode = "pull" | "push" | "audit" | "history";
 import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
+  collectCandidateRouteUrls,
   discoverEraporSiteMap,
   EXTENSION_DOWNLOAD_URL,
   fetchEraporTpForSubject,
@@ -145,6 +146,45 @@ interface BatchSubjectQueueItem {
   diffRows?: PushGradeDiffRow[];
   tpDiffRows?: PushTpDiffRow[];
   uploadForm?: EraporFormInfo | null;
+}
+
+function pickShadowNilaiExcelUrl(
+  excelLinks: { text: string; href: string; absUrl: string; contextText?: string }[],
+  subject: Subject,
+  subjectSelected?: boolean
+): string | undefined {
+  const cleanLinks = excelLinks.filter(
+    (l) => !/ekskul|dashboard|cetak|rekap|leger/i.test(`${l.text} ${l.href}`)
+  );
+  if (cleanLinks.length === 0) return undefined;
+  const exact = cleanLinks.find(
+    (l) => checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${l.href}`, subject).ok
+  );
+  if (exact?.absUrl) return exact.absUrl;
+  if (subjectSelected) {
+    return (cleanLinks.find((l) => /f_nilai|\.xlsx/i.test(`${l.text} ${l.href}`)) || cleanLinks[0])?.absUrl;
+  }
+  const fNilaiOnly = cleanLinks.filter((l) => /f_nilai|format_nilai|\.xlsx/i.test(`${l.text} ${l.href}`));
+  if (fNilaiOnly.length === 1) {
+    const check = checkTpSubjectContextMatch(
+      `${fNilaiOnly[0].contextText || ""} ${fNilaiOnly[0].text} ${fNilaiOnly[0].href}`,
+      subject
+    );
+    if (!check.reason || !/berbeda|lain|bukan/i.test(check.reason)) {
+      return fNilaiOnly[0].absUrl;
+    }
+  }
+  return undefined;
+}
+
+function pickShadowEkskulExcelUrl(
+  excelLinks: { text: string; href: string; absUrl: string; contextText?: string }[]
+): string | undefined {
+  return (
+    excelLinks.find((l) => /f_nilai_ekskul|f_ekskul/i.test(`${l.text} ${l.href}`)) ||
+    excelLinks.find((l) => /ekskul|ekstrakurikuler/i.test(`${l.contextText || ""} ${l.text} ${l.href}`)) ||
+    excelLinks.find((l) => /\.xlsx|f_nilai|download|format/i.test(`${l.text} ${l.href}`))
+  )?.absUrl;
 }
 
 function toneBadgeClass(tone: IndicatorTone): string {
@@ -1148,7 +1188,8 @@ export function EraporLiveSyncPage({
     }
 
     // 2B. Jalankan Tab Bayangan (active: false) jika fetch statis kosong — mengeksekusi JS/AJAX/dropdown e-Rapor tanpa mengganggu Tab utama!
-    const tpRouteUrl = siteMap?.routeUrls.tp || tab.detectedRoutes.tp?.url;
+    const tpCandidates = collectCandidateRouteUrls("tp", tab, siteMap);
+    const tpRouteUrl = tpCandidates[0];
     if (tpRouteUrl) {
       try {
         setProgressText(
@@ -1157,6 +1198,8 @@ export function EraporLiveSyncPage({
         const shadowRes = await shadowSyncExtract({
           tabId: tab.tabId,
           targetUrl: tpRouteUrl,
+          candidateUrls: tpCandidates,
+          stopCriteria: "any",
           preferredKind: "tp",
           className: activeClass?.name || "",
           subjectName: targetSubj.name,
@@ -1347,14 +1390,17 @@ export function EraporLiveSyncPage({
           }
         }
 
-        if (incoming.length === 0 && (siteMap?.routeUrls.siswa || freshTab.detectedRoutes.siswa?.url)) {
-          const siswaUrl = siteMap?.routeUrls.siswa || freshTab.detectedRoutes.siswa?.url;
+        const siswaCandidates = collectCandidateRouteUrls("siswa", freshTab, siteMap);
+        if (incoming.length === 0 && siswaCandidates.length > 0) {
+          const siswaUrl = siswaCandidates[0];
           setProgressText(
             `Membaca daftar siswa melalui ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
             targetUrl: siswaUrl,
+            candidateUrls: siswaCandidates,
+            stopCriteria: "rows",
             preferredKind: "siswa",
             className: activeClass?.name || "",
             useActiveTab: !useShadowTab,
@@ -1459,14 +1505,17 @@ export function EraporLiveSyncPage({
               !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
               checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetPullSubj).ok
           )?.absUrl;
-        if (!targetUrl && (siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url)) {
-          const nilaiRoute = siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url;
+        const nilaiCandidates = collectCandidateRouteUrls("nilai", freshTab, siteMap);
+        let visitedNilaiCount = 0;
+        if (!targetUrl && nilaiCandidates.length > 0) {
           setProgressText(
             `Mencari template nilai ${targetPullSubj.name} di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
-            targetUrl: nilaiRoute,
+            targetUrl: nilaiCandidates[0],
+            candidateUrls: nilaiCandidates,
+            stopCriteria: "excel",
             preferredKind: "nilai",
             className: activeClass.name,
             subjectName: targetPullSubj.name,
@@ -1474,23 +1523,21 @@ export function EraporLiveSyncPage({
             dapodikCode: inferDapodikSubjectCode(targetPullSubj) || "",
             useActiveTab: !useShadowTab,
           });
+          visitedNilaiCount = shadowRes.visitedUrls?.length || nilaiCandidates.length;
           if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
           if (shadowRes.ok && shadowRes.excelLinks.length > 0) {
-            const matchedEx =
-              shadowRes.excelLinks.find(
-                (l) =>
-                  !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
-                  checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${l.href}`, targetPullSubj).ok
-              ) ||
-              (shadowRes.subjectSelected
-                ? shadowRes.excelLinks.find((l) => !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`))
-                : undefined);
-            if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+            targetUrl = pickShadowNilaiExcelUrl(
+              shadowRes.excelLinks,
+              targetPullSubj,
+              shadowRes.subjectSelected
+            );
           }
         }
         if (!targetUrl) {
           throw new Error(
-            "Link template f_nilai_*.xlsx untuk mapel ini belum ditemukan. Buka halaman Import Nilai mapel terkait di Tab e-Rapor atau isi link manual di pengaturan Ambil Data."
+            `Link template f_nilai_*.xlsx untuk mapel ini belum ditemukan${
+              visitedNilaiCount > 0 ? ` setelah memeriksa ${visitedNilaiCount} halaman menu Nilai` : ""
+            }. Buka halaman Import Nilai mapel terkait di Tab e-Rapor atau isi link manual di pengaturan Ambil Data.`
           );
         }
         const fetched = await fetchTabResource(freshTab.tabId, targetUrl, "base64");
@@ -1542,29 +1589,32 @@ export function EraporLiveSyncPage({
               /f_nilai_ekskul|ekskul/i.test(`${l.text} ${l.href}`) &&
               /f_nilai|\.xlsx|download|export|format/i.test(`${l.text} ${l.href}`)
           )?.absUrl;
-        if (!targetUrl && (siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url)) {
-          const eksRoute = siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url;
+        const eksCandidates = collectCandidateRouteUrls("ekskul", freshTab, siteMap);
+        let visitedEksCount = 0;
+        if (!targetUrl && eksCandidates.length > 0) {
           setProgressText(
             `Mencari template ekstrakurikuler di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
-            targetUrl: eksRoute,
+            targetUrl: eksCandidates[0],
+            candidateUrls: eksCandidates,
+            stopCriteria: "excel",
             preferredKind: "ekskul",
             className: activeClass?.name || "",
             useActiveTab: !useShadowTab,
           });
+          visitedEksCount = shadowRes.visitedUrls?.length || eksCandidates.length;
           if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
           if (shadowRes.ok && shadowRes.excelLinks.length > 0) {
-            const matchedEx =
-              shadowRes.excelLinks.find((l) => /f_nilai_ekskul|ekskul/i.test(`${l.contextText || ""} ${l.text} ${l.href}`)) ||
-              shadowRes.excelLinks[0];
-            if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+            targetUrl = pickShadowEkskulExcelUrl(shadowRes.excelLinks);
           }
         }
         if (!targetUrl) {
           throw new Error(
-            "Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor."
+            `Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan${
+              visitedEksCount > 0 ? ` setelah memeriksa ${visitedEksCount} halaman menu Ekstrakurikuler` : ""
+            }. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor.`
           );
         }
         const fetched = await fetchTabResource(freshTab.tabId, targetUrl, "base64");
@@ -1588,21 +1638,22 @@ export function EraporLiveSyncPage({
       } else {
         let headers = siteMap?.pages.absensi?.tableHeaders || [];
         let rows = siteMap?.pages.absensi?.tableRows || [];
-        if (
-          (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) &&
-          (siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url)
-        ) {
-          const absRoute = siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url;
+        const absCandidates = collectCandidateRouteUrls("absensi", freshTab, siteMap);
+        let visitedAbsCount = 0;
+        if ((rows.length === 0 || !isValidAttendanceTableHeaders(headers)) && absCandidates.length > 0) {
           setProgressText(
             `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
-            targetUrl: absRoute,
+            targetUrl: absCandidates[0],
+            candidateUrls: absCandidates,
+            stopCriteria: "rows",
             preferredKind: "absensi",
             className: activeClass?.name || "",
             useActiveTab: !useShadowTab,
           });
+          visitedAbsCount = shadowRes.visitedUrls?.length || absCandidates.length;
           if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
           if (shadowRes.ok && shadowRes.rows.length > 0 && isValidAttendanceTableHeaders(shadowRes.headers)) {
             headers = shadowRes.headers;
@@ -1616,7 +1667,9 @@ export function EraporLiveSyncPage({
         }
         if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
           throw new Error(
-            "Tabel Kehadiran & Catatan Wali Kelas yang valid belum ditemukan (tab e-Rapor kemungkinan masih di Dashboard/menu lain). Buka menu Kehadiran / Catatan Wali Kelas di Tab e-Rapor lalu klik Pindai Ulang."
+            `Tabel Kehadiran & Catatan Wali Kelas yang valid belum ditemukan${
+              visitedAbsCount > 0 ? ` (sudah memeriksa ${visitedAbsCount} menu terkait)` : " (tab e-Rapor kemungkinan masih di Dashboard/menu lain)"
+            }. Buka menu Kehadiran / Catatan Wali Kelas di Tab e-Rapor lalu klik Pindai Ulang.`
           );
         }
         const analyzed = analyzePushAttendanceAndNotes({
@@ -2637,14 +2690,16 @@ export function EraporLiveSyncPage({
               checkTpSubjectContextMatch(`${l.text} ${l.href}`, targetSubj).ok
           )?.absUrl;
 
-        if ((!targetUrl || !resolvedForm) && (siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url)) {
-          const nilaiRoute = siteMap?.routeUrls.nilai || freshTab.detectedRoutes.nilai?.url;
+        const nilaiCandidates = collectCandidateRouteUrls("nilai", freshTab, siteMap);
+        if ((!targetUrl || !resolvedForm) && nilaiCandidates.length > 0) {
           setProgressText(
             `Menyiapkan template & form nilai ${targetSubj.name} via ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
-            targetUrl: nilaiRoute,
+            targetUrl: nilaiCandidates[0],
+            candidateUrls: nilaiCandidates,
+            stopCriteria: "excel_or_form",
             preferredKind: "nilai",
             className: activeClass.name,
             subjectName: targetSubj.name,
@@ -2658,16 +2713,11 @@ export function EraporLiveSyncPage({
               resolvedForm = shadowRes.forms[0];
             }
             if (!targetUrl && shadowRes.excelLinks.length > 0) {
-              const matchedEx =
-                shadowRes.excelLinks.find(
-                  (l) =>
-                    !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`) &&
-                    checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${l.href}`, targetSubj).ok
-                ) ||
-                (shadowRes.subjectSelected
-                  ? shadowRes.excelLinks.find((l) => !/ekskul|dashboard|cetak/i.test(`${l.text} ${l.href}`))
-                  : undefined);
-              if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+              targetUrl = pickShadowNilaiExcelUrl(
+                shadowRes.excelLinks,
+                targetSubj,
+                shadowRes.subjectSelected
+              );
             }
           }
         }
@@ -2781,14 +2831,16 @@ export function EraporLiveSyncPage({
               /f_nilai_ekskul|ekskul/i.test(`${l.text} ${l.href}`) &&
               /f_nilai|\.xlsx|download|export|format/i.test(`${l.text} ${l.href}`)
           )?.absUrl;
-        if ((!targetUrl || !resolvedEksForm) && (siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url)) {
-          const eksRoute = siteMap?.routeUrls.ekskul || freshTab.detectedRoutes.ekskul?.url;
+        const eksCandidates = collectCandidateRouteUrls("ekskul", freshTab, siteMap);
+        if ((!targetUrl || !resolvedEksForm) && eksCandidates.length > 0) {
           setProgressText(
             `Menyiapkan template & form ekstrakurikuler via ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
-            targetUrl: eksRoute,
+            targetUrl: eksCandidates[0],
+            candidateUrls: eksCandidates,
+            stopCriteria: "excel_or_form",
             preferredKind: "ekskul",
             className: activeClass?.name || "",
             useActiveTab: !useShadowTab,
@@ -2799,11 +2851,7 @@ export function EraporLiveSyncPage({
               resolvedEksForm = shadowRes.forms[0];
             }
             if (!targetUrl && shadowRes.excelLinks.length > 0) {
-              const matchedEx =
-                shadowRes.excelLinks.find((l) =>
-                  /f_nilai_ekskul|ekskul/i.test(`${l.contextText || ""} ${l.text} ${l.href}`)
-                ) || shadowRes.excelLinks[0];
-              if (matchedEx?.absUrl) targetUrl = matchedEx.absUrl;
+              targetUrl = pickShadowEkskulExcelUrl(shadowRes.excelLinks);
             }
           }
         }
@@ -2836,17 +2884,16 @@ export function EraporLiveSyncPage({
         // Absensi & Catatan Wali Kelas
         let headers = siteMap?.pages.absensi?.tableHeaders || [];
         let rows = siteMap?.pages.absensi?.tableRows || [];
-        if (
-          (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) &&
-          (siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url)
-        ) {
-          const absRoute = siteMap?.routeUrls.absensi || freshTab.detectedRoutes.absensi?.url;
+        const absCandidates = collectCandidateRouteUrls("absensi", freshTab, siteMap);
+        if ((rows.length === 0 || !isValidAttendanceTableHeaders(headers)) && absCandidates.length > 0) {
           setProgressText(
             `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
-            targetUrl: absRoute,
+            targetUrl: absCandidates[0],
+            candidateUrls: absCandidates,
+            stopCriteria: "rows",
             preferredKind: "absensi",
             className: activeClass?.name || "",
             useActiveTab: !useShadowTab,
