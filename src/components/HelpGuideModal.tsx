@@ -145,23 +145,23 @@ export const PAGE_HELP_GUIDES: Record<
   },
   admin_users: {
     title: "Panduan Manajemen Akun Pengguna",
-    summary: "Kelola seluruh akun pengguna web E-RAPORT menggunakan filter peran, status, dan pencarian.",
+    summary: "Kelola akun pengguna web E-RAPORT (Admin mengelola akun Guru; Super Admin mengelola Guru, Admin, dan Super Admin).",
     steps: [
-      "Gunakan filter Peran (Guru / Super Admin) dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
-      "Anda dapat mereset sandi, menonaktifkan/mengaktifkan, mengubah peran, atau menghapus akun pengguna termasuk akun Super Admin lain (kecuali akun Super Admin utama dan akun Anda sendiri).",
+      "Gunakan filter Peran (Guru / Admin / Super Admin untuk Super Admin) dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
+      "Admin dapat mereset sandi, menonaktifkan/mengaktifkan, atau menghapus akun Guru. Super Admin juga dapat menambah Admin/Super Admin atau mengubah peran akun (kecuali Super Admin utama dan akun sendiri).",
     ],
   },
   admin_features: {
-    title: "Panduan Manajemen Rilis Fitur",
-    summary: "Atur fitur uji coba (seperti Sinkronisasi Live) agar dirilis atau disembunyikan untuk Super Admin maupun Pengguna.",
+    title: "Panduan Manajemen Rilis Fitur (Super Admin)",
+    summary: "Atur fitur uji coba (seperti Sinkronisasi Live) agar dirilis atau disembunyikan untuk Super Admin, Admin, maupun Pengguna (Guru).",
     steps: [
-      "Semua fitur uji coba otomatis disembunyikan untuk seluruh akun (termasuk Super Admin) hingga Anda aktifkan di halaman ini.",
-      "Pilih fitur yang dikelola, lalu tambahkan/sembunyikan sekaligus berdasarkan kelompok peran (Super Admin, Pengguna/Guru, atau Semua Akun) maupun per individu di daftar bawah.",
+      "Semua fitur uji coba otomatis disembunyikan untuk seluruh akun (termasuk Super Admin dan Admin) hingga Anda aktifkan di halaman ini.",
+      "Pilih fitur yang dikelola, lalu tambahkan/sembunyikan sekaligus berdasarkan kelompok peran (Super Admin, Admin, Pengguna/Guru, atau Semua Akun) maupun per individu di daftar bawah.",
     ],
   },
   admin_maintenance: {
-    title: "Panduan Pemeliharaan & Diagnostik Sistem",
-    summary: "Alat khusus Administrator untuk memetakan struktur menu, form, input, dan endpoint e-Rapor SD Dapodik.",
+    title: "Panduan Pemeliharaan & Diagnostik Sistem (Super Admin)",
+    summary: "Alat khusus Super Admin untuk memetakan struktur menu, form, input, dan endpoint e-Rapor SD Dapodik.",
     steps: [
       "Pastikan Tab e-Rapor SD Dapodik terbuka dan login di browser yang sama.",
       "Klik Jalankan Diagnosa e-Rapor untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",

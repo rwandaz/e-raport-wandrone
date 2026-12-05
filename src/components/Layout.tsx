@@ -35,7 +35,7 @@ import {
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
 import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
-import { hasFeatureAccess } from "../utils/featureFlags";
+import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "../utils/featureFlags";
 import { HelpGuideModal } from "./HelpGuideModal";
 
 interface LayoutProps {
@@ -188,7 +188,8 @@ export function Layout({
   const [helpOpen, setHelpOpen] = useState(false);
   const [extStatus, setExtStatus] = useState<ExtensionStatus>({ installed: false });
 
-  const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
+  const isSuperAdmin = isSuperAdminRole(session.role);
+  const isAdminPanel = isAdminPanelRole(session.role) && adminMode === "admin";
   const levelCode = session.education_level_code || "SD";
   const canUseLiveSync = hasFeatureAccess(session, "erapor_live_sync");
 
@@ -249,20 +250,21 @@ export function Layout({
         {isAdminPanel ? (
           <div className="space-y-1">
             <div className="px-2.5 mb-1.5 text-[10px] font-bold tracking-wider text-[#9FB0C4]">
-              ADMINISTRATOR WEB
+              {isSuperAdmin ? "SUPER ADMINISTRATOR" : "ADMIN OPERASIONAL"}
             </div>
             {(
               [
-                { id: "admin_users" as const, label: "Manajemen Akun", icon: ShieldCheck },
-                { id: "admin_features" as const, label: "Manajemen Fitur", icon: SlidersHorizontal },
-                { id: "admin_maintenance" as const, label: "Pemeliharaan", icon: Wrench },
+                { id: "admin_users" as const, label: "Manajemen Akun", icon: ShieldCheck, superOnly: false },
+                { id: "admin_features" as const, label: "Manajemen Fitur", icon: SlidersHorizontal, superOnly: true },
+                { id: "admin_maintenance" as const, label: "Pemeliharaan", icon: Wrench, superOnly: true },
               ] as const
-            ).map((item) => {
+            )
+              .filter((item) => !item.superOnly || isSuperAdmin)
+              .map((item) => {
               const Icon = item.icon;
               const active =
                 activePage === item.id ||
-                (activePage !== "admin_features" &&
-                  activePage !== "admin_maintenance" &&
+                ((!isSuperAdmin || (activePage !== "admin_features" && activePage !== "admin_maintenance")) &&
                   item.id === "admin_users");
               return (
                 <button
@@ -364,9 +366,11 @@ export function Layout({
           <div className="min-w-0">
             <div className="font-semibold text-[#E8EEF4] truncate">{session.full_name}</div>
             <div className="text-[10px] text-[#2DD4BF] font-mono truncate">
-              {session.role === "super_admin"
+              {isAdminPanelRole(session.role)
                 ? isAdminPanel
-                  ? "Mode: Super Admin"
+                  ? isSuperAdmin
+                    ? "Mode: Super Admin"
+                    : "Mode: Admin"
                   : "Mode: Guru Kelas"
                 : `Guru SD${session.nip ? ` · ${session.nip}` : ""}`}
             </div>
@@ -380,7 +384,7 @@ export function Layout({
             <LogOut className="w-4 h-4" />
           </button>
         </div>
-        {session.role === "super_admin" && onSwitchMode && (
+        {isAdminPanelRole(session.role) && onSwitchMode && (
           <button
             type="button"
             onClick={() => {
@@ -390,7 +394,13 @@ export function Layout({
             className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#132229] hover:bg-[#2DD4BF] text-[#E8EEF4] hover:text-[#0A0E16] px-2 text-[11px] font-semibold transition-colors"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span>{isAdminPanel ? "Beralih ke Mode Guru" : "Beralih ke Mode Admin"}</span>
+            <span>
+              {isAdminPanel
+                ? "Beralih ke Mode Guru"
+                : isSuperAdmin
+                ? "Beralih ke Mode Super Admin"
+                : "Beralih ke Mode Admin"}
+            </span>
           </button>
         )}
       </div>

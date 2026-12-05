@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { KeyRound, Loader2, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { KeyRound, Loader2, Power, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ActionLoadingBar } from "../components/LoadingScreen";
-import type { AdminUserRecord, UserSession } from "../types";
+import type { AccountRole, AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
+import { formatRoleLabel, isSuperAdminRole, roleBadgeClass } from "../utils/featureFlags";
 
 export function AdminUsersPage({ session }: { session: UserSession }) {
+  const isSuperAdmin = isSuperAdminRole(session.role);
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | "user" | "super_admin">("ALL");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | AccountRole>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -80,21 +82,26 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     });
   }
 
-  function askToggleRole(u: AdminUserRecord) {
-    const nextRole = u.role === "super_admin" ? "user" : "super_admin";
-    const nextRoleLabel = nextRole === "super_admin" ? "Super Admin" : "Guru";
+  function askChangeRole(u: AdminUserRecord, nextRole: AccountRole) {
+    if (nextRole === u.role) return;
+    const nextRoleLabel = formatRoleLabel(nextRole, "Guru");
     setConfirmState({
       open: true,
-      title: nextRole === "super_admin" ? "Jadikan Super Admin" : "Turunkan ke Guru Biasa",
-      message: `Ubah peran akun "${u.full_name}" menjadi ${nextRoleLabel}?`,
+      title: `Ubah Peran ke ${nextRoleLabel}`,
+      message: `Ubah peran akun "${u.full_name}" dari ${formatRoleLabel(u.role, "Guru")} menjadi ${nextRoleLabel}?`,
       details:
         nextRole === "super_admin"
           ? [
-              "Pengguna ini akan mendapat akses penuh ke menu Panel Super Admin untuk melihat, mereset sandi, menonaktifkan, atau menghapus akun guru lain.",
-              "Akun super admin utama tetap terlindungi di server dari penurunan peran atau penghapusan oleh admin lain.",
+              "Pengguna mendapat kendali penuh: Manajemen Akun semua peran, Manajemen Rilis Fitur, dan Pemeliharaan sistem.",
+              "Akun utama tetap terlindungi di server.",
+            ]
+          : nextRole === "admin"
+          ? [
+              "Pengguna mendapat akses Admin Operasional untuk mengelola akun Guru (Pengguna biasa): reset sandi, aktif/nonaktifkan, atau hapus akun Guru.",
+              "Admin tidak dapat mengubah akun Admin/Super Admin, tidak dapat mengakses Manajemen Fitur, dan tidak dapat membuka Pemeliharaan.",
             ]
           : [
-              "Akses ke menu Panel Super Admin dicabut; akun hanya dapat mengelola kelas & data sekolahnya sendiri.",
+              "Seluruh akses Admin / Super Admin dicabut; akun hanya dapat mengelola kelas & data sekolahnya sendiri.",
             ],
       confirmLabel: "Ya, Ubah Peran",
       tone: "warning",
@@ -184,7 +191,8 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
   });
 
   const activeCount = users.filter((u) => u.is_active).length;
-  const adminCount = users.filter((u) => u.role === "super_admin").length;
+  const superAdminCount = users.filter((u) => u.role === "super_admin").length;
+  const adminOnlyCount = users.filter((u) => u.role === "admin").length;
 
   return (
     <div className="space-y-3 w-full">
@@ -195,23 +203,32 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           </div>
           <div>
             <h3 className="font-display font-bold text-sm text-wan-ink">
-              Manajemen Akun Pengguna Web
+              {isSuperAdmin ? "Manajemen Akun Pengguna Web (Super Admin)" : "Manajemen Akun Guru (Admin)"}
             </h3>
             <p className="text-xs text-wan-slate">
-              Kelola akses, peran, kata sandi, dan penghapusan akun pengguna.
+              {isSuperAdmin
+                ? "Kelola akun Guru, Admin, dan Super Admin termasuk peran, sandi, status aktif, dan penghapusan."
+                : "Kelola akun Guru: cari akun, reset kata sandi, aktif/nonaktifkan, atau hapus akun Guru."}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
-            Total: <strong>{users.length}</strong>
+            {isSuperAdmin ? "Total:" : "Total Guru:"} <strong>{users.length}</strong>
           </span>
           <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
             Aktif: <strong>{activeCount}</strong>
           </span>
-          <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
-            Super Admin: <strong>{adminCount}</strong>
-          </span>
+          {isSuperAdmin && (
+            <>
+              <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+                Admin: <strong>{adminOnlyCount}</strong>
+              </span>
+              <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
+                Super Admin: <strong>{superAdminCount}</strong>
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -269,15 +286,18 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           </div>
 
           <div className="grid grid-cols-2 sm:flex items-center gap-2">
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as "ALL" | "user" | "super_admin")}
-              className="h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-medium w-full sm:w-auto"
-            >
-              <option value="ALL">Semua Peran</option>
-              <option value="user">Guru Biasa</option>
-              <option value="super_admin">Super Admin</option>
-            </select>
+            {isSuperAdmin && (
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value as "ALL" | AccountRole)}
+                className="h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-medium w-full sm:w-auto"
+              >
+                <option value="ALL">Semua Peran</option>
+                <option value="user">Guru</option>
+                <option value="admin">Admin</option>
+                <option value="super_admin">Super Admin</option>
+              </select>
+            )}
 
             <select
               value={statusFilter}
@@ -339,13 +359,9 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          u.role === "super_admin"
-                            ? "bg-[#0A0E16] text-[#2DD4BF]"
-                            : "bg-slate-100 text-slate-800 border border-slate-300"
-                        }`}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${roleBadgeClass(u.role)}`}
                       >
-                        {u.role === "super_admin" ? "Super Admin" : "Guru"}
+                        {formatRoleLabel(u.role, "Guru")}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -372,14 +388,18 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                     </button>
                     {!isSelf && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => askToggleRole(u)}
-                          className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-semibold text-[#0A0E16]"
-                        >
-                          <Shield className="w-3.5 h-3.5" />
-                          {u.role === "super_admin" ? "Jadikan Guru" : "Jadikan Admin"}
-                        </button>
+                        {isSuperAdmin && (
+                          <select
+                            aria-label={`Ubah peran ${u.full_name}`}
+                            value={u.role}
+                            onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
+                            className="h-9 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2 font-semibold text-[#0A0E16]"
+                          >
+                            <option value="user">Peran: Guru</option>
+                            <option value="admin">Peran: Admin</option>
+                            <option value="super_admin">Peran: Super Admin</option>
+                          </select>
+                        )}
                         <button
                           type="button"
                           onClick={() => askToggleActive(u)}
@@ -472,13 +492,9 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       </td>
                       <td className="px-3.5 py-2.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                            u.role === "super_admin"
-                              ? "bg-[#0A0E16] text-[#2DD4BF] border border-[#0A0E16]"
-                              : "bg-slate-100 text-slate-800 border border-slate-300"
-                          }`}
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${roleBadgeClass(u.role)}`}
                         >
-                          {u.role === "super_admin" ? "Super Admin" : "Guru"}
+                          {formatRoleLabel(u.role, "Guru")}
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5">
@@ -507,15 +523,19 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                         </button>
                         {!isSelf && (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => askToggleRole(u)}
-                              title="Ubah Peran Guru / Super Admin"
-                              className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4] px-2.5 py-1 font-semibold"
-                            >
-                              <Shield className="w-3.5 h-3.5" />
-                              {u.role === "super_admin" ? "Jadikan Guru" : "Jadikan Admin"}
-                            </button>
+                            {isSuperAdmin && (
+                              <select
+                                aria-label={`Ubah peran ${u.full_name}`}
+                                value={u.role}
+                                onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
+                                title="Ubah Peran Guru / Admin / Super Admin"
+                                className="inline-block h-7 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4] px-2 text-xs font-semibold"
+                              >
+                                <option value="user">Guru</option>
+                                <option value="admin">Admin</option>
+                                <option value="super_admin">Super Admin</option>
+                              </select>
+                            )}
                             <button
                               type="button"
                               onClick={() => askToggleActive(u)}

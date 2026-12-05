@@ -1,4 +1,30 @@
-import type { AdminUserRecord, FeatureKey, UserSession } from "../types";
+import type { AccountRole, AdminUserRecord, FeatureKey, UserSession } from "../types";
+
+export function isSuperAdminRole(role?: string | null): boolean {
+  return role === "super_admin";
+}
+
+export function isAdminPanelRole(role?: string | null): boolean {
+  return role === "super_admin" || role === "admin";
+}
+
+export function formatRoleLabel(role?: string | null, userFallback = "Guru"): string {
+  if (role === "super_admin") return "Super Admin";
+  if (role === "admin") return "Admin";
+  return userFallback;
+}
+
+export function roleBadgeClass(role?: string | null): string {
+  if (role === "super_admin") return "bg-[#0A0E16] text-[#2DD4BF] border border-[#0A0E16]";
+  if (role === "admin") return "bg-indigo-100 text-indigo-900 border border-indigo-300";
+  return "bg-slate-100 text-slate-800 border border-slate-300";
+}
+
+export function normalizeAccountRole(role?: string | null): AccountRole {
+  if (role === "super_admin") return "super_admin";
+  if (role === "admin") return "admin";
+  return "user";
+}
 
 export interface ControlledFeatureMeta {
   key: FeatureKey;

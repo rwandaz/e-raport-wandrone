@@ -22,6 +22,8 @@ export type PeriodType = "AKHIR_SEMESTER";
 
 export type FeatureKey = "erapor_live_sync";
 
+export type AccountRole = "super_admin" | "admin" | "user";
+
 export interface UserSession {
   user_id: string;
   username?: string | null;
@@ -399,7 +401,7 @@ export interface AdminUserRecord {
   username?: string | null;
   phone?: string | null;
   full_name: string;
-  role: "super_admin" | "user";
+  role: AccountRole;
   is_active: boolean;
   school_name: string;
   education_level_code: string;

@@ -4,7 +4,7 @@ import { api } from "./api/webApi";
 import { AlertBanner } from "./components/AlertBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
-import { hasFeatureAccess } from "./utils/featureFlags";
+import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "./utils/featureFlags";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { AdminFeaturesPage } from "./pages/AdminFeaturesPage";
@@ -87,7 +87,7 @@ export function App() {
       .then((s) => {
         setSession(s);
         const returnPage = consumeReturnPageAfterRefresh();
-        if (s?.role === "super_admin") {
+        if (isAdminPanelRole(s?.role)) {
           const saved = sessionStorage.getItem(ADMIN_MODE_STORAGE_KEY);
           if (saved === "teacher" || saved === "admin") {
             setAdminMode(saved);
@@ -97,7 +97,11 @@ export function App() {
               hasFeatureAccess(s, "erapor_live_sync")
             ) {
               setActivePage("erapor_live_sync");
-            } else if (saved === "admin" && returnPage === "admin_maintenance") {
+            } else if (
+              saved === "admin" &&
+              returnPage === "admin_maintenance" &&
+              isSuperAdminRole(s?.role)
+            ) {
               setActivePage("admin_maintenance");
             } else {
               setActivePage(saved === "admin" ? "admin_users" : "dashboard");
@@ -126,7 +130,7 @@ export function App() {
   function handleLoginSuccess(loggedInSession: UserSession) {
     setSession(loggedInSession);
     sessionStorage.removeItem(ADMIN_MODE_STORAGE_KEY);
-    if (loggedInSession.role === "super_admin") {
+    if (isAdminPanelRole(loggedInSession.role)) {
       setAdminMode(null);
     } else {
       setAdminMode("teacher");
@@ -168,9 +172,12 @@ export function App() {
     ) {
       return;
     }
+    if (nextPage === "admin_users" && !isAdminPanelRole(session?.role)) {
+      return;
+    }
     if (
-      (nextPage === "admin_users" || nextPage === "admin_features") &&
-      session?.role !== "super_admin"
+      (nextPage === "admin_features" || nextPage === "admin_maintenance") &&
+      !isSuperAdminRole(session?.role)
     ) {
       return;
     }
@@ -246,8 +253,8 @@ export function App() {
     return <LoginPage onSuccess={handleLoginSuccess} />;
   }
 
-  // Pilihan Role Login Khusus Super Admin
-  if (session.role === "super_admin" && adminMode === null) {
+  // Pilihan Role Login Khusus Super Admin & Admin
+  if (isAdminPanelRole(session.role) && adminMode === null) {
     return (
       <div className="min-h-screen bg-[#F3F5F8] flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-2xl bg-white rounded-xl border border-[#D6DCE5] overflow-hidden shadow-md">
@@ -309,15 +316,16 @@ export function App() {
               </div>
               <div>
                 <h2 className="font-display font-bold text-sm text-[#0A0E16]">
-                  Masuk sebagai Admin
+                  {isSuperAdminRole(session.role) ? "Masuk sebagai Super Admin" : "Masuk sebagai Admin"}
                 </h2>
                 <p className="text-xs text-[#3A4657] mt-1 leading-relaxed">
-                  Kelola akun pengguna web: filter peran/status, reset kata sandi, ubah peran, atau
-                  hapus akun.
+                  {isSuperAdminRole(session.role)
+                    ? "Kendali penuh: kelola semua akun & peran, atur rilis fitur, serta Pemeliharaan sistem."
+                    : "Kelola akun Guru (Pengguna biasa): cari akun, reset kata sandi, aktif/nonaktifkan, atau hapus."}
                 </p>
               </div>
               <div className="text-xs font-bold text-[#0F766E] pt-1">
-                Buka Panel Admin →
+                {isSuperAdminRole(session.role) ? "Buka Panel Super Admin →" : "Buka Panel Admin →"}
               </div>
             </button>
           </div>
@@ -350,7 +358,7 @@ export function App() {
       <Layout
         session={session}
         adminMode={currentMode}
-        onSwitchMode={session.role === "super_admin" ? requestSwitchMode : undefined}
+        onSwitchMode={isAdminPanelRole(session.role) ? requestSwitchMode : undefined}
         activePage={activePage}
         onNavigate={requestNavigate}
         academicYears={academicYears}
@@ -368,10 +376,10 @@ export function App() {
             />
           </div>
         )}
-        {currentMode === "admin" && session.role === "super_admin" ? (
-          activePage === "admin_features" ? (
+        {currentMode === "admin" && isAdminPanelRole(session.role) ? (
+          activePage === "admin_features" && isSuperAdminRole(session.role) ? (
             <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
-          ) : activePage === "admin_maintenance" ? (
+          ) : activePage === "admin_maintenance" && isSuperAdminRole(session.role) ? (
             <AdminMaintenancePage />
           ) : (
             <AdminUsersPage session={session} />

@@ -726,7 +726,7 @@ export const webApi = {
     password: string;
     school_name: string;
     education_level_code: string;
-    role: "user" | "super_admin";
+    role: "user" | "admin" | "super_admin";
   }): Promise<{ id: string; email: string }> {
     return invokeAdminUsers<{ id: string; email: string }>({ action: "create", ...input });
   },
@@ -736,7 +736,7 @@ export const webApi = {
     full_name?: string;
     phone?: string;
     is_active?: boolean;
-    role?: "user" | "super_admin";
+    role?: "user" | "admin" | "super_admin";
     new_password?: string;
     enabled_features?: Record<string, boolean>;
   }): Promise<void> {
@@ -749,7 +749,7 @@ export const webApi = {
   async adminBulkToggleFeature(input: {
     feature_key: FeatureKey;
     enabled: boolean;
-    target_role: "all" | "super_admin" | "user";
+    target_role: "all" | "super_admin" | "admin" | "user";
   }): Promise<{ updated_count: number }> {
     const res = await invokeAdminUsers<{ ok: boolean; updated_count?: number }>({
       action: "bulk_feature",

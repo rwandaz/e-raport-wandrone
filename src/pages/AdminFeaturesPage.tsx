@@ -12,8 +12,13 @@ import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ActionLoadingBar } from "../components/LoadingScreen";
-import type { AdminUserRecord, FeatureKey, UserSession } from "../types";
-import { CONTROLLED_FEATURES, hasFeatureAccess } from "../utils/featureFlags";
+import type { AccountRole, AdminUserRecord, FeatureKey, UserSession } from "../types";
+import {
+  CONTROLLED_FEATURES,
+  formatRoleLabel,
+  hasFeatureAccess,
+  roleBadgeClass,
+} from "../utils/featureFlags";
 
 export function AdminFeaturesPage({
   session,
@@ -25,9 +30,9 @@ export function AdminFeaturesPage({
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedFeatureKey, setSelectedFeatureKey] = useState<FeatureKey>("erapor_live_sync");
-  const [bulkTargetRole, setBulkTargetRole] = useState<"super_admin" | "user" | "all">("super_admin");
+  const [bulkTargetRole, setBulkTargetRole] = useState<AccountRole | "all">("super_admin");
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | "user" | "super_admin">("ALL");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | AccountRole>("ALL");
   const [accessFilter, setAccessFilter] = useState<"ALL" | "ENABLED" | "HIDDEN">("ALL");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -64,9 +69,14 @@ export function AdminFeaturesPage({
     CONTROLLED_FEATURES.find((f) => f.key === selectedFeatureKey) ?? CONTROLLED_FEATURES[0];
 
   const enabledTotal = users.filter((u) => hasFeatureAccess(u, activeFeature.key)).length;
-  const adminTotal = users.filter((u) => u.role === "super_admin").length;
-  const enabledAdmins = users.filter(
+  const superAdminTotal = users.filter((u) => u.role === "super_admin").length;
+  const adminTotal = users.filter((u) => u.role === "admin").length;
+  const userTotal = users.filter((u) => u.role === "user").length;
+  const enabledSuperAdmins = users.filter(
     (u) => u.role === "super_admin" && hasFeatureAccess(u, activeFeature.key)
+  ).length;
+  const enabledAdmins = users.filter(
+    (u) => u.role === "admin" && hasFeatureAccess(u, activeFeature.key)
   ).length;
   const enabledUsers = users.filter(
     (u) => u.role === "user" && hasFeatureAccess(u, activeFeature.key)
@@ -132,9 +142,11 @@ export function AdminFeaturesPage({
     const groupLabel =
       bulkTargetRole === "super_admin"
         ? "Semua Super Admin"
+        : bulkTargetRole === "admin"
+        ? "Semua Admin"
         : bulkTargetRole === "user"
         ? "Semua Pengguna (Guru)"
-        : "Semua Akun (Super Admin & Pengguna)";
+        : "Semua Akun (Super Admin, Admin & Pengguna)";
     const affectedCount = users.filter(
       (u) => bulkTargetRole === "all" || u.role === bulkTargetRole
     ).length;
@@ -206,7 +218,7 @@ export function AdminFeaturesPage({
               Manajemen Rilis Fitur Aplikasi
             </h3>
             <p className="text-xs text-wan-slate">
-              Rilis atau sembunyikan fitur uji coba untuk Super Admin maupun Pengguna. Semua fitur uji coba otomatis disembunyikan hingga Anda tambahkan di sini.
+              Rilis atau sembunyikan fitur uji coba untuk Super Admin, Admin, maupun Pengguna (Guru). Semua fitur uji coba otomatis disembunyikan hingga Anda tambahkan di sini.
             </p>
           </div>
         </div>
@@ -215,10 +227,13 @@ export function AdminFeaturesPage({
             Dirilis: <strong>{enabledTotal}</strong> / {users.length}
           </span>
           <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
-            Super Admin: <strong>{enabledAdmins}</strong>/{adminTotal}
+            Super Admin: <strong>{enabledSuperAdmins}</strong>/{superAdminTotal}
+          </span>
+          <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+            Admin: <strong>{enabledAdmins}</strong>/{adminTotal}
           </span>
           <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
-            Pengguna: <strong>{enabledUsers}</strong>/{users.length - adminTotal}
+            Pengguna: <strong>{enabledUsers}</strong>/{userTotal}
           </span>
         </div>
       </div>
@@ -283,12 +298,13 @@ export function AdminFeaturesPage({
               <select
                 value={bulkTargetRole}
                 onChange={(e) =>
-                  setBulkTargetRole(e.target.value as "super_admin" | "user" | "all")
+                  setBulkTargetRole(e.target.value as AccountRole | "all")
                 }
                 className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-slate-900"
               >
-                <option value="super_admin">Super Admin ({adminTotal} akun)</option>
-                <option value="user">Pengguna / Guru ({users.length - adminTotal} akun)</option>
+                <option value="super_admin">Super Admin ({superAdminTotal} akun)</option>
+                <option value="admin">Admin ({adminTotal} akun)</option>
+                <option value="user">Pengguna / Guru ({userTotal} akun)</option>
                 <option value="all">Semua Akun ({users.length} akun)</option>
               </select>
             </div>
@@ -337,11 +353,12 @@ export function AdminFeaturesPage({
           <div className="grid grid-cols-2 sm:flex items-center gap-2">
             <select
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as "ALL" | "user" | "super_admin")}
+              onChange={(e) => setRoleFilter(e.target.value as "ALL" | AccountRole)}
               className="h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-medium w-full sm:w-auto"
             >
               <option value="ALL">Semua Peran</option>
               <option value="super_admin">Super Admin</option>
+              <option value="admin">Admin</option>
               <option value="user">Pengguna / Guru</option>
             </select>
 
@@ -402,13 +419,11 @@ export function AdminFeaturesPage({
                       </div>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                        u.role === "super_admin"
-                          ? "bg-[#0A0E16] text-[#2DD4BF]"
-                          : "bg-slate-100 text-slate-800 border border-slate-300"
-                      }`}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${roleBadgeClass(
+                        u.role
+                      )}`}
                     >
-                      {u.role === "super_admin" ? "Super Admin" : "Pengguna"}
+                      {formatRoleLabel(u.role, "Pengguna")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
@@ -508,13 +523,11 @@ export function AdminFeaturesPage({
                       </td>
                       <td className="px-3.5 py-2.5">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                            u.role === "super_admin"
-                              ? "bg-[#0A0E16] text-[#2DD4BF] border border-[#0A0E16]"
-                              : "bg-slate-100 text-slate-800 border border-slate-300"
-                          }`}
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${roleBadgeClass(
+                            u.role
+                          )}`}
                         >
-                          {u.role === "super_admin" ? "Super Admin" : "Pengguna"}
+                          {formatRoleLabel(u.role, "Pengguna")}
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5">

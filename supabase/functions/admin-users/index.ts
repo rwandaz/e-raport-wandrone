@@ -67,8 +67,10 @@ Deno.serve(async (req) => {
       .eq("id", userData.user.id)
       .single();
 
-    if (callerErr || !caller || !caller.is_active || caller.role !== "super_admin") {
-      return jsonResponse({ error: "Akses ditolak. Hanya Admin yang diizinkan." }, 403);
+    const isSuperAdmin = caller.role === "super_admin";
+    const isAdmin = caller.role === "admin";
+    if (callerErr || !caller || !caller.is_active || (!isSuperAdmin && !isAdmin)) {
+      return jsonResponse({ error: "Akses ditolak. Hanya Admin atau Super Admin yang diizinkan." }, 403);
     }
     const isPrimaryAdmin = String(caller.username ?? "").toLowerCase() === "rwandaz";
 
@@ -95,11 +97,15 @@ Deno.serve(async (req) => {
         created_at: string;
       }[] = [];
       for (let from = 0; ; from += pageSize) {
-        const { data: chunk, error } = await admin
+        let query = admin
           .from("users")
           .select("id, email, username, phone, full_name, role, is_active, enabled_features, last_login_at, created_at")
           .order("created_at", { ascending: false })
           .range(from, from + pageSize - 1);
+        if (!isSuperAdmin) {
+          query = query.eq("role", "user");
+        }
+        const { data: chunk, error } = await query;
         if (error) return jsonResponse({ error: error.message }, 400);
         if (!chunk || chunk.length === 0) break;
         allUsers.push(...chunk);
@@ -142,7 +148,14 @@ Deno.serve(async (req) => {
       const password = String(body.password ?? "");
       const schoolName = String(body.school_name ?? "Satuan Pendidikan").trim() || "Satuan Pendidikan";
       const eduLevel = String(body.education_level_code ?? "SD").trim().toUpperCase();
-      const role = body.role === "super_admin" ? "super_admin" : "user";
+      const rawRole = String(body.role ?? "user").trim();
+      const role = rawRole === "super_admin" || rawRole === "admin" ? rawRole : "user";
+      if (!isSuperAdmin && role !== "user") {
+        return jsonResponse(
+          { error: "Hanya Super Admin yang dapat membuat akun Admin atau Super Admin." },
+          403
+        );
+      }
 
       if (!fullName || password.length < 6 || (!rawEmail && !phone)) {
         return jsonResponse(
@@ -169,10 +182,10 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: createErr?.message ?? "Gagal membuat akun" }, 400);
       }
 
-      if (role === "super_admin") {
+      if (role !== "user") {
         const { error: roleErr } = await admin
           .from("users")
-          .update({ role: "super_admin" })
+          .update({ role })
           .eq("id", created.user.id);
         if (roleErr) {
           return jsonResponse({ error: `Akun dibuat tetapi gagal mengatur peran admin: ${roleErr.message}` }, 400);
@@ -202,11 +215,17 @@ Deno.serve(async (req) => {
           403
         );
       }
+      if (!isSuperAdmin && targetUser.role !== "user") {
+        return jsonResponse(
+          { error: "Admin hanya dapat mengelola akun Guru (Pengguna biasa), bukan Admin atau Super Admin." },
+          403
+        );
+      }
       if (targetId === caller.id && body.is_active === false) {
         return jsonResponse({ error: "Tidak dapat menonaktifkan akun Anda sendiri." }, 400);
       }
-      if (targetId === caller.id && body.role !== undefined && body.role !== "super_admin") {
-        return jsonResponse({ error: "Tidak dapat menurunkan peran akun Anda sendiri." }, 400);
+      if (targetId === caller.id && body.role !== undefined && body.role !== caller.role) {
+        return jsonResponse({ error: "Tidak dapat mengubah peran akun Anda sendiri." }, 400);
       }
 
       const updates: Record<string, unknown> = {};
@@ -219,13 +238,25 @@ Deno.serve(async (req) => {
       }
       if (body.phone !== undefined) updates.phone = normalizePhone(body.phone as string | null | undefined);
       if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
-      if (body.role === "super_admin" || body.role === "user") {
+      if (body.role === "super_admin" || body.role === "admin" || body.role === "user") {
+        if (!isSuperAdmin) {
+          return jsonResponse(
+            { error: "Hanya Super Admin yang dapat menaikkan atau menurunkan peran Admin/Super Admin." },
+            403
+          );
+        }
         if (targetIsPrimary && body.role !== "super_admin") {
           return jsonResponse({ error: "Peran akun utama tidak dapat diturunkan." }, 403);
         }
         updates.role = body.role;
       }
       if (body.enabled_features !== undefined) {
+        if (!isSuperAdmin) {
+          return jsonResponse(
+            { error: "Hanya Super Admin yang dapat mengatur rilis fitur." },
+            403
+          );
+        }
         const patch = normalizeEnabledFeatures(body.enabled_features);
         const currentFeatures = normalizeEnabledFeatures(targetUser.enabled_features);
         updates.enabled_features = {
@@ -261,6 +292,12 @@ Deno.serve(async (req) => {
     }
 
     if (action === "bulk_feature") {
+      if (!isSuperAdmin) {
+        return jsonResponse(
+          { error: "Akses ditolak. Hanya Super Admin yang dapat mengelola rilis fitur." },
+          403
+        );
+      }
       const featureKey = String(body.feature_key ?? "").trim();
       if (!ALLOWED_FEATURE_KEYS.has(featureKey)) {
         return jsonResponse({ error: `Fitur "${featureKey || "-"}" tidak terdaftar.` }, 400);
@@ -269,7 +306,12 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Nilai enabled (boolean) wajib diisi." }, 400);
       }
       const targetRole = String(body.target_role ?? "all").trim();
-      if (targetRole !== "all" && targetRole !== "super_admin" && targetRole !== "user") {
+      if (
+        targetRole !== "all" &&
+        targetRole !== "super_admin" &&
+        targetRole !== "admin" &&
+        targetRole !== "user"
+      ) {
         return jsonResponse({ error: "Target kelompok tidak valid." }, 400);
       }
 
@@ -328,13 +370,19 @@ Deno.serve(async (req) => {
 
       const { data: targetUser } = await admin
         .from("users")
-        .select("id, username")
+        .select("id, username, role")
         .eq("id", targetId)
         .maybeSingle();
 
       if (String(targetUser?.username ?? "").toLowerCase() === "rwandaz") {
         return jsonResponse(
           { error: "Akun utama dilindungi dan tidak dapat dihapus." },
+          403
+        );
+      }
+      if (!isSuperAdmin && targetUser?.role !== "user") {
+        return jsonResponse(
+          { error: "Admin hanya diizinkan menghapus akun Guru, bukan Admin atau Super Admin." },
           403
         );
       }
