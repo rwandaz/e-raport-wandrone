@@ -156,22 +156,22 @@ export function HelpGuideModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16] p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded-lg bg-white border-2 border-sky-300 overflow-hidden shadow-lg">
-        <div className="px-5 py-3.5 border-b border-sky-200 bg-sky-100 flex items-center justify-between gap-3">
+      <div className="w-full max-w-lg rounded-xl bg-white border border-[#D6DCE5] overflow-hidden shadow-lg">
+        <div className="px-5 py-3.5 border-b border-[#232B38] bg-[#0A0E16] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded bg-[#0072BC] text-white flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded bg-[#2DD4BF] text-[#0A0E16] flex items-center justify-center shrink-0">
               <HelpCircle className="w-4 h-4" />
             </div>
-            <h3 className="font-display font-bold text-sm text-wan-ink">{guide.title}</h3>
+            <h3 className="font-display font-bold text-sm text-[#E8EEF4]">{guide.title}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-slate-500 hover:text-wan-ink hover:bg-white transition-colors"
+            className="p-1 rounded text-[#9FB0C4] hover:text-[#E8EEF4] hover:bg-[#1E293B] transition-colors"
             aria-label="Tutup panduan"
           >
             <X className="w-4 h-4" />
@@ -198,7 +198,7 @@ export function HelpGuideModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-8 rounded bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-semibold transition-colors"
+            className="h-8 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors"
           >
             Mengerti
           </button>

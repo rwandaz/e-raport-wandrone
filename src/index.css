@@ -3,16 +3,16 @@
 @tailwind utilities;
 
 :root {
-  --ink: #0f172a;
-  --slate: #334155;
-  --line: #cbd5e1;
-  --mist: #eff6ff;
-  --teal: #0284c7;
-  --teal-deep: #0369a1;
-  --teal-hover: #0369a1;
-  --teal-down: #075985;
-  --ink-dark: #f1f5f9;
-  --muted-dark: #475569;
+  --ink: #0a0e16;
+  --slate: #3a4657;
+  --line: #d6dce5;
+  --mist: #f3f5f8;
+  --teal: #2dd4bf;
+  --teal-deep: #0f766e;
+  --teal-hover: #22b8a6;
+  --teal-down: #1fa896;
+  --ink-dark: #e8eef4;
+  --muted-dark: #9fb0c4;
 }
 
 @layer base {
@@ -24,29 +24,31 @@
   body {
     background-color: var(--mist);
     color: var(--slate);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   h1,
   h2,
   h3,
   h4 {
-    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    font-family: "Barlow Semi Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
     color: var(--ink);
     letter-spacing: -0.01em;
+    line-height: 1.15;
   }
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   select,
   textarea {
-    color: #0f172a;
-    border-color: #94a3b8;
+    color: #0a0e16;
+    border-color: #cbd5e1;
   }
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"])::placeholder,
   textarea::placeholder {
     color: #64748b;
   }
   thead th {
-    color: #1e293b;
+    color: #0a0e16;
     font-weight: 700;
   }
 }
@@ -55,14 +57,14 @@
   width: 5px;
 }
 .sidebar-scroll::-webkit-scrollbar-track {
-  background: #e0f2fe;
+  background: #0a0e16;
 }
 .sidebar-scroll::-webkit-scrollbar-thumb {
-  background: #7dd3fc;
+  background: #232b38;
   border-radius: 999px;
 }
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
-  background: #0284c7;
+  background: #2dd4bf;
 }
 
 .main-scroll::-webkit-scrollbar {
@@ -77,7 +79,7 @@
   border-radius: 999px;
 }
 .main-scroll::-webkit-scrollbar-thumb:hover {
-  background: #4f46e5;
+  background: #0f766e;
 }
 
 @media print {

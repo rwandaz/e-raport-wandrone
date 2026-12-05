@@ -240,7 +240,7 @@ export function InputNilaiPage({
             type="button"
             disabled={isLocked || saving || rows.length === 0}
             onClick={handleSave}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
           </button>
@@ -788,7 +788,7 @@ export function KokurikulerPage({
               <button
                 type="submit"
                 disabled={isLocked}
-                className="h-10 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 font-bold shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                className="h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
               >
                 + Buat
               </button>
@@ -808,7 +808,7 @@ export function KokurikulerPage({
                   key={d.id}
                   className={`flex items-start gap-2 rounded border p-2.5 cursor-pointer transition-colors ${
                     checked
-                      ? "bg-sky-50 border-[#0284C7] text-wan-ink"
+                      ? "bg-[#CCFBF1] border-[#0F766E] text-wan-ink"
                       : "bg-sky-50 border-wan-line text-wan-slate hover:bg-wan-mist"
                   }`}
                 >
@@ -868,7 +868,7 @@ export function KokurikulerPage({
                 </button>
               )}
               {rows.length > 0 && (
-                <span className="h-9 inline-flex items-center rounded-lg bg-sky-50 border border-sky-200 px-2.5 text-xs font-semibold text-[#0369A1]">
+                <span className="h-9 inline-flex items-center rounded-lg bg-sky-50 border border-sky-200 px-2.5 text-xs font-semibold text-[#0F766E]">
                   Terisi catatan: {filledKokurikulerNotes}/{rows.length}
                 </span>
               )}
@@ -878,7 +878,7 @@ export function KokurikulerPage({
               type="button"
               disabled={isLocked || saving || rows.length === 0}
               onClick={handleSaveScores}
-              className="h-9 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               {saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}
             </button>
@@ -1122,7 +1122,7 @@ export function EkstrakurikulerPage({
 
       {students.length > 0 && (
         <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-[#0369A1] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">
+          <span className="font-semibold text-[#0F766E] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">
             Sudah Memiliki Nilai Ekskul: {uniqueEkskulStudents}/{students.length} Siswa ({rows.length} entri)
           </span>
           {students.length > uniqueEkskulStudents && (
@@ -1160,7 +1160,7 @@ export function EkstrakurikulerPage({
                 />
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-3 font-semibold"
+                  className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-semibold"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -1228,7 +1228,7 @@ export function EkstrakurikulerPage({
                 <button
                   type="submit"
                   disabled={isLocked}
-                  className="h-9 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   Simpan Nilai Ekskul
                 </button>
@@ -1263,7 +1263,7 @@ export function EkstrakurikulerPage({
                       <td className="px-4 py-3 font-semibold text-wan-ink">{r.student_name}</td>
                       <td className="px-4 py-3">{r.extracurricular_name}</td>
                       <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[#0369A1] font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] font-semibold">
                           {r.predicate}
                         </span>
                       </td>
@@ -1376,7 +1376,7 @@ export function KehadiranNotesPage({
               Kehadiran &amp; Catatan Wali Kelas — {activeClass.name}
             </h3>
             {rows.length > 0 && (
-              <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-semibold text-[#0369A1]">
+              <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
                 Terisi Catatan: {filledNotesCount}/{rows.length}
               </span>
             )}
@@ -1390,7 +1390,7 @@ export function KehadiranNotesPage({
           type="button"
           disabled={isLocked || saving || rows.length === 0}
           onClick={handleSave}
-          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
         >
           <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}
         </button>

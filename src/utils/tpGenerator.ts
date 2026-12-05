@@ -250,6 +250,13 @@ const TRAILING_INCOMPLETE = new Set([
   "suatu",
   "sebuah",
   "para",
+  "dan/atau",
+  "atau/dan",
+  "dan/serta",
+  "serta/atau",
+  "di/ke",
+  "ke/dari",
+  "di/pada",
 ]);
 
 const TRAILING_MULTIWORD_CONNECTORS = [
@@ -268,9 +275,63 @@ const TRAILING_MULTIWORD_CONNECTORS = [
   /\bterdiri dari$/i,
 ];
 
+function balanceTrailingParentheses(text: string): string {
+  let out = text;
+  // Jika ada tanda kurung buka "(" yang tidak tertutup di akhir kalimat, buang fragmen terpotongnya
+  let openCount = (out.match(/\(/g) ?? []).length;
+  let closeCount = (out.match(/\)/g) ?? []).length;
+  while (openCount > closeCount) {
+    // Temukan "(" terakhir yang belum tertutup
+    let depth = 0;
+    let unmatchedIdx = -1;
+    for (let i = 0; i < out.length; i++) {
+      if (out[i] === "(") {
+        if (depth === 0) unmatchedIdx = i;
+        depth++;
+      } else if (out[i] === ")") {
+        if (depth > 0) depth--;
+      }
+    }
+    if (unmatchedIdx > 15) {
+      out = out.slice(0, unmatchedIdx).trim();
+    } else if (unmatchedIdx !== -1) {
+      out = (out.slice(0, unmatchedIdx) + " " + out.slice(unmatchedIdx + 1)).replace(/\s+/g, " ").trim();
+    } else {
+      break;
+    }
+    openCount = (out.match(/\(/g) ?? []).length;
+    closeCount = (out.match(/\)/g) ?? []).length;
+  }
+
+  // Jika ada tanda kurung tutup ")" nyasar tanpa pasangan buka "("
+  while (closeCount > openCount) {
+    const firstClose = out.indexOf(")");
+    if (firstClose === -1) break;
+    out = (out.slice(0, firstClose) + out.slice(firstClose + 1)).replace(/\s+/g, " ").trim();
+    openCount = (out.match(/\(/g) ?? []).length;
+    closeCount = (out.match(/\)/g) ?? []).length;
+  }
+
+  return out;
+}
+
+function isIncompleteTrailingToken(rawLast: string): boolean {
+  const normalized = rawLast.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "").toLowerCase();
+  if (!normalized) return true;
+  if (TRAILING_INCOMPLETE.has(normalized)) return true;
+
+  if (normalized.includes("/")) {
+    const parts = normalized.split("/").filter(Boolean);
+    if (parts.length > 0 && parts.every((p) => TRAILING_INCOMPLETE.has(p))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Menghapus tanda baca gantung, frasa penghubung majemuk, dan kata hubung/preposisi
- * yang tertinggal di akhir kalimat agar kalimat TP selalu berakhir dengan kata utuh.
+ * Menghapus tanda baca gantung, kurung terpotong tanpa pasangan, frasa penghubung majemuk,
+ * dan kata hubung/preposisi (termasuk bentuk gabungan seperti "dan/atau") di akhir kalimat.
  */
 export function stripTrailingIncompleteWords(text: string): string {
   let current = text.replace(/\s+/g, " ").trim();
@@ -278,6 +339,13 @@ export function stripTrailingIncompleteWords(text: string): string {
 
   while (changed && current) {
     changed = false;
+
+    const balanced = balanceTrailingParentheses(current);
+    if (balanced !== current) {
+      current = balanced;
+      changed = true;
+    }
+
     const strippedPunct = current.replace(/[,;:\-–—.…(\s]+$/g, "").trim();
     if (strippedPunct !== current) {
       current = strippedPunct;
@@ -299,8 +367,7 @@ export function stripTrailingIncompleteWords(text: string): string {
     const words = current.split(/\s+/).filter(Boolean);
     if (words.length > 1) {
       const rawLast = words[words.length - 1];
-      const normalizedLast = rawLast.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "").toLowerCase();
-      if (!normalizedLast || TRAILING_INCOMPLETE.has(normalizedLast)) {
+      if (isIncompleteTrailingToken(rawLast)) {
         words.pop();
         current = words.join(" ").replace(/[,;:\-–—\s]+$/g, "").trim();
         changed = true;
@@ -308,7 +375,7 @@ export function stripTrailingIncompleteWords(text: string): string {
     }
   }
 
-  return current.replace(/[,;:\-–—\s]+$/g, "").trim();
+  return balanceTrailingParentheses(current).replace(/[,;:\-–—\s]+$/g, "").trim();
 }
 
 function lookupKko(word: string): [string, string] | null {
@@ -361,6 +428,7 @@ function stripCpPreamble(raw: string): string {
 export function cleanClauseLinguistic(clause: string): string {
   let current = clause
     .replace(/\s+/g, " ")
+    .replace(/^(?:contoh|misal|misalnya)\s*:\s*/i, "")
     .replace(/^[,;:\-–—.\s]+|[,;:\-–—\s]+$/g, "")
     .trim();
 
@@ -368,6 +436,12 @@ export function cleanClauseLinguistic(clause: string): string {
   while (changed) {
     changed = false;
     const lower = current.toLowerCase();
+
+    if (/^(?:contoh|misal|misalnya)\s*:\s*/i.test(current)) {
+      current = current.replace(/^(?:contoh|misal|misalnya)\s*:\s*/i, "").trim();
+      changed = true;
+      continue;
+    }
 
     for (const p of SUBJECT_PREFIXES) {
       if (lower.startsWith(p)) {
@@ -777,7 +851,10 @@ function maximizeShortSentence(
       ? `Peserta didik mampu ${lowercaseFirst(cleanCore)}.`.length
       : capitalizeFirst(cleanCore).length;
 
-  const element = sourceElement?.trim();
+  const element = sourceElement
+    ?.replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (
     element &&
     element.toLowerCase() !== "umum" &&
@@ -838,10 +915,10 @@ export function lintIndonesianAcademicText(text: string): string[] {
       `Kalimat sebaiknya tidak dimulai kata hubung ("${first}"). Gunakan subjek "Peserta didik mampu..." atau langsung kata kerja operasional.`
     );
   }
-  const last = words[words.length - 1]?.toLowerCase().replace(/[^a-z]/g, "") ?? "";
-  if (last && TRAILING_INCOMPLETE.has(last)) {
+  const lastRaw = words[words.length - 1] ?? "";
+  if (isIncompleteTrailingToken(lastRaw)) {
     warnings.push(
-      `Kalimat tidak boleh berakhir dengan kata hubung atau kata depan ("${last}"). Lengkapi objek atau akhiri dengan kata utuh.`
+      `Kalimat tidak boleh berakhir dengan kata hubung atau kata depan ("${lastRaw}"). Lengkapi objek atau akhiri dengan kata utuh.`
     );
   }
   if (trimmed.length < 20) {

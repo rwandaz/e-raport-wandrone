@@ -38,37 +38,37 @@ export function ConfirmDialog({
       ? "bg-rose-600 hover:bg-rose-700 text-white"
       : tone === "warning"
       ? "bg-amber-500 hover:bg-amber-600 text-white"
-      : "bg-[#0072BC] hover:bg-[#005A9C] text-white";
+      : "bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16]";
 
   const altStyle =
     altTone === "danger"
       ? "bg-rose-600 hover:bg-rose-700 text-white"
       : altTone === "warning"
       ? "bg-amber-500 hover:bg-amber-600 text-white"
-      : "bg-[#0072BC] hover:bg-[#005A9C] text-white";
+      : "bg-[#0F766E] hover:bg-[#0D625B] text-white";
 
   const detailBoxStyle =
     tone === "danger"
       ? "bg-rose-100 border-rose-300 text-rose-950"
       : tone === "warning"
       ? "bg-amber-100 border-amber-300 text-amber-950"
-      : "bg-sky-100 border-sky-300 text-sky-950";
+      : "bg-[#CCFBF1] border-[#2DD4BF] text-[#0A0E16]";
 
   const iconStyle =
     tone === "danger"
       ? "bg-rose-100 text-rose-700 border-rose-300"
       : tone === "warning"
       ? "bg-amber-100 text-amber-700 border-amber-300"
-      : "bg-sky-100 text-[#0284C7] border-sky-300";
+      : "bg-[#0A0E16] text-[#2DD4BF] border-[#0F766E]";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16] p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded-lg bg-white border-2 border-indigo-200 shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-indigo-200 flex items-center justify-between bg-indigo-50">
+      <div className="w-full max-w-lg rounded-xl bg-white border border-[#D6DCE5] shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#D6DCE5] flex items-center justify-between bg-[#F3F5F8]">
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded border flex items-center justify-center ${iconStyle}`}>
               <AlertTriangle className="w-4 h-4" />

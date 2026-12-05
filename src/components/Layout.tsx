@@ -56,22 +56,22 @@ const TEACHER_MENU_GROUPS: {
   {
     group: "UTAMA",
     tone: {
-      label: "text-sky-700",
-      activeBtn: "bg-sky-600 text-white font-semibold shadow-sm",
-      hoverBtn: "font-medium text-slate-800 hover:bg-sky-100 hover:text-sky-900",
-      iconIdle: "text-sky-600",
-      badgeIdle: "bg-sky-100 text-sky-900 border border-sky-300",
+      label: "text-[#9FB0C4]",
+      activeBtn: "bg-[#2DD4BF] text-[#0A0E16] font-bold shadow-sm",
+      hoverBtn: "font-medium text-[#E8EEF4] hover:bg-[#161F2E] hover:text-[#2DD4BF]",
+      iconIdle: "text-[#9FB0C4]",
+      badgeIdle: "bg-[#161F2E] text-[#2DD4BF] border border-[#232B38]",
     },
     items: [{ id: "dashboard", label: "Dashboard", icon: LayoutDashboard }],
   },
   {
     group: "PROFIL & MASTER",
     tone: {
-      label: "text-indigo-700",
-      activeBtn: "bg-indigo-600 text-white font-semibold shadow-sm",
-      hoverBtn: "font-medium text-slate-800 hover:bg-indigo-100 hover:text-indigo-900",
-      iconIdle: "text-indigo-600",
-      badgeIdle: "bg-indigo-100 text-indigo-900 border border-indigo-300",
+      label: "text-[#9FB0C4]",
+      activeBtn: "bg-[#2DD4BF] text-[#0A0E16] font-bold shadow-sm",
+      hoverBtn: "font-medium text-[#E8EEF4] hover:bg-[#161F2E] hover:text-[#2DD4BF]",
+      iconIdle: "text-[#9FB0C4]",
+      badgeIdle: "bg-[#161F2E] text-[#2DD4BF] border border-[#232B38]",
     },
     items: [
       { id: "school", label: "Profil Guru & Kelas", icon: School },
@@ -84,11 +84,11 @@ const TEACHER_MENU_GROUPS: {
   {
     group: "PENILAIAN",
     tone: {
-      label: "text-emerald-700",
-      activeBtn: "bg-emerald-600 text-white font-semibold shadow-sm",
-      hoverBtn: "font-medium text-slate-800 hover:bg-emerald-100 hover:text-emerald-900",
-      iconIdle: "text-emerald-600",
-      badgeIdle: "bg-emerald-100 text-emerald-900 border border-emerald-300",
+      label: "text-[#9FB0C4]",
+      activeBtn: "bg-[#2DD4BF] text-[#0A0E16] font-bold shadow-sm",
+      hoverBtn: "font-medium text-[#E8EEF4] hover:bg-[#161F2E] hover:text-[#2DD4BF]",
+      iconIdle: "text-[#9FB0C4]",
+      badgeIdle: "bg-[#161F2E] text-[#2DD4BF] border border-[#232B38]",
     },
     items: [
       { id: "input_nilai", label: "Input Nilai", icon: ClipboardCheck },
@@ -100,11 +100,11 @@ const TEACHER_MENU_GROUPS: {
   {
     group: "RAPOR & ARSIP",
     tone: {
-      label: "text-violet-700",
-      activeBtn: "bg-violet-600 text-white font-semibold shadow-sm",
-      hoverBtn: "font-medium text-slate-800 hover:bg-violet-100 hover:text-violet-900",
-      iconIdle: "text-violet-600",
-      badgeIdle: "bg-violet-100 text-violet-900 border border-violet-300",
+      label: "text-[#9FB0C4]",
+      activeBtn: "bg-[#2DD4BF] text-[#0A0E16] font-bold shadow-sm",
+      hoverBtn: "font-medium text-[#E8EEF4] hover:bg-[#161F2E] hover:text-[#2DD4BF]",
+      iconIdle: "text-[#9FB0C4]",
+      badgeIdle: "bg-[#161F2E] text-[#2DD4BF] border border-[#232B38]",
     },
     items: [
       { id: "rapor_semester", label: "Rapor Semester", icon: FileText },
@@ -116,11 +116,11 @@ const TEACHER_MENU_GROUPS: {
     group: "INTEGRASI DAPODIK",
     special: true,
     tone: {
-      label: "text-amber-800",
-      activeBtn: "bg-amber-600 text-white font-bold shadow-sm",
-      hoverBtn: "bg-amber-100 border-2 border-amber-500 text-amber-950 hover:bg-amber-200 font-semibold",
-      iconIdle: "text-amber-700",
-      badgeIdle: "bg-amber-200 text-amber-950 border border-amber-400",
+      label: "text-[#2DD4BF]",
+      activeBtn: "bg-[#2DD4BF] text-[#0A0E16] font-bold shadow-sm",
+      hoverBtn: "bg-[#132229] border border-[#0F766E] text-[#E8EEF4] hover:bg-[#0F766E] hover:text-white font-semibold",
+      iconIdle: "text-[#2DD4BF]",
+      badgeIdle: "bg-[#0F766E] text-white border border-[#2DD4BF]",
     },
     items: [
       {
@@ -175,19 +175,19 @@ export function Layout({
   }
 
   const sidebarContent = (
-    <div className="w-60 h-full flex flex-col bg-[#FFFFFF] text-slate-800 border-r-2 border-sky-200">
-      <div className="px-4 py-3 bg-[#0284C7] border-b-2 border-[#0369A1] flex items-center justify-between gap-2.5 shrink-0">
+    <div className="w-60 h-full flex flex-col bg-[#0A0E16] text-[#E8EEF4] border-r border-[#232B38]">
+      <div className="px-4 py-3 bg-[#0A0E16] border-b border-[#232B38] flex items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src="/favicon.png"
             alt="Logo E-RAPORT"
-            className="w-8 h-8 rounded-lg object-cover shrink-0 border-2 border-white"
+            className="w-8 h-8 rounded-lg object-cover shrink-0 border border-[#2DD4BF]"
           />
           <div className="min-w-0">
-            <h1 className="font-display font-bold text-white text-sm tracking-tight leading-tight truncate">
+            <h1 className="font-display font-bold text-[#E8EEF4] text-sm tracking-tight leading-tight truncate">
               E-RAPORT
             </h1>
-            <p className="text-[10px] font-bold text-sky-100 tracking-wide truncate">
+            <p className="text-[10px] font-bold text-[#2DD4BF] tracking-wide truncate">
               WanDrone APP · SD
             </p>
           </div>
@@ -195,36 +195,36 @@ export function Layout({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1 rounded bg-sky-700 text-white hover:bg-sky-800"
+          className="lg:hidden p-1 rounded bg-[#161F2E] text-[#E8EEF4] hover:bg-[#232B38]"
           aria-label="Tutup menu"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto sidebar-scroll px-2.5 py-3 space-y-4 bg-[#F8FAFC]">
+      <nav className="flex-1 overflow-y-auto sidebar-scroll px-2.5 py-3 space-y-4 bg-[#0A0E16]">
         {isAdminPanel ? (
           <div>
-            <div className="px-2.5 mb-1 text-[10px] font-bold tracking-wider text-rose-700">
+            <div className="px-2.5 mb-1 text-[10px] font-bold tracking-wider text-[#9FB0C4]">
               ADMINISTRATOR WEB
             </div>
             <button
               type="button"
               onClick={() => handleSelectPage("admin_users")}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white shadow-sm"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold bg-[#2DD4BF] text-[#0A0E16] shadow-sm"
             >
               <span className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-white" />
+                <ShieldCheck className="w-4 h-4 text-[#0A0E16]" />
                 <span>Manajemen Akun</span>
               </span>
-              <ChevronRight className="w-3.5 h-3.5 text-rose-100" />
+              <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16]" />
             </button>
           </div>
         ) : (
           TEACHER_MENU_GROUPS.map((grp) => (
             <div
               key={grp.group}
-              className={grp.special ? "pt-3 border-t-2 border-amber-400" : undefined}
+              className={grp.special ? "pt-3 border-t border-[#232B38]" : undefined}
             >
               <div
                 className={`px-2.5 mb-1.5 text-[10px] font-bold tracking-wider ${grp.tone.label}`}
@@ -247,7 +247,7 @@ export function Layout({
                       <span className="flex items-center gap-2 truncate">
                         <Icon
                           className={`w-4 h-4 shrink-0 ${
-                            active ? "text-white" : grp.tone.iconIdle
+                            active ? "text-[#0A0E16]" : grp.tone.iconIdle
                           }`}
                         />
                         <span className="truncate">{item.label}</span>
@@ -255,13 +255,13 @@ export function Layout({
                       {item.badge ? (
                         <span
                           className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${
-                            active ? "bg-slate-900 text-white" : grp.tone.badgeIdle
+                            active ? "bg-[#0A0E16] text-[#2DD4BF]" : grp.tone.badgeIdle
                           }`}
                         >
                           {item.badge}
                         </span>
                       ) : (
-                        active && <ChevronRight className="w-3.5 h-3.5 text-white shrink-0" />
+                        active && <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16] shrink-0" />
                       )}
                     </button>
                   );
@@ -272,11 +272,11 @@ export function Layout({
         )}
       </nav>
 
-      <div className="p-3 border-t-2 border-indigo-200 bg-indigo-100 text-xs space-y-2 shrink-0">
+      <div className="p-3 border-t border-[#232B38] bg-[#111827] text-xs space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="font-semibold text-slate-900 truncate">{session.full_name}</div>
-            <div className="text-[10px] text-indigo-800 font-mono truncate">
+            <div className="font-semibold text-[#E8EEF4] truncate">{session.full_name}</div>
+            <div className="text-[10px] text-[#2DD4BF] font-mono truncate">
               {session.role === "super_admin"
                 ? isAdminPanel
                   ? "Mode: Super Admin"
@@ -288,7 +288,7 @@ export function Layout({
             type="button"
             onClick={onRequestLogout}
             title="Keluar dari akun"
-            className="p-1.5 rounded bg-white border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white transition-colors shrink-0"
+            className="p-1.5 rounded bg-[#1E293B] border border-[#334155] text-[#9FB0C4] hover:bg-rose-600 hover:border-rose-600 hover:text-white transition-colors shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -300,7 +300,7 @@ export function Layout({
               onSwitchMode(isAdminPanel ? "teacher" : "admin");
               setMobileMenuOpen(false);
             }}
-            className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-400 bg-indigo-600 hover:bg-indigo-700 text-white px-2 text-[11px] font-semibold transition-colors"
+            className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#132229] hover:bg-[#2DD4BF] text-[#E8EEF4] hover:text-[#0A0E16] px-2 text-[11px] font-semibold transition-colors"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>{isAdminPanel ? "Beralih ke Mode Guru" : "Beralih ke Mode Admin"}</span>
@@ -311,7 +311,7 @@ export function Layout({
   );
 
   return (
-    <div className="h-screen overflow-hidden flex bg-[#EEF2FF] text-wan-ink print-root-unlock">
+    <div className="h-screen overflow-hidden flex bg-[#F3F5F8] text-wan-ink print-root-unlock">
       {/* Desktop Collapsible Sidebar (Scroll Independen) */}
       <aside
         className={`no-print hidden lg:block h-full shrink-0 transition-all duration-200 overflow-hidden ${
@@ -325,7 +325,7 @@ export function Layout({
       {mobileMenuOpen && (
         <div className="no-print fixed inset-0 z-40 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900"
+            className="fixed inset-0 bg-[#0A0E16]"
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="relative z-50 h-full">{sidebarContent}</div>
@@ -334,13 +334,8 @@ export function Layout({
 
       {/* Main Content Area (Scroll Independen) */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        <div className="no-print h-1 w-full grid grid-cols-4 shrink-0">
-          <div className="bg-sky-500" />
-          <div className="bg-indigo-600" />
-          <div className="bg-emerald-500" />
-          <div className="bg-amber-500" />
-        </div>
-        <header className="no-print min-h-[56px] bg-white border-b-2 border-sky-200 px-3.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="no-print h-1 w-full bg-[#2DD4BF] shrink-0" />
+        <header className="no-print min-h-[60px] bg-white border-b border-[#D6DCE5] px-3.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Desktop Toggle */}
             <button
@@ -380,14 +375,14 @@ export function Layout({
                   <HelpCircle className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-700 font-medium truncate">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#3A4657] font-medium truncate">
                 <span className="truncate max-w-[160px] sm:max-w-none">{session.school_name}</span>
                 <span>•</span>
-                <span className="font-bold text-indigo-700">SD</span>
+                <span className="font-bold text-[#0F766E]">SD</span>
                 {activeClass && !isAdminPanel && (
                   <>
                     <span>•</span>
-                    <span className="inline-flex items-center rounded bg-sky-100 border border-sky-300 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                    <span className="inline-flex items-center rounded bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
                       {activeClass.name} · Fase {activeClass.phase_code}
                     </span>
                   </>
@@ -415,7 +410,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto main-scroll bg-[#EEF2FF] p-3 sm:p-4 print-root-unlock">
+        <main className="flex-1 overflow-y-auto main-scroll bg-[#F3F5F8] p-3 sm:p-4 print-root-unlock">
           <div className="w-full">{children}</div>
         </main>
       </div>

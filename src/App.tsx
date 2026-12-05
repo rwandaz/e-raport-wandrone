@@ -123,20 +123,20 @@ export function App() {
   // Pilihan Role Login Khusus Super Admin
   if (session.role === "super_admin" && adminMode === null) {
     return (
-      <div className="min-h-screen bg-[#DBEAFE] flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-2xl bg-white rounded-lg border-2 border-sky-300 overflow-hidden shadow-md">
-          <div className="bg-sky-600 px-6 py-4 border-b-2 border-sky-700 flex items-center justify-between gap-4">
+      <div className="min-h-screen bg-[#F3F5F8] flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-2xl bg-white rounded-xl border border-[#D6DCE5] overflow-hidden shadow-md">
+          <div className="bg-[#0A0E16] px-6 py-4 border-b border-[#232B38] flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT"
-                className="w-10 h-10 rounded-lg object-cover shrink-0 border-2 border-white"
+                className="w-10 h-10 rounded-lg object-cover shrink-0 border border-[#2DD4BF]"
               />
               <div>
-                <h1 className="font-display font-bold text-base sm:text-lg text-white">
+                <h1 className="font-display font-bold text-base sm:text-lg text-[#E8EEF4]">
                   Selamat Datang, {session.full_name}
                 </h1>
-                <p className="text-xs text-sky-100 font-semibold">
+                <p className="text-xs text-[#2DD4BF] font-semibold">
                   Akun Anda terdeteksi sebagai Administrator &amp; Guru. Pilih mode masuk:
                 </p>
               </div>
@@ -144,7 +144,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-600 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 rounded border border-[#334155] bg-[#161F2E] px-3 py-1.5 text-xs font-semibold text-[#E8EEF4] hover:bg-rose-600 hover:border-rose-600 transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>
@@ -154,21 +154,21 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("teacher")}
-              className="group text-left rounded-lg border-2 border-sky-200 hover:border-sky-600 bg-sky-50 hover:bg-sky-100 p-5 transition-colors space-y-2.5"
+              className="group text-left rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] bg-white hover:bg-[#F3F5F8] p-5 transition-colors space-y-2.5"
             >
-              <div className="w-10 h-10 rounded-lg bg-sky-600 text-white flex items-center justify-center">
+              <div className="w-10 h-10 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-display font-bold text-sm text-wan-ink">
+                <h2 className="font-display font-bold text-sm text-[#0A0E16]">
                   Masuk sebagai Guru
                 </h2>
-                <p className="text-xs text-wan-slate mt-1 leading-relaxed">
+                <p className="text-xs text-[#3A4657] mt-1 leading-relaxed">
                   Kelola kelas SD Anda: daftar siswa, CP &amp; TP, nilai, dan ekspor E-Raport SD
                   Dapodik.
                 </p>
               </div>
-              <div className="text-xs font-bold text-sky-700 pt-1">
+              <div className="text-xs font-bold text-[#0F766E] pt-1">
                 Buka Workspace Guru →
               </div>
             </button>
@@ -176,21 +176,21 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("admin")}
-              className="group text-left rounded-lg border-2 border-violet-200 hover:border-violet-600 bg-violet-50 hover:bg-violet-100 p-5 transition-colors space-y-2.5"
+              className="group text-left rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] bg-white hover:bg-[#F3F5F8] p-5 transition-colors space-y-2.5"
             >
-              <div className="w-10 h-10 rounded-lg bg-violet-600 text-white flex items-center justify-center">
+              <div className="w-10 h-10 rounded-lg bg-[#0F766E] text-white flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-display font-bold text-sm text-wan-ink">
+                <h2 className="font-display font-bold text-sm text-[#0A0E16]">
                   Masuk sebagai Admin
                 </h2>
-                <p className="text-xs text-wan-slate mt-1 leading-relaxed">
+                <p className="text-xs text-[#3A4657] mt-1 leading-relaxed">
                   Kelola akun pengguna web: filter peran/status, reset kata sandi, ubah peran, atau
                   hapus akun.
                 </p>
               </div>
-              <div className="text-xs font-bold text-violet-700 pt-1">
+              <div className="text-xs font-bold text-[#0F766E] pt-1">
                 Buka Panel Admin →
               </div>
             </button>

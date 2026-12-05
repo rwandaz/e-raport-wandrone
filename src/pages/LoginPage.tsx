@@ -61,40 +61,40 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#DBEAFE] p-3 sm:p-5">
-      <div className="w-full max-w-4xl bg-white rounded-lg border-2 border-sky-300 overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-md">
-        {/* Left Solid Colorful Info Panel (Desktop) */}
-        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-[#0284C7] text-white">
+    <div className="min-h-screen flex items-center justify-center bg-[#F3F5F8] p-3 sm:p-5">
+      <div className="w-full max-w-4xl bg-white rounded-xl border border-[#D6DCE5] overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-md">
+        {/* Left WanDrone Dark Obsidian Info Panel (Desktop) */}
+        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-[#0A0E16] text-[#E8EEF4]">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT WanDrone"
-                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm border-2 border-white"
+                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm border border-[#2DD4BF]"
               />
               <div>
-                <h1 className="font-display font-bold text-xl tracking-tight text-white leading-tight">
+                <h1 className="font-display font-bold text-xl tracking-tight text-[#E8EEF4] leading-tight">
                   E-RAPORT
                 </h1>
-                <p className="text-[11px] font-medium text-sky-100 tracking-wide">
+                <p className="text-[11px] font-semibold text-[#2DD4BF] tracking-wide">
                   By WanDrone APP · SD
                 </p>
               </div>
             </div>
-            <p className="text-sky-50 text-xs leading-relaxed">
+            <p className="text-[#9FB0C4] text-xs leading-relaxed">
               Sistem pengolahan nilai dan rapor Kurikulum Merdeka untuk{" "}
-              <strong className="text-white">Guru Kelas Sekolah Dasar</strong> — mulai dari
+              <strong className="text-[#E8EEF4]">Guru Kelas Sekolah Dasar</strong> — mulai dari
               penyusunan Tujuan Pembelajaran hingga ekspor format siap unggah ke{" "}
-              <strong className="text-white">E-Raport SD Dapodik</strong>.
+              <strong className="text-[#2DD4BF]">E-Raport SD Dapodik</strong>.
             </p>
           </div>
 
-          <div className="space-y-2 text-[11px] text-white bg-[#0369A1] border-2 border-sky-400 rounded-md p-4">
-            <div className="font-semibold text-amber-300 flex items-center gap-1.5">
+          <div className="space-y-2 text-[11px] text-[#E8EEF4] bg-[#131B29] border border-[#0F766E] rounded-lg p-4">
+            <div className="font-semibold text-[#2DD4BF] flex items-center gap-1.5">
               <BookOpenCheck className="w-4 h-4" />
               <span>Terpadu &amp; Praktis dalam Satu Alur</span>
             </div>
-            <ul className="space-y-1.5 list-disc list-inside text-sky-50">
+            <ul className="space-y-1.5 list-disc list-inside text-[#E8EEF4]">
               <li>Kelas 1–6 dan Fase A–C otomatis menyesuaikan rombel Anda</li>
               <li>Penyusunan TP dari katalog CP resmi dengan kalimat rapi</li>
               <li>Ekspor Excel &amp; ZIP siap unggah ke E-Raport SD Dapodik</li>
@@ -116,7 +116,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 <div className="font-display font-bold text-base text-wan-ink leading-tight">
                   E-RAPORT
                 </div>
-                <div className="text-[10px] font-semibold text-[#005A9C]">
+                <div className="text-[10px] font-semibold text-[#0F766E]">
                   By WanDrone APP · SD
                 </div>
               </div>
@@ -129,9 +129,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   setMode("LOGIN");
                   setError(null);
                 }}
-                className={`h-8 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "LOGIN"
-                    ? "bg-white text-[#005A9C] border border-wan-line"
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -144,9 +144,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   setMode("SIGNUP");
                   setError(null);
                 }}
-                className={`h-8 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === "SIGNUP"
-                    ? "bg-white text-[#005A9C] border border-wan-line"
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
                     : "text-wan-slate hover:text-wan-ink"
                 }`}
               >
@@ -193,7 +193,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       Kelola rapor kelas SD Anda secara mandiri.
                     </p>
                   </div>
-                  <span className="rounded bg-sky-50 border border-sky-300 px-2.5 py-1 text-[11px] font-bold text-[#005A9C]">
+                  <span className="rounded bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 py-1 text-[11px] font-bold text-[#0F766E]">
                     Jenjang: SD
                   </span>
                 </div>
@@ -326,7 +326,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-10 rounded bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-xs transition-colors disabled:bg-slate-400 disabled:text-white"
+              className="w-full h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] font-bold text-xs transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
               {loading
                 ? "Memproses..."

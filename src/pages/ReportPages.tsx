@@ -563,10 +563,10 @@ export function RekapNilaiPage({
                     {s.short_name || s.code}
                   </th>
                 ))}
-                <th className="px-3 py-3 text-center bg-sky-50 text-[#0369A1]">
+                <th className="px-3 py-3 text-center bg-[#CCFBF1] text-[#0F766E]">
                   Rata-rata
                 </th>
-                <th className="px-3 py-3 text-center bg-sky-50 text-[#0369A1]">
+                <th className="px-3 py-3 text-center bg-[#CCFBF1] text-[#0F766E]">
                   Peringkat
                 </th>
               </tr>
