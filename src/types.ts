@@ -376,6 +376,8 @@ export interface BukuIndukRecord {
     sick_days: number;
     permission_days: number;
     absent_days: number;
+    promotion_status?: string | null;
+    next_grade_label?: string | null;
   }[];
 }
 

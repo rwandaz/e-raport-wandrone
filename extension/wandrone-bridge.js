@@ -9,6 +9,8 @@
   }
   window.__WANDRONE_BRIDGE_LOADED__ = true;
 
+  const targetOrigin = window.location.origin;
+
   function getManifestSafe() {
     try {
       if (!chrome?.runtime?.id) return null;
@@ -18,45 +20,50 @@
     }
   }
 
+  function postToPage(payload) {
+    window.postMessage(payload, targetOrigin);
+  }
+
   function postReady() {
     const manifest = getManifestSafe();
     if (!manifest) return;
-    window.postMessage(
-      {
-        source: "WANDRONE_EXT",
-        type: "EXT_READY",
-        version: manifest.version,
-        name: manifest.name,
-      },
-      "*"
-    );
+    postToPage({
+      source: "WANDRONE_EXT",
+      type: "EXT_READY",
+      version: manifest.version,
+      name: manifest.name,
+    });
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== targetOrigin) return;
     const msg = event.data;
     if (!msg || msg.source !== "WANDRONE_APP") return;
 
     const manifest = getManifestSafe();
     if (!manifest) {
-      // Old invalidated content script after extension reload/update: ignore silently so new script responds
+      // Content script lama setelah ekstensi dimuat ulang: beri tahu halaman agar tidak menunggu timeout
+      postToPage({
+        source: "WANDRONE_EXT",
+        requestId: msg.requestId,
+        ok: false,
+        error:
+          "Ekstensi baru saja diperbarui/dimuat ulang. Silakan muat ulang (Refresh) halaman ini untuk menyambungkan kembali.",
+      });
       return;
     }
 
     if (msg.action === "EXT_PING") {
-      window.postMessage(
-        {
-          source: "WANDRONE_EXT",
-          requestId: msg.requestId,
-          ok: true,
-          data: {
-            installed: true,
-            version: manifest.version,
-            name: manifest.name,
-          },
+      postToPage({
+        source: "WANDRONE_EXT",
+        requestId: msg.requestId,
+        ok: true,
+        data: {
+          installed: true,
+          version: manifest.version,
+          name: manifest.name,
         },
-        "*"
-      );
+      });
       return;
     }
 
@@ -69,32 +76,36 @@
         (response) => {
           if (chrome.runtime.lastError) {
             const errMsg = chrome.runtime.lastError.message || "Ekstensi tidak merespons.";
-            if (errMsg.toLowerCase().includes("context invalidated")) return;
-            window.postMessage(
-              {
-                source: "WANDRONE_EXT",
-                requestId: msg.requestId,
-                ok: false,
-                error: errMsg,
-              },
-              "*"
-            );
-            return;
-          }
-          window.postMessage(
-            {
+            const isInvalidated = errMsg.toLowerCase().includes("context invalidated");
+            postToPage({
               source: "WANDRONE_EXT",
               requestId: msg.requestId,
-              ok: Boolean(response && response.ok),
-              data: response ? response.data : null,
-              error: response && !response.ok ? response.error : undefined,
-            },
-            "*"
-          );
+              ok: false,
+              error: isInvalidated
+                ? "Ekstensi baru saja dimuat ulang. Silakan Refresh halaman ini lalu coba lagi."
+                : errMsg,
+            });
+            return;
+          }
+          postToPage({
+            source: "WANDRONE_EXT",
+            requestId: msg.requestId,
+            ok: Boolean(response && response.ok),
+            data: response ? response.data : null,
+            error: response && !response.ok ? response.error : undefined,
+          });
         }
       );
-    } catch {
-      // Ignore invalidated context errors
+    } catch (err) {
+      postToPage({
+        source: "WANDRONE_EXT",
+        requestId: msg.requestId,
+        ok: false,
+        error:
+          err instanceof Error && err.message.toLowerCase().includes("context invalidated")
+            ? "Ekstensi baru saja dimuat ulang. Silakan Refresh halaman ini lalu coba lagi."
+            : "Gagal mengirim pesan ke ekstensi WanDrone.",
+      });
     }
   });
 

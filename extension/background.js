@@ -1,10 +1,8 @@
-const WANDRONE_MARKER_SELECTOR = 'meta[name="wandrone-app"][content="erapor-wandrone"]';
-
 function classifyHost(urlStr) {
   try {
     const u = new URL(urlStr);
     const h = u.hostname.toLowerCase();
-    if (h === "localhost" || h === "127.0.0.1" || h === "::1") return "localhost";
+    if (h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]") return "localhost";
     if (/^26\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return "radmin_vpn";
     if (
       /^192\.168\./.test(h) ||
@@ -23,6 +21,89 @@ function isInspectableHttpUrl(urlStr) {
   return typeof urlStr === "string" && (urlStr.startsWith("http://") || urlStr.startsWith("https://"));
 }
 
+function isAllowedWandroneUrl(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    const h = u.hostname.toLowerCase();
+    if (u.protocol === "https:" && (h === "eraport.wandrone.web.id" || h === "rwandaz.github.io")) {
+      return true;
+    }
+    if (
+      (u.protocol === "http:" || u.protocol === "https:") &&
+      (h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function isSameOriginUrl(urlA, urlB) {
+  try {
+    return new URL(urlA).origin === new URL(urlB).origin;
+  } catch {
+    return false;
+  }
+}
+
+function isAuthorizedSender(sender) {
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  // Popup / extension page sendiri
+  if (!sender.tab) return true;
+  // Content script di tab WanDrone resmi
+  return isAllowedWandroneUrl(sender.tab.url || sender.url || "");
+}
+
+function shouldProbeCandidateTab(tab) {
+  if (!tab?.id || !isInspectableHttpUrl(tab.url)) return false;
+  if (isAllowedWandroneUrl(tab.url)) {
+    // Jangan scan tab WanDrone (kecuali localhost yang mungkin juga host e-Rapor di port berbeda)
+    try {
+      const u = new URL(tab.url);
+      const h = u.hostname.toLowerCase();
+      if (h === "eraport.wandrone.web.id" || h === "rwandaz.github.io") return false;
+    } catch {
+      return false;
+    }
+  }
+  const hostType = classifyHost(tab.url);
+  if (hostType === "localhost" || hostType === "radmin_vpn" || hostType === "lan") {
+    return true;
+  }
+  // Untuk host publik (termasuk HTTPS), hanya probe jika URL atau judul sudah mengindikasikan e-Rapor/Dapodik
+  const hint = `${tab.url || ""} ${tab.title || ""}`;
+  return /e-?rapor|dapodik|rapor.?sd|walas/i.test(hint);
+}
+
+function withTimeout(promise, ms, fallbackVal = null) {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) {
+        done = true;
+        resolve(fallbackVal);
+      }
+    }, ms);
+    promise
+      .then((val) => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      })
+      .catch(() => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          resolve(fallbackVal);
+        }
+      });
+  });
+}
+
 function probeTabDomScript() {
   const isWandrone = Boolean(
     document.querySelector('meta[name="wandrone-app"][content="erapor-wandrone"]')
@@ -34,20 +115,38 @@ function probeTabDomScript() {
   const bodyText = (document.body?.innerText || "").slice(0, 6000);
   const title = document.title || "";
   const url = window.location.href;
+  const origin = window.location.origin;
   const pathname = window.location.pathname.toLowerCase();
 
-  const hasPasswordInput = Boolean(
-    document.querySelector('input[type="password"]:not([disabled])')
+  // Deteksi login yang lebih akurat (termasuk halaman login di root "/" dengan tombol "Masuk")
+  const visiblePasswordInput = Array.from(
+    document.querySelectorAll('input[type="password"]:not([disabled])')
+  ).find((el) => {
+    const style = window.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden" && el.offsetParent !== null;
+  });
+  const hasLogoutOrSidebar = Boolean(
+    document.querySelector(
+      'a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu, nav.sidebar'
+    )
   );
   const urlLooksLogin =
     pathname.includes("login") ||
     pathname.includes("auth") ||
-    pathname.endsWith("/masuk");
-  const loggedIn = !(hasPasswordInput && (urlLooksLogin || bodyText.toLowerCase().includes("login")));
+    pathname.endsWith("/masuk") ||
+    pathname === "/masuk";
+  const isChangePasswordPage = /ubah.?password|ganti.?sandi|profil|pengaturan/i.test(
+    `${pathname} ${title}`
+  );
+  const loggedIn = !(
+    visiblePasswordInput &&
+    !isChangePasswordPage &&
+    (urlLooksLogin || !hasLogoutOrSidebar || /login|masuk|sign\s*in/i.test(bodyText))
+  );
 
   const looksLikeErapor =
     /e-?rapor|dapodik|tujuan pembelajaran|rombongan belajar|walas|capaian kompetensi/i.test(
-      `${title} ${bodyText}`
+      `${title} ${url} ${bodyText}`
     );
 
   // Extract teacher/user name from common navbar/sidebar user selectors
@@ -73,10 +172,16 @@ function probeTabDomScript() {
     }
   }
 
+  // Extract NPSN (8 digit) jika tampil pada halaman
+  const npsnMatch = bodyText.match(/NPSN\s*[:\-]?\s*(\d{8})\b/i);
+  const npsn = npsnMatch ? npsnMatch[1] : "";
+
   // Extract school name line-by-line (never cross newlines like "e-Rapor SD\nDashboard")
   const schoolName = (() => {
-    const rawFooter = (document.querySelector("footer, .main-footer, .brand-text, .navbar-brand")?.innerText || "").slice(0, 1000);
-    const candidateLines = `${title}\n${bodyText}\n${rawFooter}`
+    const rawFooter = (
+      document.querySelector("footer, .main-footer, .brand-text, .navbar-brand, header")?.innerText || ""
+    ).slice(0, 1200);
+    const candidateLines = `${title}\n${rawFooter}\n${bodyText}`
       .split(/[\r\n|•]+/)
       .map((line) =>
         line
@@ -100,7 +205,10 @@ function probeTabDomScript() {
     const isValidSchoolCandidate = (cand) => {
       if (!cand || cand.length < 5 || /^e-?rapor\b/i.test(cand)) return false;
       const tail = cand
-        .replace(/^(?:uptd[ \t]+)?(?:sd[ \t]*n(?:egeri)?|sdn|sd[ \t]+(?:negeri|swasta|it|inpres|katolik|kristen|muhammadiyah|ma['’]?arif|islam|plus|terpadu)|sds|sdit|min|mis|mi|sd)[ \t]+/i, "")
+        .replace(
+          /^(?:uptd?[ \t]+(?:satuan[ \t]+pendidikan[ \t]+)?)?(?:sd[ \t]*n(?:egeri)?|sdn|sdk|sd[ \t]+(?:negeri|swasta|it|inpres|katolik|kristen|muhammadiyah|ma['’]?arif|islam|plus|terpadu)|sds|sdit|min|mis|mi|sd)[ \t]+/i,
+          ""
+        )
         .trim();
       if (!tail || tail.length < 2) return false;
       const tailWords = tail.split(/\s+/).filter(Boolean);
@@ -109,8 +217,8 @@ function probeTabDomScript() {
     };
 
     const priorityPatterns = [
-      /\b((?:UPTD[ \t]+)?(?:SD[ \t]*N(?:EGERI)?|SDN|SD[ \t]+(?:NEGERI|SWASTA|IT|INPRES|KATOLIK|KRISTEN|MUHAMMADIYAH|MA['’]?ARIF|ISLAM|PLUS|TERPADU)|SDS|SDIT|MIN|MIS|MI)[ \t]+[A-Z0-9][^\r\n|•;]{1,60})/gi,
-      /\b(SD[ \t]+[A-Z0-9][A-Za-z0-9.''’\- \t]{2,55})/g,
+      /\b((?:UPTD?[ \t]+(?:SATUAN[ \t]+PENDIDIKAN[ \t]+)?)?(?:SD[ \t]*N(?:EGERI)?|SDN|SDK|SD[ \t]+(?:NEGERI|SWASTA|IT|INPRES|KATOLIK|KRISTEN|MUHAMMADIYAH|MA['’]?ARIF|ISLAM|PLUS|TERPADU)|SDS|SDIT|MIN|MIS|MI)[ \t]+[A-Z0-9][^\r\n|•;]{1,60})/gi,
+      /\b(SD[ \t]+[A-Za-z0-9][A-Za-z0-9.''’\- \t]{2,55})/gi,
     ];
 
     for (const re of priorityPatterns) {
@@ -126,46 +234,91 @@ function probeTabDomScript() {
     return "";
   })();
 
-  // Extract semester / academic year text
+  // Extract semester / academic year text — prioritaskan header/navbar/sidebar agar tidak tercemar isi tabel TP
+  const chromeText = Array.from(
+    document.querySelectorAll("header, .main-header, .navbar, aside, .main-sidebar, .content-header, h1, h2")
+  )
+    .map((el) => el.innerText || "")
+    .join("\n")
+    .slice(0, 3000);
+  const scanSources = [chromeText, bodyText];
+
   let yearLabel = "";
   let semester = null;
-  const semMatch = bodyText.match(
-    /(20\d{2}\s*\/\s*20\d{2})\s*[-–|•,\s]*(Ganjil|Genap|Semester\s*[12]|Smt\s*[12])/i
-  );
-  if (semMatch) {
-    yearLabel = semMatch[1].replace(/\s+/g, "");
-    const sRaw = semMatch[2].toLowerCase();
-    semester = sRaw.includes("genap") || sRaw.includes("2") ? 2 : 1;
-  } else {
-    const yrOnly = bodyText.match(/Tahun\s*(?:Ajaran|Pelajaran)\s*[:\-]?\s*(20\d{2}\s*\/\s*20\d{2})/i);
-    if (yrOnly) yearLabel = yrOnly[1].replace(/\s+/g, "");
-    const smOnly = bodyText.match(/Semester\s*[:\-]?\s*(Ganjil|Genap|1|2)\b/i);
-    if (smOnly) {
-      const sRaw = smOnly[1].toLowerCase();
-      semester = sRaw === "genap" || sRaw === "2" ? 2 : 1;
+  for (const src of scanSources) {
+    if (!src) continue;
+    const semMatch = src.match(
+      /(20\d{2}\s*\/\s*20\d{2})\s*[-–|•,(\s]*(?:Semester\s*|Smt\.?\s*)?(Ganjil|Genap|[12])\b/i
+    );
+    if (semMatch) {
+      yearLabel = semMatch[1].replace(/\s+/g, "");
+      const sRaw = semMatch[2].toLowerCase();
+      semester = sRaw.includes("genap") || sRaw === "2" ? 2 : 1;
+      break;
     }
+    if (!yearLabel) {
+      const yrOnly = src.match(/(?:Tahun\s*(?:Ajaran|Pelajaran)|Tapel|TA)\s*[:\-]?\s*(20\d{2}\s*\/\s*20\d{2})/i);
+      if (yrOnly) yearLabel = yrOnly[1].replace(/\s+/g, "");
+    }
+    if (semester === null && src === chromeText) {
+      const smOnly = src.match(/Semester\s*[:\-]?\s*(Ganjil|Genap|1|2)\b/i);
+      if (smOnly) {
+        const sRaw = smOnly[1].toLowerCase();
+        semester = sRaw === "genap" || sRaw === "2" ? 2 : 1;
+      }
+    }
+    if (yearLabel && semester !== null) break;
   }
 
-  // Scan navigation links
+  // Scan navigation links (same-origin & non-logout)
   const links = Array.from(document.querySelectorAll("a[href]"))
-    .map((a) => ({
-      text: (a.textContent || "").replace(/\s+/g, " ").trim(),
-      href: a.getAttribute("href") || "",
-      absUrl: a.href || "",
-    }))
-    .filter((l) => l.absUrl && l.absUrl.startsWith("http") && !l.href.startsWith("#"));
+    .map((a) => {
+      const href = a.getAttribute("href") || "";
+      let absUrl = "";
+      let pathPart = "";
+      try {
+        if (href && !href.startsWith("#") && !href.startsWith("javascript:")) {
+          const parsed = new URL(href, url);
+          absUrl = parsed.href;
+          pathPart = `${parsed.pathname}${parsed.search}`;
+        }
+      } catch {
+        absUrl = "";
+      }
+      return {
+        text: (a.textContent || "").replace(/\s+/g, " ").trim(),
+        href,
+        pathPart,
+        absUrl,
+      };
+    })
+    .filter(
+      (l) =>
+        l.absUrl &&
+        l.absUrl.startsWith(origin) &&
+        !/logout|keluar/i.test(l.pathPart)
+    );
 
-  const pickRoute = (regex) => {
-    const hit = links.find((l) => regex.test(`${l.text} ${l.href}`));
-    return hit ? { label: hit.text || hit.href, url: hit.absUrl } : null;
+  const pickRoute = (regexList) => {
+    for (const regex of regexList) {
+      const hit = links.find((l) => regex.test(`${l.text} ${l.pathPart}`));
+      if (hit) return { label: hit.text || hit.href, url: hit.absUrl };
+    }
+    return null;
   };
 
   const detectedRoutes = {
-    siswa: pickRoute(/data_siswa|siswa_walas|peserta.?didik|data siswa/i),
-    tp: pickRoute(/tujuan_pembelajaran|tujuan.?pembelajaran|\btp\b/i),
-    nilai: pickRoute(/nilai_akhir|input_nilai|import_nilai|nilai.?rapor|penilaian/i),
-    ekskul: pickRoute(/ekskul|ekstrakurikuler/i),
-    absensi: pickRoute(/absen|kehadiran|catatan.?walas/i),
+    siswa: pickRoute([/data_siswa|siswa_walas|peserta.?didik|data siswa/i]),
+    tp: pickRoute([/tujuan_pembelajaran|tujuan.?pembelajaran|import.?tp|f_tp/i, /\btp\b/i]),
+    nilai: pickRoute([
+      /import_nilai|impor.?nilai/i,
+      /nilai_akhir|input_nilai|nilai.?rapor|penilaian/i,
+    ]),
+    ekskul: pickRoute([/ekskul|ekstrakurikuler/i]),
+    absensi: pickRoute([/absen|kehadiran/i, /catatan.?walas/i]),
+    catatan: pickRoute([/catatan.?walas|catatan.?wali|catatan.?guru/i]),
+    kenaikan: pickRoute([/kenaikan|kelulusan/i]),
+    kokurikuler: pickRoute([/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i]),
   };
 
   // Scan current page upload forms, Excel links, and tables
@@ -186,11 +339,15 @@ function probeTabDomScript() {
   });
 
   const excelLinks = links
-    .filter((l) => /f_nilai|f_tp|f_ekskul|download|export|format|template|\.xlsx/i.test(`${l.text} ${l.href}`))
-    .slice(0, 20);
+    .filter((l) => /f_nilai|f_tp|f_ekskul|download|export|format|template|\.xlsx/i.test(`${l.text} ${l.pathPart}`))
+    .slice(0, 20)
+    .map(({ text, href, absUrl }) => ({ text, href, absUrl }));
 
   const tables = Array.from(document.querySelectorAll("table"));
-  const primaryTableRows = tables.reduce((max, t) => Math.max(max, t.querySelectorAll("tbody tr").length), 0);
+  const primaryTableRows = tables.reduce(
+    (max, t) => Math.max(max, t.querySelectorAll("tbody tr").length),
+    0
+  );
 
   // Detect active rombel/subject dropdowns or labels
   const activeSelectSummary = Array.from(document.querySelectorAll("select"))
@@ -208,13 +365,14 @@ function probeTabDomScript() {
   return {
     isWandrone: false,
     url,
-    origin: window.location.origin,
+    origin,
     pathname,
     title,
     loggedIn,
     looksLikeErapor,
     teacherName,
     schoolName,
+    npsn,
     yearLabel,
     semester,
     detectedRoutes,
@@ -247,12 +405,17 @@ async function inspectTab(tab) {
 
 async function scanEraporTabs() {
   const tabs = await chrome.tabs.query({});
-  const candidates = tabs.filter((t) => t.id && isInspectableHttpUrl(t.url));
+  const candidates = tabs.filter((t) => shouldProbeCandidateTab(t));
   const results = [];
 
-  for (const tab of candidates) {
-    try {
-      const inspected = await inspectTab(tab);
+  // Bounded concurrency (4 tab paralel) dengan batas 3 detik per tab agar 1 tab macet tidak membuat timeout
+  const poolSize = 4;
+  for (let i = 0; i < candidates.length; i += poolSize) {
+    const batch = candidates.slice(i, i + poolSize);
+    const inspectedList = await Promise.all(
+      batch.map((tab) => withTimeout(inspectTab(tab), 3000, null))
+    );
+    for (const inspected of inspectedList) {
       if (!inspected) continue;
       const isPrivateOrLocal =
         inspected.hostType === "localhost" ||
@@ -261,8 +424,6 @@ async function scanEraporTabs() {
       if (isPrivateOrLocal || inspected.looksLikeErapor) {
         results.push(inspected);
       }
-    } catch {
-      // Ignore tabs where scripting is disallowed
     }
   }
 
@@ -278,12 +439,45 @@ async function scanEraporTabs() {
 }
 
 function readActiveTableScript() {
+  function extractFlatHeaders(table) {
+    const theadRows = Array.from(table.querySelectorAll("thead tr"));
+    if (theadRows.length === 0) return [];
+    const grid = [];
+    theadRows.forEach((tr, rIdx) => {
+      if (!grid[rIdx]) grid[rIdx] = [];
+      let cIdx = 0;
+      Array.from(tr.querySelectorAll("th, td")).forEach((cell) => {
+        while (grid[rIdx][cIdx] !== undefined) cIdx++;
+        const txt = (cell.textContent || "").replace(/\s+/g, " ").trim();
+        const rs = Math.max(1, Number(cell.getAttribute("rowspan")) || 1);
+        const cs = Math.max(1, Number(cell.getAttribute("colspan")) || 1);
+        for (let dr = 0; dr < rs; dr++) {
+          if (!grid[rIdx + dr]) grid[rIdx + dr] = [];
+          for (let dc = 0; dc < cs; dc++) {
+            grid[rIdx + dr][cIdx + dc] = txt;
+          }
+        }
+        cIdx += cs;
+      });
+    });
+    const colCount = grid.reduce((m, r) => Math.max(m, r.length), 0);
+    const out = [];
+    for (let c = 0; c < colCount; c++) {
+      const parts = [];
+      for (let r = 0; r < grid.length; r++) {
+        const v = (grid[r][c] || "").trim();
+        if (v && parts[parts.length - 1] !== v) parts.push(v);
+      }
+      out.push(parts.join(" ").trim());
+    }
+    return out;
+  }
+
   const tables = Array.from(document.querySelectorAll("table"));
   if (tables.length === 0) {
     return { headers: [], rows: [], pageUrl: window.location.href, pageTitle: document.title };
   }
 
-  // Pick table with the most body rows
   let best = tables[0];
   let bestCount = -1;
   for (const t of tables) {
@@ -294,9 +488,7 @@ function readActiveTableScript() {
     }
   }
 
-  const headerCells = Array.from(best.querySelectorAll("thead tr:last-child th, thead tr:last-child td"));
-  const headers = headerCells.map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
-
+  const headers = extractFlatHeaders(best);
   const trList = Array.from(best.querySelectorAll("tbody tr"));
   const fallbackRows = trList.length > 0 ? trList : Array.from(best.querySelectorAll("tr")).slice(1);
 
@@ -327,17 +519,43 @@ function readActiveTableScript() {
 
 function fetchResourceInTabScript(url, responseType) {
   return (async () => {
+    const looksLikeLoginHtml = (htmlStr) => {
+      const snippet = String(htmlStr || "").slice(0, 12000).toLowerCase();
+      return (
+        /<input[^>]+type=["']password["']/.test(snippet) &&
+        !snippet.includes("main-sidebar") &&
+        !snippet.includes("logout")
+      );
+    };
+
     const started = Date.now();
     const res = await fetch(url, { credentials: "include", redirect: "follow" });
     const latencyMs = Date.now() - started;
     const finalUrl = res.url || url;
     const contentType = res.headers.get("content-type") || "";
+    const finalPath = (() => {
+      try {
+        return new URL(finalUrl).pathname.toLowerCase();
+      } catch {
+        return finalUrl.toLowerCase();
+      }
+    })();
 
     if (!res.ok) {
-      return { ok: false, status: res.status, finalUrl, contentType, latencyMs, error: `HTTP ${res.status}` };
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl,
+        contentType,
+        latencyMs,
+        error: `HTTP ${res.status}`,
+      };
     }
 
-    if (finalUrl.toLowerCase().includes("/login") && !url.toLowerCase().includes("/login")) {
+    if (
+      (finalPath.includes("/login") || finalPath.includes("/auth") || finalPath === "/masuk") &&
+      !url.toLowerCase().includes("/login")
+    ) {
       return {
         ok: false,
         status: 401,
@@ -352,6 +570,44 @@ function fetchResourceInTabScript(url, responseType) {
     if (responseType === "base64") {
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf);
+
+      // Verifikasi apakah respons sebenarnya HTML login/error bukan file ZIP/XLSX
+      const isZipMagic =
+        bytes.length >= 4 &&
+        bytes[0] === 0x50 &&
+        bytes[1] === 0x4b &&
+        (bytes[2] === 0x03 || bytes[2] === 0x05) &&
+        (bytes[3] === 0x04 || bytes[3] === 0x06);
+      const isOleXlsMagic =
+        bytes.length >= 4 &&
+        bytes[0] === 0xd0 &&
+        bytes[1] === 0xcf &&
+        bytes[2] === 0x11 &&
+        bytes[3] === 0xe0;
+
+      if (!isZipMagic && !isOleXlsMagic && /text\/html/i.test(contentType)) {
+        const htmlPreview = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 12000));
+        if (looksLikeLoginHtml(htmlPreview)) {
+          return {
+            ok: false,
+            status: 401,
+            finalUrl,
+            contentType,
+            latencyMs,
+            sessionExpired: true,
+            error: "Sesi login guru di tab e-Rapor sudah habis saat mengunduh file Excel.",
+          };
+        }
+        return {
+          ok: false,
+          status: res.status,
+          finalUrl,
+          contentType,
+          latencyMs,
+          error: "Server e-Rapor mengembalikan halaman HTML bukan file Excel (.xlsx).",
+        };
+      }
+
       let binary = "";
       const chunkSize = 0x8000;
       for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -368,6 +624,17 @@ function fetchResourceInTabScript(url, responseType) {
     }
 
     const text = await res.text();
+    if (looksLikeLoginHtml(text)) {
+      return {
+        ok: false,
+        status: 401,
+        finalUrl,
+        contentType,
+        latencyMs,
+        sessionExpired: true,
+        error: "Sesi login guru di tab e-Rapor sudah habis (halaman login terdeteksi).",
+      };
+    }
     return {
       ok: true,
       status: res.status,
@@ -387,23 +654,51 @@ function submitFormUploadInTabScript(params) {
     for (let i = 0; i < raw.length; i++) {
       arr[i] = raw.charCodeAt(i);
     }
-    const blob = new Blob([arr], { type: mimeType || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const blob = new Blob([arr], {
+      type: mimeType || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
     const fd = new FormData();
 
-    // Collect fresh hidden CSRF inputs only when DOM form exactly matches target formAction
-    const domForms = Array.from(document.querySelectorAll("form"));
-    const matchedForm = domForms.find((f) => (f.action || window.location.href) === formAction);
-    if (matchedForm) {
-      matchedForm.querySelectorAll('input[type="hidden"]').forEach((inp) => {
-        if (inp.name) fd.set(inp.name, inp.value || "");
-      });
-    }
-
+    // 1. Terapkan extraFields terlebih dahulu (nilai cadangan)
     if (extraFields && typeof extraFields === "object") {
       for (const [k, v] of Object.entries(extraFields)) {
         if (k) fd.set(k, String(v ?? ""));
       }
     }
+
+    // 2. TIMPA dengan hidden inputs / token CSRF SEGAR dari DOM aktif (urutan benar agar CSRF segar menang!)
+    const domForms = Array.from(document.querySelectorAll("form"));
+    const matchedForm = domForms.find((f) => {
+      try {
+        return new URL(f.getAttribute("action") || window.location.href, window.location.href).href === formAction;
+      } catch {
+        return (f.action || window.location.href) === formAction;
+      }
+    });
+    if (matchedForm) {
+      matchedForm.querySelectorAll('input[type="hidden"]').forEach((inp) => {
+        if (inp.name) fd.set(inp.name, inp.value || "");
+      });
+    } else {
+      // Zero Tab-Switching: segarkan token CSRF dari meta tag atau dari form CSRF mana pun di halaman
+      const metaCsrf = document.querySelector('meta[name="csrf-token"], meta[name="X-CSRF-TOKEN"]');
+      const metaVal = metaCsrf?.getAttribute("content") || "";
+      if (metaVal) {
+        if (fd.has("_token")) fd.set("_token", metaVal);
+        if (fd.has("csrf_token")) fd.set("csrf_token", metaVal);
+      }
+      // Jika extraFields mengandung field CSRF/token, coba refresh dari DOM form lain atau fetch halaman asal
+      const csrfKeys = Object.keys(extraFields || {}).filter((k) => /csrf|_token/i.test(k));
+      if (csrfKeys.length > 0) {
+        for (const k of csrfKeys) {
+          const domInp = document.querySelector(`input[type="hidden"][name="${CSS.escape(k)}"]`);
+          if (domInp && domInp.value) {
+            fd.set(k, domInp.value);
+          }
+        }
+      }
+    }
+
     fd.set(fileFieldName || "file", blob, fileName || "upload.xlsx");
 
     const started = Date.now();
@@ -415,9 +710,27 @@ function submitFormUploadInTabScript(params) {
     });
     const latencyMs = Date.now() - started;
     const finalUrl = res.url || formAction;
+    const contentType = res.headers.get("content-type") || "";
     const bodyText = await res.text();
+    const snippet = bodyText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
 
-    if (finalUrl.toLowerCase().includes("/login") && !formAction.toLowerCase().includes("/login")) {
+    const finalPath = (() => {
+      try {
+        return new URL(finalUrl).pathname.toLowerCase();
+      } catch {
+        return finalUrl.toLowerCase();
+      }
+    })();
+
+    const looksLikeLoginBody =
+      /<input[^>]+type=["']password["']/i.test(bodyText.slice(0, 12000)) &&
+      !/main-sidebar|logout/i.test(bodyText.slice(0, 12000));
+
+    if (
+      ((finalPath.includes("/login") || finalPath.includes("/auth") || finalPath === "/masuk") &&
+        !formAction.toLowerCase().includes("/login")) ||
+      looksLikeLoginBody
+    ) {
       return {
         ok: false,
         status: 401,
@@ -427,13 +740,91 @@ function submitFormUploadInTabScript(params) {
       };
     }
 
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl,
+        latencyMs,
+        bodySnippet: snippet,
+        error: `Server e-Rapor menolak permintaan (HTTP ${res.status}).`,
+      };
+    }
+
+    // Inspeksi respons JSON HTTP 200 yang menandakan kegagalan aplikasi PHP/Laravel/CI
+    if (/application\/json/i.test(contentType) || bodyText.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(bodyText);
+        if (
+          parsed &&
+          (parsed.status === false ||
+            parsed.ok === false ||
+            parsed.success === false ||
+            parsed.status === "error" ||
+            parsed.status === "failed" ||
+            parsed.error === true)
+        ) {
+          const msg =
+            parsed.message ||
+            parsed.msg ||
+            (typeof parsed.error === "string" ? parsed.error : "") ||
+            "Server e-Rapor melaporkan gagal memproses file unggahan.";
+          return {
+            ok: false,
+            status: res.status,
+            finalUrl,
+            latencyMs,
+            bodySnippet: snippet,
+            error: String(msg),
+          };
+        }
+      } catch {
+        // Bukan JSON valid, lanjut ke inspeksi HTML
+      }
+    }
+
+    // Inspeksi halaman HTML HTTP 200 yang menampilkan alert-danger / SweetAlert error
+    try {
+      const doc = new DOMParser().parseFromString(bodyText, "text/html");
+      const dangerEl = doc.querySelector(
+        ".alert-danger, .alert.alert-error, .callout-danger, .text-danger.alert"
+      );
+      const dangerText = (dangerEl?.textContent || "").replace(/\s+/g, " ").trim();
+      if (dangerText && dangerText.length >= 6) {
+        return {
+          ok: false,
+          status: res.status,
+          finalUrl,
+          latencyMs,
+          bodySnippet: snippet,
+          error: `e-Rapor menolak unggahan: ${dangerText.slice(0, 220)}`,
+        };
+      }
+    } catch {
+      // Abaikan kegagalan parse HTML
+    }
+
+    if (
+      /gagal\s+import|format\s+(?:file|excel)\s+tidak\s+(?:sesuai|valid)|kode\s+mapel\s+tidak\s+sesuai|csrf\s+(?:token|mismatch)|the\s+action\s+you\s+have\s+requested\s+is\s+not\s+allowed/i.test(
+        snippet
+      )
+    ) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl,
+        latencyMs,
+        bodySnippet: snippet,
+        error: `e-Rapor melaporkan kendala unggahan: ${snippet.slice(0, 220)}`,
+      };
+    }
+
     return {
-      ok: res.ok,
+      ok: true,
       status: res.status,
       finalUrl,
       latencyMs,
-      bodySnippet: bodyText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400),
-      error: res.ok ? undefined : `Server e-Rapor menolak permintaan (HTTP ${res.status}).`,
+      bodySnippet: snippet,
     };
   })();
 }
@@ -441,7 +832,12 @@ function submitFormUploadInTabScript(params) {
 function fillActivePageInputsScript(rowsToFill) {
   const tables = Array.from(document.querySelectorAll("table"));
   if (tables.length === 0) {
-    return { ok: false, filledCount: 0, error: "Tidak ditemukan tabel input pada halaman tab e-Rapor yang terbuka." };
+    return {
+      ok: false,
+      filledCount: 0,
+      unmatched: [],
+      error: "Tidak ditemukan tabel input pada halaman tab e-Rapor yang terbuka.",
+    };
   }
 
   let best = tables[0];
@@ -454,25 +850,44 @@ function fillActivePageInputsScript(rowsToFill) {
     }
   }
 
-  const normalize = (s) =>
+  const normalizeName = (s) =>
     String(s || "")
       .toLowerCase()
-      .replace(/[.,'`]/g, "")
+      .replace(/[.,'`’‘-]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
 
+  const normalizeNisn = (s) => {
+    const d = String(s || "").replace(/[^0-9]/g, "");
+    if (!d || /^0+$/.test(d)) return "";
+    return d.length <= 10 ? d.padStart(10, "0") : d;
+  };
+
   const trs = Array.from(best.querySelectorAll("tbody tr"));
+  const usedRows = new Set();
   let filledCount = 0;
   const unmatched = [];
 
   for (const item of rowsToFill) {
-    const targetNisn = String(item.nisn || "").trim();
-    const targetName = normalize(item.name);
+    const targetNisn = normalizeNisn(item.nisn);
+    const targetName = normalizeName(item.name);
 
     const tr = trs.find((row) => {
-      const txt = row.textContent || "";
-      if (targetNisn && txt.includes(targetNisn)) return true;
-      if (targetName && normalize(txt).includes(targetName)) return true;
+      if (usedRows.has(row)) return false;
+      const cellTexts = Array.from(row.querySelectorAll("td, th")).map((c) =>
+        (c.textContent || "").replace(/\s+/g, " ").trim()
+      );
+      if (targetNisn) {
+        const hitNisn = cellTexts.some((ct) => {
+          const digits = ct.replace(/[^0-9]/g, "");
+          return digits.length >= 8 && normalizeNisn(digits) === targetNisn;
+        });
+        if (hitNisn) return true;
+      }
+      if (targetName) {
+        const hitName = cellTexts.some((ct) => normalizeName(ct) === targetName);
+        if (hitName) return true;
+      }
       return false;
     });
 
@@ -480,6 +895,7 @@ function fillActivePageInputsScript(rowsToFill) {
       unmatched.push(item.name || item.nisn || "Siswa");
       continue;
     }
+    usedRows.add(tr);
 
     const inputs = Array.from(
       tr.querySelectorAll('input[type="number"], input[type="text"]:not([readonly]):not([disabled])')
@@ -497,7 +913,10 @@ function fillActivePageInputsScript(rowsToFill) {
     ok: filledCount > 0,
     filledCount,
     unmatched,
-    error: filledCount === 0 ? "Tidak ada baris input nilai yang berhasil dicocokkan pada halaman aktif." : undefined,
+    error:
+      filledCount === 0
+        ? "Tidak ada baris input nilai yang berhasil dicocokkan pada halaman aktif."
+        : undefined,
   };
 }
 
@@ -505,6 +924,7 @@ function discoverEraporSiteMapScript() {
   return (async () => {
     const origin = window.location.origin;
     const activeUrl = window.location.href;
+    const deadline = Date.now() + 20000;
 
     function resolveAbs(raw, base) {
       try {
@@ -513,6 +933,49 @@ function discoverEraporSiteMapScript() {
       } catch {
         return "";
       }
+    }
+
+    function pathOf(absUrl) {
+      try {
+        const u = new URL(absUrl);
+        return `${u.pathname}${u.search}`;
+      } catch {
+        return "";
+      }
+    }
+
+    function extractFlatHeaders(table) {
+      const theadRows = Array.from(table.querySelectorAll("thead tr"));
+      if (theadRows.length === 0) return [];
+      const grid = [];
+      theadRows.forEach((tr, rIdx) => {
+        if (!grid[rIdx]) grid[rIdx] = [];
+        let cIdx = 0;
+        Array.from(tr.querySelectorAll("th, td")).forEach((cell) => {
+          while (grid[rIdx][cIdx] !== undefined) cIdx++;
+          const txt = (cell.textContent || "").replace(/\s+/g, " ").trim();
+          const rs = Math.max(1, Number(cell.getAttribute("rowspan")) || 1);
+          const cs = Math.max(1, Number(cell.getAttribute("colspan")) || 1);
+          for (let dr = 0; dr < rs; dr++) {
+            if (!grid[rIdx + dr]) grid[rIdx + dr] = [];
+            for (let dc = 0; dc < cs; dc++) {
+              grid[rIdx + dr][cIdx + dc] = txt;
+            }
+          }
+          cIdx += cs;
+        });
+      });
+      const colCount = grid.reduce((m, r) => Math.max(m, r.length), 0);
+      const out = [];
+      for (let c = 0; c < colCount; c++) {
+        const parts = [];
+        for (let r = 0; r < grid.length; r++) {
+          const v = (grid[r][c] || "").trim();
+          if (v && parts[parts.length - 1] !== v) parts.push(v);
+        }
+        out.push(parts.join(" ").trim());
+      }
+      return out;
     }
 
     function extractPageArtifacts(doc, pageUrl) {
@@ -543,29 +1006,34 @@ function discoverEraporSiteMapScript() {
         .map((a) => {
           const href = a.getAttribute("href") || "";
           const absUrl = resolveAbs(href, pageUrl);
+          const pathPart = pathOf(absUrl);
           const text = (a.textContent || "").replace(/\s+/g, " ").trim();
           const row = a.closest("tr, .card, .box, li");
           const contextText = (row?.textContent || text).replace(/\s+/g, " ").trim().slice(0, 240);
-          return { text, href, absUrl, contextText };
+          return { text, href, pathPart, absUrl, contextText };
         })
         .filter((l) => l.absUrl && l.absUrl.startsWith(origin));
 
       const excelLinks = anchors
         .filter((l) =>
           /f_nilai|f_tp|f_ekskul|download|export|format|template|\.xlsx/i.test(
-            `${l.text} ${l.href}`
+            `${l.text} ${l.pathPart}`
           )
         )
-        .slice(0, 60);
+        .slice(0, 60)
+        .map(({ text, href, absUrl, contextText }) => ({ text, href, absUrl, contextText }));
 
       const subjectPageLinks = anchors
         .filter(
           (l) =>
             !excelLinks.some((ex) => ex.absUrl === l.absUrl) &&
-            /nilai|tp|tujuan|ekskul|import|mapel|pembelajaran/i.test(`${l.text} ${l.href} ${l.contextText}`) &&
-            !/logout|keluar|login/i.test(l.href)
+            /nilai|\btp\b|tujuan|ekskul|import|mapel|pembelajaran/i.test(
+              `${l.text} ${l.pathPart} ${l.contextText}`
+            ) &&
+            !/logout|keluar|login|cetak|profil|pengaturan/i.test(l.pathPart)
         )
-        .slice(0, 30);
+        .slice(0, 14)
+        .map(({ text, href, absUrl, contextText }) => ({ text, href, absUrl, contextText }));
 
       const tables = Array.from(doc.querySelectorAll("table"));
       let bestTable = null;
@@ -581,9 +1049,7 @@ function discoverEraporSiteMapScript() {
       let tableHeaders = [];
       let tableRows = [];
       if (bestTable) {
-        tableHeaders = Array.from(
-          bestTable.querySelectorAll("thead tr:last-child th, thead tr:last-child td")
-        ).map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
+        tableHeaders = extractFlatHeaders(bestTable);
         const trList = Array.from(bestTable.querySelectorAll("tbody tr"));
         const rowsSrc = trList.length > 0 ? trList : Array.from(bestTable.querySelectorAll("tr")).slice(1);
         tableRows = rowsSrc
@@ -628,24 +1094,38 @@ function discoverEraporSiteMapScript() {
     const activePage = extractPageArtifacts(document, activeUrl);
 
     const allNavLinks = Array.from(document.querySelectorAll("a[href]"))
-      .map((a) => ({
-        text: (a.textContent || "").replace(/\s+/g, " ").trim(),
-        href: a.getAttribute("href") || "",
-        absUrl: resolveAbs(a.getAttribute("href") || "", activeUrl),
-      }))
-      .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar/i.test(l.href));
+      .map((a) => {
+        const href = a.getAttribute("href") || "";
+        const absUrl = resolveAbs(href, activeUrl);
+        return {
+          text: (a.textContent || "").replace(/\s+/g, " ").trim(),
+          href,
+          pathPart: pathOf(absUrl),
+          absUrl,
+        };
+      })
+      .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar/i.test(l.pathPart));
 
-    const findMenuUrl = (regex) => {
-      const hit = allNavLinks.find((l) => regex.test(`${l.text} ${l.href}`));
-      return hit ? hit.absUrl : null;
+    const findMenuUrl = (regexList) => {
+      for (const regex of regexList) {
+        const hit = allNavLinks.find((l) => regex.test(`${l.text} ${l.pathPart}`));
+        if (hit) return hit.absUrl;
+      }
+      return null;
     };
 
     const routeUrls = {
-      siswa: findMenuUrl(/data_siswa|siswa_walas|peserta.?didik|data siswa/i),
-      tp: findMenuUrl(/tujuan_pembelajaran|tujuan.?pembelajaran|\btp\b/i),
-      nilai: findMenuUrl(/import_nilai|nilai_akhir|input_nilai|nilai.?rapor|penilaian/i),
-      ekskul: findMenuUrl(/ekskul|ekstrakurikuler/i),
-      absensi: findMenuUrl(/absen|kehadiran|catatan.?walas|catatan.?guru|kenaikan/i),
+      siswa: findMenuUrl([/data_siswa|siswa_walas|peserta.?didik|data siswa/i]),
+      tp: findMenuUrl([/tujuan_pembelajaran|tujuan.?pembelajaran|import.?tp|f_tp/i, /\btp\b/i]),
+      nilai: findMenuUrl([
+        /import_nilai|impor.?nilai/i,
+        /nilai_akhir|input_nilai|nilai.?rapor|penilaian/i,
+      ]),
+      ekskul: findMenuUrl([/ekskul|ekstrakurikuler/i]),
+      absensi: findMenuUrl([/absen|kehadiran/i, /catatan.?walas/i]),
+      catatan: findMenuUrl([/catatan.?walas|catatan.?wali|catatan.?guru/i]),
+      kenaikan: findMenuUrl([/kenaikan|kelulusan/i]),
+      kokurikuler: findMenuUrl([/kokurikuler|\bp5\b|projek.?profil|profil.?lulusan|profil.?pelajar/i]),
     };
 
     const pages = { active: activePage };
@@ -653,16 +1133,23 @@ function discoverEraporSiteMapScript() {
     fetchedCache.set(activeUrl, activePage);
 
     async function fetchAndParse(url) {
-      if (!url) return null;
+      if (!url || Date.now() > deadline) return null;
       if (fetchedCache.has(url)) return fetchedCache.get(url);
       try {
         const res = await fetch(url, { credentials: "include", redirect: "follow" });
         const finalUrl = res.url || url;
         if (!res.ok) return null;
-        if (finalUrl.toLowerCase().includes("/login") && !url.toLowerCase().includes("/login")) {
+        const fp = pathOf(finalUrl).toLowerCase();
+        if ((fp.includes("/login") || fp.includes("/auth") || fp === "/masuk") && !url.toLowerCase().includes("/login")) {
           return { sessionExpired: true };
         }
         const html = await res.text();
+        if (
+          /<input[^>]+type=["']password["']/i.test(html.slice(0, 12000)) &&
+          !/main-sidebar|logout/i.test(html.slice(0, 12000))
+        ) {
+          return { sessionExpired: true };
+        }
         const doc = new DOMParser().parseFromString(html, "text/html");
         const parsed = extractPageArtifacts(doc, finalUrl);
         fetchedCache.set(url, parsed);
@@ -673,42 +1160,57 @@ function discoverEraporSiteMapScript() {
       }
     }
 
-    for (const [key, url] of Object.entries(routeUrls)) {
-      if (!url) continue;
-      const parsed = await fetchAndParse(url);
-      if (parsed && parsed.sessionExpired) {
-        return { ok: false, sessionExpired: true, error: "Sesi login guru habis saat memindai menu e-Rapor." };
-      }
-      if (parsed) {
-        pages[key] = parsed;
+    // Fetch menu utama paralel (pool 4)
+    const routeEntries = Object.entries(routeUrls).filter(([, u]) => Boolean(u));
+    for (let i = 0; i < routeEntries.length; i += 4) {
+      const chunk = routeEntries.slice(i, i + 4);
+      const results = await Promise.all(chunk.map(([, u]) => fetchAndParse(u)));
+      for (let j = 0; j < chunk.length; j++) {
+        const [key] = chunk[j];
+        const parsed = results[j];
+        if (parsed && parsed.sessionExpired) {
+          return {
+            ok: false,
+            sessionExpired: true,
+            error: "Sesi login guru habis saat memindai menu e-Rapor.",
+          };
+        }
+        if (parsed) {
+          pages[key] = parsed;
+        }
       }
     }
 
-    // Crawl sub-pages (per subject/class) for nilai & tp if excelLinks haven't been discovered directly (up to 30 links)
+    // Crawl sub-pages (per mapel/kelas) untuk nilai & tp dengan concurrency 4 & batas waktu aman
     for (const sectionKey of ["nilai", "tp"]) {
       const sec = pages[sectionKey];
       if (!sec || sec.excelLinks.length > 0 || sec.subjectPageLinks.length === 0) continue;
-      const subLinks = sec.subjectPageLinks.slice(0, 30);
-      for (const sub of subLinks) {
-        const subParsed = await fetchAndParse(sub.absUrl);
-        if (subParsed && !subParsed.sessionExpired) {
-          if (subParsed.excelLinks.length > 0) {
-            sec.excelLinks.push(
-              ...subParsed.excelLinks.map((ex) => ({
-                ...ex,
-                contextText: `${sub.contextText} · ${ex.contextText}`.slice(0, 260),
-              }))
-            );
-          }
-          if (subParsed.forms.some((f) => f.hasFileInput)) {
-            sec.forms.push(
-              ...subParsed.forms
-                .filter((f) => f.hasFileInput)
-                .map((f) => ({
-                  ...f,
-                  contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
+      const subLinks = sec.subjectPageLinks.slice(0, 12);
+      for (let i = 0; i < subLinks.length && Date.now() < deadline; i += 4) {
+        const batch = subLinks.slice(i, i + 4);
+        const batchRes = await Promise.all(batch.map((sub) => fetchAndParse(sub.absUrl)));
+        for (let j = 0; j < batch.length; j++) {
+          const sub = batch[j];
+          const subParsed = batchRes[j];
+          if (subParsed && !subParsed.sessionExpired) {
+            if (subParsed.excelLinks.length > 0) {
+              sec.excelLinks.push(
+                ...subParsed.excelLinks.map((ex) => ({
+                  ...ex,
+                  contextText: `${sub.contextText} · ${ex.contextText}`.slice(0, 260),
                 }))
-            );
+              );
+            }
+            if (subParsed.forms.some((f) => f.hasFileInput)) {
+              sec.forms.push(
+                ...subParsed.forms
+                  .filter((f) => f.hasFileInput)
+                  .map((f) => ({
+                    ...f,
+                    contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
+                  }))
+              );
+            }
           }
         }
       }
@@ -737,24 +1239,99 @@ function fetchTpForSubjectScript(params) {
         .replace(/\s+/g, " ")
         .trim();
 
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const hasWordPhrase = (hay, phrase) => {
+      if (!phrase) return false;
+      const re = new RegExp(`(?:^|\\s)${escapeRe(phrase)}(?:$|\\s)`, "i");
+      return re.test(hay);
+    };
+
+    const seed = `${norm(subjectName)} ${norm(subjectCode)} ${norm(dapodikCode)}`;
     const targetAliases = [norm(subjectName), norm(subjectCode), norm(dapodikCode)].filter(
       (x) => x.length >= 2
     );
     const addAlias = (re, list) => {
-      if (re.test(norm(subjectName) + " " + norm(subjectCode) + " " + norm(dapodikCode))) {
-        list.forEach((a) => targetAliases.push(a));
+      if (re.test(seed)) {
+        list.forEach((a) => {
+          if (!targetAliases.includes(a)) targetAliases.push(a);
+        });
       }
     };
-    addAlias(/bahasa indonesia|\bbin\b|\bbind\b|\bind\b/, ["bahasa indonesia", "b indonesia", "b indo", "bin", "bind"]);
-    addAlias(/pancasila|\bppkn\b|\bpkn\b/, ["pendidikan pancasila", "ppkn", "pkn", "kewarganegaraan"]);
-    addAlias(/matematika|\bmtk\b|\bmat\b/, ["matematika", "mtk", "mat"]);
-    addAlias(/ipas|ilmu pengetahuan alam|\bipa\b|\bips\b/, ["ipas", "ilmu pengetahuan alam dan sosial", "ipa", "ips"]);
-    addAlias(/agama islam|\bpai\b|budi pekerti/, ["pendidikan agama islam", "agama islam", "pai"]);
-    addAlias(/pjok|jasmani|olahraga/, ["pjok", "penjas", "pendidikan jasmani"]);
-    addAlias(/seni|\bsbdp\b/, ["seni rupa", "seni musik", "seni tari", "seni teater", "seni budaya", "sbdp", "seni"]);
-    addAlias(/inggris|\bbig\b|\bing\b/, ["bahasa inggris", "b inggris", "inggris"]);
-    addAlias(/jawa/, ["bahasa jawa", "b jawa", "jawa"]);
-    addAlias(/sunda/, ["bahasa sunda", "b sunda", "sunda"]);
+
+    // Pisahkan 6 agama agar tidak saling bertabrakan (jangan cocokkan "budi pekerti" ke Islam!)
+    addAlias(/agama\s+islam|\bpai\b|100011070/, ["pendidikan agama islam", "agama islam", "pai"]);
+    addAlias(/agama\s+kristen|\bpak\b|100021070/, ["pendidikan agama kristen", "agama kristen", "pak"]);
+    addAlias(/agama\s+katolik|\bpakat\b|100031070/, ["pendidikan agama katolik", "agama katolik", "pakat"]);
+    addAlias(/agama\s+hindu|\bpah\b|100041070/, ["pendidikan agama hindu", "agama hindu", "pah"]);
+    addAlias(/agama\s+buddha|\bpab\b|100051070/, ["pendidikan agama buddha", "agama buddha", "pab"]);
+    addAlias(/agama\s+khonghucu|konghucu|\bpakh\b|100061070/, [
+      "pendidikan agama khonghucu",
+      "agama khonghucu",
+      "pakh",
+    ]);
+
+    addAlias(/bahasa\s+indonesia|\bbin\b|\bbind\b|300110000/, [
+      "bahasa indonesia",
+      "b indonesia",
+      "b indo",
+      "bind",
+    ]);
+    addAlias(/pancasila|\bppkn\b|\bpkn\b|200010000/, [
+      "pendidikan pancasila",
+      "ppkn",
+      "pkn",
+      "kewarganegaraan",
+    ]);
+    addAlias(/matematika|\bmtk\b|\bmat\b|401000000/, ["matematika", "mtk"]);
+    addAlias(/\bipas\b|ilmu\s+pengetahuan\s+alam\s+dan\s+sosial|401900000/, [
+      "ipas",
+      "ilmu pengetahuan alam dan sosial",
+    ]);
+    addAlias(/\bpjok\b|jasmani|olahraga|500010000/, [
+      "pjok",
+      "penjas",
+      "penjasorkes",
+      "pendidikan jasmani",
+    ]);
+
+    // Pisahkan cabang seni bila spesifik; hanya gabung bila mapel memang generik "Seni dan Budaya"
+    if (/seni\s+rupa|sbd_rupa/.test(seed)) {
+      targetAliases.push("seni rupa");
+    } else if (/seni\s+musik|sbd_musik/.test(seed)) {
+      targetAliases.push("seni musik");
+    } else if (/seni\s+tari|sbd_tari/.test(seed)) {
+      targetAliases.push("seni tari");
+    } else if (/seni\s+teater|sbd_teater/.test(seed)) {
+      targetAliases.push("seni teater");
+    } else if (/\bseni\b|\bsbd\b|\bsbdp\b|843020100/.test(seed)) {
+      targetAliases.push("seni dan budaya", "seni budaya", "seni rupa", "seni musik", "seni tari", "seni teater", "sbdp", "sbd");
+    }
+
+    addAlias(/inggris|\bbing\b|\bbig\b/, ["bahasa inggris", "b inggris", "bing"]);
+    addAlias(/koding|kecerdasan\s+artifisial|\bkka\b/, [
+      "koding dan kecerdasan artifisial",
+      "koding dan ka",
+      "kka",
+    ]);
+    addAlias(/jawa/, ["bahasa jawa", "b jawa"]);
+    addAlias(/sunda/, ["bahasa sunda", "b sunda"]);
+    addAlias(/muatan\s+lokal|\bmulok\b/, ["muatan lokal", "mulok"]);
+
+    // Normalisasi nama kelas (mis. "Kelas 4A" -> ["kelas 4a", "4a", "4 a", "iv a"])
+    const romMap = { 1: "i", 2: "ii", 3: "iii", 4: "iv", 5: "v", 6: "vi" };
+    const classTokens = (() => {
+      const cNorm = norm(className);
+      if (!cNorm) return [];
+      const stripped = cNorm.replace(/^kelas\s+/, "").trim();
+      const out = [cNorm, stripped];
+      const m = stripped.match(/^([1-6])\s*([a-z]?)$/);
+      if (m) {
+        out.push(`${m[1]}${m[2]}`, `${m[1]} ${m[2]}`.trim());
+        const rom = romMap[Number(m[1])];
+        if (rom) out.push(`${rom}${m[2]}`, `${rom} ${m[2]}`.trim());
+      }
+      return Array.from(new Set(out.filter(Boolean)));
+    })();
 
     const scoreSubjectText = (rawText) => {
       const h = norm(rawText);
@@ -762,9 +1339,9 @@ function fetchTpForSubjectScript(params) {
       let sc = 0;
       for (const al of targetAliases) {
         if (h === al) sc += 100;
-        else if (h.includes(al)) sc += al.length >= 5 ? 60 : 25;
+        else if (hasWordPhrase(h, al)) sc += al.length >= 5 ? 60 : 30;
       }
-      if (className && h.includes(norm(className))) sc += 10;
+      if (classTokens.some((ct) => hasWordPhrase(h, ct))) sc += 15;
       return sc;
     };
 
@@ -776,14 +1353,64 @@ function fetchTpForSubjectScript(params) {
       }
     };
 
+    const pathOf = (absUrl) => {
+      try {
+        const u = new URL(absUrl);
+        return `${u.pathname}${u.search}`;
+      } catch {
+        return "";
+      }
+    };
+
+    const extractFlatHeaders = (table) => {
+      const theadRows = Array.from(table.querySelectorAll("thead tr"));
+      if (theadRows.length === 0) return [];
+      const grid = [];
+      theadRows.forEach((tr, rIdx) => {
+        if (!grid[rIdx]) grid[rIdx] = [];
+        let cIdx = 0;
+        Array.from(tr.querySelectorAll("th, td")).forEach((cell) => {
+          while (grid[rIdx][cIdx] !== undefined) cIdx++;
+          const txt = (cell.textContent || "").replace(/\s+/g, " ").trim();
+          const rs = Math.max(1, Number(cell.getAttribute("rowspan")) || 1);
+          const cs = Math.max(1, Number(cell.getAttribute("colspan")) || 1);
+          for (let dr = 0; dr < rs; dr++) {
+            if (!grid[rIdx + dr]) grid[rIdx + dr] = [];
+            for (let dc = 0; dc < cs; dc++) {
+              grid[rIdx + dr][cIdx + dc] = txt;
+            }
+          }
+          cIdx += cs;
+        });
+      });
+      const colCount = grid.reduce((m, r) => Math.max(m, r.length), 0);
+      const out = [];
+      for (let c = 0; c < colCount; c++) {
+        const parts = [];
+        for (let r = 0; r < grid.length; r++) {
+          const v = (grid[r][c] || "").trim();
+          if (v && parts[parts.length - 1] !== v) parts.push(v);
+        }
+        out.push(parts.join(" ").trim());
+      }
+      return out;
+    };
+
     const fetchDoc = async (url, options = {}) => {
       const res = await fetch(url, { credentials: "include", redirect: "follow", ...options });
       const finalUrl = res.url || url;
-      if (finalUrl.toLowerCase().includes("/login") && !url.toLowerCase().includes("/login")) {
+      const fp = pathOf(finalUrl).toLowerCase();
+      if ((fp.includes("/login") || fp.includes("/auth") || fp === "/masuk") && !url.toLowerCase().includes("/login")) {
         return { sessionExpired: true };
       }
       if (!res.ok) return { error: `HTTP ${res.status}`, finalUrl };
       const html = await res.text();
+      if (
+        /<input[^>]+type=["']password["']/i.test(html.slice(0, 12000)) &&
+        !/main-sidebar|logout/i.test(html.slice(0, 12000))
+      ) {
+        return { sessionExpired: true };
+      }
       return {
         finalUrl,
         doc: new DOMParser().parseFromString(html, "text/html"),
@@ -817,16 +1444,19 @@ function fetchTpForSubjectScript(params) {
         .map((a) => {
           const href = a.getAttribute("href") || "";
           const absUrl = resolveAbs(href, pageUrl);
+          const pathPart = pathOf(absUrl);
           const text = (a.textContent || "").replace(/\s+/g, " ").trim();
           const row = a.closest("tr, .card, .box, li");
           const contextText = (row?.textContent || text).replace(/\s+/g, " ").trim().slice(0, 240);
-          return { text, href, absUrl, contextText };
+          return { text, href, pathPart, absUrl, contextText };
         })
-        .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar|login/i.test(l.href));
+        .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar|login/i.test(l.pathPart));
 
-      const excelLinks = anchors.filter((l) =>
-        /f_tp|tujuan|download|export|format|template|\.xlsx/i.test(`${l.text} ${l.href}`)
-      );
+      const excelLinks = anchors
+        .filter((l) =>
+          /f_tp|tujuan|download|export|format|template|\.xlsx/i.test(`${l.text} ${l.pathPart}`)
+        )
+        .map(({ text, href, absUrl, contextText }) => ({ text, href, absUrl, contextText }));
 
       const tables = Array.from(doc.querySelectorAll("table"));
       let bestTable = null;
@@ -842,9 +1472,7 @@ function fetchTpForSubjectScript(params) {
       let tableHeaders = [];
       let tableRows = [];
       if (bestTable) {
-        tableHeaders = Array.from(
-          bestTable.querySelectorAll("thead tr:last-child th, thead tr:last-child td")
-        ).map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
+        tableHeaders = extractFlatHeaders(bestTable);
         const trList = Array.from(bestTable.querySelectorAll("tbody tr"));
         const rowsSrc = trList.length > 0 ? trList : Array.from(bestTable.querySelectorAll("tr")).slice(1);
         tableRows = rowsSrc
@@ -885,7 +1513,10 @@ function fetchTpForSubjectScript(params) {
       return { ok: false, sessionExpired: true, error: "Sesi login guru di Tab e-Rapor sudah habis." };
     }
     if (firstRes.error || !firstRes.doc) {
-      return { ok: false, error: firstRes.error || "Gagal membaca halaman Tujuan Pembelajaran di e-Rapor." };
+      return {
+        ok: false,
+        error: firstRes.error || "Gagal membaca halaman Tujuan Pembelajaran di e-Rapor.",
+      };
     }
 
     let activeDoc = firstRes.doc;
@@ -896,17 +1527,18 @@ function fetchTpForSubjectScript(params) {
       .map((a) => {
         const href = a.getAttribute("href") || "";
         const absUrl = resolveAbs(href, activeUrl);
+        const pathPart = pathOf(absUrl);
         const text = (a.textContent || "").replace(/\s+/g, " ").trim();
         const ctx = (a.closest("tr, .card, .box, li")?.textContent || text).replace(/\s+/g, " ").trim();
-        return { href, absUrl, text, ctx, sc: scoreSubjectText(`${text} ${href} ${ctx}`) };
+        return { href, pathPart, absUrl, text, ctx, sc: scoreSubjectText(`${text} ${pathPart} ${ctx}`) };
       })
       .filter(
         (l) =>
           l.absUrl &&
           l.absUrl.startsWith(origin) &&
           l.sc >= 45 &&
-          !/logout|keluar|login/i.test(l.href) &&
-          !/\.xlsx|download|export|format|template|f_tp/i.test(`${l.text} ${l.href}`)
+          !/logout|keluar|login/i.test(l.pathPart) &&
+          !/\.xlsx|download|export|format|template|f_tp/i.test(`${l.text} ${l.pathPart}`)
       )
       .sort((a, b) => b.sc - a.sc);
 
@@ -979,8 +1611,9 @@ function fetchTpForSubjectScript(params) {
   })();
 }
 
-function fillAttendanceInDoc(doc, rows) {
-  const tables = Array.from(doc.querySelectorAll("table"));
+// SELF-CONTAINED: chrome.scripting.executeScript hanya menserialisasi tubuh fungsi ini saja!
+function fillAttendancePageScript(rows) {
+  const tables = Array.from(document.querySelectorAll("table"));
   let best = null;
   let bestScore = -1;
   for (const t of tables) {
@@ -992,85 +1625,133 @@ function fillAttendanceInDoc(doc, rows) {
       bestScore = score;
     }
   }
-  if (!best) return { matchedCount: 0, form: null };
+  if (!best) {
+    return {
+      ok: false,
+      filledCount: 0,
+      error: "Tidak ditemukan tabel input absensi/catatan pada halaman Tab e-Rapor.",
+    };
+  }
 
   const normalize = (s) =>
     String(s || "")
       .toLowerCase()
-      .replace(/[.,'`]/g, "")
+      .replace(/[_.,'`’‘-]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
 
+  const normalizeNisn = (s) => {
+    const d = String(s || "").replace(/[^0-9]/g, "");
+    if (!d || /^0+$/.test(d)) return "";
+    return d.length <= 10 ? d.padStart(10, "0") : d;
+  };
+
+  const matchPromotionOption = (options, rawPromo) => {
+    const code = String(rawPromo || "").trim().toUpperCase();
+    const normPromo = normalize(rawPromo);
+    return Array.from(options).find((o) => {
+      const txt = normalize(o.textContent);
+      const val = normalize(o.value);
+      if (code === "NAIK_KELAS") {
+        return (txt.includes("naik") && !txt.includes("tidak naik")) || val === "naik";
+      }
+      if (code === "TINGGAL_KELAS") {
+        return txt.includes("tinggal") || txt.includes("tidak naik");
+      }
+      if (code === "TIDAK_LULUS") {
+        return txt.includes("tidak lulus") || txt.includes("belum lulus");
+      }
+      if (code === "LULUS") {
+        return txt.includes("lulus") && !txt.includes("tidak") && !txt.includes("belum");
+      }
+      return Boolean(normPromo) && (txt.includes(normPromo) || val.includes(normPromo));
+    });
+  };
+
+  const tableHeaderText = normalize(best.querySelector("thead")?.textContent || "");
+  const pageLooksAttendance = /sakit|izin|alpa|alpha|tanpa keterangan|absen|kehadiran/.test(
+    tableHeaderText
+  );
+
   const trs = Array.from(best.querySelectorAll("tbody tr"));
+  const usedRows = new Set();
   let matchedCount = 0;
 
   for (const item of rows) {
-    const targetNisn = String(item.nisn || "").trim();
+    const targetNisn = normalizeNisn(item.nisn);
     const targetName = normalize(item.name);
     const tr = trs.find((r) => {
-      const txt = r.textContent || "";
-      if (targetNisn && txt.includes(targetNisn)) return true;
-      if (targetName && normalize(txt).includes(targetName)) return true;
+      if (usedRows.has(r)) return false;
+      const cellTexts = Array.from(r.querySelectorAll("td, th")).map((c) =>
+        (c.textContent || "").replace(/\s+/g, " ").trim()
+      );
+      if (targetNisn) {
+        const hitNisn = cellTexts.some((ct) => {
+          const digits = ct.replace(/[^0-9]/g, "");
+          return digits.length >= 8 && normalizeNisn(digits) === targetNisn;
+        });
+        if (hitNisn) return true;
+      }
+      if (targetName) {
+        const hitName = cellTexts.some((ct) => normalize(ct) === targetName);
+        if (hitName) return true;
+      }
       return false;
     });
     if (!tr) continue;
+    usedRows.add(tr);
 
-    const numOrTextInputs = Array.from(
-      tr.querySelectorAll('input[type="number"], input[type="text"]:not([readonly]):not([disabled])')
-    );
-    const sakitInp =
-      tr.querySelector('input[name*="sakit" i]') || numOrTextInputs[0] || null;
-    const izinInp =
-      tr.querySelector('input[name*="izin" i]') || numOrTextInputs[1] || null;
+    const numInputs = Array.from(tr.querySelectorAll('input[type="number"]:not([readonly]):not([disabled])'));
+    const textInputs = Array.from(tr.querySelectorAll('input[type="text"]:not([readonly]):not([disabled])'));
+    const fallbackNumList = numInputs.length >= 3 ? numInputs : pageLooksAttendance ? [...numInputs, ...textInputs] : [];
+
+    const sakitInp = tr.querySelector('input[name*="sakit" i]') || fallbackNumList[0] || null;
+    const izinInp = tr.querySelector('input[name*="izin" i]') || fallbackNumList[1] || null;
     const alpaInp =
-      tr.querySelector('input[name*="alpa" i], input[name*="tanpa" i]') ||
-      numOrTextInputs[2] ||
+      tr.querySelector('input[name*="alpa" i], input[name*="alpha" i], input[name*="tanpa" i]') ||
+      fallbackNumList[2] ||
       null;
     const noteEl =
-      tr.querySelector('textarea, input[name*="catatan" i]') ||
-      numOrTextInputs[3] ||
+      tr.querySelector('textarea:not([readonly]):not([disabled]), input[name*="catatan" i]') ||
+      (!pageLooksAttendance ? textInputs[0] : fallbackNumList[3]) ||
       null;
-    const promoSel = tr.querySelector("select");
+    const promoSel = tr.querySelector("select:not([disabled])");
 
     const setVal = (el, val) => {
       if (!el || val === undefined || val === null) return;
       el.value = String(val);
-      el.setAttribute("value", String(val));
+      if (el.tagName === "INPUT") el.setAttribute("value", String(val));
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
-    setVal(sakitInp, item.sick ?? 0);
-    setVal(izinInp, item.permission ?? 0);
-    setVal(alpaInp, item.absent ?? 0);
+    if (sakitInp) setVal(sakitInp, item.sick ?? 0);
+    if (izinInp) setVal(izinInp, item.permission ?? 0);
+    if (alpaInp) setVal(alpaInp, item.absent ?? 0);
     if (noteEl && item.note !== undefined && item.note !== null) {
       setVal(noteEl, item.note);
     }
     if (promoSel && item.promotion) {
-      const normPromo = normalize(item.promotion);
-      const opt = Array.from(promoSel.options).find((o) =>
-        normalize(o.textContent).includes(normPromo) || normalize(o.value).includes(normPromo)
-      );
-      if (opt) setVal(promoSel, opt.value);
+      const opt = matchPromotionOption(promoSel.options, item.promotion);
+      if (opt) {
+        opt.selected = true;
+        setVal(promoSel, opt.value);
+      }
     }
     matchedCount++;
   }
 
-  return { matchedCount, form: best.closest("form") || doc.querySelector("form") };
-}
-
-function fillAttendancePageScript(rows) {
-  const res = fillAttendanceInDoc(document, rows);
   return {
-    ok: res.matchedCount > 0,
-    filledCount: res.matchedCount,
+    ok: matchedCount > 0,
+    filledCount: matchedCount,
     error:
-      res.matchedCount === 0
-        ? "Tidak ditemukan tabel input absensi/catatan yang cocok pada halaman Tab e-Rapor."
+      matchedCount === 0
+        ? "Tidak ditemukan baris siswa yang cocok pada tabel absensi/catatan di Tab e-Rapor."
         : undefined,
   };
 }
 
+// SELF-CONTAINED: chrome.scripting.executeScript hanya menserialisasi tubuh fungsi ini saja!
 function submitAttendanceFormScript(params) {
   return (async () => {
     const { pageUrl, rows } = params;
@@ -1078,20 +1759,175 @@ function submitAttendanceFormScript(params) {
     const res = await fetch(pageUrl, { credentials: "include", redirect: "follow" });
     const finalUrl = res.url || pageUrl;
     if (!res.ok) {
-      return { ok: false, error: `Gagal membuka halaman absensi (${res.status}).` };
+      return { ok: false, error: `Gagal membuka halaman absensi (HTTP ${res.status}).` };
     }
-    if (finalUrl.toLowerCase().includes("/login") && !pageUrl.toLowerCase().includes("/login")) {
-      return { ok: false, sessionExpired: true, error: "Sesi login guru di Tab e-Rapor sudah habis." };
+    const finalPath = (() => {
+      try {
+        return new URL(finalUrl).pathname.toLowerCase();
+      } catch {
+        return finalUrl.toLowerCase();
+      }
+    })();
+    if (
+      (finalPath.includes("/login") || finalPath.includes("/auth") || finalPath === "/masuk") &&
+      !pageUrl.toLowerCase().includes("/login")
+    ) {
+      return {
+        ok: false,
+        sessionExpired: true,
+        error: "Sesi login guru di Tab e-Rapor sudah habis.",
+      };
     }
 
     const html = await res.text();
+    if (
+      /<input[^>]+type=["']password["']/i.test(html.slice(0, 12000)) &&
+      !/main-sidebar|logout/i.test(html.slice(0, 12000))
+    ) {
+      return {
+        ok: false,
+        sessionExpired: true,
+        error: "Sesi login guru di Tab e-Rapor sudah habis.",
+      };
+    }
+
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const { matchedCount, form } = fillAttendanceInDoc(doc, rows);
+    const tables = Array.from(doc.querySelectorAll("table"));
+    let best = null;
+    let bestScore = -1;
+    for (const t of tables) {
+      const trs = t.querySelectorAll("tbody tr");
+      const inputs = t.querySelectorAll("input, textarea, select").length;
+      const score = trs.length * 2 + inputs;
+      if (score > bestScore && trs.length > 0) {
+        best = t;
+        bestScore = score;
+      }
+    }
+
+    const normalize = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/[_.,'`’‘-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const normalizeNisn = (s) => {
+      const d = String(s || "").replace(/[^0-9]/g, "");
+      if (!d || /^0+$/.test(d)) return "";
+      return d.length <= 10 ? d.padStart(10, "0") : d;
+    };
+
+    const matchPromotionOption = (options, rawPromo) => {
+      const code = String(rawPromo || "").trim().toUpperCase();
+      const normPromo = normalize(rawPromo);
+      return Array.from(options).find((o) => {
+        const txt = normalize(o.textContent);
+        const val = normalize(o.value);
+        if (code === "NAIK_KELAS") {
+          return (txt.includes("naik") && !txt.includes("tidak naik")) || val === "naik";
+        }
+        if (code === "TINGGAL_KELAS") {
+          return txt.includes("tinggal") || txt.includes("tidak naik");
+        }
+        if (code === "TIDAK_LULUS") {
+          return txt.includes("tidak lulus") || txt.includes("belum lulus");
+        }
+        if (code === "LULUS") {
+          return txt.includes("lulus") && !txt.includes("tidak") && !txt.includes("belum");
+        }
+        return Boolean(normPromo) && (txt.includes(normPromo) || val.includes(normPromo));
+      });
+    };
+
+    let matchedCount = 0;
+    const form = best ? best.closest("form") || doc.querySelector("form") : null;
+
+    if (best && form) {
+      const tableHeaderText = normalize(best.querySelector("thead")?.textContent || "");
+      const pageLooksAttendance = /sakit|izin|alpa|alpha|tanpa keterangan|absen|kehadiran/.test(
+        tableHeaderText
+      );
+      const trs = Array.from(best.querySelectorAll("tbody tr"));
+      const usedRows = new Set();
+
+      for (const item of rows) {
+        const targetNisn = normalizeNisn(item.nisn);
+        const targetName = normalize(item.name);
+        const tr = trs.find((r) => {
+          if (usedRows.has(r)) return false;
+          const cellTexts = Array.from(r.querySelectorAll("td, th")).map((c) =>
+            (c.textContent || "").replace(/\s+/g, " ").trim()
+          );
+          if (targetNisn) {
+            const hitNisn = cellTexts.some((ct) => {
+              const digits = ct.replace(/[^0-9]/g, "");
+              return digits.length >= 8 && normalizeNisn(digits) === targetNisn;
+            });
+            if (hitNisn) return true;
+          }
+          if (targetName) {
+            const hitName = cellTexts.some((ct) => normalize(ct) === targetName);
+            if (hitName) return true;
+          }
+          return false;
+        });
+        if (!tr) continue;
+        usedRows.add(tr);
+
+        const numInputs = Array.from(
+          tr.querySelectorAll('input[type="number"]:not([readonly]):not([disabled])')
+        );
+        const textInputs = Array.from(
+          tr.querySelectorAll('input[type="text"]:not([readonly]):not([disabled])')
+        );
+        const fallbackNumList =
+          numInputs.length >= 3 ? numInputs : pageLooksAttendance ? [...numInputs, ...textInputs] : [];
+
+        const sakitInp = tr.querySelector('input[name*="sakit" i]') || fallbackNumList[0] || null;
+        const izinInp = tr.querySelector('input[name*="izin" i]') || fallbackNumList[1] || null;
+        const alpaInp =
+          tr.querySelector('input[name*="alpa" i], input[name*="alpha" i], input[name*="tanpa" i]') ||
+          fallbackNumList[2] ||
+          null;
+        const noteEl =
+          tr.querySelector('textarea:not([readonly]):not([disabled]), input[name*="catatan" i]') ||
+          (!pageLooksAttendance ? textInputs[0] : fallbackNumList[3]) ||
+          null;
+        const promoSel = tr.querySelector("select:not([disabled])");
+
+        const setFormVal = (el, val) => {
+          if (!el || val === undefined || val === null) return;
+          el.value = String(val);
+          if (el.tagName === "INPUT") el.setAttribute("value", String(val));
+          if (el.tagName === "TEXTAREA") el.textContent = String(val);
+        };
+
+        if (sakitInp) setFormVal(sakitInp, item.sick ?? 0);
+        if (izinInp) setFormVal(izinInp, item.permission ?? 0);
+        if (alpaInp) setFormVal(alpaInp, item.absent ?? 0);
+        if (noteEl && item.note !== undefined && item.note !== null) {
+          setFormVal(noteEl, item.note);
+        }
+        if (promoSel && item.promotion) {
+          const opt = matchPromotionOption(promoSel.options, item.promotion);
+          if (opt) {
+            Array.from(promoSel.options).forEach((o) => {
+              o.selected = o === opt;
+            });
+            promoSel.value = opt.value;
+          }
+        }
+        matchedCount++;
+      }
+    }
+
     if (!form || matchedCount === 0) {
       return {
         ok: false,
         needsActiveTabFill: true,
-        error: "Halaman absensi memakai form dinamis; buka Tab e-Rapor menu Kehadiran lalu klik Isi Langsung.",
+        error:
+          "Halaman absensi memakai form dinamis/AJAX; buka Tab e-Rapor menu Kehadiran lalu klik Isi Langsung.",
       };
     }
 
@@ -1100,22 +1936,66 @@ function submitAttendanceFormScript(params) {
     const method = (form.getAttribute("method") || "POST").toUpperCase();
     const fd = new FormData(form);
 
-    const postRes = await fetch(absAction, {
-      method,
-      body: fd,
-      credentials: "include",
-      redirect: "follow",
-    });
+    // Sertakan tombol submit bernama jika ada (beberapa handler PHP mengecek $_POST['simpan'])
+    const submitBtn = form.querySelector('button[type="submit"][name], input[type="submit"][name]');
+    if (submitBtn && submitBtn.getAttribute("name")) {
+      fd.append(submitBtn.getAttribute("name"), submitBtn.getAttribute("value") || "1");
+    }
+
+    let postRes;
+    if (method === "GET") {
+      const u = new URL(absAction);
+      fd.forEach((v, k) => u.searchParams.set(k, String(v)));
+      postRes = await fetch(u.href, {
+        method: "GET",
+        credentials: "include",
+        redirect: "follow",
+      });
+    } else {
+      postRes = await fetch(absAction, {
+        method,
+        body: fd,
+        credentials: "include",
+        redirect: "follow",
+      });
+    }
+
     const postUrl = postRes.url || absAction;
-    if (postUrl.toLowerCase().includes("/login")) {
-      return { ok: false, sessionExpired: true, error: "Sesi login guru habis saat menyimpan absensi." };
+    const postText = await postRes.text();
+    const postPath = (() => {
+      try {
+        return new URL(postUrl).pathname.toLowerCase();
+      } catch {
+        return postUrl.toLowerCase();
+      }
+    })();
+
+    if (
+      postPath.includes("/login") ||
+      postPath.includes("/auth") ||
+      (/<input[^>]+type=["']password["']/i.test(postText.slice(0, 12000)) &&
+        !/main-sidebar|logout/i.test(postText.slice(0, 12000)))
+    ) {
+      return {
+        ok: false,
+        sessionExpired: true,
+        error: "Sesi login guru habis saat menyimpan absensi.",
+      };
+    }
+
+    if (!postRes.ok) {
+      return {
+        ok: false,
+        filledCount: matchedCount,
+        latencyMs: Date.now() - started,
+        error: `Server e-Rapor menolak simpan absensi (HTTP ${postRes.status}).`,
+      };
     }
 
     return {
-      ok: postRes.ok,
+      ok: true,
       filledCount: matchedCount,
       latencyMs: Date.now() - started,
-      error: postRes.ok ? undefined : `Server e-Rapor menolak simpan absensi (HTTP ${postRes.status}).`,
     };
   })();
 }
@@ -1124,22 +2004,14 @@ chrome.runtime.onInstalled.addListener(async () => {
   try {
     const tabs = await chrome.tabs.query({});
     for (const tab of tabs) {
-      if (!tab.id || !isInspectableHttpUrl(tab.url)) continue;
-      const u = tab.url;
-      if (
-        u.startsWith("https://eraport.wandrone.web.id/") ||
-        u.includes(".github.io/") ||
-        u.startsWith("http://localhost") ||
-        u.startsWith("http://127.0.0.1")
-      ) {
-        try {
-          await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
-            files: ["wandrone-bridge.js"],
-          });
-        } catch {
-          // Ignore tabs where injection is not permitted
-        }
+      if (!tab.id || !isAllowedWandroneUrl(tab.url || "")) continue;
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ["wandrone-bridge.js"],
+        });
+      } catch {
+        // Ignore tabs where injection is not permitted
       }
     }
   } catch {
@@ -1147,7 +2019,26 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+async function assertValidTargetTab(tabId, optionalUrlToCheck) {
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab?.id || !isInspectableHttpUrl(tab.url)) {
+    throw new Error("Tab e-Rapor target tidak valid atau sudah ditutup.");
+  }
+  if (optionalUrlToCheck && !isSameOriginUrl(tab.url, optionalUrlToCheck)) {
+    throw new Error("Diblokir demi keamanan: URL tujuan berbeda origin dengan Tab e-Rapor aktif.");
+  }
+  return tab;
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!isAuthorizedSender(sender)) {
+    sendResponse({
+      ok: false,
+      error: "Origin pengirim tidak diizinkan mengakses WanDrone e-Rapor Bridge.",
+    });
+    return false;
+  }
+
   const { action, payload } = message || {};
 
   (async () => {
@@ -1157,17 +2048,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
 
     if (action === "INSPECT_TAB") {
-      const tab = await chrome.tabs.get(payload.tabId);
+      const tab = await assertValidTargetTab(payload.tabId);
       const data = await inspectTab(tab);
       return { ok: Boolean(data), data, error: data ? undefined : "Tab tidak dapat diinspeksi." };
     }
 
     if (action === "FOCUS_TAB") {
+      const tab = await chrome.tabs.get(payload.tabId);
       await chrome.tabs.update(payload.tabId, { active: true });
+      if (tab?.windowId !== undefined) {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      }
       return { ok: true, data: { focused: true } };
     }
 
     if (action === "READ_ACTIVE_TABLE") {
+      await assertValidTargetTab(payload.tabId);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: readActiveTableScript,
@@ -1175,73 +2071,89 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return { ok: true, data: res[0]?.result };
     }
 
+    // Untuk aksi yang mengembalikan objek hasil terstruktur ({ ok, sessionExpired, needsActiveTabFill, error, ... }),
+    // selubung transport mengembalikan ok: true agar eraporExtensionBridge.ts tetap meneruskan seluruh metadata terstruktur!
     if (action === "FETCH_TAB_RESOURCE") {
+      await assertValidTargetTab(payload.tabId, payload.url);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: fetchResourceInTabScript,
         args: [payload.url, payload.responseType || "text"],
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal mengambil sumber daya dari Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     if (action === "SUBMIT_FORM_UPLOAD") {
+      await assertValidTargetTab(payload.tabId, payload.formAction);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: submitFormUploadInTabScript,
         args: [payload],
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal mengirim form unggahan ke Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     if (action === "FILL_ACTIVE_PAGE_INPUTS") {
+      await assertValidTargetTab(payload.tabId);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: fillActivePageInputsScript,
         args: [payload.rows || []],
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal mengisi input pada halaman aktif Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     if (action === "DISCOVER_ERAPOR_MAP") {
+      await assertValidTargetTab(payload.tabId);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: discoverEraporSiteMapScript,
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal memindai peta menu Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     if (action === "FETCH_TP_FOR_SUBJECT") {
+      await assertValidTargetTab(payload.tabId, payload.tpUrl || undefined);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: fetchTpForSubjectScript,
         args: [payload],
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal membaca halaman TP pada Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     if (action === "FILL_ATTENDANCE_PAGE") {
+      await assertValidTargetTab(payload.tabId);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: fillAttendancePageScript,
         args: [payload.rows || []],
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal mengisi tabel absensi pada Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     if (action === "SUBMIT_ATTENDANCE_FORM") {
+      await assertValidTargetTab(payload.tabId, payload.pageUrl);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: submitAttendanceFormScript,
         args: [payload],
       });
       const out = res[0]?.result;
-      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+      if (!out) return { ok: false, error: "Gagal mengirim form absensi ke Tab e-Rapor." };
+      return { ok: true, data: out };
     }
 
     return { ok: false, error: `Aksi tidak dikenal: ${action}` };

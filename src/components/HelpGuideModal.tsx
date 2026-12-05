@@ -1,3 +1,4 @@
+import { useEffect, useId } from "react";
 import { HelpCircle, X } from "lucide-react";
 import type { PageId } from "../types";
 
@@ -30,11 +31,11 @@ export const PAGE_HELP_GUIDES: Record<
   },
   academic_years: {
     title: "Panduan Tahun Ajaran & Kunci Rapor",
-    summary: "Kelola tahun ajaran, semester aktif, tanggal pembagian rapor, dan penguncian nilai.",
+    summary: "Kelola paket tahun ajaran (Semester 1 & 2), semester aktif, tanggal pembagian rapor, dan penguncian nilai.",
     steps: [
-      "Gunakan form di atas untuk menambah Tahun Ajaran & Semester baru sekaligus mengaktifkannya.",
+      "Gunakan form di atas untuk menambah Paket 1 Tahun Ajaran (otomatis membuat Semester 1 & Semester 2) lalu aktifkan semester berjalan.",
       "Gunakan tombol Kunci Nilai jika seluruh nilai sudah final agar tidak berubah saat cetak.",
-      "Tahun ajaran non-aktif dapat dihapus menggunakan ikon tempat sampah jika sudah tidak dipakai.",
+      "Tahun ajaran atau semester non-aktif dapat dihapus menggunakan ikon tempat sampah jika sudah tidak dipakai.",
     ],
   },
   students: {
@@ -43,7 +44,7 @@ export const PAGE_HELP_GUIDES: Record<
     steps: [
       "Untuk sinkron cepat dari Dapodik, klik 'Impor dari File e-Rapor SD' dan unggah file f_nilai_*.xlsx atau ekspor Excel Data Siswa.",
       "Anda juga dapat mengunduh Template Excel lalu mengunggahnya via Impor Excel (.xlsx), atau mengisi 1 per 1.",
-      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Raport SD Dapodik berjalan otomatis.",
+      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke e-Rapor SD Dapodik berjalan otomatis.",
     ],
   },
   subjects: {
@@ -78,7 +79,7 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Catat kegiatan kokurikuler berdasarkan 8 Dimensi Profil Lulusan Panduan Kemendikdasmen 2025/2026.",
     steps: [
       "Buat kegiatan kokurikuler baru dengan memilih Bentuk Kegiatan, Tema, Nama Kegiatan, serta Dimensi fokusnya.",
-      "Isi capaian rubrik setiap siswa (MB / BSH / SB) dan deskripsi perkembangan yang terlihat.",
+      "Isi capaian rubrik setiap siswa (MB / SB / BSH / SAB) dan deskripsi perkembangan yang terlihat.",
       "Jangan lupa klik Simpan Asesmen Kokurikuler setelah mengisi tabel.",
     ],
   },
@@ -134,12 +135,12 @@ export const PAGE_HELP_GUIDES: Record<
     tip: "Semua prasyarat seperti kunci semester, sesi tab, kecocokan mapel, dan kelengkapan siswa saling mengunci otomatis agar data aman dari salah kirim.",
   },
   erapor_export: {
-    title: "Panduan E-Raport SD Dapodik (Ekspor Siap Unggah)",
-    summary: "Unduh file Excel TP, Nilai, dan Ekstrakurikuler yang sudah kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",
+    title: "Panduan e-Rapor SD Dapodik (Ekspor Siap Unggah)",
+    summary: "Unduh file Excel TP, Nilai, Ekstrakurikuler, Kehadiran, dan Rekap Kokurikuler yang kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",
     steps: [
       "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",
       "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai e-Rapor SD, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
-      "Bagian 3 (Ekstrakurikuler) & Bagian 4 (Absensi/Catatan): Gunakan pola yang sama untuk ekstrakurikuler serta tombol Salin 1-klik untuk absensi/catatan wali kelas.",
+      "Bagian 3–5 (Ekstrakurikuler, Absensi/Catatan, & Kokurikuler SD): Unduh Excel/ZIP atau gunakan tombol Salin 1-klik untuk memindahkan data dengan cepat.",
     ],
   },
   admin_users: {
@@ -147,7 +148,7 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Kelola seluruh akun pengguna web E-RAPORT menggunakan filter peran, status, dan pencarian.",
     steps: [
       "Gunakan filter Peran (Guru / Super Admin) dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
-      "Anda dapat mereset sandi, menonaktifkan/mengaktifkan, mengubah peran, atau menghapus akun pengguna termasuk akun Super Admin lain (kecuali akun utama 'rwandaz' dan akun Anda sendiri).",
+      "Anda dapat mereset sandi, menonaktifkan/mengaktifkan, mengubah peran, atau menghapus akun pengguna termasuk akun Super Admin lain (kecuali akun Super Admin utama dan akun Anda sendiri).",
     ],
   },
 };
@@ -161,22 +162,36 @@ export function HelpGuideModal({
   pageId: PageId;
   onClose: () => void;
 }) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   const guide = PAGE_HELP_GUIDES[pageId];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16] p-4"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16]/75 p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
     >
-      <div className="w-full max-w-lg rounded-xl bg-white border border-[#D6DCE5] overflow-hidden shadow-lg">
-        <div className="px-5 py-3.5 border-b border-[#232B38] bg-[#0A0E16] flex items-center justify-between gap-3">
+      <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-xl bg-white border border-[#D6DCE5] overflow-hidden shadow-lg">
+        <div className="px-5 py-3.5 border-b border-[#232B38] bg-[#0A0E16] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded bg-[#2DD4BF] text-[#0A0E16] flex items-center justify-center shrink-0">
               <HelpCircle className="w-4 h-4" />
             </div>
-            <h3 className="font-display font-bold text-sm text-[#E8EEF4]">{guide.title}</h3>
+            <h3 id={titleId} className="font-display font-bold text-sm text-[#E8EEF4]">
+              {guide.title}
+            </h3>
           </div>
           <button
             type="button"
@@ -188,7 +203,7 @@ export function HelpGuideModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5 text-xs text-wan-slate leading-relaxed">
+        <div className="p-5 space-y-3.5 text-xs text-wan-slate leading-relaxed overflow-y-auto flex-1">
           <p className="text-wan-ink font-medium">{guide.summary}</p>
           <ol className="space-y-2 list-decimal list-inside">
             {guide.steps.map((s, idx) => (

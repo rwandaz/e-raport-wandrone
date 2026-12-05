@@ -13,6 +13,14 @@ const BULAN_ID = [
   "Desember",
 ];
 
+function isValidCalendarDate(year: number, monthIndex: number, day: number): boolean {
+  if (year < 1900 || year > 2150 || monthIndex < 0 || monthIndex > 11 || day < 1 || day > 31) {
+    return false;
+  }
+  const d = new Date(year, monthIndex, day);
+  return d.getFullYear() === year && d.getMonth() === monthIndex && d.getDate() === day;
+}
+
 function parseDateSafe(input: string | Date | null | undefined): {
   year: number;
   month: number; // 0-indexed
@@ -26,15 +34,28 @@ function parseDateSafe(input: string | Date | null | undefined): {
   const s = String(input).trim();
   if (!s) return null;
 
-  // Match YYYY-MM-DD directly first to avoid UTC timezone off-by-one shifts
-  const isoDateOnly = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  // Match YYYY-MM-DD (atau awalan ISO YYYY-MM-DDT...) langsung agar terhindar dari geser zona waktu UTC
+  const isoDateOnly = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
   if (isoDateOnly) {
     const year = Number(isoDateOnly[1]);
     const month = Number(isoDateOnly[2]) - 1;
     const day = Number(isoDateOnly[3]);
-    if (month >= 0 && month <= 11 && day >= 1 && day <= 31) {
+    if (isValidCalendarDate(year, month, day)) {
       return { year, month, day };
     }
+    return null;
+  }
+
+  // Match format Indonesia DD/MM/YYYY atau DD-MM-YYYY
+  const dmy = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]) - 1;
+    const year = Number(dmy[3]);
+    if (isValidCalendarDate(year, month, day)) {
+      return { year, month, day };
+    }
+    return null;
   }
 
   const parsed = new Date(s);

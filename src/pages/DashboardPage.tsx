@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "../api/webApi";
+import { AlertBanner } from "../components/AlertBanner";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import type { ClassGroup, DashboardStats, PageId } from "../types";
 
@@ -22,26 +23,73 @@ interface DashboardPageProps {
 export function DashboardPage({ academicYearId, activeClass, onNavigate }: DashboardPageProps) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [backupErr, setBackupErr] = useState<string | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!academicYearId) return;
+  const loadStats = useCallback(() => {
+    if (!academicYearId) {
+      setStats(null);
+      setLoadErr(null);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
     setLoading(true);
+    setLoadErr(null);
     api
       .getDashboardStats(academicYearId, "AKHIR_SEMESTER")
-      .then(setStats)
-      .finally(() => setLoading(false));
+      .then((res) => {
+        if (!cancelled) setStats(res);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setStats(null);
+          setLoadErr(e instanceof Error ? e.message : "Gagal memuat statistik dashboard.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [academicYearId, activeClass?.id]);
+
+  useEffect(() => {
+    return loadStats();
+  }, [loadStats]);
 
   async function handleBackup() {
     setBackupMsg(null);
-    const path = await api.exportSchoolBackupJson();
-    if (path) {
-      setBackupMsg(`Cadangan data JSON berhasil diunduh: ${path}`);
+    setBackupErr(null);
+    setBackingUp(true);
+    try {
+      const path = await api.exportSchoolBackupJson();
+      if (path) {
+        setBackupMsg(`Cadangan lengkap JSON berhasil diunduh: ${path}`);
+      }
+    } catch (e) {
+      setBackupErr(e instanceof Error ? e.message : "Gagal mengunduh cadangan JSON.");
+    } finally {
+      setBackingUp(false);
     }
   }
 
-  if (loading || !stats) {
+  if (!academicYearId && !loading) {
+    return (
+      <EmptyStateBanner
+        title="Belum Ada Tahun Ajaran Aktif"
+        description="Buat paket Tahun Ajaran (Semester 1 & 2) terlebih dahulu agar dashboard, daftar siswa, dan penilaian dapat digunakan."
+        actionLabel="Buka Tahun Ajaran"
+        targetPage="academic_years"
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (loading) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {[1, 2, 3, 4].map((i) => (
@@ -50,6 +98,25 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             className="h-32 rounded bg-white border border-wan-line animate-pulse"
           />
         ))}
+      </div>
+    );
+  }
+
+  if (loadErr || !stats) {
+    return (
+      <div className="space-y-3">
+        <AlertBanner
+          tone="error"
+          message={loadErr || "Data statistik dashboard tidak tersedia."}
+          onClose={() => setLoadErr(null)}
+        />
+        <button
+          type="button"
+          onClick={loadStats}
+          className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold"
+        >
+          Muat Ulang Dashboard
+        </button>
       </div>
     );
   }
@@ -180,7 +247,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                 <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-colors ${c.bar}`}
-                    style={{ width: `${c.metric.percent}%` }}
+                    style={{ width: `${Math.max(0, Math.min(100, c.metric.percent))}%` }}
                   />
                 </div>
                 <div className="text-[11px] text-wan-slate mt-2 flex items-center justify-between">
@@ -250,12 +317,17 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             </h3>
             <p className="text-xs text-wan-slate leading-relaxed">
               Seluruh nilai tersimpan otomatis secara cloud di Supabase dan terisolasi khusus untuk
-              akun guru Anda. Anda juga dapat mengunduh cadangan JSON profil &amp; tahun ajaran
-              kapan saja.
+              akun guru Anda. Anda juga dapat mengunduh cadangan JSON lengkap (profil, tahun ajaran,
+              siswa, mata pelajaran, TP, kokurikuler, dan ekstrakurikuler) kapan saja.
             </p>
             {backupMsg && (
               <div className="rounded bg-[#CCFBF1] border border-[#2DD4BF] px-3 py-2 text-[11px] text-[#0A0E16]">
                 {backupMsg}
+              </div>
+            )}
+            {backupErr && (
+              <div className="rounded bg-rose-50 border border-rose-300 px-3 py-2 text-[11px] text-rose-800">
+                {backupErr}
               </div>
             )}
           </div>
@@ -270,11 +342,12 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             </button>
             <button
               type="button"
+              disabled={backingUp}
               onClick={handleBackup}
-              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-[#0A0E16] bg-white hover:bg-[#D6DCE5] text-xs font-semibold text-[#0A0E16] transition-colors"
+              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-[#0A0E16] bg-white hover:bg-[#D6DCE5] text-xs font-semibold text-[#0A0E16] transition-colors disabled:opacity-50"
             >
               <DatabaseBackup className="w-4 h-4" />
-              <span>Unduh Cadangan JSON</span>
+              <span>{backingUp ? "Menyiapkan Cadangan..." : "Unduh Cadangan JSON"}</span>
             </button>
           </div>
         </div>

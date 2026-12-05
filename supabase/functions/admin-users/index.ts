@@ -26,6 +26,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Metode tidak diizinkan. Gunakan POST." }, 405);
+  }
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -56,29 +59,56 @@ Deno.serve(async (req) => {
     }
     const isPrimaryAdmin = String(caller.username ?? "").toLowerCase() === "rwandaz";
 
-    const body = await req.json();
-    const action = body?.action as string;
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return jsonResponse({ error: "Format payload JSON tidak valid." }, 400);
+    }
+    const action = String(body?.action ?? "");
 
     if (action === "list") {
-      const { data: users, error } = await admin
-        .from("users")
-        .select("id, email, username, phone, full_name, role, is_active, last_login_at, created_at")
-        .order("created_at", { ascending: false });
-      if (error) return jsonResponse({ error: error.message }, 400);
-
-      const { data: schools } = await admin
-        .from("schools")
-        .select("owner_user_id, name, education_level_code");
+      const pageSize = 1000;
+      const allUsers: {
+        id: string;
+        email: string;
+        username: string | null;
+        phone: string | null;
+        full_name: string;
+        role: string;
+        is_active: boolean;
+        last_login_at: string | null;
+        created_at: string;
+      }[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data: chunk, error } = await admin
+          .from("users")
+          .select("id, email, username, phone, full_name, role, is_active, last_login_at, created_at")
+          .order("created_at", { ascending: false })
+          .range(from, from + pageSize - 1);
+        if (error) return jsonResponse({ error: error.message }, 400);
+        if (!chunk || chunk.length === 0) break;
+        allUsers.push(...chunk);
+        if (chunk.length < pageSize) break;
+      }
 
       const schoolMap = new Map<string, { name: string; education_level_code: string }>();
-      (schools ?? []).forEach((s) => {
-        schoolMap.set(s.owner_user_id, {
-          name: s.name,
-          education_level_code: s.education_level_code,
+      for (let from = 0; ; from += pageSize) {
+        const { data: schChunk } = await admin
+          .from("schools")
+          .select("owner_user_id, name, education_level_code")
+          .range(from, from + pageSize - 1);
+        if (!schChunk || schChunk.length === 0) break;
+        schChunk.forEach((s) => {
+          schoolMap.set(s.owner_user_id, {
+            name: s.name,
+            education_level_code: s.education_level_code,
+          });
         });
-      });
+        if (schChunk.length < pageSize) break;
+      }
 
-      const merged = (users ?? []).map((u) => {
+      const merged = allUsers.map((u) => {
         const sch = schoolMap.get(u.id);
         return {
           ...u,
@@ -92,9 +122,10 @@ Deno.serve(async (req) => {
     if (action === "create") {
       const fullName = String(body.full_name ?? "").trim();
       const rawEmail = String(body.email ?? "").trim().toLowerCase();
-      const phone = normalizePhone(body.phone);
+      const rawUsername = String(body.username ?? "").trim().toLowerCase() || null;
+      const phone = normalizePhone(body.phone as string | null | undefined);
       const password = String(body.password ?? "");
-      const schoolName = String(body.school_name ?? "Satuan Pendidikan").trim();
+      const schoolName = String(body.school_name ?? "Satuan Pendidikan").trim() || "Satuan Pendidikan";
       const eduLevel = String(body.education_level_code ?? "SD").trim().toUpperCase();
       const role = body.role === "super_admin" ? "super_admin" : "user";
 
@@ -113,6 +144,7 @@ Deno.serve(async (req) => {
         email_confirm: true,
         user_metadata: {
           full_name: fullName,
+          username: rawUsername,
           phone,
           school_name: schoolName,
           education_level_code: eduLevel,
@@ -123,7 +155,13 @@ Deno.serve(async (req) => {
       }
 
       if (role === "super_admin") {
-        await admin.from("users").update({ role: "super_admin" }).eq("id", created.user.id);
+        const { error: roleErr } = await admin
+          .from("users")
+          .update({ role: "super_admin" })
+          .eq("id", created.user.id);
+        if (roleErr) {
+          return jsonResponse({ error: `Akun dibuat tetapi gagal mengatur peran admin: ${roleErr.message}` }, 400);
+        }
       }
       return jsonResponse({ id: created.user.id, email: authEmail });
     }
@@ -138,26 +176,50 @@ Deno.serve(async (req) => {
         .eq("id", targetId)
         .maybeSingle();
 
-      const targetIsPrimary = String(targetUser?.username ?? "").toLowerCase() === "rwandaz";
+      if (!targetUser) {
+        return jsonResponse({ error: "Pengguna tidak ditemukan." }, 404);
+      }
+
+      const targetIsPrimary = String(targetUser.username ?? "").toLowerCase() === "rwandaz";
       if (targetIsPrimary && !isPrimaryAdmin) {
         return jsonResponse(
-          { error: "Akun utama (rwandaz) dilindungi dan tidak dapat diubah oleh admin lain." },
+          { error: "Akun utama dilindungi dan tidak dapat diubah oleh admin lain." },
           403
         );
       }
       if (targetId === caller.id && body.is_active === false) {
         return jsonResponse({ error: "Tidak dapat menonaktifkan akun Anda sendiri." }, 400);
       }
+      if (targetId === caller.id && body.role !== undefined && body.role !== "super_admin") {
+        return jsonResponse({ error: "Tidak dapat menurunkan peran akun Anda sendiri." }, 400);
+      }
 
       const updates: Record<string, unknown> = {};
-      if (body.full_name !== undefined) updates.full_name = String(body.full_name).trim();
-      if (body.phone !== undefined) updates.phone = normalizePhone(body.phone);
+      if (body.full_name !== undefined) {
+        const trimmedName = String(body.full_name).trim();
+        if (!trimmedName) {
+          return jsonResponse({ error: "Nama lengkap tidak boleh kosong." }, 400);
+        }
+        updates.full_name = trimmedName;
+      }
+      if (body.phone !== undefined) updates.phone = normalizePhone(body.phone as string | null | undefined);
       if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
       if (body.role === "super_admin" || body.role === "user") {
         if (targetIsPrimary && body.role !== "super_admin") {
-          return jsonResponse({ error: "Peran akun utama (rwandaz) tidak dapat diturunkan." }, 403);
+          return jsonResponse({ error: "Peran akun utama tidak dapat diturunkan." }, 403);
         }
         updates.role = body.role;
+      }
+
+      if (body.new_password !== undefined && String(body.new_password) !== "") {
+        const pwStr = String(body.new_password);
+        if (pwStr.length < 6) {
+          return jsonResponse({ error: "Kata sandi baru minimal 6 karakter." }, 400);
+        }
+        const { error: pwErr } = await admin.auth.admin.updateUserById(targetId, {
+          password: pwStr,
+        });
+        if (pwErr) return jsonResponse({ error: pwErr.message }, 400);
       }
 
       if (Object.keys(updates).length > 0) {
@@ -165,11 +227,11 @@ Deno.serve(async (req) => {
         if (updErr) return jsonResponse({ error: updErr.message }, 400);
       }
 
-      if (body.new_password && String(body.new_password).length >= 6) {
-        const { error: pwErr } = await admin.auth.admin.updateUserById(targetId, {
-          password: String(body.new_password),
+      // Sinkronkan status ban di Supabase Auth saat menonaktifkan / mengaktifkan akun
+      if (body.is_active !== undefined) {
+        await admin.auth.admin.updateUserById(targetId, {
+          ban_duration: body.is_active ? "none" : "876000h",
         });
-        if (pwErr) return jsonResponse({ error: pwErr.message }, 400);
       }
 
       return jsonResponse({ ok: true });
@@ -187,13 +249,30 @@ Deno.serve(async (req) => {
 
       if (String(targetUser?.username ?? "").toLowerCase() === "rwandaz") {
         return jsonResponse(
-          { error: "Akun utama (rwandaz) dilindungi dan tidak dapat dihapus." },
+          { error: "Akun utama dilindungi dan tidak dapat dihapus." },
           403
         );
       }
       if (targetId === caller.id) {
         return jsonResponse({ error: "Tidak dapat menghapus akun yang sedang login." }, 400);
       }
+
+      // Bersihkan report_card_snapshots terlebih dahulu karena FK academic_year_id/student_enrollment_id bersifat RESTRICT
+      const { data: ownedSchools } = await admin
+        .from("schools")
+        .select("id")
+        .eq("owner_user_id", targetId);
+      const ownedSchoolIds = (ownedSchools ?? []).map((s) => s.id);
+      if (ownedSchoolIds.length > 0) {
+        const { error: snapErr } = await admin
+          .from("report_card_snapshots")
+          .delete()
+          .in("school_id", ownedSchoolIds);
+        if (snapErr) {
+          return jsonResponse({ error: `Gagal membersihkan arsip rapor akun: ${snapErr.message}` }, 400);
+        }
+      }
+
       const { error: delErr } = await admin.auth.admin.deleteUser(targetId);
       if (delErr) return jsonResponse({ error: delErr.message }, 400);
       return jsonResponse({ ok: true });
@@ -201,6 +280,7 @@ Deno.serve(async (req) => {
 
     return jsonResponse({ error: "Aksi tidak dikenal" }, 400);
   } catch (err) {
-    return jsonResponse({ error: String(err) }, 500);
+    console.error("admin-users internal error:", err);
+    return jsonResponse({ error: "Terjadi kesalahan internal pada layanan admin." }, 500);
   }
 });

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "WanDrone e-Rapor SD Bridge",
-  "version": "1.0.5",
-  "description": "Jembatan sinkronisasi 2-tab yang aman antara e-Rapor WanDrone dan e-Rapor SD Dapodik (localhost / Radmin VPN).",
+  "version": "1.0.6",
+  "description": "Jembatan sinkronisasi 2-tab yang aman antara e-Rapor WanDrone dan e-Rapor SD Dapodik (localhost / Radmin VPN / HTTPS).",
   "icons": {
     "16": "icon.png",
     "48": "icon.png",
@@ -14,13 +14,11 @@
   },
   "permissions": [
     "tabs",
-    "scripting",
-    "storage"
+    "scripting"
   ],
   "host_permissions": [
     "http://*/*",
-    "https://eraport.wandrone.web.id/*",
-    "https://*.github.io/*"
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -29,9 +27,12 @@
     {
       "matches": [
         "https://eraport.wandrone.web.id/*",
-        "https://*.github.io/*",
+        "https://rwandaz.github.io/*",
         "http://localhost/*",
-        "http://127.0.0.1/*"
+        "http://127.0.0.1/*",
+        "http://[::1]/*",
+        "https://localhost/*",
+        "https://127.0.0.1/*"
       ],
       "js": [
         "wandrone-bridge.js"

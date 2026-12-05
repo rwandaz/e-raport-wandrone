@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -53,26 +53,44 @@ export function ExtensionSetupModal({
   const [testingConn, setTestingConn] = useState(false);
   const [lastPingMs, setLastPingMs] = useState<number | null>(null);
   const [detectedTabs, setDetectedTabs] = useState<EraporTabInfo[] | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+  const onDetectedRef = useRef(onDetected);
+  const mountedRef = useRef(true);
+  const inFlightDiagRef = useRef(false);
+
+  useEffect(() => {
+    onDetectedRef.current = onDetected;
+  }, [onDetected]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const isOutdated =
     extStatus.installed &&
     isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION);
   const isReadyLatest = extStatus.installed && !isOutdated;
 
-  const runLiveDiagnostic = useCallback(
-    async (alsoScanTabs = false) => {
+  const runLiveDiagnostic = useCallback(async (alsoScanTabs = false) => {
+    if (inFlightDiagRef.current) return { installed: false };
+    inFlightDiagRef.current = true;
+    try {
       const started = performance.now();
       const status = await pingExtension(900);
       const elapsed = Math.max(1, Math.round(performance.now() - started));
+      if (!mountedRef.current) return status;
       if (status.installed) {
         setLastPingMs(elapsed);
-        onDetected?.(status);
+        onDetectedRef.current?.(status);
         if (alsoScanTabs) {
           try {
             const tabs = await scanEraporTabs();
-            setDetectedTabs(tabs);
+            if (mountedRef.current) setDetectedTabs(tabs);
           } catch {
-            setDetectedTabs([]);
+            if (mountedRef.current) setDetectedTabs([]);
           }
         }
       } else {
@@ -80,35 +98,43 @@ export function ExtensionSetupModal({
         setDetectedTabs(null);
       }
       return status;
-    },
-    [onDetected]
-  );
+    } finally {
+      inFlightDiagRef.current = false;
+    }
+  }, []);
 
   // Interactive heartbeat while modal is open and extension isn't up-to-date yet
   useEffect(() => {
     if (!open) return;
     runLiveDiagnostic(isReadyLatest);
 
+    let focusDebounce: number | null = null;
     const onFocusOrVisible = () => {
-      if (document.visibilityState === "visible") {
-        runLiveDiagnostic(true);
-      }
+      if (document.visibilityState !== "visible") return;
+      if (focusDebounce) window.clearTimeout(focusDebounce);
+      focusDebounce = window.setTimeout(() => runLiveDiagnostic(true), 250);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") onClose();
     };
     window.addEventListener("focus", onFocusOrVisible);
     document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("keydown", onKeyDown);
 
     const timer = window.setInterval(() => {
       if (!isReadyLatest) {
         runLiveDiagnostic(false);
       }
-    }, 2000);
+    }, 2500);
 
     return () => {
+      if (focusDebounce) window.clearTimeout(focusDebounce);
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("keydown", onKeyDown);
       window.clearInterval(timer);
     };
-  }, [open, isReadyLatest, runLiveDiagnostic]);
+  }, [open, isReadyLatest, runLiveDiagnostic, onClose]);
 
   if (!open) return null;
 
@@ -116,11 +142,24 @@ export function ExtensionSetupModal({
     browserTab === "chrome" ? "chrome://extensions" : "edge://extensions";
 
   async function handleCopyExtensionsUrl() {
+    setCopyFeedback(null);
     try {
       await navigator.clipboard.writeText(extensionsUrl);
       setCopiedUrl(true);
     } catch {
-      // Fallback ignored if clipboard blocked
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = extensionsUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        setCopiedUrl(true);
+      } catch {
+        setCopyFeedback(`Salin manual alamat: ${extensionsUrl}`);
+      }
     }
   }
 
@@ -138,9 +177,10 @@ export function ExtensionSetupModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16]/80 p-3 sm:p-4"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16]/80 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="ext-setup-modal-title"
     >
       <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-xl bg-white border border-[#D6DCE5] shadow-2xl overflow-hidden">
         {/* Header */}
@@ -150,7 +190,10 @@ export function ExtensionSetupModal({
               <Puzzle className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-display font-bold text-sm sm:text-base text-[#E8EEF4] truncate">
+              <h3
+                id="ext-setup-modal-title"
+                className="font-display font-bold text-sm sm:text-base text-[#E8EEF4] truncate"
+              >
                 {isOutdated
                   ? `Perbarui Ekstensi ke v${REQUIRED_EXTENSION_VERSION}`
                   : "Detektor & Panduan Pasang Ekstensi 2-Tab"}
@@ -294,7 +337,7 @@ export function ExtensionSetupModal({
                 href={EXTENSION_DOWNLOAD_URL}
                 download="wandrone-erapor-bridge.zip"
                 onClick={() => setDownloadedZip(true)}
-                className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-3.5 text-xs font-bold transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-3.5 text-xs font-bold transition-colors shadow-sm"
               >
                 <Download className="w-4 h-4" />
                 Download v{REQUIRED_EXTENSION_VERSION} (.zip)
@@ -338,17 +381,22 @@ export function ExtensionSetupModal({
             <p className="leading-relaxed">
               {isOutdated ? (
                 <>
-                  <strong>Cara Cepat:</strong> Ekstrak menimpa folder{" "}
-                  <code>wandrone-erapor-bridge</code> yang lama.{" "}
+                  <strong>Cara Cepat:</strong> Karena isi ZIP sudah memiliki folder{" "}
+                  <code>wandrone-erapor-bridge</code> di dalamnya, ekstrak ke{" "}
+                  <strong>folder induk</strong> tempat folder lama berada lalu pilih{" "}
+                  <strong>Replace/Timpa</strong> (jangan ekstrak ke dalam folder{" "}
+                  <code>wandrone-erapor-bridge</code> agar tidak menjadi folder ganda).{" "}
                   <span className="text-wan-ink">
-                    (Jika lupa lokasi folder lama, cukup ekstrak ke folder baru).
+                    (Jika lupa lokasi folder lama, cukup ekstrak ke folder baru lalu pilih folder{" "}
+                    <code>wandrone-erapor-bridge</code> yang berisi <code>manifest.json</code>.)
                   </span>
                 </>
               ) : (
                 <>
                   Klik kanan file <code>wandrone-erapor-bridge.zip</code> → pilih{" "}
                   <strong>Extract All / Ekstrak Semua</strong> ke folder aman (misalnya{" "}
-                  <code>Documents\Wandrone-Extension</code>).{" "}
+                  <code>Documents\Wandrone-Extension</code>). Saat memuat di Langkah 4, pilih folder{" "}
+                  <code>wandrone-erapor-bridge</code> yang berisi file <code>manifest.json</code>.{" "}
                   <span className="font-semibold text-rose-700">
                     Jangan hapus folder ini setelah dipasang.
                   </span>
@@ -394,6 +442,11 @@ export function ExtensionSetupModal({
               Klik <strong>Salin</strong> di atas, buka <strong>Tab Baru</strong>, tempel (
               <code>Ctrl+V</code>), lalu tekan <strong>Enter</strong>.
             </p>
+            {copyFeedback && (
+              <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                {copyFeedback}
+              </p>
+            )}
           </div>
 
           {/* Step 4 */}
@@ -535,7 +588,7 @@ export function ExtensionSetupModal({
             <button
               type="button"
               onClick={() => reloadReturningToPage("erapor_live_sync")}
-              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors shadow-sm"
             >
               <RotateCw className="w-3.5 h-3.5" />
               Refresh Halaman Sekarang

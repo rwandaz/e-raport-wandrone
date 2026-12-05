@@ -1,5 +1,5 @@
-export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
-export const REQUIRED_EXTENSION_VERSION = "1.0.5";
+export const REQUIRED_EXTENSION_VERSION = "1.0.6";
+export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
 /**
@@ -70,6 +70,7 @@ export interface EraporTabInfo {
   looksLikeErapor: boolean;
   teacherName: string;
   schoolName: string;
+  npsn?: string;
   yearLabel: string;
   semester: number | null;
   detectedRoutes: {
@@ -78,6 +79,9 @@ export interface EraporTabInfo {
     nilai: EraporRouteRef | null;
     ekskul: EraporRouteRef | null;
     absensi: EraporRouteRef | null;
+    catatan?: EraporRouteRef | null;
+    kenaikan?: EraporRouteRef | null;
+    kokurikuler?: EraporRouteRef | null;
   };
   forms: EraporFormInfo[];
   excelLinks: EraporExcelLink[];
@@ -167,12 +171,17 @@ export interface EraporSiteMap {
   ok: boolean;
   origin: string;
   scannedAt: string;
+  sessionExpired?: boolean;
+  error?: string;
   routeUrls: {
     siswa: string | null;
     tp: string | null;
     nilai: string | null;
     ekskul: string | null;
     absensi: string | null;
+    catatan?: string | null;
+    kenaikan?: string | null;
+    kokurikuler?: string | null;
   };
   pages: {
     active?: EraporDiscoveredPage;
@@ -181,6 +190,9 @@ export interface EraporSiteMap {
     nilai?: EraporDiscoveredPage;
     ekskul?: EraporDiscoveredPage;
     absensi?: EraporDiscoveredPage;
+    catatan?: EraporDiscoveredPage;
+    kenaikan?: EraporDiscoveredPage;
+    kokurikuler?: EraporDiscoveredPage;
   };
 }
 
@@ -203,7 +215,7 @@ function sendBridgeRequest<T>(
     }, timeoutMs);
 
     function onMessage(event: MessageEvent) {
-      if (event.source !== window) return;
+      if (event.source !== window || event.origin !== window.location.origin) return;
       const msg = event.data;
       if (!msg || msg.source !== "WANDRONE_EXT" || msg.requestId !== requestId) return;
       if (settled) return;
@@ -225,7 +237,7 @@ function sendBridgeRequest<T>(
         action,
         payload,
       },
-      "*"
+      window.location.origin
     );
   });
 }
@@ -249,7 +261,7 @@ export async function pingExtension(timeoutMs = 1200): Promise<ExtensionStatus> 
 
 export function onExtensionReady(callback: (status: ExtensionStatus) => void): () => void {
   function handler(event: MessageEvent) {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== window.location.origin) return;
     const msg = event.data;
     if (msg?.source === "WANDRONE_EXT" && msg.type === "EXT_READY") {
       callback({
@@ -303,7 +315,7 @@ export function submitFormUpload(
     extraFields?: Record<string, string>;
   }
 ): Promise<FormUploadResult> {
-  return sendBridgeRequest<FormUploadResult>("SUBMIT_FORM_UPLOAD", { tabId, ...params }, 30000);
+  return sendBridgeRequest<FormUploadResult>("SUBMIT_FORM_UPLOAD", { tabId, ...params }, 45000);
 }
 
 export function fillActivePageInputs(
@@ -313,12 +325,12 @@ export function fillActivePageInputs(
   return sendBridgeRequest<FillInputsResult>(
     "FILL_ACTIVE_PAGE_INPUTS",
     { tabId, rows },
-    15000
+    20000
   );
 }
 
 export function discoverEraporSiteMap(tabId: number): Promise<EraporSiteMap> {
-  return sendBridgeRequest<EraporSiteMap>("DISCOVER_ERAPOR_MAP", { tabId }, 30000);
+  return sendBridgeRequest<EraporSiteMap>("DISCOVER_ERAPOR_MAP", { tabId }, 45000);
 }
 
 export function fetchEraporTpForSubject(

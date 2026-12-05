@@ -48,7 +48,6 @@
     color: #64748b;
   }
   thead th {
-    color: #0a0e16;
     font-weight: 700;
   }
 }
@@ -100,11 +99,17 @@
     size: A4 portrait;
     margin: 14mm 15mm;
   }
+  @page landscape {
+    size: A4 landscape;
+    margin: 12mm 12mm;
+  }
   html,
   body,
   #root,
   .print-root-unlock {
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     overflow: visible !important;
     background: #ffffff !important;
     color: #000000 !important;
@@ -119,5 +124,20 @@
     margin: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    overflow: visible !important;
+  }
+  .print-container .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .print-landscape {
+    page: landscape;
+  }
+  .print-container thead {
+    display: table-header-group;
+  }
+  .print-container tr,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

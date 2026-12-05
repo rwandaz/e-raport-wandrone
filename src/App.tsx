@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { GraduationCap, LogOut, ShieldCheck } from "lucide-react";
 import { api } from "./api/webApi";
+import { AlertBanner } from "./components/AlertBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
 import { Layout } from "./components/Layout";
@@ -37,6 +38,7 @@ export function App() {
   const [activeYearId, setActiveYearId] = useState<string>("");
   const [activeClass, setActiveClass] = useState<ClassGroup | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [workspaceErr, setWorkspaceErr] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [pendingNavAction, setPendingNavAction] = useState<
@@ -45,23 +47,35 @@ export function App() {
     | { type: "mode"; mode: "teacher" | "admin" }
     | null
   >(null);
+  const workspaceSeqRef = useRef(0);
 
   const loadWorkspaceData = useCallback(async () => {
     if (!session) return;
-    const years = await api.listAcademicYears();
-    setAcademicYears(years);
-    const chosenYearId =
-      activeYearId && years.some((y) => y.id === activeYearId)
-        ? activeYearId
-        : years.find((y) => y.is_active)?.id ?? years[0]?.id ?? "";
-    setActiveYearId(chosenYearId);
+    const seq = ++workspaceSeqRef.current;
+    setWorkspaceErr(null);
+    try {
+      const years = await api.listAcademicYears();
+      if (seq !== workspaceSeqRef.current) return;
+      setAcademicYears(years);
+      const chosenYearId =
+        activeYearId && years.some((y) => y.id === activeYearId)
+          ? activeYearId
+          : years.find((y) => y.is_active)?.id ?? years[0]?.id ?? "";
+      setActiveYearId(chosenYearId);
 
-    const [freshSession, ensuredClass] = await Promise.all([
-      api.getCurrentSession(),
-      chosenYearId ? api.ensureActiveClass(chosenYearId) : Promise.resolve(null),
-    ]);
-    if (freshSession) setSession(freshSession);
-    setActiveClass(ensuredClass);
+      const [freshSession, ensuredClass] = await Promise.all([
+        api.getCurrentSession(),
+        chosenYearId ? api.ensureActiveClass(chosenYearId) : Promise.resolve(null),
+      ]);
+      if (seq !== workspaceSeqRef.current) return;
+      if (freshSession) setSession(freshSession);
+      setActiveClass(ensuredClass);
+    } catch (e) {
+      if (seq !== workspaceSeqRef.current) return;
+      setWorkspaceErr(
+        e instanceof Error ? e.message : "Gagal memuat data kelas & tahun ajaran aktif."
+      );
+    }
   }, [session?.user_id, activeYearId]);
 
   useEffect(() => {
@@ -88,6 +102,9 @@ export function App() {
             setActivePage("erapor_live_sync");
           }
         }
+      })
+      .catch(() => {
+        setSession(null);
       })
       .finally(() => setCheckingSession(false));
   }, []);
@@ -130,6 +147,7 @@ export function App() {
       setPendingNavAction({ type: "year", yearId });
       return;
     }
+    setActiveClass(null);
     setActiveYearId(yearId);
   }
 
@@ -150,6 +168,7 @@ export function App() {
     if (action.type === "page") {
       setActivePage(action.page);
     } else if (action.type === "year") {
+      setActiveClass(null);
       setActiveYearId(action.yearId);
     } else if (action.type === "mode") {
       handleSelectAdminMode(action.mode);
@@ -158,14 +177,22 @@ export function App() {
 
   async function handleConfirmLogout() {
     setShowLogoutConfirm(false);
-    await api.logout();
-    sessionStorage.removeItem(ADMIN_MODE_STORAGE_KEY);
-    setSession(null);
-    setAdminMode(null);
-    setAcademicYears([]);
-    setActiveYearId("");
-    setActiveClass(null);
-    setActivePage("dashboard");
+    setHasUnsavedChanges(false);
+    setPendingNavAction(null);
+    try {
+      await api.logout();
+    } catch {
+      // Tetap bersihkan sesi lokal walau koneksi terputus
+    } finally {
+      sessionStorage.removeItem(ADMIN_MODE_STORAGE_KEY);
+      setSession(null);
+      setAdminMode(null);
+      setAcademicYears([]);
+      setActiveYearId("");
+      setActiveClass(null);
+      setWorkspaceErr(null);
+      setActivePage("dashboard");
+    }
   }
 
   if (checkingSession) {
@@ -222,7 +249,7 @@ export function App() {
                   Masuk sebagai Guru
                 </h2>
                 <p className="text-xs text-[#3A4657] mt-1 leading-relaxed">
-                  Kelola kelas SD Anda: daftar siswa, CP &amp; TP, nilai, dan ekspor E-Raport SD
+                  Kelola kelas SD Anda: daftar siswa, CP &amp; TP, nilai, dan integrasi e-Rapor SD
                   Dapodik.
                 </p>
               </div>
@@ -272,6 +299,10 @@ export function App() {
   const currentMode = adminMode ?? "teacher";
   const activeAcademicYear =
     academicYears.find((y) => y.id === activeYearId) ?? null;
+  const syncedActiveClass =
+    activeClass && (!activeYearId || activeClass.academic_year_id === activeYearId)
+      ? activeClass
+      : null;
 
   return (
     <>
@@ -284,9 +315,18 @@ export function App() {
         academicYears={academicYears}
         activeYearId={activeYearId}
         onYearChange={requestYearChange}
-        activeClass={activeClass}
+        activeClass={syncedActiveClass}
         onRequestLogout={() => setShowLogoutConfirm(true)}
       >
+        {workspaceErr && (
+          <div className="mb-3 no-print">
+            <AlertBanner
+              tone="error"
+              message={workspaceErr}
+              onClose={() => setWorkspaceErr(null)}
+            />
+          </div>
+        )}
         {currentMode === "admin" && session.role === "super_admin" ? (
           <AdminUsersPage session={session} />
         ) : (
@@ -294,7 +334,7 @@ export function App() {
             {activePage === "dashboard" && (
               <DashboardPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 onNavigate={requestNavigate}
               />
             )}
@@ -302,7 +342,7 @@ export function App() {
               <SchoolAndClassPage
                 session={session}
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 onRefresh={refresh}
                 onDirtyChange={setHasUnsavedChanges}
               />
@@ -311,25 +351,31 @@ export function App() {
               <AcademicYearsPage
                 onRefresh={refresh}
                 onActivatedYear={(id) => {
-                  setActiveYearId(id);
-                  refresh();
+                  setActiveClass(null);
+                  if (id === activeYearId) {
+                    refresh();
+                  } else {
+                    setActiveYearId(id);
+                  }
                 }}
               />
             )}
             {activePage === "students" && (
               <StudentsPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
               />
             )}
-            {activePage === "subjects" && <SubjectsPage onRefresh={refresh} />}
+            {activePage === "subjects" && (
+              <SubjectsPage activeYear={activeAcademicYear} onRefresh={refresh} />
+            )}
             {activePage === "cp_tp" && (
               <CpTpPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onRefresh={refresh}
                 onNavigate={requestNavigate}
@@ -338,15 +384,16 @@ export function App() {
             {activePage === "erapor_live_sync" && (
               <EraporLiveSyncPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
+                onRefresh={refresh}
               />
             )}
             {activePage === "erapor_export" && (
               <EraporExportPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
               />
@@ -354,7 +401,7 @@ export function App() {
             {activePage === "input_nilai" && (
               <InputNilaiPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
@@ -364,7 +411,7 @@ export function App() {
             {activePage === "kokurikuler" && (
               <KokurikulerPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
@@ -374,7 +421,7 @@ export function App() {
             {activePage === "ekstrakurikuler" && (
               <EkstrakurikulerPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
@@ -383,7 +430,7 @@ export function App() {
             {activePage === "kehadiran" && (
               <KehadiranNotesPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
@@ -393,7 +440,7 @@ export function App() {
             {activePage === "rapor_semester" && (
               <RaporViewPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
               />
@@ -401,14 +448,14 @@ export function App() {
             {activePage === "rekap_nilai" && (
               <RekapNilaiPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 onNavigate={requestNavigate}
               />
             )}
             {activePage === "buku_induk" && (
               <BukuIndukPage
                 academicYearId={activeYearId}
-                activeClass={activeClass}
+                activeClass={syncedActiveClass}
                 onNavigate={requestNavigate}
               />
             )}

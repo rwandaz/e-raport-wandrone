@@ -5,35 +5,128 @@ import type {
   SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
-import { condenseGrammarSafe, stripTrailingIncompleteWords } from "./tpGenerator";
+import {
+  condenseGrammarSafe,
+  stripAtpPrefix,
+  stripTrailingIncompleteWords,
+} from "./tpGenerator";
 
 export const DAPODIK_SD_SUBJECT_DEFAULTS: Record<string, string> = {
   PAI: "100011070",
+  PAK: "100021070",
+  PAKAT: "100031070",
+  PAH: "100041070",
+  PAB: "100051070",
+  PAKH: "100061070",
   PPKN: "200010000",
   PBP: "200040000",
   BIND: "300110000",
+  BING: "300210000",
   MTK: "401000000",
   IPAS: "401900000",
   PJOK: "500010000",
   SBD: "843020100",
+  SBD_RUPA: "843020100",
+  SBD_MUSIK: "843020200",
+  SBD_TARI: "843020300",
+  SBD_TEATER: "843020400",
 };
 
-export function inferDapodikSubjectCode(subject: Pick<Subject, "code" | "name" | "dapodik_code">): string {
+export function inferDapodikSubjectCode(
+  subject: Pick<Subject, "code" | "name" | "dapodik_code">
+): string {
   if (subject.dapodik_code?.trim()) return subject.dapodik_code.trim();
-  const code = subject.code.toUpperCase();
+  const code = subject.code.trim().toUpperCase();
+  const n = subject.name.trim().toLowerCase();
+
+  // Pisahkan 6 agama berdasarkan nama/kode spesifik agar non-Islam tidak pernah mendapat kode Islam (100011070)
+  if (code === "PAK" || n.includes("kristen") || n.includes("protestan")) return "100021070";
+  if (code === "PAKAT" || n.includes("katolik")) return "100031070";
+  if (code === "PAH" || n.includes("hindu")) return "100041070";
+  if (code === "PAB" || n.includes("buddha") || n.includes("budha")) return "100051070";
+  if (code === "PAKH" || n.includes("khonghucu") || n.includes("konghucu")) return "100061070";
+  if (code === "PAI" || n.includes("agama islam")) return "100011070";
+
+  // Pisahkan 4 cabang seni spesifik sebelum fallback generik SBD
+  if (code === "SBD_MUSIK" || n.includes("seni musik")) return "843020200";
+  if (code === "SBD_TARI" || n.includes("seni tari")) return "843020300";
+  if (code === "SBD_TEATER" || n.includes("seni teater")) return "843020400";
+  if (code === "SBD_RUPA" || n.includes("seni rupa")) return "843020100";
+
   if (DAPODIK_SD_SUBJECT_DEFAULTS[code]) return DAPODIK_SD_SUBJECT_DEFAULTS[code];
-  const n = subject.name.toLowerCase();
-  if (n.includes("agama") || code === "PAI" || code === "PABP") return "100011070";
-  if (n.includes("pancasila") || n.includes("ppkn")) return "200010000";
-  if (n.includes("projek")) return "200040000";
-  if (n.includes("indonesia")) return "300110000";
+
+  if (n.includes("pancasila") || /\bppkn\b|\bpkn\b/.test(n)) return "200010000";
+  if (n.includes("berbasis projek") || code === "PBP") return "200040000";
+  if (n.includes("bahasa indonesia") || n.includes("b. indo")) return "300110000";
+  if (n.includes("bahasa inggris") || n.includes("b. ing")) return "300210000";
   if (n.includes("matematika")) return "401000000";
   if (n.includes("ipas") || (n.includes("alam") && n.includes("sosial"))) return "401900000";
   if (n.includes("jasmani") || n.includes("pjok") || n.includes("penjas") || n.includes("olahraga")) {
     return "500010000";
   }
   if (n.includes("seni")) return "843020100";
+  // Jangan paksa agama generik tanpa keterangan Islam/non-Islam ke kode Islam jika namanya merujuk agama lain
+  if (code === "PABP" || n.includes("pendidikan agama dan budi pekerti")) return "100011070";
   return "";
+}
+
+/**
+ * Menentukan apakah suatu mata pelajaran berlaku untuk agama siswa tertentu.
+ * Mapel non-agama selalu true. Mapel agama generik ("Pendidikan Agama dan Budi Pekerti")
+ * selalu true agar sekolah yang hanya membuat 1 mapel agama generik tetap tampil.
+ */
+export function subjectMatchesStudentReligion(
+  subject: Pick<Subject, "code" | "name" | "subject_group">,
+  studentReligion?: string | null
+): boolean {
+  const grp = (subject.subject_group || "").trim().toUpperCase();
+  const code = subject.code.trim().toUpperCase();
+  const name = subject.name.trim().toLowerCase();
+  const isReligionSubject =
+    grp === "AGAMA" ||
+    ["PAI", "PAK", "PAKAT", "PAH", "PAB", "PAKH", "PABP"].includes(code) ||
+    name.includes("pendidikan agama") ||
+    name.startsWith("agama ");
+  if (!isReligionSubject) return true;
+
+  const stuRel = (studentReligion || "").trim().toLowerCase();
+  if (!stuRel) return true;
+
+  // Identifikasi agama spesifik pada nama/kode mapel
+  const subjRel =
+    code === "PAK" || name.includes("kristen") || name.includes("protestan")
+      ? "kristen"
+      : code === "PAKAT" || name.includes("katolik")
+      ? "katolik"
+      : code === "PAH" || name.includes("hindu")
+      ? "hindu"
+      : code === "PAB" || name.includes("buddha") || name.includes("budha")
+      ? "buddha"
+      : code === "PAKH" || name.includes("khonghucu") || name.includes("konghucu")
+      ? "khonghucu"
+      : name.includes("islam")
+      ? "islam"
+      : "generic";
+
+  if (subjRel === "generic") return true;
+
+  const normStuRel =
+    stuRel.includes("kristen") || stuRel.includes("protestan")
+      ? "kristen"
+      : stuRel.includes("katolik")
+      ? "katolik"
+      : stuRel.includes("hindu")
+      ? "hindu"
+      : stuRel.includes("buddha") || stuRel.includes("budha")
+      ? "buddha"
+      : stuRel.includes("khonghucu") || stuRel.includes("konghucu")
+      ? "khonghucu"
+      : stuRel.includes("islam")
+      ? "islam"
+      : "";
+
+  if (!normStuRel) return true;
+  return subjRel === normStuRel;
 }
 
 /**
@@ -49,9 +142,8 @@ export function getDapodikSubjectRank(
 
   if (
     grp === "AGAMA" ||
-    dap === "100011070" ||
-    code === "PAI" ||
-    code === "PABP" ||
+    dap.startsWith("1000") ||
+    ["PAI", "PAK", "PAKAT", "PAH", "PAB", "PAKH", "PABP"].includes(code) ||
     name.includes("pendidikan agama") ||
     name.startsWith("agama")
   ) {
@@ -83,15 +175,19 @@ export function getDapodikSubjectRank(
     return 60;
   }
   if (
-    dap === "843020100" ||
+    dap.startsWith("84302") ||
     code === "SBD" ||
     code === "SBDP" ||
+    code.startsWith("SBD_") ||
     name.includes("seni")
   ) {
     return 70;
   }
-  if (code === "BING" || name.includes("bahasa inggris")) {
+  if (dap === "300210000" || code === "BING" || name.includes("bahasa inggris")) {
     return 80;
+  }
+  if (code === "KKA" || name.includes("koding") || name.includes("kecerdasan artifisial")) {
+    return 85;
   }
   if (
     grp === "MUATAN_LOKAL" ||
@@ -125,7 +221,9 @@ export function sortSubjectsDapodikOrder<
 }
 
 export function condenseForEraporTp(desc: string): string {
-  const clean = stripTrailingIncompleteWords(desc.trim().replace(/\s+/g, " "));
+  // Hapus awalan "Peserta didik mampu ..." agar format TP sesuai frasa kompetensi e-Rapor SD
+  const withoutAtp = stripAtpPrefix(desc);
+  const clean = stripTrailingIncompleteWords(withoutAtp.trim().replace(/\s+/g, " "));
   if (clean.length <= 100) return clean;
   const shortened = stripTrailingIncompleteWords(condenseGrammarSafe(clean, 100));
   if (shortened.length <= 100) return shortened;
@@ -135,14 +233,134 @@ export function condenseForEraporTp(desc: string): string {
   return stripTrailingIncompleteWords(trimmed);
 }
 
+/** Normalisasi NISN ke 10 digit (menjaga nol depan seperti 014xxxxxxx dan membuang akhiran desimal .0 dari Excel) */
+export function normalizeNisn(raw: string | null | undefined): string {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/\.0+$/, "");
+  const digits = cleaned.replace(/[^0-9]/g, "");
+  if (!digits || /^0+$/.test(digits) || digits.length < 7) return "";
+  return digits.length <= 10 ? digits.padStart(10, "0") : digits;
+}
+
+/** Normalisasi nama siswa (mendukung petik lengkung Dapodik ’‘ & tanda hubung) */
+export function normalizeStudentName(name: string | null | undefined): string {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/[.,'`’‘-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Mencegah formula injection (=, +, -, @) pada teks bebas di sel Excel */
+export function sanitizeExcelText(text: string): string {
+  const t = String(text ?? "");
+  if (/^[=+\-@\t\r]/.test(t)) return `'${t}`;
+  return t;
+}
+
+/** Mengubah enum status kenaikan kelas DB ke label resmi Bahasa Indonesia */
+export function formatPromotionLabel(
+  status?: string | null,
+  nextGradeLabel?: string | null
+): string {
+  const code = (status || "").trim().toUpperCase();
+  if (!code) return "";
+  const next = (nextGradeLabel || "").trim();
+  if (code === "NAIK_KELAS") {
+    return next ? `Naik ke ${next}` : "Naik Kelas";
+  }
+  if (code === "TINGGAL_KELAS") {
+    return next ? `Tinggal di ${next}` : "Tinggal Kelas";
+  }
+  if (code === "LULUS") return "Lulus";
+  if (code === "TIDAK_LULUS") return "Tidak Lulus";
+  return status || "";
+}
+
+/** Normalisasi predikat ekstrakurikuler e-Rapor SD (angka 1-4 / huruf A-D / SB-K / case) ke 4 nilai standar DB */
+export function normalizeEkskulPredicate(
+  raw: string | null | undefined
+): "Sangat Baik" | "Baik" | "Cukup" | "Kurang" | null {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return null;
+  if (s === "sangat baik" || s === "sb" || s === "a" || s === "4" || s === "1" && false) {
+    return "Sangat Baik";
+  }
+  if (s === "sangat baik" || s === "sb" || s === "a" || s === "amat baik") return "Sangat Baik";
+  if (s === "baik" || s === "b") return "Baik";
+  if (s === "cukup" || s === "c") return "Cukup";
+  if (s === "kurang" || s === "k" || s === "d") return "Kurang";
+  if (s.includes("sangat baik") || s.includes("amat baik")) return "Sangat Baik";
+  if (s.includes("kurang")) return "Kurang";
+  if (s.includes("cukup")) return "Cukup";
+  if (s.includes("baik")) return "Baik";
+  return null;
+}
+
+const EKSKUL_ALIAS_GROUPS: string[][] = [
+  ["pramuka", "kepramukaan", "pendidikan kepramukaan", "ekskul pramuka"],
+  ["pmr", "uks", "pmr uks", "palang merah remaja", "usaha kesehatan sekolah"],
+  ["drumband", "drum band", "marching band"],
+  ["btq", "baca tulis al quran", "baca tulis alquran", "bta", "tahfidz", "tahfiz"],
+  ["futsal", "sepak bola", "sepakbola"],
+  ["pencak silat", "silat", "karate", "taekwondo"],
+  ["tari", "seni tari", "menari"],
+  ["lukis", "seni lukis", "menggambar", "kaligrafi"],
+  ["hadroh", "hadrah", "rebana", "marawis", "qasidah"],
+];
+
+export function matchEkskulName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const na = normalizeStudentName(a).replace(/^ekskul\s+|^ekstrakurikuler\s+/, "").trim();
+  const nb = normalizeStudentName(b).replace(/^ekskul\s+|^ekstrakurikuler\s+/, "").trim();
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+
+  for (const grp of EKSKUL_ALIAS_GROUPS) {
+    const hitA = grp.some((al) => na === al || na.includes(al) || al.includes(na));
+    const hitB = grp.some((al) => nb === al || nb.includes(al) || al.includes(nb));
+    if (hitA && hitB) return true;
+  }
+
+  // Fallback overlap kata (min 1 kata kunci >= 3 huruf)
+  const tokA = new Set(na.split(" ").filter((w) => w.length >= 3));
+  const tokB = new Set(nb.split(" ").filter((w) => w.length >= 3));
+  if (tokA.size > 0 && tokB.size > 0) {
+    let common = 0;
+    tokA.forEach((w) => {
+      if (tokB.has(w)) common++;
+    });
+    if (common / Math.min(tokA.size, tokB.size) >= 0.75) return true;
+  }
+  return false;
+}
+
 export function cellText(val: unknown): string {
   if (val === null || val === undefined) return "";
-  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  if (val instanceof Date) {
+    if (Number.isNaN(val.getTime())) return "";
+    // ExcelJS membangun Date pada UTC midnight; pakai UTC parts agar tidak mundur 1 hari di WIB
+    const y = val.getUTCFullYear();
+    const m = String(val.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(val.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof val === "number") {
+    if (!Number.isFinite(val)) return "";
+    // Hindari notasi ilmiah untuk bilangan bulat panjang (NIK 16 digit / NISN)
+    if (Number.isInteger(val) && Math.abs(val) >= 1e9 && Math.abs(val) <= Number.MAX_SAFE_INTEGER) {
+      return val.toFixed(0);
+    }
+    return String(val).trim();
+  }
   if (typeof val === "object") {
     const obj = val as Record<string, unknown>;
     if ("result" in obj && obj.result !== undefined) return cellText(obj.result);
     if (Array.isArray(obj.richText)) {
-      return obj.richText.map((part) => String((part as { text?: unknown }).text ?? "")).join("").trim();
+      return obj.richText
+        .map((part) => String((part as { text?: unknown }).text ?? ""))
+        .join("")
+        .trim();
     }
     if ("text" in obj && obj.text !== undefined) return String(obj.text).trim();
   }
@@ -185,28 +403,63 @@ const INDONESIAN_MONTHS: Record<string, string> = {
   dec: "12",
 };
 
+function isValidIsoCalendarDate(y: number, m: number, d: number): boolean {
+  if (y < 1900 || y > 2150 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 export function parseFlexibleDateToIso(raw: string | null | undefined): string | undefined {
   const txt = String(raw || "").replace(/\s+/g, " ").trim();
   if (!txt) return undefined;
 
-  if (/^\d{4}-\d{2}-\d{2}/.test(txt)) {
-    return txt.slice(0, 10);
+  // Format ISO YYYY-MM-DD
+  const iso = txt.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    const y = Number(iso[1]);
+    const m = Number(iso[2]);
+    const d = Number(iso[3]);
+    if (isValidIsoCalendarDate(y, m, d)) {
+      return `${iso[1]}-${iso[2]}-${iso[3]}`;
+    }
+    return undefined;
+  }
+
+  // Serial angka tanggal Excel (mis. 42504 -> 2016-05-14)
+  if (/^\d{5}(?:\.\d+)?$/.test(txt)) {
+    const serial = Math.floor(Number(txt));
+    if (serial >= 25000 && serial <= 65000) {
+      const utcMs = (serial - 25569) * 86400 * 1000;
+      const dt = new Date(utcMs);
+      if (!Number.isNaN(dt.getTime())) {
+        const y = dt.getUTCFullYear();
+        const m = dt.getUTCMonth() + 1;
+        const d = dt.getUTCDate();
+        if (isValidIsoCalendarDate(y, m, d)) {
+          return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        }
+      }
+    }
   }
 
   const dmy = txt.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
   if (dmy) {
     const d = Number(dmy[1]);
     const m = Number(dmy[2]);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+    const y = Number(dmy[3]);
+    if (isValidIsoCalendarDate(y, m, d)) {
       return `${dmy[3]}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     }
+    return undefined;
   }
 
-  const idMatch = txt.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+  // Mendukung "12 Agustus 2015" maupun "12-Agu-2015"
+  const idMatch = txt.match(/^(\d{1,2})[\s\-]+([A-Za-z]+)[\s\-]+(\d{4})$/);
   if (idMatch) {
     const mm = INDONESIAN_MONTHS[idMatch[2].toLowerCase()];
     const d = Number(idMatch[1]);
-    if (mm && d >= 1 && d <= 31) {
+    const y = Number(idMatch[3]);
+    if (mm && isValidIsoCalendarDate(y, Number(mm), d)) {
       return `${idMatch[3]}-${mm}-${String(d).padStart(2, "0")}`;
     }
   }
@@ -224,37 +477,37 @@ export function parseTtlField(ttlRaw: string | null | undefined): {
   const directDate = parseFlexibleDateToIso(txt);
   if (directDate) return { birth_date: directDate };
 
-  const sepMatch = txt.match(/^([^,\/]+?)\s*[,\/]\s*(.+)$/);
-  if (sepMatch) {
-    const place = sepMatch[1].trim() || undefined;
-    const dateIso = parseFlexibleDateToIso(sepMatch[2].trim());
-    return {
-      birth_place: place,
-      birth_date: dateIso,
-    };
+  // Utamakan koma sebagai pemisah "Tempat, Tanggal"
+  const commaMatch = txt.match(/^([^,]+?)\s*,\s*(.+)$/);
+  if (commaMatch) {
+    const place = commaMatch[1].trim() || undefined;
+    const dateIso = parseFlexibleDateToIso(commaMatch[2].trim());
+    return { birth_place: place, birth_date: dateIso };
+  }
+
+  // Tangani format tanpa koma: "Bandung 14/05/2016" atau "Bandung 14 Mei 2016"
+  const trailingDateMatch = txt.match(
+    /^(.+?)\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{4}|\d{1,2}[\s\-]+[A-Za-z]+[\s\-]+\d{4})$/
+  );
+  if (trailingDateMatch) {
+    const place = trailingDateMatch[1].replace(/[,\/\-]+$/, "").trim() || undefined;
+    const dateIso = parseFlexibleDateToIso(trailingDateMatch[2].trim());
+    if (dateIso) return { birth_place: place, birth_date: dateIso };
   }
 
   return { birth_place: txt };
 }
 
-function normalizeName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[.,'`]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function similarityScore(a: string, b: string): number {
   const wordsA = new Set(
-    normalizeName(a)
+    normalizeStudentName(a)
       .split(" ")
-      .filter((w) => w.length >= 3)
+      .filter((w) => w.length >= 2)
   );
   const wordsB = new Set(
-    normalizeName(b)
+    normalizeStudentName(b)
       .split(" ")
-      .filter((w) => w.length >= 3)
+      .filter((w) => w.length >= 2)
   );
   if (wordsA.size === 0 || wordsB.size === 0) return 0;
   let hits = 0;
@@ -273,15 +526,22 @@ export async function buildEraporTpExcel(params: {
   tps: TujuanPembelajaran[];
   activeGrade: GradeLevel;
   templateBuffer?: ArrayBuffer | null;
-}): Promise<{ buffer: ArrayBuffer; fileName: string; exportedCount: number; truncatedCount: number }> {
+}): Promise<{
+  buffer: ArrayBuffer;
+  fileName: string;
+  exportedCount: number;
+  truncatedCount: number;
+  droppedCount: number;
+}> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
 
   const sortedTps = [...params.tps].sort((a, b) => {
     if (a.target_semester !== b.target_semester) return a.target_semester - b.target_semester;
-    return a.tp_code.localeCompare(b.tp_code);
+    return a.tp_code.localeCompare(b.tp_code, "id", { numeric: true });
   });
 
+  const droppedCount = Math.max(0, sortedTps.length - 100);
   let truncatedCount = 0;
   const prepared = sortedTps.slice(0, 100).map((tp) => {
     const condensed = condenseForEraporTp(tp.description);
@@ -290,7 +550,7 @@ export async function buildEraporTpExcel(params: {
       tingkat: params.activeGrade.grade_number,
       fase: params.activeGrade.phase_code,
       semester: tp.target_semester,
-      text: condensed,
+      text: sanitizeExcelText(condensed),
     };
   });
 
@@ -299,7 +559,7 @@ export async function buildEraporTpExcel(params: {
     const ws = wb.worksheets[0];
     if (!ws) throw new Error("Sheet Worksheet pada template e-Rapor SD tidak ditemukan.");
 
-    const maxRows = Math.max(103, 3 + prepared.length);
+    const maxRows = Math.max(103, ws.rowCount, 3 + prepared.length);
     for (let i = 0; i < prepared.length; i++) {
       const r = 4 + i;
       const item = prepared[i];
@@ -310,6 +570,7 @@ export async function buildEraporTpExcel(params: {
       ws.getCell(r, 5).value = item.text;
     }
     for (let r = 4 + prepared.length; r <= maxRows; r++) {
+      if (r > 103) ws.getCell(r, 1).value = null;
       ws.getCell(r, 2).value = null;
       ws.getCell(r, 3).value = null;
       ws.getCell(r, 4).value = null;
@@ -319,11 +580,12 @@ export async function buildEraporTpExcel(params: {
     const ws = wb.addWorksheet("Worksheet");
     const dapodikCode = inferDapodikSubjectCode(params.subject);
 
-    ws.getCell("A1").value = `FORMAT IMPORT TP  ${params.subject.name.toUpperCase()}  , JENJANG SD`;
+    ws.getCell("A1").value = `FORMAT IMPORT TP ${params.subject.name.toUpperCase()} , JENJANG SD`;
     ws.getCell("A1").font = { bold: true, size: 12 };
     if (dapodikCode) {
       const numCode = Number(dapodikCode);
-      ws.getCell("C2").value = Number.isFinite(numCode) ? numCode : dapodikCode;
+      ws.getCell("C2").value =
+        !dapodikCode.startsWith("0") && Number.isSafeInteger(numCode) ? numCode : dapodikCode;
     }
     ws.getCell("D2").value = "SD";
     ws.getRow(2).height = 4;
@@ -376,9 +638,9 @@ export async function buildEraporTpExcel(params: {
         };
       }
 
-      row.getCell(2).dataValidation = { type: "list", allowBlank: true, formulae: ['"1, 2, 3, 4, 5, 6"'] };
-      row.getCell(3).dataValidation = { type: "list", allowBlank: true, formulae: ['"A, B, C"'] };
-      row.getCell(4).dataValidation = { type: "list", allowBlank: true, formulae: ['"1, 2"'] };
+      row.getCell(2).dataValidation = { type: "list", allowBlank: true, formulae: ['"1,2,3,4,5,6"'] };
+      row.getCell(3).dataValidation = { type: "list", allowBlank: true, formulae: ['"A,B,C"'] };
+      row.getCell(4).dataValidation = { type: "list", allowBlank: true, formulae: ['"1,2"'] };
       row.getCell(5).dataValidation = { type: "custom", allowBlank: true, formulae: [`LEN(E${r})<=100`] };
     }
 
@@ -390,12 +652,13 @@ export async function buildEraporTpExcel(params: {
   }
 
   const out = await wb.xlsx.writeBuffer();
-  const safeName = params.subject.name.replace(/[^a-zA-Z0-9]+/g, "_");
+  const safeName = params.subject.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
   return {
     buffer: out as ArrayBuffer,
-    fileName: `f_tp__${safeName}_siap_import.xlsx`,
+    fileName: `f_tp_${safeName}_siap_import.xlsx`,
     exportedCount: prepared.length,
     truncatedCount,
+    droppedCount,
   };
 }
 
@@ -452,7 +715,7 @@ export function evaluateEraporValidation(
   tpStatuses: Record<number, "" | "T" | "R">,
   tpColCount: number
 ): "Valid" | "Tidak Valid" | "Kosong" {
-  if (score === null || Number.isNaN(score) || score < 1 || score > 100) return "Kosong";
+  if (score === null || Number.isNaN(score) || score < 0 || score > 100) return "Kosong";
   const vals = Object.values(tpStatuses);
   const tr = vals.filter((v) => v === "R").length;
   const op = vals.filter((v) => v === "T").length;
@@ -460,7 +723,8 @@ export function evaluateEraporValidation(
     return tr === 0 && (tpColCount === 0 || op > 0) ? "Valid" : "Tidak Valid";
   }
   if (tpColCount === 0) return "Valid";
-  return tr > 0 && tr + op > 0 ? "Valid" : "Tidak Valid";
+  if (tpColCount === 1) return tr > 0 ? "Valid" : "Tidak Valid";
+  return tr > 0 && op > 0 ? "Valid" : "Tidak Valid";
 }
 
 export async function parseEraporNilaiTemplate(
@@ -486,7 +750,6 @@ export async function parseEraporNilaiTemplate(
     );
   }
 
-  // Temukan kolom VALIDASI atau akhir kolom TP
   let tpEndCol = 7;
   for (let c = 8; c <= Math.max(endColNum, ws.columnCount); c++) {
     const headerVal = cellText(ws.getCell(3, c).value).toUpperCase();
@@ -501,12 +764,16 @@ export async function parseEraporNilaiTemplate(
 
   const tpColumns: ParsedEraporTpCol[] = [];
   for (let c = 8; c <= tpEndCol; c++) {
+    const tpUuid = cellText(ws.getCell(4, c).value);
+    const tpText = cellText(ws.getCell(5, c).value);
+    const tpCode = cellText(ws.getCell(6, c).value);
+    if (!tpUuid && !tpText && !tpCode) continue;
     tpColumns.push({
       colIndex: c,
       colLetter: colNumberToLetter(c),
-      tpUuid: cellText(ws.getCell(4, c).value),
-      tpText: cellText(ws.getCell(5, c).value),
-      tpCode: cellText(ws.getCell(6, c).value),
+      tpUuid,
+      tpText,
+      tpCode,
     });
   }
 
@@ -515,10 +782,11 @@ export async function parseEraporNilaiTemplate(
   for (let r = 7; r <= probeLimit; r++) {
     const noRaw = cellText(ws.getCell(r, 1).value);
     const name = cellText(ws.getCell(r, 6).value);
-    const nisn = cellText(ws.getCell(r, 5).value);
+    const rawNisn = cellText(ws.getCell(r, 5).value);
+    const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
     if (!name || name.toUpperCase().startsWith("KETERANGAN")) break;
 
-    const gVal = cellText(ws.getCell(r, 7).value);
+    const gVal = cellText(ws.getCell(r, 7).value).replace(",", ".");
     const parsedScore = gVal !== "" && !Number.isNaN(Number(gVal)) ? Number(gVal) : null;
     const statuses: Record<number, "" | "T" | "R"> = {};
     for (const col of tpColumns) {
@@ -551,10 +819,16 @@ export function matchAndFillEraporNilai(params: {
   tps: TujuanPembelajaran[];
 }): MatchedEraporNilaiRow[] {
   const byNisn = new Map<string, SubjectGradeRow>();
-  const byName = new Map<string, SubjectGradeRow>();
+  const byNameMulti = new Map<string, SubjectGradeRow[]>();
   for (const gr of params.gradeRows) {
-    if (gr.nisn?.trim()) byNisn.set(gr.nisn.trim(), gr);
-    byName.set(normalizeName(gr.student_name), gr);
+    const normNisn = normalizeNisn(gr.nisn);
+    if (normNisn) byNisn.set(normNisn, gr);
+    const normName = normalizeStudentName(gr.student_name);
+    if (normName) {
+      const arr = byNameMulti.get(normName) ?? [];
+      arr.push(gr);
+      byNameMulti.set(normName, arr);
+    }
   }
 
   const tpTextById = new Map(params.tps.map((t) => [t.id, t.description]));
@@ -563,18 +837,23 @@ export function matchAndFillEraporNilai(params: {
     let matched: SubjectGradeRow | undefined;
     let matchedBy: MatchedEraporNilaiRow["matchedBy"] = "TIDAK_COCOK";
 
-    if (st.nisn && byNisn.has(st.nisn)) {
-      matched = byNisn.get(st.nisn);
+    const stNisn = normalizeNisn(st.nisn);
+    if (stNisn && byNisn.has(stNisn)) {
+      matched = byNisn.get(stNisn);
       matchedBy = "NISN";
-    } else if (byName.has(normalizeName(st.studentName))) {
-      matched = byName.get(normalizeName(st.studentName));
-      matchedBy = "NAMA";
+    } else {
+      const candidates = byNameMulti.get(normalizeStudentName(st.studentName)) ?? [];
+      // Hanya cocokkan otomatis berdasarkan nama jika unik (hindari homonim salah siswa!)
+      if (candidates.length === 1) {
+        matched = candidates[0];
+        matchedBy = "NAMA";
+      }
     }
 
     const rawScore = matched?.final_score ?? null;
     const score =
       rawScore !== null && !Number.isNaN(rawScore)
-        ? Math.max(1, Math.min(100, Math.round(rawScore)))
+        ? Math.max(0, Math.min(100, Math.round(rawScore)))
         : null;
 
     const tpStatuses: Record<number, "" | "T" | "R"> = {};
@@ -597,19 +876,21 @@ export function matchAndFillEraporNilai(params: {
           ? [matched.lowest_tp_id]
           : [];
 
-      const findBestCol = (tpIds: string[], excludeCols: Set<number>): number | null => {
+      const findBestColForSingleTp = (
+        tpId: string,
+        excludeCols: Set<number>,
+        minSim = 0.25
+      ): number | null => {
+        const text = tpTextById.get(tpId);
+        if (!text) return null;
         let bestCol: number | null = null;
-        let bestScore = 0.2;
-        for (const id of tpIds) {
-          const text = tpTextById.get(id);
-          if (!text) continue;
-          for (const col of cols) {
-            if (excludeCols.has(col.colIndex)) continue;
-            const sim = similarityScore(text, col.tpText);
-            if (sim > bestScore) {
-              bestScore = sim;
-              bestCol = col.colIndex;
-            }
+        let bestScore = minSim;
+        for (const col of cols) {
+          if (excludeCols.has(col.colIndex)) continue;
+          const sim = similarityScore(text, col.tpText);
+          if (sim > bestScore) {
+            bestScore = sim;
+            bestCol = col.colIndex;
           }
         }
         return bestCol;
@@ -617,17 +898,7 @@ export function matchAndFillEraporNilai(params: {
 
       const used = new Set<number>();
       for (const id of optIds) {
-        const text = tpTextById.get(id);
-        if (!text) continue;
-        let hitCol: number | null = null;
-        let best = 0.3;
-        for (const col of cols) {
-          const s = similarityScore(text, col.tpText);
-          if (s > best) {
-            best = s;
-            hitCol = col.colIndex;
-          }
-        }
+        const hitCol = findBestColForSingleTp(id, used, 0.28);
         if (hitCol !== null) {
           tpStatuses[hitCol] = "T";
           used.add(hitCol);
@@ -640,19 +911,29 @@ export function matchAndFillEraporNilai(params: {
           tpStatuses[cols[0].colIndex] = "T";
         }
       } else {
-        // Nilai 1-99 wajib >= 1 R (dan >= 1 T jika tersedia >= 2 TP)
-        let rCol = findBestCol(impIds, used);
-        if (rCol === null) {
-          const unused = cols.find((c) => !used.has(c.colIndex));
-          rCol = unused ? unused.colIndex : cols[cols.length - 1].colIndex;
+        // Petakan SEMUA improvement_tp_ids (bukan hanya 1!)
+        let assignedRCount = 0;
+        for (const id of impIds) {
+          const hitCol = findBestColForSingleTp(id, used, 0.22);
+          if (hitCol !== null) {
+            tpStatuses[hitCol] = "R";
+            used.add(hitCol);
+            assignedRCount++;
+          }
         }
-        tpStatuses[rCol] = "R";
+
+        if (assignedRCount === 0) {
+          const unused = cols.find((c) => !used.has(c.colIndex));
+          const rCol = unused ? unused.colIndex : cols[cols.length - 1].colIndex;
+          tpStatuses[rCol] = "R";
+          used.add(rCol);
+        }
 
         if (cols.length >= 2) {
           const hasT = Object.values(tpStatuses).some((v) => v === "T");
           if (!hasT) {
-            const firstOther = cols.find((c) => c.colIndex !== rCol);
-            if (firstOther) tpStatuses[firstOther.colIndex] = "T";
+            const firstNonR = cols.find((c) => tpStatuses[c.colIndex] !== "R");
+            if (firstNonR) tpStatuses[firstNonR.colIndex] = "T";
           }
         }
       }
@@ -679,15 +960,52 @@ export async function injectEraporNilaiExcel(params: {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(params.templateBuffer);
+  wb.calcProperties.fullCalcOnLoad = true;
   const ws = wb.worksheets[0];
   if (!ws) throw new Error("Sheet Worksheet pada template nilai tidak ditemukan.");
 
+  // Temukan kolom TR, OP, dan VALIDASI (jika ada formula bawaan template) agar cache result ikut diperbarui
+  let trColIdx = 0;
+  let opColIdx = 0;
+  let validColIdx = 0;
+  const lastTpCol =
+    params.tpColumns.length > 0 ? params.tpColumns[params.tpColumns.length - 1].colIndex : 7;
+  for (let c = lastTpCol + 1; c <= Math.min(ws.columnCount + 5, lastTpCol + 8); c++) {
+    const h3 = cellText(ws.getCell(3, c).value).toUpperCase();
+    const h6 = cellText(ws.getCell(6, c).value).toUpperCase();
+    if (h6 === "TR") trColIdx = c;
+    else if (h6 === "OP") opColIdx = c;
+    else if (h3 === "VALIDASI" || h6 === "VALIDASI") validColIdx = c;
+  }
+
   for (const row of params.rows) {
     ws.getCell(row.rowIndex, 7).value = row.score !== null ? row.score : null;
+    let tCount = 0;
+    let rCount = 0;
     for (const col of params.tpColumns) {
       const flag = row.tpStatuses[col.colIndex];
       ws.getCell(row.rowIndex, col.colIndex).value = flag || null;
+      if (flag === "T") tCount++;
+      if (flag === "R") rCount++;
     }
+
+    const updateFormulaCache = (colIdx: number, newResult: string | number) => {
+      if (!colIdx) return;
+      const cell = ws.getCell(row.rowIndex, colIdx);
+      const val = cell.value;
+      if (val && typeof val === "object" && "formula" in val) {
+        cell.value = { ...(val as { formula: string }), result: newResult };
+      }
+    };
+
+    const computedStatus = evaluateEraporValidation(
+      row.score,
+      row.tpStatuses,
+      params.tpColumns.length
+    );
+    updateFormulaCache(trColIdx, rCount);
+    updateFormulaCache(opColIdx, tCount);
+    updateFormulaCache(validColIdx, computedStatus);
   }
 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
@@ -729,7 +1047,8 @@ export async function parseStudentsFromEraporExcel(
     const rawLast = Number(ws.getCell("B2").value) || ws.rowCount;
     for (let r = 7; r <= rawLast; r++) {
       const name = cellText(ws.getCell(r, 6).value);
-      const nisn = cellText(ws.getCell(r, 5).value).replace(/[^0-9]/g, "");
+      const rawNisn = cellText(ws.getCell(r, 5).value);
+      const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
       if (!name || name.toUpperCase().startsWith("KETERANGAN")) break;
       out.push({
         attendance_number: Number(cellText(ws.getCell(r, 1).value)) || out.length + 1,
@@ -764,8 +1083,13 @@ export async function parseStudentsFromEraporExcel(
     for (let c = 1; c <= Math.min(20, ws.columnCount); c++) {
       texts.push(cellText(row.getCell(c).value).toLowerCase());
     }
-    const namePos = texts.findIndex((t) => t.includes("nama") && !t.includes("ayah") && !t.includes("ibu") && !t.includes("wali"));
-    if (namePos !== -1 && texts.some((t) => t.includes("nisn") || t === "nis" || t.includes("nis /") || t.includes("nis "))) {
+    const namePos = texts.findIndex(
+      (t) => t.includes("nama") && !t.includes("ayah") && !t.includes("ibu") && !t.includes("wali")
+    );
+    if (
+      namePos !== -1 &&
+      texts.some((t) => t.includes("nisn") || t === "nis" || t.includes("nis /") || t.includes("nis "))
+    ) {
       headerRowIdx = r;
       colIdx.name = namePos + 1;
       const findCol = (pred: (t: string) => boolean) => {
@@ -799,12 +1123,13 @@ export async function parseStudentsFromEraporExcel(
     const name = cellText(ws.getCell(r, colIdx.name).value);
     if (!name || name.startsWith("Contoh:") || /^keterangan\b/i.test(name)) continue;
 
-    const jkRaw = colIdx.jk ? cellText(ws.getCell(r, colIdx.jk).value).toUpperCase() : "";
+    const jkRaw = colIdx.jk ? cellText(ws.getCell(r, colIdx.jk).value).toUpperCase().trim() : "";
+    // Cek LAKI/PRIA terlebih dahulu sebelum startsWith("P") agar "PRIA" tidak salah menjadi "P" (Perempuan)!
     const gender: "L" | "P" | undefined =
-      jkRaw.startsWith("P") || jkRaw === "PEREMPUAN" || jkRaw === "WANITA"
-        ? "P"
-        : jkRaw.startsWith("L") || jkRaw === "LAKI-LAKI" || jkRaw === "LAKI"
+      jkRaw === "L" || jkRaw === "PRIA" || jkRaw === "LK" || jkRaw.startsWith("LAKI")
         ? "L"
+        : jkRaw === "P" || jkRaw === "WANITA" || jkRaw === "PR" || jkRaw.startsWith("PEREMPUAN")
+        ? "P"
         : undefined;
 
     const ttlParsed = colIdx.ttl ? parseTtlField(cellText(ws.getCell(r, colIdx.ttl).value)) : {};
@@ -817,8 +1142,10 @@ export async function parseStudentsFromEraporExcel(
       ttlParsed.birth_date;
 
     const nisRaw = colIdx.nis ? cellText(ws.getCell(r, colIdx.nis).value) : "";
-    const nisnRaw = colIdx.nisn ? cellText(ws.getCell(r, colIdx.nisn).value).replace(/[^0-9]/g, "") : "";
-    const nikRaw = colIdx.nik ? cellText(ws.getCell(r, colIdx.nik).value).replace(/[^0-9]/g, "") : "";
+    const nisnCell = colIdx.nisn ? cellText(ws.getCell(r, colIdx.nisn).value) : "";
+    const nisnRaw = normalizeNisn(nisnCell) || nisnCell.replace(/[^0-9]/g, "");
+    const nikCell = colIdx.nik ? cellText(ws.getCell(r, colIdx.nik).value) : "";
+    const nikRaw = /e\+/i.test(nikCell) ? "" : nikCell.replace(/[^0-9]/g, "");
     const noRaw = colIdx.no ? Number(cellText(ws.getCell(r, colIdx.no).value)) : NaN;
 
     out.push({
@@ -848,7 +1175,8 @@ export interface ParsedEraporTpImportRow {
 }
 
 export async function parseTpsFromEraporExcel(
-  buffer: ArrayBuffer
+  buffer: ArrayBuffer,
+  defaultSemester: 1 | 2 = 1
 ): Promise<ParsedEraporTpImportRow[]> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
@@ -857,9 +1185,9 @@ export async function parseTpsFromEraporExcel(
   if (!ws) throw new Error("Sheet Worksheet pada file TP tidak ditemukan.");
 
   let headerRow = 3;
-  let colTingkat = 2;
-  let colFase = 3;
-  let colSemester = 4;
+  let colTingkat = 0;
+  let colFase = 0;
+  let colSemester = 0;
   let colDesc = 5;
   let foundHeader = false;
 
@@ -896,10 +1224,16 @@ export async function parseTpsFromEraporExcel(
   for (let r = headerRow + 1; r <= ws.rowCount; r++) {
     const desc = cellText(ws.getCell(r, colDesc).value);
     if (!desc || desc.length < 4 || /^keterangan\b/i.test(desc)) continue;
-    const tVal = Number(cellText(ws.getCell(r, colTingkat).value));
-    const fVal = cellText(ws.getCell(r, colFase).value).toUpperCase();
-    const sRaw = cellText(ws.getCell(r, colSemester).value).toLowerCase();
-    const sem: 1 | 2 = sRaw.includes("2") || sRaw.includes("genap") ? 2 : 1;
+    const tVal = colTingkat > 0 ? Number(cellText(ws.getCell(r, colTingkat).value)) : NaN;
+    const fVal = colFase > 0 ? cellText(ws.getCell(r, colFase).value).toUpperCase() : "";
+    const sRaw = colSemester > 0 ? cellText(ws.getCell(r, colSemester).value).toLowerCase() : "";
+    const sem: 1 | 2 = !sRaw
+      ? defaultSemester
+      : sRaw.includes("2") || sRaw.includes("genap")
+      ? 2
+      : sRaw.includes("1") || sRaw.includes("ganjil")
+      ? 1
+      : defaultSemester;
     out.push({
       tingkat: Number.isFinite(tVal) && tVal >= 1 && tVal <= 6 ? tVal : undefined,
       fase: fVal || undefined,
@@ -908,34 +1242,6 @@ export async function parseTpsFromEraporExcel(
     });
   }
   return out;
-}
-
-export function mapTpFlagsFromColumns(
-  statuses: Record<number, "" | "T" | "R">,
-  tpColumns: ParsedEraporTpCol[],
-  wandroneTps: TujuanPembelajaran[]
-): { optimalTpIds: string[]; improvementTpIds: string[] } {
-  const optimalTpIds: string[] = [];
-  const improvementTpIds: string[] = [];
-
-  for (const col of tpColumns) {
-    const flag = statuses[col.colIndex];
-    if (flag !== "T" && flag !== "R") continue;
-    let bestTp: TujuanPembelajaran | null = null;
-    let bestScore = 0.25;
-    for (const tp of wandroneTps) {
-      const sim = similarityScore(col.tpText || col.tpCode, tp.description);
-      if (sim > bestScore) {
-        bestScore = sim;
-        bestTp = tp;
-      }
-    }
-    if (!bestTp) continue;
-    if (flag === "T" && !optimalTpIds.includes(bestTp.id)) optimalTpIds.push(bestTp.id);
-    if (flag === "R" && !improvementTpIds.includes(bestTp.id)) improvementTpIds.push(bestTp.id);
-  }
-
-  return { optimalTpIds, improvementTpIds };
 }
 
 export interface MatchedEraporEkskulRow {
@@ -977,15 +1283,17 @@ export async function previewAndInjectEraporEkskul(params: {
   const outRows: MatchedEraporEkskulRow[] = [];
   for (let r = 4; r <= ws.rowCount; r++) {
     const stuName = cellText(ws.getCell(r, 2).value);
-    const nisn = cellText(ws.getCell(r, 9).value);
+    const rawNisn = cellText(ws.getCell(r, 9).value);
+    const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
     const eksName = cellText(ws.getCell(r, 11).value);
     if (!stuName && !eksName) continue;
 
     const found = params.ekskulRows.find((e) => {
+      const eNisn = normalizeNisn(e.nisn);
       const sameStu =
-        (nisn && (e.nisn === nisn || e.nis === nisn)) ||
-        normalizeName(e.student_name) === normalizeName(stuName);
-      const sameEks = !eksName || normalizeName(e.extracurricular_name) === normalizeName(eksName);
+        (nisn && (eNisn === nisn || e.nisn === rawNisn || e.nis === rawNisn)) ||
+        normalizeStudentName(e.student_name) === normalizeStudentName(stuName);
+      const sameEks = !eksName || matchEkskulName(e.extracurricular_name, eksName);
       return sameStu && sameEks;
     });
 
@@ -1000,8 +1308,8 @@ export async function previewAndInjectEraporEkskul(params: {
         ? eraporDesc
         : found?.description || eraporDesc || "";
     if (params.writeFile && found) {
-      ws.getCell(r, 12).value = pred;
-      ws.getCell(r, 13).value = desc;
+      ws.getCell(r, 12).value = sanitizeExcelText(pred);
+      ws.getCell(r, 13).value = sanitizeExcelText(desc);
     }
 
     outRows.push({
@@ -1019,6 +1327,7 @@ export async function previewAndInjectEraporEkskul(params: {
   }
 
   if (params.writeFile) {
+    wb.calcProperties.fullCalcOnLoad = true;
     return {
       rows: outRows,
       outputBuffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer,

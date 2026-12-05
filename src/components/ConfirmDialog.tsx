@@ -1,4 +1,6 @@
+import { useEffect, useId } from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { ActionLoadingBar } from "./LoadingScreen";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -31,6 +33,19 @@ export function ConfirmDialog({
   onAlt,
   onCancel,
 }: ConfirmDialogProps) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) {
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, busy, onCancel]);
+
   if (!open) return null;
 
   const confirmStyle =
@@ -63,17 +78,20 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16] p-4"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#0A0E16]/75 p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
     >
-      <div className="w-full max-w-lg rounded-xl bg-white border border-[#D6DCE5] shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#D6DCE5] flex items-center justify-between bg-[#F3F5F8]">
+      <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-xl bg-white border border-[#D6DCE5] shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#D6DCE5] flex items-center justify-between bg-[#F3F5F8] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded border flex items-center justify-center ${iconStyle}`}>
               <AlertTriangle className="w-4 h-4" />
             </div>
-            <h3 className="font-display font-bold text-base text-wan-ink">{title}</h3>
+            <h3 id={titleId} className="font-display font-bold text-base text-wan-ink">
+              {title}
+            </h3>
           </div>
           <button
             type="button"
@@ -86,7 +104,7 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-3">
+        <div className="px-5 py-4 space-y-3 overflow-y-auto flex-1">
           <p className="text-sm text-wan-slate leading-relaxed">{message}</p>
           {details && details.length > 0 && (
             <div className={`rounded border px-3.5 py-2.5 text-xs space-y-1.5 ${detailBoxStyle}`}>
@@ -98,6 +116,7 @@ export function ConfirmDialog({
               </ul>
             </div>
           )}
+          <ActionLoadingBar active={busy} label="Sedang memproses permintaan..." compact />
         </div>
 
         <div className="px-4 sm:px-5 py-3.5 bg-slate-100 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2">

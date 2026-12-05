@@ -160,8 +160,8 @@ const PAGE_TITLES: Record<PageId, string> = {
   rapor_semester: "Rapor Akhir Semester (SAS)",
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
-  erapor_live_sync: "Sinkronisasi Live E-Raport SD Dapodik (2-Tab)",
-  erapor_export: "E-Raport SD Dapodik (Ekspor Manual Excel)",
+  erapor_live_sync: "Sinkronisasi Live e-Rapor SD Dapodik (2-Tab)",
+  erapor_export: "e-Rapor SD Dapodik (Ekspor Manual Excel)",
   admin_users: "Manajemen Akun Pengguna Web",
 };
 
@@ -183,7 +183,11 @@ export function Layout({
   const [helpOpen, setHelpOpen] = useState(false);
   const [extStatus, setExtStatus] = useState<ExtensionStatus>({ installed: false });
 
+  const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
+  const levelCode = session.education_level_code || "SD";
+
   useEffect(() => {
+    if (isAdminPanel) return;
     let active = true;
     const checkExt = () => {
       pingExtension(900).then((st) => {
@@ -200,9 +204,7 @@ export function Layout({
       unsub();
       window.removeEventListener("focus", checkExt);
     };
-  }, []);
-
-  const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
+  }, [isAdminPanel]);
 
   function handleSelectPage(page: PageId) {
     onNavigate(page);
@@ -223,7 +225,7 @@ export function Layout({
               E-RAPORT
             </h1>
             <p className="text-[10px] font-bold text-[#2DD4BF] tracking-wide truncate">
-              WanDrone APP · SD
+              WanDrone APP · {levelCode}
             </p>
           </div>
         </div>
@@ -377,7 +379,7 @@ export function Layout({
       {mobileMenuOpen && (
         <div className="no-print fixed inset-0 z-40 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-[#0A0E16]"
+            className="fixed inset-0 bg-[#0A0E16]/70"
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="relative z-50 h-full">{sidebarContent}</div>
@@ -385,7 +387,7 @@ export function Layout({
       )}
 
       {/* Main Content Area (Scroll Independen) */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden print-root-unlock">
         <div className="no-print h-1 w-full bg-[#2DD4BF] shrink-0" />
         <header className="no-print min-h-[60px] bg-white border-b border-[#D6DCE5] px-3 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
           <div className="flex items-start sm:items-center gap-2.5 min-w-0">
@@ -422,7 +424,7 @@ export function Layout({
                   type="button"
                   onClick={() => setHelpOpen(true)}
                   title="Petunjuk penggunaan menu ini"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-amber-300 bg-amber-100 hover:bg-amber-200 text-amber-900 shrink-0 shadow-xs"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-amber-300 bg-amber-100 hover:bg-amber-200 text-amber-900 shrink-0 shadow-sm"
                 >
                   <HelpCircle className="w-4 h-4" />
                 </button>
@@ -430,7 +432,7 @@ export function Layout({
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#3A4657] font-medium mt-0.5">
                 <span className="truncate max-w-[180px] sm:max-w-none">{session.school_name}</span>
                 <span>•</span>
-                <span className="font-bold text-[#0F766E]">SD</span>
+                <span className="font-bold text-[#0F766E]">{levelCode}</span>
                 {activeClass && !isAdminPanel && (
                   <>
                     <span>•</span>
@@ -448,15 +450,20 @@ export function Layout({
               <select
                 value={activeYearId}
                 onChange={(e) => onYearChange(e.target.value)}
+                disabled={academicYears.length === 0}
                 aria-label="Pilih Tahun Ajaran"
-                className="h-9 w-full sm:w-auto rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink focus:outline-none focus:border-teal-600"
+                className="h-9 w-full sm:w-auto rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink focus:outline-none focus:border-teal-600 disabled:bg-slate-100 disabled:text-slate-500"
               >
-                {academicYears.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.year_label} - Semester {y.semester}
-                    {y.is_active ? " (Aktif)" : ""}
-                  </option>
-                ))}
+                {academicYears.length === 0 ? (
+                  <option value="">-- Belum Ada Tahun Ajaran --</option>
+                ) : (
+                  academicYears.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.year_label} - Semester {y.semester}
+                      {y.is_active ? " (Aktif)" : ""}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           )}

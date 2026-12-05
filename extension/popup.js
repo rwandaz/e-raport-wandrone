@@ -5,27 +5,42 @@ function scan() {
   const summary = document.getElementById("tab-summary");
   const list = document.getElementById("tab-list");
   summary.textContent = "Memindai tab e-Rapor...";
-  list.innerHTML = "";
+  list.textContent = "";
 
   chrome.runtime.sendMessage({ action: "SCAN_ERAPOR_TABS" }, (res) => {
-    if (!res || !res.ok) {
+    if (chrome.runtime.lastError || !res || !res.ok) {
       summary.textContent = "Gagal memindai tab.";
       return;
     }
     const tabs = res.data || [];
     if (tabs.length === 0) {
-      summary.textContent = "Belum ada tab e-Rapor Dapodik (localhost / Radmin VPN) yang terbuka.";
+      summary.textContent =
+        "Belum ada tab e-Rapor Dapodik (localhost / Radmin VPN / HTTPS) yang terbuka.";
       return;
     }
     summary.textContent = `Terdeteksi ${tabs.length} tab kandidat e-Rapor:`;
     for (const t of tabs) {
       const li = document.createElement("li");
-      const badge = t.loggedIn ? "Login Aktif" : "Belum Login";
-      const badgeCls = t.loggedIn ? "ok" : "warn";
-      li.innerHTML = `
-        <div style="font-weight:600;color:#e8eef4;">${t.title || t.origin}</div>
-        <div style="color:#9fb0c4;margin-top:2px;">${t.origin} (${t.hostType}) · <span class="pill ${badgeCls}">${badge}</span></div>
-      `;
+
+      const titleDiv = document.createElement("div");
+      titleDiv.style.fontWeight = "600";
+      titleDiv.style.color = "#e8eef4";
+      titleDiv.textContent = String(t.title || t.origin || "Tab e-Rapor");
+
+      const metaDiv = document.createElement("div");
+      metaDiv.style.color = "#9fb0c4";
+      metaDiv.style.marginTop = "2px";
+      metaDiv.appendChild(
+        document.createTextNode(`${String(t.origin || "")} (${String(t.hostType || "other")}) · `)
+      );
+
+      const pill = document.createElement("span");
+      pill.className = `pill ${t.loggedIn ? "ok" : "warn"}`;
+      pill.textContent = t.loggedIn ? "Login Aktif" : "Belum Login";
+      metaDiv.appendChild(pill);
+
+      li.appendChild(titleDiv);
+      li.appendChild(metaDiv);
       list.appendChild(li);
     }
   });

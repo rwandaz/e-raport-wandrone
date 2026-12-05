@@ -19,6 +19,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 
 interface SyncHistoryConsoleProps {
   records: RestorePointRecord[];
+  activeClassId?: string | null;
   busy?: boolean;
   wandroneLocked?: boolean;
   onRollback: (record: RestorePointRecord) => void | Promise<void>;
@@ -27,12 +28,14 @@ interface SyncHistoryConsoleProps {
 
 export function SyncHistoryConsole({
   records,
+  activeClassId = null,
   busy = false,
   wandroneLocked = false,
   onRollback,
   onClearAll,
 }: SyncHistoryConsoleProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [downloadErr, setDownloadErr] = useState<string | null>(null);
   const [pendingRollback, setPendingRollback] = useState<{
     record: RestorePointRecord;
     newerStepsCount: number;
@@ -41,11 +44,18 @@ export function SyncHistoryConsole({
 
   function handleDownloadEraporRestoreExcel(rec: RestorePointRecord) {
     if (!rec.eraporRollback?.originalTemplateBase64) return;
-    const buf = base64ToArrayBuffer(rec.eraporRollback.originalTemplateBase64);
-    triggerExcelDownload(
-      buf,
-      rec.eraporRollback.fileName || `restore_erapor_langkah_${rec.stepNumber}.xlsx`
-    );
+    setDownloadErr(null);
+    try {
+      const buf = base64ToArrayBuffer(rec.eraporRollback.originalTemplateBase64);
+      triggerExcelDownload(
+        buf,
+        rec.eraporRollback.fileName || `restore_erapor_langkah_${rec.stepNumber}.xlsx`
+      );
+    } catch {
+      setDownloadErr(
+        `File cadangan Excel Langkah #${rec.stepNumber} tidak dapat didekode (kemungkinan terpotong di penyimpanan lokal browser).`
+      );
+    }
   }
 
   return (
@@ -98,6 +108,19 @@ export function SyncHistoryConsole({
         </span>
       </div>
 
+      {downloadErr && (
+        <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-center justify-between gap-2">
+          <span>{downloadErr}</span>
+          <button
+            type="button"
+            onClick={() => setDownloadErr(null)}
+            className="text-rose-700 font-bold hover:underline"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {records.length === 0 ? (
         <div className="rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-5 text-center text-xs text-wan-slate">
           Belum ada riwayat langkah sinkronisasi. Setiap aksi <strong>Ambil (Pull)</strong> atau{" "}
@@ -137,6 +160,11 @@ export function SyncHistoryConsole({
                       >
                         {badgeText}
                       </span>
+                      {activeClassId && rec.classId && rec.classId !== activeClassId && (
+                        <span className="inline-flex items-center rounded-full bg-amber-100 border border-amber-300 text-amber-900 px-2 py-0.5 text-[10px] font-bold">
+                          Kelas Lain: {rec.className}
+                        </span>
+                      )}
                       {rec.rolledBackAt && (
                         <span className="inline-flex items-center rounded-full bg-slate-200 text-slate-700 px-2 py-0.5 text-[10px] font-bold">
                           Sudah Di-Rollback ({new Date(rec.rolledBackAt).toLocaleTimeString("id-ID")})
@@ -190,9 +218,15 @@ export function SyncHistoryConsole({
                     {rec.canAutoRollback && (
                       <button
                         type="button"
-                        disabled={busy || (wandroneLocked && rec.direction === "pull")}
+                        disabled={
+                          busy ||
+                          Boolean(rec.rolledBackAt) ||
+                          (wandroneLocked && rec.direction === "pull")
+                        }
                         title={
-                          wandroneLocked && rec.direction === "pull"
+                          rec.rolledBackAt
+                            ? "Langkah ini sudah pernah di-rollback sebelumnya."
+                            : wandroneLocked && rec.direction === "pull"
                             ? "Semester berstatus terkunci — rollback data WanDrone dinonaktifkan."
                             : undefined
                         }
@@ -202,7 +236,7 @@ export function SyncHistoryConsole({
                         className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        Rollback ke Sebelum Ini
+                        {rec.rolledBackAt ? "Sudah Di-Rollback" : "Rollback ke Sebelum Ini"}
                       </button>
                     )}
 
@@ -286,8 +320,17 @@ export function SyncHistoryConsole({
           pendingRollback
             ? [
                 pendingRollback.record.direction === "pull"
-                  ? "Data di aplikasi WanDrone (siswa/TP/nilai yang diubah atau ditambah pada langkah tersebut) akan dikembalikan ke nilai sebelumnya."
-                  : "Salinan nilai e-Rapor lama sebelum ditimpa akan dikirim ulang ke Tab e-Rapor (pastikan Tab e-Rapor sedang terbuka pada halaman Import Nilai mapel terkait).",
+                  ? "Data di aplikasi WanDrone (siswa/TP/nilai/kehadiran yang diubah atau ditambah pada langkah tersebut) akan dikembalikan ke kondisi sebelumnya."
+                  : pendingRollback.record.dataType === "ekskul"
+                  ? "Salinan template Ekstrakurikuler e-Rapor lama sebelum ditimpa akan dikirim ulang ke Tab e-Rapor (pastikan Tab e-Rapor sedang login dan berada pada halaman Import Ekstrakurikuler)."
+                  : "Salinan template Nilai e-Rapor lama sebelum ditimpa akan dikirim ulang ke Tab e-Rapor (pastikan Tab e-Rapor sedang login pada halaman Import Nilai mapel terkait).",
+                ...(activeClassId &&
+                pendingRollback.record.classId &&
+                pendingRollback.record.classId !== activeClassId
+                  ? [
+                      `PERHATIAN: Riwayat ini berasal dari kelas "${pendingRollback.record.className}", berbeda dari kelas yang sedang aktif saat ini.`,
+                    ]
+                  : []),
                 ...(pendingRollback.newerStepsCount > 0
                   ? [
                       `PERHATIAN: Terdapat ${pendingRollback.newerStepsCount} langkah lebih baru setelah titik ini. Rollback tetap aman karena hanya memulihkan bagian yang tersimpan pada titik tersebut.`,

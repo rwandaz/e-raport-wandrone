@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  Compass,
   Copy,
   Download,
   Eye,
@@ -17,16 +18,21 @@ import {
   GraduationCap,
   Sparkles,
   Upload,
+  X,
 } from "lucide-react";
 import { api, triggerExcelDownload } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { ActionLoadingBar } from "../components/LoadingScreen";
 import type {
   AcademicYear,
   AttendanceAndNoteRow,
   ClassGroup,
   GradeLevel,
+  P5AssessmentRow,
+  P5Project,
   PageId,
+  Student,
   StudentExtracurricularRow,
   Subject,
   TujuanPembelajaran,
@@ -44,15 +50,18 @@ import {
   type MatchedEraporNilaiRow,
   type ParsedEraporNilaiTemplate,
 } from "../utils/eraporSdBridge";
+import { checkTemplateSubjectMatch } from "../utils/eraporSyncProtections";
 import {
   buildAttendanceAndNotesExcel,
   buildAttendanceNotesPlainText,
   buildEkskulRecapExcel,
+  buildKokurikulerNotesPlainText,
+  buildKokurikulerRecapExcel,
   downloadEntriesAsZip,
   type ZipEntryInput,
 } from "../utils/eraporZipExport";
 
-type SectionKey = "tp" | "nilai" | "ekskul" | "absensi";
+type SectionKey = "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler";
 
 interface LoadedNilaiTemplate {
   id: string;
@@ -70,8 +79,7 @@ function sanitizeFileSlug(text: string): string {
 function guessSubjectIdForParsedNilai(
   parsed: ParsedEraporNilaiTemplate,
   fileName: string,
-  subjects: Subject[],
-  fallbackSubjectId: string
+  subjects: Subject[]
 ): string {
   if (parsed.dapodikSubjectCode) {
     const byDapodik = subjects.find(
@@ -80,23 +88,39 @@ function guessSubjectIdForParsedNilai(
     if (byDapodik) return byDapodik.id;
   }
   const haystack = `${parsed.title} ${fileName}`.toLowerCase();
+
+  // Cek spesifik agama & cabang seni terlebih dahulu agar tidak salah mapel
   const byName = subjects.find((s) => {
     const n = s.name.toLowerCase();
     const c = s.code.toLowerCase();
+    if (haystack.includes(n)) return true;
+    const codeWord = new RegExp(`\\b${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    if (c.length >= 2 && codeWord.test(haystack)) return true;
     return (
-      haystack.includes(n) ||
-      haystack.includes(c) ||
       (c === "bind" && haystack.includes("indonesia")) ||
+      (c === "bing" && haystack.includes("inggris")) ||
       (c === "mtk" && haystack.includes("matematika")) ||
       (c === "ppkn" && haystack.includes("pancasila")) ||
-      (c === "ipas" && haystack.includes("ipas")) ||
-      (c === "pai" && haystack.includes("agama")) ||
-      (c === "pjok" && (haystack.includes("jasmani") || haystack.includes("pjok"))) ||
+      (c === "ipas" && (haystack.includes("ipas") || haystack.includes("alam dan sosial"))) ||
+      (c === "pai" && /agama\s+islam|\bpai\b|\bpabp\b/i.test(haystack)) ||
+      (c === "pak" && /agama\s+kristen|\bpak\b/i.test(haystack)) ||
+      (c === "pakat" && /agama\s+katolik|\bpakat\b/i.test(haystack)) ||
+      (c === "pah" && /agama\s+hindu|\bpah\b/i.test(haystack)) ||
+      (c === "pab" && /agama\s+buddha|\bpab\b/i.test(haystack)) ||
+      (c === "pakh" && /khonghucu|konghucu|\bpakh\b/i.test(haystack)) ||
+      (c === "pjok" && (haystack.includes("jasmani") || haystack.includes("pjok") || haystack.includes("olahraga"))) ||
+      (c === "sbd_musik" && haystack.includes("seni musik")) ||
+      (c === "sbd_rupa" && haystack.includes("seni rupa")) ||
+      (c === "sbd_tari" && haystack.includes("seni tari")) ||
+      (c === "sbd_teater" && haystack.includes("seni teater")) ||
       (c === "sbd" && haystack.includes("seni")) ||
+      (c === "kka" && (haystack.includes("koding") || haystack.includes("artifisial"))) ||
+      (c === "mulok" && (haystack.includes("muatan lokal") || haystack.includes("mulok"))) ||
       (c === "pbp" && haystack.includes("projek"))
     );
   });
-  return byName?.id ?? fallbackSubjectId;
+  // Kembalikan "" bila tidak cocok agar tidak diam-diam menyuntik nilai mapel yang salah!
+  return byName?.id ?? "";
 }
 
 export function EraporExportPage({
@@ -115,10 +139,12 @@ export function EraporExportPage({
     nilai: true,
     ekskul: true,
     absensi: true,
+    kokurikuler: true,
   });
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
   const [allTps, setAllTps] = useState<TujuanPembelajaran[]>([]);
   const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [previewTpSubjectId, setPreviewTpSubjectId] = useState<string | null>(null);
@@ -126,14 +152,21 @@ export function EraporExportPage({
   const [nilaiSubjectId, setNilaiSubjectId] = useState("");
   const [ekskulRows, setEkskulRows] = useState<StudentExtracurricularRow[]>([]);
   const [attRows, setAttRows] = useState<AttendanceAndNoteRow[]>([]);
+  const [p5Projects, setP5Projects] = useState<P5Project[]>([]);
+  const [p5AssessmentsByProject, setP5AssessmentsByProject] = useState<
+    Record<string, P5AssessmentRow[]>
+  >({});
 
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [zipBusy, setZipBusy] = useState<string | null>(null);
+  const [dlBusy, setDlBusy] = useState<string | null>(null);
 
-  // TP Template state (opsional injeksi template resmi)
-  const [tpTemplateBuf, setTpTemplateBuf] = useState<ArrayBuffer | null>(null);
-  const [tpTemplateName, setTpTemplateName] = useState<string>("");
+  // TP Template state per-mata pelajaran (agar template 1 mapel tidak pernah merusak mapel lain)
+  const [tpTemplateTargetSubId, setTpTemplateTargetSubId] = useState<string>("");
+  const [tpTemplateBySubject, setTpTemplateBySubject] = useState<
+    Record<string, { name: string; buffer: ArrayBuffer }>
+  >({});
 
   // Nilai Template Multi-File State
   const [nilaiTemplates, setNilaiTemplates] = useState<LoadedNilaiTemplate[]>([]);
@@ -142,6 +175,9 @@ export function EraporExportPage({
   // Ekskul Template Injection state
   const [ekskulBuf, setEkskulBuf] = useState<ArrayBuffer | null>(null);
   const [ekskulFileName, setEkskulFileName] = useState<string>("");
+  const [ekskulOverwriteMode, setEkskulOverwriteMode] = useState<"fill_empty" | "overwrite_all">(
+    "fill_empty"
+  );
   const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -149,29 +185,90 @@ export function EraporExportPage({
   const classId = activeClass?.id ?? "";
   const classSlug = sanitizeFileSlug(activeClass?.name || "Kelas_SD");
 
+  // Bersihkan seluruh template yang diunggah saat pindah kelas atau semester agar tidak tercampur
   useEffect(() => {
+    setTpTemplateBySubject({});
+    setNilaiTemplates([]);
+    setActiveNilaiTplId("");
+    setEkskulBuf(null);
+    setEkskulFileName("");
+    setMatchedEkskulRows([]);
+  }, [classId, academicYearId]);
+
+  useEffect(() => {
+    let cancelled = false;
     Promise.all([
       api.listSubjects(),
       api.listGradeLevels(),
       api.listTujuanPembelajaran(academicYearId, undefined, activeClass?.grade_level_id),
-    ]).then(([sList, gList, tpList]) => {
-      setSubjects(sList);
-      setGrades(gList);
-      setAllTps(tpList);
-      if (sList[0] && !nilaiSubjectId) setNilaiSubjectId(sList[0].id);
-    });
+    ])
+      .then(([sList, gList, tpList]) => {
+        if (cancelled) return;
+        setSubjects(sList);
+        setGrades(gList);
+        setAllTps(tpList);
+        if (sList[0]) {
+          setNilaiSubjectId((prev) => (prev && sList.some((s) => s.id === prev) ? prev : sList[0].id));
+          setTpTemplateTargetSubId((prev) =>
+            prev && sList.some((s) => s.id === prev) ? prev : sList[0].id
+          );
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setErr(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [academicYearId, activeClass?.grade_level_id]);
 
   useEffect(() => {
     if (!classId) return;
+    let cancelled = false;
     Promise.all([
+      api.listStudents(academicYearId, classId),
       api.listStudentExtracurriculars(classId),
       api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER"),
-    ]).then(([eks, att]) => {
-      setEkskulRows(eks);
-      setAttRows(att);
-    });
-  }, [classId, academicYearId]);
+      api.listP5Projects(academicYearId, activeClass?.grade_level_id),
+    ])
+      .then(async ([stuList, eks, att, projs]) => {
+        if (cancelled) return;
+        setStudents(stuList);
+        setEkskulRows(eks);
+        setAttRows(att);
+        setP5Projects(projs);
+        const assessMap: Record<string, P5AssessmentRow[]> = {};
+        if (projs.length > 0) {
+          const allAssess = await Promise.all(
+            projs.map((p) => api.listP5Assessments(classId, p.id))
+          );
+          if (!cancelled) {
+            projs.forEach((p, i) => {
+              assessMap[p.id] = allAssess[i] ?? [];
+            });
+            setP5AssessmentsByProject(assessMap);
+          }
+        } else {
+          setP5AssessmentsByProject({});
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setErr(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [classId, academicYearId, activeClass?.grade_level_id]);
+
+  const nisnByEnrollmentId = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const s of students) {
+      if (s.enrollment_id && s.nisn?.trim()) {
+        map[s.enrollment_id] = s.nisn.trim();
+      }
+    }
+    return map;
+  }, [students]);
 
   const activeGrade = useMemo(() => {
     if (!grades.length) return null;
@@ -206,25 +303,58 @@ export function EraporExportPage({
   }
 
   const allSectionsOpen =
-    openSections.tp && openSections.nilai && openSections.ekskul && openSections.absensi;
+    openSections.tp &&
+    openSections.nilai &&
+    openSections.ekskul &&
+    openSections.absensi &&
+    openSections.kokurikuler;
 
   function setAllSections(open: boolean) {
-    setOpenSections({ tp: open, nilai: open, ekskul: open, absensi: open });
+    setOpenSections({
+      tp: open,
+      nilai: open,
+      ekskul: open,
+      absensi: open,
+      kokurikuler: open,
+    });
   }
 
   async function handlePickTpTemplate(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    setTpTemplateBuf(await file.arrayBuffer());
-    setTpTemplateName(file.name);
-    setMsg(`Template TP asli "${file.name}" dimuat dan siap disuntik saat unduh Excel/ZIP.`);
+    const targetSub = subjects.find((s) => s.id === tpTemplateTargetSubId);
+    if (!targetSub) {
+      setErr("Pilih mata pelajaran tujuan sebelum memuat template f_tp.xlsx.");
+      return;
+    }
+    const buf = await file.arrayBuffer();
+    setTpTemplateBySubject((prev) => ({
+      ...prev,
+      [targetSub.id]: { name: file.name, buffer: buf },
+    }));
+    setMsg(
+      `Template TP asli "${file.name}" dimuat khusus untuk ${targetSub.name} (tidak menimpa mapel lain).`
+    );
     setErr(null);
+  }
+
+  function clearTpTemplateForSubject(subId: string) {
+    setTpTemplateBySubject((prev) => {
+      const next = { ...prev };
+      delete next[subId];
+      return next;
+    });
   }
 
   async function handleDownloadTpForSubject(sub: Subject) {
     if (!activeGrade) return;
+    setDlBusy(`Menyiapkan file TP ${sub.name}...`);
     const subTps = tpsBySubject.get(sub.id) ?? [];
-    if (subTps.length === 0) return;
+    if (subTps.length === 0) {
+      setDlBusy(null);
+      return;
+    }
     setErr(null);
     setMsg(null);
     try {
@@ -232,15 +362,17 @@ export function EraporExportPage({
         subject: sub,
         tps: subTps,
         activeGrade,
-        templateBuffer: tpTemplateBuf,
+        templateBuffer: tpTemplateBySubject[sub.id]?.buffer ?? null,
       });
       setMsg(
         `Berhasil mengunduh ${res.fileName} untuk ${sub.name} (${res.exportedCount} TP siap upload ke /tujuan_pembelajaran e-Rapor SD Dapodik${
           res.truncatedCount > 0 ? `, ${res.truncatedCount} TP dipadatkan ≤100 karakter` : ""
-        }).`
+        }${res.droppedCount > 0 ? `, ${res.droppedCount} TP melebihi batas baris template` : ""}).`
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
     }
   }
 
@@ -254,7 +386,7 @@ export function EraporExportPage({
         subject: sub,
         tps: subTps,
         activeGrade,
-        templateBuffer: tpTemplateBuf,
+        templateBuffer: tpTemplateBySubject[sub.id]?.buffer ?? null,
       });
       entries.push({
         path: `${prefixDir}${built.fileName}`,
@@ -287,20 +419,19 @@ export function EraporExportPage({
 
   async function handlePickNilaiTemplates(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
     if (files.length === 0 || !classId) return;
     setErr(null);
     setMsg(null);
+    setDlBusy(`Membaca ${files.length} template nilai (.xlsx)...`);
     try {
       const loadedList: LoadedNilaiTemplate[] = [];
+      let unmatchedSubCount = 0;
       for (const file of files) {
         const buf = await file.arrayBuffer();
         const parsed = await parseEraporNilaiTemplate(buf);
-        const matchedSubId = guessSubjectIdForParsedNilai(
-          parsed,
-          file.name,
-          subjects,
-          nilaiSubjectId
-        );
+        const matchedSubId = guessSubjectIdForParsedNilai(parsed, file.name, subjects);
+        if (!matchedSubId) unmatchedSubCount++;
         const gradeRows = matchedSubId
           ? await api.listSubjectGrades(academicYearId, classId, matchedSubId, "AKHIR_SEMESTER")
           : [];
@@ -319,29 +450,58 @@ export function EraporExportPage({
           rows: matchedRows,
         });
       }
-      setNilaiTemplates(loadedList);
+      setNilaiTemplates((prev) => {
+        const merged = [...prev];
+        for (const item of loadedList) {
+          const existingIdx = merged.findIndex(
+            (m) => m.fileName.toLowerCase() === item.fileName.toLowerCase()
+          );
+          if (existingIdx >= 0) {
+            merged[existingIdx] = item;
+          } else {
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
       if (loadedList[0]) {
         setActiveNilaiTplId(loadedList[0].id);
         setNilaiSubjectId(loadedList[0].matchedSubjectId);
       }
-      setMsg(
-        `${loadedList.length} template nilai f_nilai_*.xlsx terbaca dan otomatis dicocokkan dengan nilai mata pelajaran.`
-      );
+      if (unmatchedSubCount > 0) {
+        setErr(
+          `${unmatchedSubCount} file template tidak dapat ditebak mapelnya secara otomatis. Pilih "Mata Pelajaran Sumber Nilai" yang sesuai sebelum mengunduh agar tidak salah mapel.`
+        );
+      } else {
+        setMsg(
+          `${loadedList.length} template nilai f_nilai_*.xlsx terbaca dan otomatis dicocokkan dengan nilai mata pelajaran.`
+        );
+      }
     } catch (er) {
       setErr(er instanceof Error ? er.message : String(er));
+    } finally {
+      setDlBusy(null);
     }
+  }
+
+  function handleRemoveNilaiTemplate(tplId: string) {
+    setNilaiTemplates((prev) => {
+      const next = prev.filter((t) => t.id !== tplId);
+      if (activeNilaiTplId === tplId) {
+        setActiveNilaiTplId(next[0]?.id ?? "");
+        setNilaiSubjectId(next[0]?.matchedSubjectId ?? subjects[0]?.id ?? "");
+      }
+      return next;
+    });
   }
 
   async function handleRemapActiveTemplateSubject(nextSubId: string) {
     setNilaiSubjectId(nextSubId);
     if (!activeNilaiTemplate || !classId) return;
-    const gradeRows = await api.listSubjectGrades(
-      academicYearId,
-      classId,
-      nextSubId,
-      "AKHIR_SEMESTER"
-    );
-    const subTps = tpsBySubject.get(nextSubId) ?? [];
+    const gradeRows = nextSubId
+      ? await api.listSubjectGrades(academicYearId, classId, nextSubId, "AKHIR_SEMESTER")
+      : [];
+    const subTps = nextSubId ? tpsBySubject.get(nextSubId) ?? [] : [];
     const rematched = matchAndFillEraporNilai({
       parsed: activeNilaiTemplate.parsed,
       gradeRows,
@@ -358,10 +518,12 @@ export function EraporExportPage({
 
   function updateMatchedNilaiScore(idx: number, nextScoreStr: string) {
     if (!activeNilaiTemplate) return;
-    const score =
-      nextScoreStr === ""
-        ? null
-        : Math.max(1, Math.min(100, Math.round(Number(nextScoreStr))));
+    let score: number | null = null;
+    if (nextScoreStr.trim() !== "") {
+      const parsedNum = Number(nextScoreStr.replace(",", "."));
+      if (!Number.isFinite(parsedNum)) return;
+      score = Math.max(0, Math.min(100, Math.round(parsedNum)));
+    }
     setNilaiTemplates((prev) =>
       prev.map((tpl) => {
         if (tpl.id !== activeNilaiTemplate.id) return tpl;
@@ -429,8 +591,19 @@ export function EraporExportPage({
 
   async function handleDownloadInjectedNilai() {
     if (!activeNilaiTemplate) return;
+    const matchedSub = subjects.find((s) => s.id === activeNilaiTemplate.matchedSubjectId);
+    if (!matchedSub) {
+      setErr("Pilih Mata Pelajaran Sumber Nilai yang sesuai terlebih dahulu sebelum mengunduh.");
+      return;
+    }
+    const subCheck = checkTemplateSubjectMatch(activeNilaiTemplate.parsed, matchedSub);
+    if (!subCheck.ok) {
+      setErr(subCheck.reason || "Mapel template tidak cocok dengan mapel yang dipilih.");
+      return;
+    }
     setErr(null);
     setMsg(null);
+    setDlBusy(`Menyiapkan file ${activeNilaiTemplate.fileName}...`);
     try {
       const outBuf = await injectEraporNilaiExcel({
         templateBuffer: activeNilaiTemplate.buffer,
@@ -439,17 +612,33 @@ export function EraporExportPage({
       });
       const outName = activeNilaiTemplate.fileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx");
       triggerExcelDownload(outBuf, outName);
+      const invalidRows = activeNilaiTemplate.rows.filter((r) => r.validStatus === "Tidak Valid").length;
       setMsg(
-        `File "${outName}" berhasil diunduh dengan seluruh UUID Dapodik utuh. Langsung unggah ke menu Import Nilai Rapor E-Raport SD Dapodik.`
+        `File "${outName}" berhasil diunduh dengan seluruh UUID Dapodik utuh.${
+          invalidRows > 0
+            ? ` Perhatian: ada ${invalidRows} baris berstatus "Tidak Valid" — lengkapi penanda T/R jika diperlukan e-Rapor SD.`
+            : " Langsung unggah ke menu Import Nilai Rapor e-Rapor SD Dapodik."
+        }`
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
     }
   }
 
   async function buildAllNilaiZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
     const entries: ZipEntryInput[] = [];
     for (const tpl of nilaiTemplates) {
+      const matchedSub = subjects.find((s) => s.id === tpl.matchedSubjectId);
+      if (matchedSub) {
+        const subCheck = checkTemplateSubjectMatch(tpl.parsed, matchedSub);
+        if (!subCheck.ok) {
+          throw new Error(
+            `Template "${tpl.fileName}" tidak cocok dengan mapel "${matchedSub.name}". Perbaiki pilihan mapel terlebih dahulu.`
+          );
+        }
+      }
       const outBuf = await injectEraporNilaiExcel({
         templateBuffer: tpl.buffer,
         rows: tpl.rows,
@@ -480,6 +669,7 @@ export function EraporExportPage({
 
   async function handlePickEkskulTemplate(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setErr(null);
     setMsg(null);
@@ -489,11 +679,28 @@ export function EraporExportPage({
         templateBuffer: buf,
         ekskulRows,
         writeFile: false,
+        overwriteMode: ekskulOverwriteMode,
       });
       setEkskulBuf(buf);
       setEkskulFileName(file.name);
       setMatchedEkskulRows(res.rows);
       setMsg(`Template ekstrakurikuler "${file.name}" terbaca (${res.rows.length} baris).`);
+    } catch (er) {
+      setErr(er instanceof Error ? er.message : String(er));
+    }
+  }
+
+  async function handleChangeEkskulMode(nextMode: "fill_empty" | "overwrite_all") {
+    setEkskulOverwriteMode(nextMode);
+    if (!ekskulBuf) return;
+    try {
+      const res = await previewAndInjectEraporEkskul({
+        templateBuffer: ekskulBuf,
+        ekskulRows,
+        writeFile: false,
+        overwriteMode: nextMode,
+      });
+      setMatchedEkskulRows(res.rows);
     } catch (er) {
       setErr(er instanceof Error ? er.message : String(er));
     }
@@ -507,13 +714,14 @@ export function EraporExportPage({
         templateBuffer: ekskulBuf,
         ekskulRows,
         writeFile: true,
+        overwriteMode: ekskulOverwriteMode,
       });
       if (res.outputBuffer) {
         const outName = ekskulFileName
           ? ekskulFileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
           : "f_nilai_ekskulwalas_siap_import.xlsx";
         triggerExcelDownload(res.outputBuffer, outName);
-        setMsg(`File "${outName}" berhasil diunduh untuk di-import ke E-Raport SD Dapodik.`);
+        setMsg(`File "${outName}" berhasil diunduh untuk di-import ke e-Rapor SD Dapodik.`);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -527,6 +735,7 @@ export function EraporExportPage({
         templateBuffer: ekskulBuf,
         ekskulRows,
         writeFile: true,
+        overwriteMode: ekskulOverwriteMode,
       });
       if (res.outputBuffer) {
         const outName = ekskulFileName
@@ -577,6 +786,7 @@ export function EraporExportPage({
         className: activeClass.name,
         gradeLabel: activeClass.grade_label ?? "SD",
         rows: attRows,
+        nisnByEnrollmentId,
       });
       triggerExcelDownload(buf, `Absensi_Catatan_${classSlug}.xlsx`);
       setMsg(`Rekap absensi & catatan wali kelas berhasil diunduh (.xlsx).`);
@@ -591,6 +801,7 @@ export function EraporExportPage({
       className: activeClass.name,
       gradeLabel: activeClass.grade_label ?? "SD",
       rows: attRows,
+      nisnByEnrollmentId,
     });
     const txt = buildAttendanceNotesPlainText({
       className: activeClass.name,
@@ -622,6 +833,66 @@ export function EraporExportPage({
     }
   }
 
+  async function buildKokurikulerZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
+    if (!activeClass || p5Projects.length === 0) return [];
+    const totalRows = Object.values(p5AssessmentsByProject).reduce((acc, a) => acc + a.length, 0);
+    if (totalRows === 0) return [];
+    const excelBuf = await buildKokurikulerRecapExcel({
+      className: activeClass.name,
+      gradeLabel: activeClass.grade_label ?? "SD",
+      projects: p5Projects,
+      assessmentsByProject: p5AssessmentsByProject,
+      nisnByEnrollmentId,
+    });
+    const txt = buildKokurikulerNotesPlainText({
+      className: activeClass.name,
+      projects: p5Projects,
+      assessmentsByProject: p5AssessmentsByProject,
+    });
+    return [
+      { path: `${prefixDir}Rekap_Kokurikuler_${classSlug}.xlsx`, data: excelBuf },
+      { path: `${prefixDir}Catatan_Kokurikuler_${classSlug}.txt`, data: txt },
+    ];
+  }
+
+  async function handleDownloadKokurikulerExcel() {
+    if (!activeClass || p5Projects.length === 0) return;
+    setErr(null);
+    try {
+      const excelBuf = await buildKokurikulerRecapExcel({
+        className: activeClass.name,
+        gradeLabel: activeClass.grade_label ?? "SD",
+        projects: p5Projects,
+        assessmentsByProject: p5AssessmentsByProject,
+        nisnByEnrollmentId,
+      });
+      triggerExcelDownload(excelBuf, `Rekap_Kokurikuler_${classSlug}.xlsx`);
+      setMsg("Rekap asesmen Kokurikuler SD (8 Dimensi Profil Lulusan) berhasil diunduh (.xlsx).");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleDownloadKokurikulerZip() {
+    setZipBusy("kokurikuler");
+    setErr(null);
+    setMsg(null);
+    try {
+      const entries = await buildKokurikulerZipEntries();
+      if (entries.length === 0) {
+        setErr("Belum ada kegiatan atau penilaian kokurikuler SD untuk diunduh.");
+        return;
+      }
+      const zipName = `Kokurikuler_ERapor_SD_${classSlug}.zip`;
+      await downloadEntriesAsZip(entries, zipName);
+      setMsg(`Berhasil mengunduh ${zipName} (berisi Rekap Excel & Teks siap salin).`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setZipBusy(null);
+    }
+  }
+
   async function handleDownloadFullBundleZip() {
     setZipBusy("all");
     setErr(null);
@@ -632,6 +903,7 @@ export function EraporExportPage({
         ...(await buildAllNilaiZipEntries("2_Nilai_Rapor/")),
         ...(await buildEkskulZipEntries("3_Ekstrakurikuler/")),
         ...(await buildAttendanceZipEntries("4_Absensi_dan_Catatan_Walas/")),
+        ...(await buildKokurikulerZipEntries("5_Kokurikuler/")),
       ];
       if (entries.length === 0) {
         setErr("Belum ada data siap ekspor di kelas ini.");
@@ -640,7 +912,7 @@ export function EraporExportPage({
       const zipName = `Paket_Lengkap_ERapor_SD_${classSlug}.zip`;
       await downloadEntriesAsZip(entries, zipName);
       setMsg(
-        `Berhasil mengunduh Paket Lengkap "${zipName}" (${entries.length} file terstruktur dalam 4 folder).`
+        `Berhasil mengunduh Paket Lengkap "${zipName}" (${entries.length} file terstruktur).`
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -649,10 +921,26 @@ export function EraporExportPage({
     }
   }
 
-  function handleCopyText(id: string, text: string) {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1600);
+  async function handleCopyText(id: string, text: string) {
+    if (!text.trim()) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      setErr("Gagal menyalin ke clipboard browser. Silakan salin manual.");
+    }
   }
 
   if (!activeClass) {
@@ -669,9 +957,21 @@ export function EraporExportPage({
 
   const readyTpSubjectsCount = subjects.filter((s) => (tpsBySubject.get(s.id)?.length ?? 0) > 0).length;
   const filledAttCount = attRows.filter((r) => (r.teacher_note ?? "").trim().length > 0).length;
+  const kokurikulerRowsCount = Object.values(p5AssessmentsByProject).reduce(
+    (acc, list) => acc + list.length,
+    0
+  );
   const activeRows = activeNilaiTemplate?.rows ?? [];
   const validCount = activeRows.filter((r) => r.validStatus === "Valid").length;
   const invalidCount = activeRows.filter((r) => r.validStatus === "Tidak Valid").length;
+  const activeNilaiMatchedSubject = activeNilaiTemplate
+    ? subjects.find((s) => s.id === activeNilaiTemplate.matchedSubjectId) ?? null
+    : null;
+  const activeNilaiSubjectCheck =
+    activeNilaiTemplate && activeNilaiMatchedSubject
+      ? checkTemplateSubjectMatch(activeNilaiTemplate.parsed, activeNilaiMatchedSubject)
+      : null;
+  const loadedTpTemplateCount = Object.keys(tpTemplateBySubject).length;
 
   function jumpToSection(key: SectionKey) {
     setOpenSections((prev) => ({ ...prev, [key]: true }));
@@ -686,7 +986,7 @@ export function EraporExportPage({
   return (
     <div className="space-y-3 w-full">
       {/* Header Ringkas + Unduh Paket Lengkap ZIP + Tampilkan/Sembunyikan Semua */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3.5 sm:p-4 space-y-3">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
@@ -694,7 +994,7 @@ export function EraporExportPage({
             </div>
             <div className="min-w-0">
               <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink truncate">
-                Ekspor Siap Unggah ke E-Raport SD Dapodik (2025.1)
+                Ekspor Siap Unggah ke e-Rapor SD Dapodik
               </h3>
               <p className="text-xs text-wan-slate">
                 Unduh satuan per file <code>.xlsx</code> atau unduh sekaligus per arsip{" "}
@@ -707,7 +1007,7 @@ export function EraporExportPage({
               type="button"
               disabled={zipBusy !== null}
               onClick={handleDownloadFullBundleZip}
-              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>{zipBusy === "all" ? "Membuat ZIP..." : "Unduh Semua (.zip)"}</span>
@@ -736,8 +1036,8 @@ export function EraporExportPage({
           </div>
         </div>
 
-        {/* Ringkasan Alur 4 Langkah Interaktif */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2.5 border-t border-wan-line text-xs">
+        {/* Ringkasan Alur 5 Langkah Interaktif */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2.5 border-t border-wan-line text-xs">
           <button
             type="button"
             onClick={() => jumpToSection("tp")}
@@ -798,8 +1098,34 @@ export function EraporExportPage({
               Salin cepat atau unduh Excel/ZIP
             </div>
           </button>
+          <button
+            type="button"
+            onClick={() => jumpToSection("kokurikuler")}
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
+          >
+            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
+              <span>5. Kokurikuler SD</span>
+              <span className="font-mono text-[10px] text-[#0F766E]">
+                {p5Projects.length} proyek
+              </span>
+            </div>
+            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
+              Rekap 8 Dimensi Profil Lulusan
+            </div>
+          </button>
         </div>
       </div>
+
+      <ActionLoadingBar
+        active={zipBusy !== null || Boolean(dlBusy)}
+        label={
+          zipBusy === "all"
+            ? "Mengemas seluruh file ekspor ke arsip ZIP..."
+            : zipBusy
+            ? `Mengemas arsip ZIP (${zipBusy})...`
+            : dlBusy || "Memproses ekspor Excel..."
+        }
+      />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -807,7 +1133,7 @@ export function EraporExportPage({
       {/* BAGIAN 1: DAFTAR LENGKAP EKSPOR TP SEMUA MATA PELAJARAN */}
       <section
         id="erapor-sec-tp"
-        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+        className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
       >
         <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -835,7 +1161,7 @@ export function EraporExportPage({
               type="button"
               disabled={readyTpSubjectsCount === 0 || zipBusy !== null}
               onClick={handleDownloadAllTpZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
               <span>{zipBusy === "tp" ? "Membuat ZIP..." : "Unduh TP (.zip)"}</span>
@@ -862,8 +1188,8 @@ export function EraporExportPage({
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport SD Dapodik{" "}
-                {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mata Pelajaran Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli dari e-Rapor sebelum unduh.
+                <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi e-Rapor SD Dapodik{" "}
+                {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mata Pelajaran Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli khusus per mata pelajaran sebelum unduh.
               </span>
               {activeYear && (
                 <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none bg-white border border-wan-line rounded px-2 py-1">
@@ -879,24 +1205,63 @@ export function EraporExportPage({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-600">
-                Klik <strong>Unduh f_tp.xlsx</strong> untuk mengunduh satuan, atau klik{" "}
-                <strong>Unduh TP (.zip)</strong> di atas untuk mengunduh semua mata pelajaran sekaligus.
+                Klik <strong>Unduh f_tp.xlsx</strong> untuk satuan, atau <strong>Unduh TP (.zip)</strong> untuk semua mapel sekaligus.
               </span>
-              <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-semibold cursor-pointer">
-                <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                <span>
-                  {tpTemplateName
-                    ? `Template: ${tpTemplateName}`
-                    : "(Opsional) Muat Template f_tp.xlsx Asli"}
-                </span>
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  onChange={handlePickTpTemplate}
-                  className="hidden"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={tpTemplateTargetSubId}
+                  onChange={(e) => setTpTemplateTargetSubId(e.target.value)}
+                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800"
+                  title="Pilih mapel tujuan template f_tp.xlsx"
+                >
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Mapel: {s.short_name || s.name}
+                    </option>
+                  ))}
+                </select>
+                <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-semibold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>
+                    {tpTemplateBySubject[tpTemplateTargetSubId]
+                      ? `Ganti Template (${tpTemplateBySubject[tpTemplateTargetSubId].name})`
+                      : "(Opsional) Muat f_tp.xlsx Mapel Ini"}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".xlsx"
+                    onChange={handlePickTpTemplate}
+                    className="hidden"
+                  />
+                </label>
+              </div>
             </div>
+            {loadedTpTemplateCount > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-semibold text-slate-700">Template TP Asli Dimuat (Per Mapel):</span>
+                {Object.entries(tpTemplateBySubject).map(([subId, tpl]) => {
+                  const sub = subjects.find((s) => s.id === subId);
+                  return (
+                    <span
+                      key={subId}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#0F766E]/40 bg-[#CCFBF1]/60 px-2 py-0.5 font-semibold text-[#0A0E16]"
+                    >
+                      <span>
+                        {sub?.short_name || sub?.code || "Mapel"}: {tpl.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => clearTpTemplateForSubject(subId)}
+                        className="text-slate-600 hover:text-rose-700"
+                        title="Hapus template khusus mapel ini"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
 
             {subjects.length === 0 ? (
               <EmptyStateBanner
@@ -1072,7 +1437,7 @@ export function EraporExportPage({
                                   <button
                                     type="button"
                                     onClick={() => handleDownloadTpForSubject(sub)}
-                                    className="h-8 inline-flex items-center gap-1 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-2xs"
+                                    className="h-8 inline-flex items-center gap-1 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-sm"
                                   >
                                     <Download className="w-3.5 h-3.5" />
                                     <span>Unduh f_tp.xlsx</span>
@@ -1093,7 +1458,7 @@ export function EraporExportPage({
                           {isPreview && subTps.length > 0 && (
                             <tr className="bg-wan-mist">
                               <td colSpan={5} className="px-3 py-2.5 border-t border-wan-line">
-                                <div className="rounded-lg border border-wan-line bg-white overflow-hidden shadow-2xs">
+                                <div className="rounded-lg border border-wan-line bg-white overflow-hidden shadow-sm">
                                   <div className="px-3 py-2 bg-[#CCFBF1] border-b border-[#0F766E] flex items-center justify-between text-xs">
                                     <span className="font-bold text-[#0A0E16]">
                                       Pratinjau Teks Ekspor TP · {sub.name} ({subTps.length} TP)
@@ -1156,7 +1521,7 @@ export function EraporExportPage({
       {/* BAGIAN 2: SUNTIK FORMAT NILAI RAPOR */}
       <section
         id="erapor-sec-nilai"
-        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+        className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
       >
         <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -1180,7 +1545,7 @@ export function EraporExportPage({
                 type="button"
                 disabled={zipBusy !== null}
                 onClick={handleDownloadAllNilaiZip}
-                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
               >
                 <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
                 <span>
@@ -1217,10 +1582,15 @@ export function EraporExportPage({
                     1. Mata Pelajaran Sumber Nilai
                   </label>
                   <select
-                    value={activeNilaiTemplate?.matchedSubjectId || nilaiSubjectId}
+                    value={activeNilaiTemplate ? activeNilaiTemplate.matchedSubjectId : nilaiSubjectId}
                     onChange={(e) => handleRemapActiveTemplateSubject(e.target.value)}
-                    className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-semibold w-full sm:min-w-[240px]"
+                    className={`h-9 rounded-lg border bg-white px-3 font-semibold w-full sm:min-w-[240px] ${
+                      activeNilaiTemplate && !activeNilaiTemplate.matchedSubjectId
+                        ? "border-rose-400 bg-rose-50 text-rose-900"
+                        : "border-slate-300"
+                    }`}
                   >
+                    <option value="">-- Pilih Mata Pelajaran Sumber --</option>
                     {subjects.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.code})
@@ -1236,7 +1606,7 @@ export function EraporExportPage({
                     <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
                     <span>
                       {nilaiTemplates.length > 0
-                        ? `${nilaiTemplates.length} template dipilih (Ganti / Tambah)`
+                        ? `${nilaiTemplates.length} template dipilih (Tambah / Perbarui)`
                         : "Pilih File f_nilai_*.xlsx (Bisa Multi-File)"}
                     </span>
                     <input
@@ -1255,7 +1625,7 @@ export function EraporExportPage({
                   <button
                     type="button"
                     onClick={handleDownloadInjectedNilai}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm"
                   >
                     <Download className="w-4 h-4" />
                     <span>Unduh .xlsx Aktif</span>
@@ -1264,7 +1634,7 @@ export function EraporExportPage({
                     type="button"
                     disabled={zipBusy !== null}
                     onClick={handleDownloadAllNilaiZip}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                   >
                     <Archive className="w-4 h-4 text-[#2DD4BF]" />
                     <span>Unduh ZIP ({nilaiTemplates.length})</span>
@@ -1273,27 +1643,61 @@ export function EraporExportPage({
               )}
             </div>
 
-            {nilaiTemplates.length > 1 && (
+            {activeNilaiTemplate &&
+              (!activeNilaiTemplate.matchedSubjectId ||
+                (activeNilaiSubjectCheck && !activeNilaiSubjectCheck.ok)) && (
+                <div className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs text-rose-900 font-medium flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>
+                    {!activeNilaiTemplate.matchedSubjectId
+                      ? `Mapel untuk file "${activeNilaiTemplate.fileName}" belum dipilih. Pilih Mata Pelajaran Sumber Nilai yang cocok sebelum mengunduh.`
+                      : activeNilaiSubjectCheck?.reason}
+                  </span>
+                </div>
+              )}
+
+            {nilaiTemplates.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="font-semibold text-slate-700">Template Dimuat:</span>
                 {nilaiTemplates.map((tpl) => {
                   const isAct = tpl.id === activeNilaiTemplate?.id;
                   const subName =
                     subjects.find((s) => s.id === tpl.matchedSubjectId)?.short_name ||
-                    tpl.fileName;
+                    "Belum Dipetakan";
                   return (
-                    <button
+                    <div
                       key={tpl.id}
-                      type="button"
-                      onClick={() => setActiveNilaiTplId(tpl.id)}
-                      className={`rounded-md border px-2.5 py-1 font-semibold ${
+                      className={`inline-flex items-center rounded-md border overflow-hidden ${
                         isAct
                           ? "bg-[#0A0E16] border-[#0A0E16] text-white"
-                          : "bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200"
+                          : "bg-slate-100 border-slate-300 text-slate-800"
                       }`}
                     >
-                      {subName} ({tpl.fileName})
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveNilaiTplId(tpl.id);
+                          setNilaiSubjectId(tpl.matchedSubjectId);
+                        }}
+                        className={`px-2.5 py-1 font-semibold ${
+                          isAct ? "hover:bg-[#1E293B]" : "hover:bg-slate-200"
+                        }`}
+                      >
+                        {subName} ({tpl.fileName})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveNilaiTemplate(tpl.id)}
+                        title="Hapus template ini dari daftar"
+                        className={`px-1.5 py-1 border-l ${
+                          isAct
+                            ? "border-slate-700 hover:bg-rose-700 text-slate-300 hover:text-white"
+                            : "border-slate-300 hover:bg-rose-100 text-slate-500 hover:text-rose-700"
+                        }`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1302,7 +1706,7 @@ export function EraporExportPage({
             {!activeNilaiTemplate ? (
               <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
                 <strong>Tujuan Unggah (/import_nilai):</strong> Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
-                Import Nilai Rapor E-Raport SD Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
+                Import Nilai Rapor e-Rapor SD Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1329,7 +1733,7 @@ export function EraporExportPage({
                       <tr>
                         <th className="px-2.5 py-2 text-left w-10">No</th>
                         <th className="px-2.5 py-2 text-left w-28">NISN</th>
-                        <th className="px-2.5 py-2 text-left min-w-[160px]">Nama (E-Raport SD)</th>
+                        <th className="px-2.5 py-2 text-left min-w-[160px]">Nama (e-Rapor SD)</th>
                         <th className="px-2.5 py-2 text-center w-20">Cocok</th>
                         <th className="px-2.5 py-2 text-center w-20 bg-[#CCFBF1] text-[#0A0E16]">Nilai</th>
                         {activeNilaiTemplate.parsed.tpColumns.map((col) => (
@@ -1365,14 +1769,14 @@ export function EraporExportPage({
                               {r.matchedBy}
                             </span>
                           </td>
-                          <td className={`px-2.5 py-1.5 text-center ${r.score === null ? "bg-rose-100" : ""}`}>
+                          <td className={`px-2.5 py-1.5 text-center ${r.score === null ? "bg-amber-50" : ""}`}>
                             <input
                               type="number"
-                              min={1}
+                              min={0}
                               max={100}
                               value={r.score ?? ""}
                               onChange={(e) => updateMatchedNilaiScore(idx, e.target.value)}
-                              className={`w-16 h-8 rounded border text-center font-mono font-bold ${r.score === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
+                              className={`w-16 h-8 rounded border text-center font-mono font-bold ${r.score === null ? "border-amber-400 bg-amber-50 text-amber-900" : "border-slate-300 bg-white"}`}
                             />
                           </td>
                           {activeNilaiTemplate.parsed.tpColumns.map((col) => {
@@ -1387,7 +1791,9 @@ export function EraporExportPage({
                                       ? "bg-emerald-100 border-emerald-500 text-emerald-950"
                                       : flag === "R"
                                       ? "bg-amber-100 border-amber-500 text-amber-950"
-                                      : "bg-rose-50 border-rose-300 text-rose-400"
+                                      : r.validStatus === "Tidak Valid"
+                                      ? "bg-rose-50 border-rose-300 text-rose-500"
+                                      : "bg-white border-slate-300 text-slate-400 hover:bg-slate-50"
                                   }`}
                                 >
                                   {flag || "-"}
@@ -1422,7 +1828,7 @@ export function EraporExportPage({
       {/* BAGIAN 3: FORMAT EKSTRAKURIKULER */}
       <section
         id="erapor-sec-ekskul"
-        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+        className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
       >
         <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -1439,7 +1845,7 @@ export function EraporExportPage({
               type="button"
               disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
               onClick={handleDownloadEkskulZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
               <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Unduh Ekstrakurikuler (.zip)"}</span>
@@ -1465,27 +1871,40 @@ export function EraporExportPage({
         {openSections.ekskul && (
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
-                <FileSpreadsheet className="w-4 h-4 text-[#0F766E]" />
-                <span>
-                  {ekskulFileName
-                    ? ekskulFileName
-                    : "Unggah f_nilai_ekskulwalas_*.xlsx dari E-Raport SD"}
-                </span>
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  onChange={handlePickEkskulTemplate}
-                  className="hidden"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
+                  <FileSpreadsheet className="w-4 h-4 text-[#0F766E]" />
+                  <span>
+                    {ekskulFileName
+                      ? ekskulFileName
+                      : "Unggah f_nilai_ekskulwalas_*.xlsx dari e-Rapor SD"}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".xlsx"
+                    onChange={handlePickEkskulTemplate}
+                    className="hidden"
+                  />
+                </label>
+                <select
+                  value={ekskulOverwriteMode}
+                  onChange={(e) =>
+                    handleChangeEkskulMode(e.target.value as "fill_empty" | "overwrite_all")
+                  }
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-semibold text-slate-800"
+                  title="Mode pengisian template ekstrakurikuler"
+                >
+                  <option value="fill_empty">Isi baris kosong di template saja (aman)</option>
+                  <option value="overwrite_all">Timpa semua baris yang cocok</option>
+                </select>
+              </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 {ekskulBuf && (
                   <button
                     type="button"
                     onClick={handleDownloadEkskul}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shadow-xs"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shadow-sm"
                   >
                     <Download className="w-4 h-4" />
                     <span>Unduh File Ekstrakurikuler (.xlsx)</span>
@@ -1495,7 +1914,7 @@ export function EraporExportPage({
                   type="button"
                   disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
                   onClick={handleDownloadEkskulZip}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Archive className="w-4 h-4 text-[#2DD4BF]" />
                   <span>Unduh Ekstrakurikuler (.zip)</span>
@@ -1505,14 +1924,14 @@ export function EraporExportPage({
 
             {!ekskulBuf ? (
               <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
-                <strong>Tujuan Unggah (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport SD Dapodik
+                <strong>Tujuan Unggah (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari e-Rapor SD Dapodik
                 untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Unduh Ekstrakurikuler (.zip)</strong> untuk
                 mengunduh rekap Excel ekstrakurikuler kelas Anda.
               </div>
             ) : matchedEkskulRows.length === 0 ? (
               <EmptyStateBanner
                 title="Template Ekstrakurikuler Tidak Memiliki Baris Peserta"
-                description="Pada E-Raport SD Dapodik sekolah Anda, jumlah Ekstrakurikuler / Peserta Ekstrakurikuler masih 0. Tambahkan peserta ekstrakurikuler di e-Rapor terlebih dahulu."
+                description="Pada e-Rapor SD Dapodik sekolah Anda, jumlah Ekstrakurikuler / Peserta Ekstrakurikuler masih 0. Tambahkan peserta ekstrakurikuler di e-Rapor terlebih dahulu."
               />
             ) : (
               <div className="overflow-x-auto border border-slate-300 rounded-lg">
@@ -1549,7 +1968,7 @@ export function EraporExportPage({
       {/* BAGIAN 4: SALIN & UNDUH ZIP ABSENSI & CATATAN WALI KELAS */}
       <section
         id="erapor-sec-absensi"
-        className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
+        className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
       >
         <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -1572,7 +1991,7 @@ export function EraporExportPage({
               type="button"
               disabled={attRows.length === 0 || zipBusy !== null}
               onClick={handleDownloadAttendanceZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-2xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
               <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Unduh Absensi (.zip)"}</span>
@@ -1637,8 +2056,7 @@ export function EraporExportPage({
               <>
                 <div className="md:hidden divide-y divide-slate-200 border border-slate-300 rounded-lg overflow-hidden">
                   {attRows.map((r, i) => {
-                    const noteText =
-                      r.teacher_note || "Pertahankan semangat belajar dan kedisiplinan.";
+                    const noteText = (r.teacher_note ?? "").trim();
                     const isCopied = copiedId === r.student_enrollment_id;
                     return (
                       <div key={`ma-${r.student_enrollment_id}`} className="p-3.5 space-y-2 text-xs bg-white">
@@ -1650,11 +2068,14 @@ export function EraporExportPage({
                             S:{r.sick_days} · I:{r.permission_days} · A:{r.absent_days}
                           </div>
                         </div>
-                        <p className="text-slate-700 leading-relaxed">{noteText}</p>
+                        <p className={`leading-relaxed ${noteText ? "text-slate-700" : "text-slate-400 italic"}`}>
+                          {noteText || "(Belum diisi)"}
+                        </p>
                         <button
                           type="button"
+                          disabled={!noteText}
                           onClick={() => handleCopyText(r.student_enrollment_id, noteText)}
-                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-wan-mist hover:bg-slate-200 px-3 font-semibold text-slate-800"
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-wan-mist hover:bg-slate-200 px-3 font-semibold text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {isCopied ? (
                             <>
@@ -1688,8 +2109,7 @@ export function EraporExportPage({
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {attRows.map((r, i) => {
-                      const noteText =
-                        r.teacher_note || "Pertahankan semangat belajar dan kedisiplinan.";
+                      const noteText = (r.teacher_note ?? "").trim();
                       const isCopied = copiedId === r.student_enrollment_id;
                       return (
                         <tr key={r.student_enrollment_id} className="even:bg-slate-50">
@@ -1700,12 +2120,15 @@ export function EraporExportPage({
                           <td className="px-3 py-1.5 text-center font-mono">{r.sick_days}</td>
                           <td className="px-3 py-1.5 text-center font-mono">{r.permission_days}</td>
                           <td className="px-3 py-1.5 text-center font-mono">{r.absent_days}</td>
-                          <td className="px-3 py-1.5 text-slate-700">{noteText}</td>
+                          <td className={`px-3 py-1.5 ${noteText ? "text-slate-700" : "text-slate-400 italic"}`}>
+                            {noteText || "(Belum diisi)"}
+                          </td>
                           <td className="px-3 py-1.5 text-right">
                             <button
                               type="button"
+                              disabled={!noteText}
                               onClick={() => handleCopyText(r.student_enrollment_id, noteText)}
-                              className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-800"
+                              className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               {isCopied ? (
                                 <>
@@ -1725,6 +2148,113 @@ export function EraporExportPage({
                     })}
                   </tbody>
                 </table>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* BAGIAN 5: REKAP KOKURIKULER SD (8 DIMENSI PROFIL LULUSAN) */}
+      <section
+        id="erapor-sec-kokurikuler"
+        className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
+      >
+        <div className="px-3.5 sm:px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Compass className="w-4 h-4 text-[#0F766E] shrink-0" />
+            <span className="font-display font-bold text-sm text-slate-900">
+              5. Kokurikuler SD (8 Dimensi Profil Lulusan)
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                kokurikulerRowsCount > 0
+                  ? "bg-emerald-100 border border-emerald-300 text-emerald-900"
+                  : "bg-amber-100 border border-amber-300 text-amber-950"
+              }`}
+            >
+              {p5Projects.length} Kegiatan · {kokurikulerRowsCount} Baris Penilaian
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={kokurikulerRowsCount === 0 || zipBusy !== null}
+              onClick={handleDownloadKokurikulerZip}
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            >
+              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span>{zipBusy === "kokurikuler" ? "Membuat ZIP..." : "Unduh Kokurikuler (.zip)"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSection("kokurikuler")}
+              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
+            >
+              {openSections.kokurikuler ? (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" /> Sembunyikan
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" /> Tampilkan
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {openSections.kokurikuler && (
+          <div className="p-3.5 sm:p-4 space-y-3">
+            {kokurikulerRowsCount === 0 ? (
+              <EmptyStateBanner
+                title="Belum Ada Data Penilaian Kokurikuler"
+                description="Buat kegiatan kokurikuler (8 Dimensi Profil Lulusan) dan isi capaian siswa di menu Kokurikuler SD terlebih dahulu."
+                actionLabel="Buka Kokurikuler SD"
+                targetPage="kokurikuler"
+                onNavigate={onNavigate}
+              />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600">
+                    Unduh rekap Excel &amp; file teks siap salin sebagai panduan input menu Kokurikuler / P5 di e-Rapor SD Dapodik.
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadKokurikulerExcel}
+                      className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Unduh Rekap Excel (.xlsx)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={zipBusy !== null}
+                      onClick={handleDownloadKokurikulerZip}
+                      className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                    >
+                      <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                      <span>Unduh Kokurikuler (.zip)</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                  {p5Projects.map((proj) => {
+                    const pRows = p5AssessmentsByProject[proj.id] ?? [];
+                    return (
+                      <div
+                        key={proj.id}
+                        className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-1"
+                      >
+                        <div className="font-bold text-slate-900">{proj.project_title}</div>
+                        <div className="text-[11px] text-slate-600">
+                          Tema: <strong>{proj.theme_name}</strong> · {pRows.length} entri capaian dimensi
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             )}

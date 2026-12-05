@@ -77,3 +77,85 @@ export function PageLoadingCard({
     </div>
   );
 }
+
+/**
+ * Loading bar interaktif seragam untuk setiap tindakan async (simpan, muat, impor, ekspor, sync).
+ */
+export function ActionLoadingBar({
+  active = true,
+  label = "Sedang memproses...",
+  tone = "teal",
+  percent,
+  compact = false,
+}: {
+  active?: boolean;
+  label?: string;
+  tone?: "teal" | "dark" | "amber";
+  percent?: number;
+  compact?: boolean;
+}) {
+  if (!active) return null;
+
+  const isDeterminate =
+    typeof percent === "number" && Number.isFinite(percent) && percent >= 0 && percent <= 100;
+
+  const boxClass =
+    tone === "dark"
+      ? "bg-[#0A0E16] border-[#1E293B] text-[#E8EEF4]"
+      : tone === "amber"
+      ? "bg-amber-50 border-amber-300 text-amber-950"
+      : "bg-[#F0FDFA] border-[#2DD4BF] text-[#0F766E]";
+
+  const trackClass =
+    tone === "dark"
+      ? "bg-[#232B38]"
+      : tone === "amber"
+      ? "bg-amber-200"
+      : "bg-[#CCFBF1]";
+
+  const fillClass =
+    tone === "dark"
+      ? "bg-[#2DD4BF]"
+      : tone === "amber"
+      ? "bg-amber-600"
+      : "bg-[#0F766E]";
+
+  const iconClass =
+    tone === "dark"
+      ? "text-[#2DD4BF]"
+      : tone === "amber"
+      ? "text-amber-700"
+      : "text-[#0F766E]";
+
+  return (
+    <div
+      className={`rounded-lg border ${boxClass} ${
+        compact ? "px-3 py-2 space-y-1.5" : "px-3.5 py-2.5 space-y-2"
+      }`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <Loader2 className={`w-3.5 h-3.5 animate-spin shrink-0 ${iconClass}`} />
+          <span className="truncate">{label}</span>
+        </span>
+        {isDeterminate && (
+          <span className="font-mono text-[11px] font-bold shrink-0">
+            {Math.round(percent)}%
+          </span>
+        )}
+      </div>
+      <div className={`w-full h-1.5 rounded-full overflow-hidden ${trackClass}`}>
+        {isDeterminate ? (
+          <div
+            className={`h-full rounded-full transition-all duration-200 ${fillClass}`}
+            style={{ width: `${Math.max(4, Math.round(percent))}%` }}
+          />
+        ) : (
+          <div className={`wan-loading-bar-fill h-full w-2/5 rounded-full ${fillClass}`} />
+        )}
+      </div>
+    </div>
+  );
+}

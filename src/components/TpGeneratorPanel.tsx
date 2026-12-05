@@ -22,10 +22,12 @@ import type {
   GeneratedTpItem,
   GradeLevel,
   Subject,
+  TujuanPembelajaran,
 } from "../types";
 import { lintIndonesianAcademicText } from "../utils/tpGenerator";
 import { AlertBanner } from "./AlertBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ActionLoadingBar } from "./LoadingScreen";
 
 interface EditableGeneratedTp extends GeneratedTpItem {
   selected: boolean;
@@ -42,6 +44,7 @@ interface TpGeneratorPanelProps {
   subject: Subject;
   activeGrade: GradeLevel;
   cps: CapaianPembelajaran[];
+  existingTps?: TujuanPembelajaran[];
   preselectedCpId?: string | null;
   activeSemester?: number;
   locked?: boolean;
@@ -63,14 +66,29 @@ const CONTEXT_PRESETS = [
   "dalam konteks kehidupan sehari-hari",
 ];
 
+const RELIGION_CP_CODES = new Set(["PAI", "PAK", "PAKAT", "PAH", "PAB", "PAKH"]);
+
 function matchCpToSubject(cp: CapaianPembelajaran, subject: Subject): boolean {
   const subCode = subject.code.toUpperCase();
   const subName = subject.name.toLowerCase();
   const cpCode = cp.subject_code.toUpperCase();
   const cpName = cp.subject_name.toLowerCase();
   if (cpCode === subCode) return true;
-  if (subCode === "SBD" && cpCode.startsWith("SBD")) return true;
-  if (cpName.includes(subName) || subName.includes(cpName)) return true;
+  if ((subCode === "SBD" || subCode === "SBDP" || subCode === "SENI") && cpCode.startsWith("SBD")) {
+    return true;
+  }
+  // Cegah kecocokan silang antar 6 mata pelajaran agama (misal "Pendidikan Agama" cocok semua agama)
+  if (RELIGION_CP_CODES.has(subCode) && RELIGION_CP_CODES.has(cpCode)) {
+    return subCode === cpCode;
+  }
+  if (cpName.includes(subName) || subName.includes(cpName)) {
+    // Pastikan bukan kasus agama berbeda
+    const religionTokens = ["islam", "kristen", "katolik", "hindu", "buddha", "khonghucu", "konghucu"];
+    const subRel = religionTokens.find((t) => subName.includes(t));
+    const cpRel = religionTokens.find((t) => cpName.includes(t));
+    if (subRel && cpRel && subRel !== cpRel) return false;
+    return true;
+  }
   return false;
 }
 
@@ -79,6 +97,7 @@ export function TpGeneratorPanel({
   subject,
   activeGrade,
   cps,
+  existingTps = [],
   preselectedCpId,
   activeSemester,
   locked = false,
@@ -90,6 +109,7 @@ export function TpGeneratorPanel({
   const [cpId, setCpId] = useState("");
   const [cpSearch, setCpSearch] = useState("");
   const [customCpText, setCustomCpText] = useState("");
+  const [customManuallyEdited, setCustomManuallyEdited] = useState(false);
 
   // Pembuat CP Mandiri ringkas (Elemen + KKO + Materi + Konteks)
   const [cpElementInput, setCpElementInput] = useState("");
@@ -193,10 +213,10 @@ export function TpGeneratorPanel({
   }, [activeGrade.phase_code, selectedKkos, cpMateriInput, cpContextInput]);
 
   useEffect(() => {
-    if (cpMode === "CUSTOM" && composedInteractiveCp) {
+    if (cpMode === "CUSTOM" && composedInteractiveCp && !customManuallyEdited) {
       setCustomCpText(composedInteractiveCp);
     }
-  }, [composedInteractiveCp, cpMode]);
+  }, [composedInteractiveCp, cpMode, customManuallyEdited]);
 
   const cpWarnings = useMemo(() => lintIndonesianAcademicText(customCpText), [customCpText]);
 
@@ -205,6 +225,35 @@ export function TpGeneratorPanel({
       selectedCatalogCp &&
       customCpText.trim() !== selectedCatalogCp.description.trim()
   );
+
+  const isCatalogHeavilyEdited = useMemo(() => {
+    if (!isCatalogEdited || !selectedCatalogCp) return false;
+    const normTokens = (t: string) =>
+      new Set(
+        t
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter((w) => w.length >= 4)
+      );
+    const orig = normTokens(selectedCatalogCp.description);
+    const curr = normTokens(customCpText);
+    if (orig.size === 0 || curr.size === 0) return true;
+    let overlap = 0;
+    curr.forEach((w) => {
+      if (orig.has(w)) overlap++;
+    });
+    return overlap / Math.max(orig.size, curr.size) < 0.4;
+  }, [isCatalogEdited, selectedCatalogCp, customCpText]);
+
+  const existingDbCodeKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const tp of existingTps) {
+      if (tp.subject_id !== subject.id || tp.grade_level_id !== activeGrade.id) continue;
+      keys.add(`${tp.target_semester}|${tp.tp_code.trim().toUpperCase()}`);
+    }
+    return keys;
+  }, [existingTps, subject.id, activeGrade.id]);
 
   const duplicateCodeKeys = useMemo(() => {
     const counts = new Map<string, number>();
@@ -222,6 +271,7 @@ export function TpGeneratorPanel({
   }, [drafts]);
 
   function toggleKko(verb: string) {
+    setCustomManuallyEdited(false);
     setSelectedKkos((prev) => {
       if (prev.includes(verb)) {
         return prev.length > 1 ? prev.filter((v) => v !== verb) : prev;
@@ -233,6 +283,7 @@ export function TpGeneratorPanel({
 
   function handleSwitchMode(nextMode: "CATALOG" | "CUSTOM") {
     setCpMode(nextMode);
+    setCustomManuallyEdited(false);
     setErr(null);
     setInfoMsg(null);
     if (nextMode === "CUSTOM") {
@@ -377,7 +428,7 @@ export function TpGeneratorPanel({
           academic_year_id: academicYearId,
           subject_id: subject.id,
           grade_level_id: activeGrade.id,
-          cp_id: cpMode === "CATALOG" && cpId ? cpId : undefined,
+          cp_id: cpMode === "CATALOG" && cpId && !isCatalogHeavilyEdited ? cpId : undefined,
           tp_code: d.tp_code.trim(),
           description: d.description.trim(),
           target_semester: d.target_semester,
@@ -406,6 +457,19 @@ export function TpGeneratorPanel({
 
   return (
     <div className="space-y-3">
+      <ActionLoadingBar
+        active={busy || saving || savingCustomCp || deletingCp}
+        label={
+          saving
+            ? "Menyimpan Tujuan Pembelajaran (TP) terpilih..."
+            : busy
+            ? "Menyusun draf TP dari Capaian Pembelajaran..."
+            : savingCustomCp
+            ? "Menyimpan CP mandiri..."
+            : "Menghapus CP mandiri..."
+        }
+      />
+
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
       {infoMsg && (
         <AlertBanner tone="success" message={infoMsg} onClose={() => setInfoMsg(null)} />
@@ -626,12 +690,13 @@ export function TpGeneratorPanel({
                               {cp.is_custom && (
                                 <button
                                   type="button"
+                                  disabled={locked}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setConfirmDeleteCp(cp);
                                   }}
-                                  className="p-1 rounded border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 transition-colors"
-                                  title="Hapus CP Mandiri ini"
+                                  className="p-1 rounded border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title={locked ? "Semester terkunci" : "Hapus CP Mandiri ini"}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -699,7 +764,10 @@ export function TpGeneratorPanel({
                     </label>
                     <input
                       value={cpMateriInput}
-                      onChange={(e) => setCpMateriInput(e.target.value)}
+                      onChange={(e) => {
+                        setCustomManuallyEdited(false);
+                        setCpMateriInput(e.target.value);
+                      }}
                       placeholder="Misalnya: cara membaca waktu dan menghitung selisih jam"
                       className="w-full h-9 rounded border border-wan-line bg-white px-3 focus:border-[#0F766E] focus:outline-none"
                     />
@@ -712,7 +780,10 @@ export function TpGeneratorPanel({
                     <select
                       value=""
                       onChange={(e) => {
-                        if (e.target.value) setCpContextInput(e.target.value);
+                        if (e.target.value) {
+                          setCustomManuallyEdited(false);
+                          setCpContextInput(e.target.value);
+                        }
                       }}
                       className="w-full h-9 rounded border border-wan-line bg-white px-2.5 mb-2"
                     >
@@ -725,7 +796,10 @@ export function TpGeneratorPanel({
                     </select>
                     <input
                       value={cpContextInput}
-                      onChange={(e) => setCpContextInput(e.target.value)}
+                      onChange={(e) => {
+                        setCustomManuallyEdited(false);
+                        setCpContextInput(e.target.value);
+                      }}
                       placeholder="Atau ketik konteks sendiri..."
                       className="w-full h-9 rounded border border-wan-line bg-white px-3 focus:border-[#0F766E] focus:outline-none"
                     />
@@ -742,12 +816,12 @@ export function TpGeneratorPanel({
                 </span>
                 <button
                   type="button"
-                  disabled={savingCustomCp || customCpText.trim().length < 15}
+                  disabled={locked || savingCustomCp || customCpText.trim().length < 15}
                   onClick={handleSaveCustomCp}
                   className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 text-xs font-bold transition-colors shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>{savingCustomCp ? "Menyimpan..." : "Simpan CP Mandiri"}</span>
+                  <span>{locked ? "Semester Terkunci" : savingCustomCp ? "Menyimpan..." : "Simpan CP Mandiri"}</span>
                 </button>
               </div>
             )}
@@ -802,7 +876,10 @@ export function TpGeneratorPanel({
                 </div>
                 <textarea
                   value={customCpText}
-                  onChange={(e) => setCustomCpText(e.target.value)}
+                  onChange={(e) => {
+                    if (cpMode === "CUSTOM") setCustomManuallyEdited(true);
+                    setCustomCpText(e.target.value);
+                  }}
                   rows={6}
                   placeholder={
                     cpMode === "CATALOG" && subjectPhaseCps.length === 0
@@ -1082,6 +1159,7 @@ export function TpGeneratorPanel({
                 const overEraporLimit = d.char_count > 100;
                 const dupKey = `${d.target_semester}|${d.tp_code.trim().toUpperCase()}`;
                 const isDup = d.selected && duplicateCodeKeys.has(dupKey);
+                const existsInDb = d.selected && existingDbCodeKeys.has(dupKey);
                 const draftWarnings = lintIndonesianAcademicText(d.description);
                 return (
                   <div
@@ -1137,10 +1215,21 @@ export function TpGeneratorPanel({
                       className="w-full rounded border border-wan-line bg-white px-3 py-2 text-xs text-wan-ink focus:border-[#0F766E] focus:outline-none"
                     />
 
-                    {overEraporLimit && maxChars > 100 && (
-                      <div className="text-[11px] text-wan-slate">
-                        Catatan ekspor: akan diefisienkan otomatis ke ≤100 karakter saat unduh
-                        Excel e-Rapor SD.
+                    {overEraporLimit && (
+                      <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
+                        Catatan ekspor e-Rapor SD: panjang {d.char_count} karakter (&gt;100) akan
+                        dipadatkan otomatis ke ≤100 karakter saat unduh/kirim ke e-Rapor SD.
+                      </div>
+                    )}
+
+                    {existsInDb && !isDup && (
+                      <div className="flex items-start gap-1.5 text-[11px] text-amber-950 bg-amber-100 border border-amber-300 rounded px-2.5 py-1">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+                        <span>
+                          Kode <strong>{d.tp_code}</strong> sudah terdaftar di Semester{" "}
+                          {d.target_semester}. Menyimpan akan menimpa TP dengan kode tersebut; ubah
+                          kode jika ingin menambah TP baru.
+                        </span>
                       </div>
                     )}
 

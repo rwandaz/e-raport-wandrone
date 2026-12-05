@@ -23,7 +23,7 @@ import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
-import { PageLoadingCard } from "../components/LoadingScreen";
+import { ActionLoadingBar, PageLoadingCard } from "../components/LoadingScreen";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
 import type {
   AcademicYear,
@@ -62,33 +62,47 @@ export function SchoolAndClassPage({
   const [saving, setSaving] = useState(false);
   const [confirmGradeChange, setConfirmGradeChange] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string>("");
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.getSchoolProfile(), api.listGradeLevels()]).then(([s, g]) => {
-      setSchool(s);
-      setGrades(g);
-      const nextGradeId =
-        gradeId ||
-        activeClass?.grade_level_id ||
-        g.find((x) => x.grade_number === 4)?.id ||
-        g[0]?.id ||
-        0;
-      const nextClassName = className || activeClass?.name || "";
-      if (!gradeId) setGradeId(nextGradeId);
-      if (!className && activeClass?.name) setClassName(activeClass.name);
-      setSavedSnapshot(
-        JSON.stringify({
-          school: s,
-          teacherName: session.full_name,
-          teacherNip: session.nip ?? "",
-          gradeId: nextGradeId,
-          className: nextClassName,
-        })
-      );
-    });
-  }, [activeClass?.id]);
+    let cancelled = false;
+    setLoadErr(null);
+    Promise.all([api.getSchoolProfile(), api.listGradeLevels()])
+      .then(([s, g]) => {
+        if (cancelled) return;
+        setSchool(s);
+        setGrades(g);
+        const nextGradeId =
+          activeClass?.grade_level_id ||
+          g.find((x) => x.grade_number === 4)?.id ||
+          g[0]?.id ||
+          0;
+        const nextClassName = activeClass?.name || "";
+        setGradeId(nextGradeId);
+        setClassName(nextClassName);
+        setTeacherName(session.full_name);
+        setTeacherNip(session.nip ?? "");
+        setSavedSnapshot(
+          JSON.stringify({
+            school: s,
+            teacherName: session.full_name,
+            teacherNip: session.nip ?? "",
+            gradeId: nextGradeId,
+            className: nextClassName,
+          })
+        );
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setLoadErr(e instanceof Error ? e.message : "Gagal memuat profil guru & sekolah.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeClass?.id, activeClass?.grade_level_id, activeClass?.name, session.full_name, session.nip]);
 
   const currentSnapshot = school
     ? JSON.stringify({ school, teacherName, teacherNip, gradeId, className })
@@ -158,6 +172,21 @@ export function SchoolAndClassPage({
     await executeSave();
   }
 
+  if (loadErr) {
+    return (
+      <div className="space-y-3">
+        <AlertBanner tone="error" message={loadErr} onClose={() => setLoadErr(null)} />
+        <button
+          type="button"
+          onClick={onRefresh}
+          className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold"
+        >
+          Muat Ulang
+        </button>
+      </div>
+    );
+  }
+
   if (!school) {
     return (
       <PageLoadingCard
@@ -169,6 +198,7 @@ export function SchoolAndClassPage({
 
   return (
     <form onSubmit={handleSave} className="w-full space-y-3">
+      <ActionLoadingBar active={saving} label="Menyimpan profil guru, sekolah, dan kelas aktif..." />
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
       {isDirty && (
@@ -225,7 +255,7 @@ export function SchoolAndClassPage({
               value={teacherNip}
               onChange={(e) => setTeacherNip(e.target.value)}
               placeholder="NIP 18 digit"
-              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherNip.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
             />
           </div>
           <div>
@@ -281,7 +311,7 @@ export function SchoolAndClassPage({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
-          <div className="md:col-span-2">
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-wan-ink mb-1">
               Nama Sekolah Dasar
             </label>
@@ -303,30 +333,30 @@ export function SchoolAndClassPage({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">NPSN</label>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">NPSN (Opsional)</label>
             <input
               value={school.npsn ?? ""}
               onChange={(e) => setSchool({ ...school, npsn: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.npsn ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">NSS / Kode Sekolah</label>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">NSS / Kode Sekolah (Opsional)</label>
             <input
               value={school.nss ?? ""}
               onChange={(e) => setSchool({ ...school, nss: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.nss ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Email Sekolah</label>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Email Sekolah (Opsional)</label>
             <input
               value={school.email ?? ""}
               onChange={(e) => setSchool({ ...school, email: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.email ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="sm:col-span-2 lg:col-span-3">
             <label className="block text-xs font-semibold text-wan-ink mb-1">Alamat Sekolah</label>
             <input
               value={school.address}
@@ -336,19 +366,19 @@ export function SchoolAndClassPage({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Desa / Kelurahan</label>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Desa / Kelurahan (Opsional)</label>
             <input
               value={school.village ?? ""}
               onChange={(e) => setSchool({ ...school, village: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.village ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Kecamatan</label>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">Kecamatan (Opsional)</label>
             <input
               value={school.district ?? ""}
               onChange={(e) => setSchool({ ...school, district: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.district ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
           <div>
@@ -374,15 +404,15 @@ export function SchoolAndClassPage({
             <input
               value={school.principal_name ?? ""}
               onChange={(e) => setSchool({ ...school, principal_name: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_name ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_name ?? "").trim() ? "border-amber-300 bg-amber-50" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">NIP Kepala Sekolah</label>
+            <label className="block text-xs font-semibold text-wan-ink mb-1">NIP Kepala Sekolah (Opsional)</label>
             <input
               value={school.principal_nip ?? ""}
               onChange={(e) => setSchool({ ...school, principal_nip: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_nip ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
         </div>
@@ -425,12 +455,17 @@ export function AcademicYearsPage({
   onRefresh: () => void;
   onActivatedYear?: (id: string) => void;
 }) {
+  const defaultBaseYear = (() => {
+    const now = new Date();
+    return now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  })();
   const [years, setYears] = useState<AcademicYear[]>([]);
-  const [yearLabel, setYearLabel] = useState("2026/2027");
-  const [sem1Date, setSem1Date] = useState("2026-12-18");
-  const [sem2Date, setSem2Date] = useState("2027-06-19");
+  const [yearLabel, setYearLabel] = useState(`${defaultBaseYear}/${defaultBaseYear + 1}`);
+  const [sem1Date, setSem1Date] = useState(`${defaultBaseYear}-12-18`);
+  const [sem2Date, setSem2Date] = useState(`${defaultBaseYear + 1}-06-19`);
   const [activeSemester, setActiveSemester] = useState<1 | 2>(1);
   const [creatingPkg, setCreatingPkg] = useState(false);
+  const [addingSemKey, setAddingSemKey] = useState<string | null>(null);
 
   const [editingDateId, setEditingDateId] = useState<string | null>(null);
   const [editDateVal, setEditDateVal] = useState("");
@@ -488,12 +523,41 @@ export function AcademicYearsPage({
         `Paket Tahun Ajaran ${yearLabel} (Semester 1 & 2 sepaket) berhasil dibuat. Semester ${activeSemester} langsung aktif.`
       );
       await load();
-      onActivatedYear?.(chosenId);
-      onRefresh();
+      if (onActivatedYear) {
+        onActivatedYear(chosenId);
+      } else {
+        onRefresh();
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setCreatingPkg(false);
+    }
+  }
+
+  async function handleCompleteMissingSemester(pkgLabel: string, semester: 1 | 2) {
+    const key = `${pkgLabel}:${semester}`;
+    setAddingSemKey(key);
+    setErr(null);
+    setMsg(null);
+    try {
+      const yearNums = pkgLabel.match(/20\d{2}/g);
+      const startYr = yearNums?.[0] ? Number(yearNums[0]) : defaultBaseYear;
+      const endYr = yearNums?.[1] ? Number(yearNums[1]) : startYr + 1;
+      const reportDate = semester === 1 ? `${startYr}-12-18` : `${endYr}-06-19`;
+      await api.createAcademicYear({
+        year_label: pkgLabel,
+        semester,
+        final_report_date: reportDate,
+        set_active: false,
+      });
+      setMsg(`Semester ${semester} ditambahkan ke paket ${pkgLabel}.`);
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAddingSemKey(null);
     }
   }
 
@@ -546,6 +610,11 @@ export function AcademicYearsPage({
           description="Tambahkan paket Tahun Ajaran (Semester 1 & Semester 2 sepaket) di formulir di bawah agar dapat mengelola siswa, TP, dan penilaian."
         />
       )}
+
+      <ActionLoadingBar
+        active={savingDate || confirmBusy}
+        label={confirmBusy ? "Memperbarui status tahun ajaran..." : "Menyimpan perubahan tanggal rapor..."}
+      />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -644,37 +713,21 @@ export function AcademicYearsPage({
                 {!pkg.items.some((i) => i.semester === 1) && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      await api.createAcademicYear({
-                        year_label: pkg.label,
-                        semester: 1,
-                        final_report_date: `${pkg.label.split("/")[0] || "2026"}-12-18`,
-                        set_active: false,
-                      });
-                      setMsg(`Semester 1 ditambahkan ke paket ${pkg.label}.`);
-                      await load();
-                    }}
-                    className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold"
+                    disabled={addingSemKey === `${pkg.label}:1`}
+                    onClick={() => handleCompleteMissingSemester(pkg.label, 1)}
+                    className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
                   >
-                    + Lengkapi Semester 1
+                    {addingSemKey === `${pkg.label}:1` ? "Menambahkan..." : "+ Lengkapi Semester 1"}
                   </button>
                 )}
                 {!pkg.items.some((i) => i.semester === 2) && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      await api.createAcademicYear({
-                        year_label: pkg.label,
-                        semester: 2,
-                        final_report_date: `${pkg.label.split("/")[1] || "2027"}-06-19`,
-                        set_active: false,
-                      });
-                      setMsg(`Semester 2 ditambahkan ke paket ${pkg.label}.`);
-                      await load();
-                    }}
-                    className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold"
+                    disabled={addingSemKey === `${pkg.label}:2`}
+                    onClick={() => handleCompleteMissingSemester(pkg.label, 2)}
+                    className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
                   >
-                    + Lengkapi Semester 2
+                    {addingSemKey === `${pkg.label}:2` ? "Menambahkan..." : "+ Lengkapi Semester 2"}
                   </button>
                 )}
                 {!pkg.hasActive && (
@@ -941,13 +994,14 @@ export function StudentsPage({
   const [modalGender, setModalGender] = useState<"L" | "P">("L");
   const [modalBirthPlace, setModalBirthPlace] = useState("");
   const [modalBirthDate, setModalBirthDate] = useState("");
-  const [modalReligion, setModalReligion] = useState("Islam");
+  const [modalReligion, setModalReligion] = useState("");
   const [modalAddress, setModalAddress] = useState("");
   const [modalFather, setModalFather] = useState("");
   const [modalMother, setModalMother] = useState("");
   const [modalPhone, setModalPhone] = useState("");
   const [modalStatus, setModalStatus] = useState("AKTIF");
   const [savingModal, setSavingModal] = useState(false);
+  const [modalErr, setModalErr] = useState<string | null>(null);
 
   const [importing, setImporting] = useState(false);
   const [confirmImportMode, setConfirmImportMode] = useState<"excel" | "erapor" | null>(null);
@@ -982,7 +1036,7 @@ export function StudentsPage({
     setModalGender(s?.gender ?? "L");
     setModalBirthPlace(s?.birth_place ?? "");
     setModalBirthDate(s?.birth_date ? s.birth_date.slice(0, 10) : "");
-    setModalReligion(s?.religion ?? "Islam");
+    setModalReligion(s?.religion ?? "");
     setModalAddress(s?.address ?? "");
     setModalFather(s?.father_name ?? "");
     setModalMother(s?.mother_name ?? "");
@@ -990,6 +1044,7 @@ export function StudentsPage({
     setModalStatus(s?.status || "AKTIF");
     setMsg(null);
     setErr(null);
+    setModalErr(null);
     setStudentModalOpen(true);
   }
 
@@ -998,6 +1053,7 @@ export function StudentsPage({
     if (!modalName.trim() || !classGroupId) return;
     setSavingModal(true);
     setErr(null);
+    setModalErr(null);
     setMsg(null);
     try {
       await api.upsertStudent({
@@ -1029,7 +1085,7 @@ export function StudentsPage({
       await loadAll();
       onRefresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setModalErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSavingModal(false);
     }
@@ -1171,7 +1227,7 @@ export function StudentsPage({
   return (
     <div className="space-y-5 w-full">
       {/* Header Bar + Excel Actions */}
-      <div className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-lg border border-slate-300 shadow-sm p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-display font-bold text-base text-slate-900">
             Peserta Didik · {activeClass.name} ({activeClass.grade_label} · Fase{" "}
@@ -1186,7 +1242,7 @@ export function StudentsPage({
             type="button"
             disabled={isLocked}
             onClick={() => openStudentDetailModal(null)}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Siswa</span>
@@ -1221,7 +1277,7 @@ export function StudentsPage({
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("excel")}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Upload className="w-3.5 h-3.5 text-[#2DD4BF]" />
             <span>{importing ? "Mengimpor..." : "Impor Excel (.xlsx)"}</span>
@@ -1268,9 +1324,20 @@ export function StudentsPage({
           })()}
         </div>
         <span className="text-[11px] font-medium text-slate-600">
-          Tip: Anda bisa impor siswa langsung dari Excel E-Raport SD Dapodik.
+          Tip: Anda bisa impor siswa langsung dari Excel e-Rapor SD Dapodik.
         </span>
       </div>
+
+      <ActionLoadingBar
+        active={importing || savingModal || deleting}
+        label={
+          importing
+            ? "Mengimpor daftar peserta didik dari Excel..."
+            : deleting
+            ? "Menghapus data peserta didik..."
+            : "Menyimpan biodata peserta didik..."
+        }
+      />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -1312,6 +1379,22 @@ export function StudentsPage({
             </div>
           </div>
 
+          {filtered.length === 0 ? (
+            <div className="p-6 text-center text-xs text-wan-slate space-y-2">
+              <div>
+                Tidak ditemukan peserta didik yang cocok dengan kata kunci{" "}
+                <strong>"{search}"</strong>.
+              </div>
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="h-8 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 font-semibold text-wan-ink"
+              >
+                Tampilkan Semua ({students.length} Siswa)
+              </button>
+            </div>
+          ) : (
+          <>
           <div className="md:hidden divide-y divide-wan-line">
             {filtered.map((s) => (
               <div key={s.id} className="p-3.5 space-y-2">
@@ -1384,7 +1467,7 @@ export function StudentsPage({
                 {filtered.map((s) => {
                   const ttlSummary =
                     s.birth_place || s.birth_date
-                      ? `${s.birth_place || "-"}, ${s.birth_date ? s.birth_date.slice(0, 10) : "-"}`
+                      ? `${s.birth_place || "-"}, ${s.birth_date ? formatDateId(s.birth_date) : "-"}`
                       : "TTL belum diisi";
                   const fullProfileComplete = Boolean(
                     s.nis?.trim() &&
@@ -1450,6 +1533,8 @@ export function StudentsPage({
               </tbody>
             </table>
           </div>
+          </>
+          )}
         </div>
       )}
 
@@ -1483,9 +1568,9 @@ export function StudentsPage({
       />
 
       {studentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white rounded-xl border border-wan-line shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="bg-[#0A0E16] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#0A0E16] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
               <div>
                 <h4 className="font-display font-bold text-sm">
                   {editingStudent
@@ -1493,7 +1578,7 @@ export function StudentsPage({
                     : `Tambah Peserta Didik Lengkap · ${activeClass?.name ?? ""}`}
                 </h4>
                 <p className="text-[11px] text-slate-300">
-                  Lengkapi biodata peserta didik sesuai data e-Rapor Dapodik
+                  Lengkapi biodata peserta didik sesuai data e-Rapor SD Dapodik
                 </p>
               </div>
               <button
@@ -1501,6 +1586,7 @@ export function StudentsPage({
                 onClick={() => {
                   setStudentModalOpen(false);
                   setEditingStudent(null);
+                  setModalErr(null);
                 }}
                 className="text-slate-300 hover:text-white p-1"
               >
@@ -1509,6 +1595,9 @@ export function StudentsPage({
             </div>
 
             <form onSubmit={handleSaveStudentModal} className="p-5 overflow-y-auto space-y-4 text-xs">
+              {modalErr && (
+                <AlertBanner tone="error" message={modalErr} onClose={() => setModalErr(null)} />
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-wan-slate mb-1">No Absen / Urut</label>
@@ -1616,12 +1705,13 @@ export function StudentsPage({
                     onChange={(e) => setModalReligion(e.target.value)}
                     className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white"
                   >
+                    <option value="">-- Pilih Agama --</option>
                     <option value="Islam">Islam</option>
                     <option value="Kristen">Kristen</option>
                     <option value="Katolik">Katolik</option>
                     <option value="Hindu">Hindu</option>
                     <option value="Buddha">Buddha</option>
-                    <option value="Konghucu">Konghucu</option>
+                    <option value="Khonghucu">Khonghucu</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">
@@ -1721,10 +1811,50 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "PAI",
     dapodik_code: "100011070",
-    name: "Pendidikan Agama dan Budi Pekerti",
-    short_name: "Agama",
+    name: "Pendidikan Agama Islam dan Budi Pekerti",
+    short_name: "PAI",
     subject_group: "AGAMA",
-    keywords: ["agama", "pai"],
+    keywords: ["agama islam", "pai", "pabp"],
+  },
+  {
+    code: "PAK",
+    dapodik_code: "100021070",
+    name: "Pendidikan Agama Kristen dan Budi Pekerti",
+    short_name: "Agama Kristen",
+    subject_group: "AGAMA",
+    keywords: ["agama kristen", "pak"],
+  },
+  {
+    code: "PAKAT",
+    dapodik_code: "100031070",
+    name: "Pendidikan Agama Katolik dan Budi Pekerti",
+    short_name: "Agama Katolik",
+    subject_group: "AGAMA",
+    keywords: ["agama katolik", "pakat"],
+  },
+  {
+    code: "PAH",
+    dapodik_code: "100041070",
+    name: "Pendidikan Agama Hindu dan Budi Pekerti",
+    short_name: "Agama Hindu",
+    subject_group: "AGAMA",
+    keywords: ["agama hindu", "pah"],
+  },
+  {
+    code: "PAB",
+    dapodik_code: "100051070",
+    name: "Pendidikan Agama Buddha dan Budi Pekerti",
+    short_name: "Agama Buddha",
+    subject_group: "AGAMA",
+    keywords: ["agama buddha", "pab"],
+  },
+  {
+    code: "PAKH",
+    dapodik_code: "100061070",
+    name: "Pendidikan Agama Khonghucu dan Budi Pekerti",
+    short_name: "Agama Khonghucu",
+    subject_group: "AGAMA",
+    keywords: ["agama khonghucu", "agama konghucu", "pakh"],
   },
   {
     code: "PPKN",
@@ -1767,28 +1897,60 @@ const SD_SUBJECT_TEMPLATES: Array<{
     keywords: ["jasmani", "pjok", "penjas"],
   },
   {
+    code: "SBD_MUSIK",
+    dapodik_code: "843020100",
+    name: "Seni Musik",
+    short_name: "Seni Musik",
+    subject_group: "UMUM",
+    keywords: ["seni musik", "sbd_musik"],
+  },
+  {
+    code: "SBD_RUPA",
+    dapodik_code: "843020200",
+    name: "Seni Rupa",
+    short_name: "Seni Rupa",
+    subject_group: "UMUM",
+    keywords: ["seni rupa", "sbd_rupa"],
+  },
+  {
+    code: "SBD_TARI",
+    dapodik_code: "843020300",
+    name: "Seni Tari",
+    short_name: "Seni Tari",
+    subject_group: "UMUM",
+    keywords: ["seni tari", "sbd_tari"],
+  },
+  {
+    code: "SBD_TEATER",
+    dapodik_code: "843020400",
+    name: "Seni Teater",
+    short_name: "Seni Teater",
+    subject_group: "UMUM",
+    keywords: ["seni teater", "sbd_teater"],
+  },
+  {
     code: "SBD",
     dapodik_code: "843020100",
-    name: "Seni dan Budaya",
+    name: "Seni dan Budaya (Umum)",
     short_name: "Seni",
     subject_group: "UMUM",
-    keywords: ["seni", "sbd", "sbdp"],
+    keywords: ["seni dan budaya", "seni budaya", "sbd", "sbdp"],
   },
   {
     code: "BING",
-    dapodik_code: "",
+    dapodik_code: "300210000",
     name: "Bahasa Inggris",
     short_name: "B. Ing",
     subject_group: "UMUM",
-    keywords: ["inggris", "bing"],
+    keywords: ["bahasa inggris", "bing"],
   },
   {
-    code: "PBP",
-    dapodik_code: "200040000",
-    name: "Pembelajaran Berbasis Projek",
-    short_name: "Projek",
+    code: "KKA",
+    dapodik_code: "",
+    name: "Koding dan Kecerdasan Artifisial",
+    short_name: "KKA",
     subject_group: "PILIHAN",
-    keywords: ["projek", "pbp", "p5"],
+    keywords: ["koding", "kecerdasan artifisial", "kka"],
   },
   {
     code: "MULOK",
@@ -1796,30 +1958,48 @@ const SD_SUBJECT_TEMPLATES: Array<{
     name: "Muatan Lokal / Bahasa Daerah",
     short_name: "Mulok",
     subject_group: "MUATAN_LOKAL",
-    keywords: ["muatan lokal", "mulok", "bahasa daerah", "sunda", "jawa"],
+    keywords: ["muatan lokal", "mulok", "bahasa daerah"],
+  },
+  {
+    code: "PBP",
+    dapodik_code: "200040000",
+    name: "Pembelajaran Berbasis Projek (Opsional / Legacy)",
+    short_name: "Projek",
+    subject_group: "PILIHAN",
+    keywords: ["berbasis projek", "pbp"],
   },
 ];
 
-export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
+export function SubjectsPage({
+  activeYear,
+  onRefresh,
+}: {
+  activeYear?: AcademicYear | null;
+  onRefresh: () => void;
+}) {
   const formRef = useRef<HTMLFormElement | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
   const [code, setCode] = useState("");
   const [dapodikCode, setDapodikCode] = useState("");
   const [name, setName] = useState("");
+  const [shortName, setShortName] = useState("");
   const [group, setGroup] = useState("UMUM");
+  const [isActiveField, setIsActiveField] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Subject | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [savingSubject, setSavingSubject] = useState(false);
   const [addingTplCode, setAddingTplCode] = useState<string | null>(null);
+  const isLocked = Boolean(activeYear?.is_final_locked);
 
   async function load() {
-    setSubjects(await api.listSubjects());
+    setSubjects(await api.listSubjects(true));
   }
 
   useEffect(() => {
-    load();
+    load().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, []);
 
   function startEditSubject(s: Subject) {
@@ -1827,7 +2007,9 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     setCode(s.code);
     setDapodikCode(s.dapodik_code ?? "");
     setName(s.name);
+    setShortName(s.short_name ?? "");
     setGroup(s.subject_group || "UMUM");
+    setIsActiveField(s.is_active);
     setMsg(null);
     setErr(null);
     setTimeout(() => {
@@ -1840,23 +2022,26 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     setCode("");
     setDapodikCode("");
     setName("");
+    setShortName("");
     setGroup("UMUM");
+    setIsActiveField(true);
   }
 
   async function handleSaveSubject(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
     setErr(null);
+    setSavingSubject(true);
     try {
       await api.upsertSubject({
         id: editingSubject?.id,
         code,
         dapodik_code: dapodikCode.trim() || (editingSubject ? null : undefined),
         name,
-        short_name: editingSubject?.short_name ?? code.toUpperCase(),
+        short_name: shortName.trim() || code.toUpperCase(),
         subject_group: group,
         sort_order: editingSubject?.sort_order ?? subjects.length + 1,
-        is_active: editingSubject?.is_active ?? true,
+        is_active: isActiveField,
       });
       setMsg(
         editingSubject
@@ -1868,6 +2053,35 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingSubject(false);
+    }
+  }
+
+  async function handleToggleActive(s: Subject) {
+    setMsg(null);
+    setErr(null);
+    setSavingSubject(true);
+    try {
+      await api.upsertSubject({
+        id: s.id,
+        code: s.code,
+        dapodik_code: s.dapodik_code ?? null,
+        name: s.name,
+        short_name: s.short_name ?? s.code,
+        subject_group: s.subject_group,
+        sort_order: s.sort_order,
+        is_active: !s.is_active,
+      });
+      setMsg(
+        `Mata pelajaran "${s.name}" kini ${!s.is_active ? "diaktifkan kembali" : "dinonaktifkan (disembunyikan dari input nilai & rapor)"}.`
+      );
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingSubject(false);
     }
   }
 
@@ -1879,7 +2093,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
       await api.upsertSubject({
         code: tpl.code,
         dapodik_code: tpl.dapodik_code || undefined,
-        name: tpl.name,
+        name: tpl.name.replace(/\s*\(Opsional \/ Legacy\)$/i, "").replace(/\s*\(Umum\)$/i, ""),
         short_name: tpl.short_name,
         subject_group: tpl.subject_group,
         sort_order: subjects.length + 1,
@@ -1913,23 +2127,48 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
     }
   }
 
-  // Otomatis sembunyikan template yang sudah ada di daftar mapel aktif
+  // Otomatis sembunyikan template yang sudah ada di daftar mapel (gunakan word boundary untuk kata pendek)
   const availableTemplates = useMemo(() => {
+    const matchesKw = (text: string, kw: string) => {
+      if (kw.includes(" ") || kw.length >= 6) return text.includes(kw);
+      const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+      return re.test(text);
+    };
     return SD_SUBJECT_TEMPLATES.filter((tpl) => {
       const exists = subjects.some((s) => {
         const sCode = s.code.trim().toUpperCase();
         const sName = s.name.trim().toLowerCase();
         if (sCode === tpl.code) return true;
-        if (tpl.dapodik_code && s.dapodik_code === tpl.dapodik_code) return true;
+        // SBD generik berbagi dapodik_code dengan SBD_MUSIK, jadi cocokan kode dapodik hanya untuk mapel non-SBD atau exact code
+        if (
+          tpl.dapodik_code &&
+          tpl.code !== "SBD" &&
+          tpl.code !== "SBD_MUSIK" &&
+          s.dapodik_code === tpl.dapodik_code
+        ) {
+          return true;
+        }
         if (sName === tpl.name.trim().toLowerCase()) return true;
-        return tpl.keywords.some((kw) => sName.includes(kw));
+        return tpl.keywords.some((kw) => matchesKw(sName, kw));
       });
       return !exists;
     });
   }, [subjects]);
 
+  const activeSubjectCount = subjects.filter((s) => s.is_active).length;
+
   return (
     <div className="space-y-3 w-full">
+      <ActionLoadingBar
+        active={savingSubject || Boolean(addingTplCode) || deleting}
+        label={
+          deleting
+            ? "Menghapus mata pelajaran..."
+            : addingTplCode
+            ? "Menambahkan mata pelajaran dari templat..."
+            : "Menyimpan data mata pelajaran..."
+        }
+      />
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
@@ -1938,11 +2177,11 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-            {subjects.length} Mata Pelajaran Terdaftar
+            {activeSubjectCount} Aktif · {subjects.length} Total Mata Pelajaran
           </span>
           {availableTemplates.length > 0 ? (
             <span className="text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md font-semibold">
-              {availableTemplates.length} template mata pelajaran SD belum ditambahkan (tersedia di samping)
+              {availableTemplates.length} template mata pelajaran SD tersedia di samping
             </span>
           ) : (
             <span className="text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-1 rounded-md font-semibold">
@@ -1961,7 +2200,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
             availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
           } bg-white rounded-lg border ${
             editingSubject ? "border-[#0F766E] ring-2 ring-[#2DD4BF]" : "border-slate-300"
-          } shadow-xs p-3.5 sm:p-4 space-y-3 text-sm`}
+          } shadow-sm p-3.5 sm:p-4 space-y-3 text-sm`}
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
             <h3 className="font-display font-bold text-sm text-wan-ink">
@@ -1988,7 +2227,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Singkat</label>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Unik *</label>
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -1998,17 +2237,17 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Dapodik (Opsional)</label>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Nama Singkat (Leger)</label>
               <input
-                value={dapodikCode}
-                onChange={(e) => setDapodikCode(e.target.value)}
-                placeholder="Misalnya: 200040000"
-                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none ${!dapodikCode.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+                value={shortName}
+                onChange={(e) => setShortName(e.target.value)}
+                placeholder="Misalnya: B. Sunda"
+                className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
               />
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-wan-ink mb-1">
-                Nama Mata Pelajaran
+                Nama Mata Pelajaran *
               </label>
               <input
                 value={name}
@@ -2016,6 +2255,15 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
                 className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
                 required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Dapodik (Opsional)</label>
+              <input
+                value={dapodikCode}
+                onChange={(e) => setDapodikCode(e.target.value)}
+                placeholder="Misalnya: 300210000"
+                className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
               />
             </div>
             <div>
@@ -2031,18 +2279,30 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 <option value="PILIHAN">PILIHAN</option>
               </select>
             </div>
+            <div className="flex items-center">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-wan-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isActiveField}
+                  onChange={(e) => setIsActiveField(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Aktif diajarkan di kelas ini</span>
+              </label>
+            </div>
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors"
+                disabled={savingSubject}
+                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 {editingSubject ? (
                   <>
-                    <Save className="w-4 h-4" /> Simpan Perubahan
+                    <Save className="w-4 h-4" /> {savingSubject ? "Menyimpan..." : "Simpan Perubahan"}
                   </>
                 ) : (
                   <>
-                    <Plus className="w-4 h-4" /> Tambah Mata Pelajaran
+                    <Plus className="w-4 h-4" /> {savingSubject ? "Menyimpan..." : "Tambah Mata Pelajaran"}
                   </>
                 )}
               </button>
@@ -2051,28 +2311,28 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         </form>
 
         {availableTemplates.length > 0 && (
-          <div className="lg:col-span-6 bg-wan-mist rounded-lg border border-wan-line shadow-xs p-3.5 sm:p-4 space-y-2.5">
+          <div className="lg:col-span-6 bg-wan-mist rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
               <div>
                 <h3 className="font-display font-bold text-sm text-[#0A0E16]">
                   Template Cepat Mata Pelajaran SD (Klik +)
                 </h3>
                 <p className="text-[11px] text-wan-slate">
-                  Mata pelajaran yang sudah ada di tabel otomatis disembunyikan dari daftar ini.
+                  Mencakup 6 Agama, 4 Cabang Seni, Bahasa Inggris, KKA, dan Muatan Lokal sesuai Dapodik.
                 </p>
               </div>
               <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-mono font-bold text-[#0A0E16]">
                 {availableTemplates.length} tersisa
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[250px] overflow-y-auto main-scroll pr-0.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[280px] overflow-y-auto main-scroll pr-0.5">
               {availableTemplates.map((tpl) => (
                 <button
                   key={tpl.code}
                   type="button"
                   disabled={addingTplCode === tpl.code}
                   onClick={() => handleAddTemplate(tpl)}
-                  className="text-left rounded-lg border border-wan-line bg-white hover:bg-[#CCFBF1] hover:border-[#0F766E] px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-2xs"
+                  className="text-left rounded-lg border border-wan-line bg-white hover:bg-[#CCFBF1] hover:border-[#0F766E] px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-sm"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -2110,7 +2370,13 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
             {subjects.map((s, idx) => (
               <div
                 key={s.id}
-                className={`p-3.5 space-y-2 ${editingSubject?.id === s.id ? "bg-[#CCFBF1]" : ""}`}
+                className={`p-3.5 space-y-2 ${
+                  editingSubject?.id === s.id
+                    ? "bg-[#CCFBF1]"
+                    : !s.is_active
+                    ? "bg-slate-50 opacity-75"
+                    : ""
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -2121,33 +2387,45 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                       <span className="font-mono font-bold text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 rounded">
                         {s.code}
                       </span>
-                      <span
-                        className={`font-mono px-2 py-0.5 rounded border ${
-                          !s.dapodik_code?.trim()
-                            ? "bg-rose-100 border-rose-300 text-rose-800 font-semibold"
-                            : "bg-wan-mist border-wan-line text-slate-700"
-                        }`}
-                      >
-                        Dapodik: {s.dapodik_code || "Belum diisi"}
+                      <span className="font-mono px-2 py-0.5 rounded border bg-wan-mist border-wan-line text-slate-700">
+                        Dapodik: {s.dapodik_code || "-"}
                       </span>
                       <span className="rounded bg-slate-100 border border-wan-line px-2 py-0.5 text-wan-slate font-medium">
                         {s.subject_group}
                       </span>
+                      <span
+                        className={`rounded px-2 py-0.5 font-semibold ${
+                          s.is_active
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {s.is_active ? "Aktif" : "Non-aktif"}
+                      </span>
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={savingSubject}
+                    onClick={() => handleToggleActive(s)}
+                    className="h-9 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                  >
+                    {s.is_active ? "Nonaktifkan" : "Aktifkan"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => startEditSubject(s)}
-                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                    className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
                   >
                     <Edit3 className="w-3.5 h-3.5" /> Edit
                   </button>
                   <button
                     type="button"
+                    disabled={isLocked}
                     onClick={() => setConfirmDelete(s)}
-                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
+                    className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" /> Hapus
                   </button>
@@ -2157,15 +2435,16 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
           </div>
 
           <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-xs min-w-[580px]">
+          <table className="w-full text-xs min-w-[640px]">
             <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
               <tr>
-                <th className="px-4 py-3 text-left w-14">No</th>
+                <th className="px-4 py-3 text-left w-12">No</th>
                 <th className="px-4 py-3 text-left w-24">Kode</th>
-                <th className="px-4 py-3 text-left w-32">Kode Dapodik</th>
+                <th className="px-4 py-3 text-left w-28">Kode Dapodik</th>
                 <th className="px-4 py-3 text-left">Nama Mata Pelajaran</th>
-                <th className="px-4 py-3 text-left w-32">Kelompok</th>
-                <th className="px-4 py-3 text-right w-36">Aksi</th>
+                <th className="px-4 py-3 text-left w-28">Kelompok</th>
+                <th className="px-4 py-3 text-center w-24">Status</th>
+                <th className="px-4 py-3 text-right w-48">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
@@ -2175,16 +2454,40 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   className={`${
                     editingSubject?.id === s.id
                       ? "bg-[#CCFBF1]"
+                      : !s.is_active
+                      ? "bg-slate-50/70 text-slate-500"
                       : "even:bg-slate-50 hover:bg-wan-mist"
                   }`}
                 >
                   <td className="px-4 py-3 font-mono font-semibold text-slate-700">{idx + 1}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
-                  <td className={`px-4 py-3 font-mono ${!s.dapodik_code?.trim() ? "bg-rose-100 text-rose-700 font-semibold" : "text-slate-600"}`}>
-                    {s.dapodik_code || "Belum diisi"}
+                  <td className="px-4 py-3 font-mono text-slate-600">
+                    {s.dapodik_code || <span className="text-slate-400">-</span>}
                   </td>
-                  <td className="px-4 py-3 font-semibold text-wan-ink">{s.name}</td>
+                  <td className="px-4 py-3 font-semibold text-wan-ink">
+                    {s.name}
+                    {s.short_name && s.short_name !== s.code && (
+                      <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                        ({s.short_name})
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-wan-slate">{s.subject_group}</td>
+                  <td className="px-4 py-3 text-center">
+                    <button
+                      type="button"
+                      disabled={savingSubject}
+                      onClick={() => handleToggleActive(s)}
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                        s.is_active
+                          ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                          : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                      }`}
+                      title="Klik untuk mengubah status aktif mata pelajaran"
+                    >
+                      {s.is_active ? "Aktif" : "Non-aktif"}
+                    </button>
+                  </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                     <button
                       type="button"
@@ -2196,9 +2499,10 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                     </button>
                     <button
                       type="button"
+                      disabled={isLocked}
                       onClick={() => setConfirmDelete(s)}
-                      className="inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 font-medium"
-                      title="Hapus mata pelajaran"
+                      className="inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isLocked ? "Semester aktif sedang terkunci" : "Hapus mata pelajaran"}
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Hapus
                     </button>
@@ -2281,6 +2585,7 @@ export function CpTpPage({
   const [confirmPhaseMismatchCp, setConfirmPhaseMismatchCp] = useState<CapaianPembelajaran | null>(null);
   const [deletingTp, setDeletingTp] = useState(false);
   const [deletingCp, setDeletingCp] = useState(false);
+  const [busyTpAction, setBusyTpAction] = useState(false);
 
   async function load() {
     const [cList, tList, sList, gList] = await Promise.all([
@@ -2370,9 +2675,18 @@ export function CpTpPage({
     });
   }, [cps, catPhaseFilter, catSearch]);
 
+  useEffect(() => {
+    if (filteredCatalogCps.length === 0) {
+      setSelectedCatCp(null);
+    } else if (!selectedCatCp || !filteredCatalogCps.some((c) => c.id === selectedCatCp.id)) {
+      setSelectedCatCp(filteredCatalogCps[0]);
+    }
+  }, [filteredCatalogCps]);
+
   async function handleDownloadEraporTp() {
     if (!activeSubject || !activeGrade) return;
     setErr(null);
+    setBusyTpAction(true);
     try {
       const res = await api.downloadEraporTpExcel({
         subject: activeSubject,
@@ -2386,6 +2700,8 @@ export function CpTpPage({
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyTpAction(false);
     }
   }
 
@@ -2393,6 +2709,7 @@ export function CpTpPage({
     if (!activeSubject || !activeGrade) return;
     setErr(null);
     setMsg(null);
+    setBusyTpAction(true);
     try {
       const res = await api.importEraporTpExcel(academicYearId, activeSubject.id, activeGrade);
       if (res) {
@@ -2406,21 +2723,32 @@ export function CpTpPage({
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyTpAction(false);
     }
   }
 
   function applyCatalogCp(cp: CapaianPembelajaran) {
     const codeUpper = cp.subject_code.toUpperCase();
-    const matchedSub = subjects.find(
-      (s) =>
-        s.code.toUpperCase() === codeUpper ||
-        (s.code.toUpperCase() === "SBD" && codeUpper.startsWith("SBD")) ||
+    const religionCodes = new Set(["PAI", "PAK", "PAKAT", "PAH", "PAB", "PAKH"]);
+    const matchedSub = subjects.find((s) => {
+      const sCode = s.code.toUpperCase();
+      if (sCode === codeUpper) return true;
+      if ((sCode === "SBD" || sCode === "SBDP") && codeUpper.startsWith("SBD")) return true;
+      if (religionCodes.has(sCode) && religionCodes.has(codeUpper)) return sCode === codeUpper;
+      return (
         s.name.toLowerCase().includes(cp.subject_name.toLowerCase()) ||
         cp.subject_name.toLowerCase().includes(s.name.toLowerCase())
-    );
-    if (matchedSub) {
-      setActiveSubjectId(matchedSub.id);
+      );
+    });
+    if (!matchedSub) {
+      setErr(
+        `Mata pelajaran "${cp.subject_name}" (${cp.subject_code}) belum ada di daftar Mata Pelajaran kelas Anda. Tambahkan dulu di menu Mata Pelajaran agar TP tersimpan pada mapel yang benar.`
+      );
+      return;
     }
+    setErr(null);
+    setActiveSubjectId(matchedSub.id);
     setPreselectedCpId(cp.id);
     setActiveTab("COMPOSE");
   }
@@ -2438,6 +2766,7 @@ export function CpTpPage({
     if (!activeSubject || !activeGrade) return;
     setErr(null);
     setMsg(null);
+    setBusyTpAction(true);
     try {
       await api.upsertTujuanPembelajaran({
         academic_year_id: academicYearId,
@@ -2456,6 +2785,8 @@ export function CpTpPage({
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyTpAction(false);
     }
   }
 
@@ -2467,7 +2798,10 @@ export function CpTpPage({
   }
 
   async function saveEditTp(tp: TujuanPembelajaran) {
-    if (!editCode.trim() || !editDesc.trim()) return;
+    if (!editCode.trim() || !editDesc.trim()) {
+      setErr("Kode TP dan Rumusan TP tidak boleh kosong.");
+      return;
+    }
     setSavingEdit(true);
     setErr(null);
     try {
@@ -2583,6 +2917,11 @@ export function CpTpPage({
                   {sub.name} +
                 </button>
               ))}
+              {subjectsMissingTp.length > 6 && (
+                <span className="rounded-md border border-amber-300 bg-white text-amber-900 px-2 py-0.5 font-bold text-[11px]">
+                  +{subjectsMissingTp.length - 6} lainnya
+                </span>
+              )}
             </div>
           ) : (
             <span className="inline-flex items-center gap-1 font-bold text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 py-1 rounded-md">
@@ -2593,7 +2932,7 @@ export function CpTpPage({
       </div>
 
       {/* Bar Kontrol Tunggal: Dropdown Mata Pelajaran + 3 Tombol Tab Sejajar 1 Baris */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
             <div className="flex items-center gap-2">
@@ -2678,6 +3017,17 @@ export function CpTpPage({
           </span>
         </div>
       )}
+
+      <ActionLoadingBar
+        active={savingEdit || deletingTp || deletingCp || busyTpAction}
+        label={
+          busyTpAction
+            ? "Memproses file / penyimpanan Tujuan Pembelajaran..."
+            : deletingTp || deletingCp
+            ? "Menghapus data TP / CP..."
+            : "Menyimpan perubahan Tujuan Pembelajaran..."
+        }
+      />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -2789,9 +3139,10 @@ export function CpTpPage({
                   </span>
                   <button
                     type="submit"
-                    className="h-9 rounded bg-wan-teal hover:bg-wan-tealHover text-white px-4 font-bold"
+                    disabled={busyTpAction || isLocked}
+                    className="h-9 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                   >
-                    Simpan
+                    {busyTpAction ? "Menyimpan..." : "Simpan"}
                   </button>
                 </div>
               </form>
@@ -3018,7 +3369,7 @@ export function CpTpPage({
                                     type="button"
                                     disabled={savingEdit}
                                     onClick={() => saveEditTp(tp)}
-                                    className="p-1.5 rounded bg-wan-teal text-white"
+                                    className="p-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16]"
                                     title="Simpan"
                                   >
                                     <Check className="w-3.5 h-3.5" />
@@ -3128,6 +3479,7 @@ export function CpTpPage({
           subject={activeSubject}
           activeGrade={activeGrade}
           cps={cps}
+          existingTps={tps}
           preselectedCpId={preselectedCpId}
           activeSemester={activeYear?.semester}
           locked={isLocked}
@@ -3293,9 +3645,10 @@ export function CpTpPage({
                     {selectedCatCp.is_custom && (
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() => setConfirmDeleteCp(selectedCatCp)}
-                        className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 px-3 text-xs font-bold transition-colors"
-                        title="Hapus CP Mandiri ini"
+                        className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 px-3 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={isLocked ? "Semester terkunci" : "Hapus CP Mandiri ini"}
                       >
                         <Trash2 className="w-4 h-4" />
                         <span>Hapus</span>

@@ -1,9 +1,10 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Download, Info, Layers, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { ActionLoadingBar } from "../components/LoadingScreen";
 import type {
   AcademicYear,
   AttendanceAndNoteRow,
@@ -46,12 +47,23 @@ export function InputNilaiPage({
   const [isDirty, setIsDirty] = useState(false);
   const [pendingSubjectId, setPendingSubjectId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadingGrades, setLoadingGrades] = useState(false);
+  const [importingExcel, setImportingExcel] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [importRes, setImportRes] = useState<ExcelImportResult | null>(null);
 
   const classId = activeClass?.id ?? "";
   const isLocked = Boolean(activeYear?.is_final_locked);
+  const loadSeqRef = useRef(0);
+
+  function parseScoreInput(raw: string): number | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -79,28 +91,47 @@ export function InputNilaiPage({
   }, [tps, activeYear?.semester]);
 
   useEffect(() => {
-    api.listSubjects().then((sList) => {
-      setSubjects(sList);
-      if (sList[0] && !subjectId) setSubjectId(sList[0].id);
-    });
+    api
+      .listSubjects()
+      .then((sList) => {
+        setSubjects(sList);
+        setSubjectId((prev) =>
+          sList.some((s) => s.id === prev) ? prev : sList[0]?.id ?? ""
+        );
+      })
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, [academicYearId]);
 
   async function loadGrades() {
+    const seq = ++loadSeqRef.current;
     if (!classId || !subjectId) {
       setRows([]);
       setTps([]);
       setIsDirty(false);
+      setLoadingGrades(false);
       return;
     }
-    const [gradeRows, tpList, prog] = await Promise.all([
-      api.listSubjectGrades(academicYearId, classId, subjectId, "AKHIR_SEMESTER"),
-      api.listTujuanPembelajaran(academicYearId, subjectId, activeClass?.grade_level_id),
-      api.listSubjectGradeProgress(academicYearId, classId, "AKHIR_SEMESTER"),
-    ]);
-    setRows(gradeRows);
-    setTps(tpList);
-    setSubjectProgress(prog);
-    setIsDirty(false);
+    setLoadingGrades(true);
+    try {
+      const [gradeRows, tpList, prog] = await Promise.all([
+        api.listSubjectGrades(academicYearId, classId, subjectId, "AKHIR_SEMESTER"),
+        api.listTujuanPembelajaran(academicYearId, subjectId, activeClass?.grade_level_id),
+        api.listSubjectGradeProgress(academicYearId, classId, "AKHIR_SEMESTER"),
+      ]);
+      if (seq !== loadSeqRef.current) return;
+      setRows(gradeRows);
+      setTps(tpList);
+      setSubjectProgress(prog);
+      setIsDirty(false);
+    } catch (e) {
+      if (seq === loadSeqRef.current) {
+        setErr(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setLoadingGrades(false);
+      }
+    }
   }
 
   useEffect(() => {
@@ -124,8 +155,17 @@ export function InputNilaiPage({
         ? true
         : is100
         ? optIds.length > 0 && impIds.length === 0
-        : impIds.length > 0 && (displayedTps.length < 2 || optIds.length > 0);
-    return { scoreNum, is100, optIds, impIds, isValidErapor };
+        : displayedTps.length === 1
+        ? optIds.length > 0
+        : optIds.length > 0 && impIds.length > 0;
+    const tpStatusHint = isValidErapor
+      ? "Valid"
+      : is100
+      ? "Pilih ≥1 T"
+      : displayedTps.length === 1
+      ? "Pilih 1 T"
+      : "Pilih ≥1 T & R";
+    return { scoreNum, is100, optIds, impIds, isValidErapor, tpStatusHint };
   }
 
   function toggleRowTpFlag(idx: number, row: SubjectGradeRow, tpId: string, mode: "T" | "R") {
@@ -167,8 +207,23 @@ export function InputNilaiPage({
     setSubjectId(nextId);
   }
 
-  async function handleSave() {
-    if (!subjectId) return;
+  async function handleSave(): Promise<boolean> {
+    if (!subjectId || isLocked) return false;
+    const invalidRow = rows.find(
+      (r) =>
+        r.final_score !== null &&
+        r.final_score !== undefined &&
+        (!Number.isFinite(r.final_score) ||
+          !Number.isInteger(r.final_score) ||
+          r.final_score < 0 ||
+          r.final_score > 100)
+    );
+    if (invalidRow) {
+      setErr(
+        `Nilai "${invalidRow.student_name}" tidak valid (${invalidRow.final_score}). Nilai rapor harus bilangan bulat antara 0 sampai 100.`
+      );
+      return false;
+    }
     setSaving(true);
     setMsg(null);
     setErr(null);
@@ -186,15 +241,17 @@ export function InputNilaiPage({
           improvement_tp_ids: r.improvement_tp_ids,
           highest_description: r.highest_description,
           lowest_description: r.lowest_description,
-          final_description: r.final_description,
-          is_manual_override: r.is_manual_override,
+          final_description: r.final_score === null ? null : r.final_description,
+          is_manual_override: r.final_score === null ? false : r.is_manual_override,
         }))
       );
       setMsg(`${count} nilai siswa berhasil disimpan & deskripsi rapor otomatis diperbarui.`);
       await loadGrades();
       onRefresh();
+      return true;
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -203,6 +260,7 @@ export function InputNilaiPage({
   async function handleExportExcel() {
     if (!classId || !subjectId) return;
     setErr(null);
+    setImportingExcel(true);
     try {
       const path = await api.exportGradesExcel(
         academicYearId,
@@ -213,6 +271,8 @@ export function InputNilaiPage({
       if (path) setMsg(`Template Excel berhasil diunduh: ${path}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setImportingExcel(false);
     }
   }
 
@@ -220,6 +280,7 @@ export function InputNilaiPage({
     if (!subjectId) return;
     setErr(null);
     setMsg(null);
+    setImportingExcel(true);
     try {
       const res = await api.importGradesExcel(
         academicYearId,
@@ -235,6 +296,8 @@ export function InputNilaiPage({
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setImportingExcel(false);
     }
   }
 
@@ -264,18 +327,12 @@ export function InputNilaiPage({
 
   const gradedCount = rows.filter((r) => r.final_score !== null && r.final_score !== undefined).length;
   const ungradedCount = Math.max(0, rows.length - gradedCount);
-  const incompleteTrCount = rows.filter(
-    (r) =>
-      r.final_score !== null &&
-      r.final_score !== undefined &&
-      displayedTps.length > 0 &&
-      (r.optimal_tp_ids?.length ?? 0) === 0
-  ).length;
+  const incompleteTrCount = rows.filter((r) => getRowTpFlags(r).isValidErapor === false).length;
 
   return (
     <div className="space-y-3 w-full">
       {/* Toolbar */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={subjectId}
@@ -331,7 +388,7 @@ export function InputNilaiPage({
             type="button"
             disabled={isLocked || saving || rows.length === 0}
             onClick={handleSave}
-            className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
           </button>
@@ -365,7 +422,8 @@ export function InputNilaiPage({
           )}
           {incompleteTrCount > 0 && (
             <span className="font-semibold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-md">
-              {incompleteTrCount} siswa perlu dicentang TP Optimal (T)
+              {incompleteTrCount} siswa perlu melengkapi centang TP{" "}
+              {displayedTps.length === 1 ? "Optimal (T)" : "(T & R)"}
             </span>
           )}
         </div>
@@ -385,6 +443,17 @@ export function InputNilaiPage({
           onNavigate={onNavigate}
         />
       )}
+
+      <ActionLoadingBar
+        active={saving || loadingGrades || importingExcel}
+        label={
+          saving
+            ? "Menyimpan nilai intrakurikuler dan deskripsi capaian..."
+            : importingExcel
+            ? "Memproses file Excel nilai..."
+            : "Memuat daftar nilai siswa..."
+        }
+      />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -410,11 +479,11 @@ export function InputNilaiPage({
           {/* Tampilan Kartu Mobile (HP) Input Nilai */}
           <div className="md:hidden space-y-3">
             {rows.map((r, idx) => {
-              const { scoreNum, is100, optIds, impIds, isValidErapor } = getRowTpFlags(r);
+              const { scoreNum, is100, optIds, impIds, isValidErapor, tpStatusHint } = getRowTpFlags(r);
               return (
                 <div
                   key={r.student_enrollment_id}
-                  className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 space-y-3 text-xs"
+                  className="bg-white rounded-lg border border-slate-300 shadow-sm p-3.5 space-y-3 text-xs"
                 >
                   <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-wan-line">
                     <div className="min-w-0">
@@ -433,7 +502,7 @@ export function InputNilaiPage({
                             : "bg-amber-100 border-amber-300 text-amber-950"
                         }`}
                       >
-                        {isValidErapor ? "Valid" : is100 ? "Pilih ≥1 T" : "Pilih ≥1 T & R"}
+                        {tpStatusHint}
                       </span>
                     )}
                   </div>
@@ -444,17 +513,21 @@ export function InputNilaiPage({
                       type="number"
                       min={0}
                       max={100}
+                      step={1}
                       disabled={isLocked}
                       value={r.final_score ?? ""}
                       onChange={(e) => {
-                        const val = e.target.value === "" ? null : Number(e.target.value);
+                        const val = parseScoreInput(e.target.value);
                         updateRow(idx, {
                           final_score: val,
                           improvement_tp_ids: val === 100 ? [] : impIds,
                           lowest_tp_id: val === 100 ? null : r.lowest_tp_id,
+                          ...(val === null
+                            ? { final_description: null, is_manual_override: false }
+                            : {}),
                         });
                       }}
-                      className={`w-24 h-10 rounded-lg border px-3 text-center font-mono font-bold text-sm focus:border-wan-tealDeep focus:outline-none ${
+                      className={`w-24 h-10 rounded-lg border px-3 text-center font-mono font-bold text-sm focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${
                         scoreNum === null
                           ? "border-rose-400 bg-rose-100 text-rose-900"
                           : "border-slate-300 bg-white"
@@ -539,10 +612,15 @@ export function InputNilaiPage({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="font-bold text-wan-ink">Deskripsi Rapor</label>
-                      {r.is_manual_override && (
+                      {r.is_manual_override && !isLocked && (
                         <button
                           type="button"
-                          onClick={() => updateRow(idx, { is_manual_override: false })}
+                          onClick={() =>
+                            updateRow(idx, {
+                              final_description: r.auto_description ?? "",
+                              is_manual_override: false,
+                            })
+                          }
                           className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
                         >
                           Reset Otomatis
@@ -551,6 +629,7 @@ export function InputNilaiPage({
                     </div>
                     <textarea
                       rows={3}
+                      disabled={isLocked}
                       value={r.final_description ?? ""}
                       placeholder="Otomatis terisi saat disimpan, atau ubah manual..."
                       onChange={(e) =>
@@ -559,7 +638,7 @@ export function InputNilaiPage({
                           is_manual_override: true,
                         })
                       }
-                      className="w-full rounded-lg border border-wan-line px-2.5 py-2 text-xs focus:border-wan-tealDeep focus:outline-none"
+                      className="w-full rounded-lg border border-wan-line px-2.5 py-2 text-xs focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                     />
                   </div>
                 </div>
@@ -568,7 +647,7 @@ export function InputNilaiPage({
           </div>
 
           {/* Tampilan Tabel Desktop Input Nilai */}
-          <div className="hidden md:block bg-white rounded-lg border border-slate-300 shadow-xs overflow-x-auto">
+          <div className="hidden md:block bg-white rounded-lg border border-slate-300 shadow-sm overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-100 text-slate-900 border-b-2 border-slate-300">
               <tr>
@@ -582,7 +661,7 @@ export function InputNilaiPage({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {rows.map((r, idx) => {
-                const { scoreNum, is100, optIds, impIds, isValidErapor } = getRowTpFlags(r);
+                const { scoreNum, is100, optIds, impIds, isValidErapor, tpStatusHint } = getRowTpFlags(r);
 
                 return (
                   <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist">
@@ -598,17 +677,21 @@ export function InputNilaiPage({
                         type="number"
                         min={0}
                         max={100}
+                        step={1}
                         disabled={isLocked}
                         value={r.final_score ?? ""}
                         onChange={(e) => {
-                          const val = e.target.value === "" ? null : Number(e.target.value);
+                          const val = parseScoreInput(e.target.value);
                           updateRow(idx, {
                             final_score: val,
                             improvement_tp_ids: val === 100 ? [] : impIds,
                             lowest_tp_id: val === 100 ? null : r.lowest_tp_id,
+                            ...(val === null
+                              ? { final_description: null, is_manual_override: false }
+                              : {}),
                           });
                         }}
-                        className={`w-20 h-9 rounded border px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none ${scoreNum === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
+                        className={`w-20 h-9 rounded border px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
                       />
                       {isValidErapor !== null && (
                         <div
@@ -616,11 +699,7 @@ export function InputNilaiPage({
                             isValidErapor ? "text-emerald-700" : "text-amber-700"
                           }`}
                         >
-                          {isValidErapor
-                            ? "Valid e-Rapor"
-                            : is100
-                            ? "Pilih >=1 T"
-                            : "Pilih >=1 T & R"}
+                          {isValidErapor ? "Valid e-Rapor" : tpStatusHint}
                         </div>
                       )}
                     </td>
@@ -634,6 +713,7 @@ export function InputNilaiPage({
                             return (
                               <label
                                 key={`T-${tp.id}`}
+                                title={`${tp.tp_code} — ${tp.description}`}
                                 className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
                                   checked
                                     ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold"
@@ -649,7 +729,9 @@ export function InputNilaiPage({
                                 />
                                 <span className="leading-tight">
                                   <strong className="font-mono">{tp.tp_code}</strong>{" "}
-                                  {tp.description.slice(0, 52)}
+                                  {tp.description.length > 52
+                                    ? `${tp.description.slice(0, 52)}…`
+                                    : tp.description}
                                 </span>
                               </label>
                             );
@@ -671,6 +753,7 @@ export function InputNilaiPage({
                             return (
                               <label
                                 key={`R-${tp.id}`}
+                                title={`${tp.tp_code} — ${tp.description}`}
                                 className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
                                   checked
                                     ? "bg-amber-50 border-amber-500 text-amber-950 font-medium"
@@ -686,7 +769,9 @@ export function InputNilaiPage({
                                 />
                                 <span className="leading-tight">
                                   <strong className="font-mono">{tp.tp_code}</strong>{" "}
-                                  {tp.description.slice(0, 52)}
+                                  {tp.description.length > 52
+                                    ? `${tp.description.slice(0, 52)}…`
+                                    : tp.description}
                                 </span>
                               </label>
                             );
@@ -697,6 +782,7 @@ export function InputNilaiPage({
                     <td className="px-3 py-2.5 space-y-1.5">
                       <textarea
                         rows={3}
+                        disabled={isLocked}
                         value={r.final_description ?? ""}
                         placeholder="Otomatis terisi saat disimpan, atau ubah manual..."
                         onChange={(e) =>
@@ -705,12 +791,17 @@ export function InputNilaiPage({
                             is_manual_override: true,
                           })
                         }
-                        className="w-full rounded border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none"
+                        className="w-full rounded border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                       />
-                      {r.is_manual_override && (
+                      {r.is_manual_override && !isLocked && (
                         <button
                           type="button"
-                          onClick={() => updateRow(idx, { is_manual_override: false })}
+                          onClick={() =>
+                            updateRow(idx, {
+                              final_description: r.auto_description ?? "",
+                              is_manual_override: false,
+                            })
+                          }
                           className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
                         >
                           Reset ke Deskripsi Otomatis
@@ -759,9 +850,9 @@ export function InputNilaiPage({
         busy={saving}
         onConfirm={async () => {
           const nextId = pendingSubjectId;
-          await handleSave();
+          const ok = await handleSave();
           setPendingSubjectId(null);
-          if (nextId) setSubjectId(nextId);
+          if (ok && nextId) setSubjectId(nextId);
         }}
         onAlt={() => {
           const nextId = pendingSubjectId;
@@ -832,17 +923,22 @@ export function KokurikulerPage({
 
   const [activityForm, setActivityForm] = useState(KOKURIKULER_FORMS[0]);
   const [theme, setTheme] = useState(KOKURIKULER_THEMES[0]);
+  const [customTheme, setCustomTheme] = useState("");
   const [title, setTitle] = useState("");
   const [targetDims, setTargetDims] = useState<string[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [pendingProjId, setPendingProjId] = useState<string | null>(null);
 
   const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
   const [deletingProj, setDeletingProj] = useState(false);
 
   const classId = activeClass?.id ?? "";
+  const gradeLevelId = activeClass?.grade_level_id;
+  const loadMasterSeqRef = useRef(0);
+  const loadAssessSeqRef = useRef(0);
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -860,40 +956,73 @@ export function KokurikulerPage({
   }, [isDirty]);
 
   async function loadMaster() {
-    const [d, p] = await Promise.all([
-      api.listP5Dimensions(),
-      api.listP5Projects(academicYearId),
-    ]);
-    setDims(d);
-    setProjects(p);
-    if (d.length > 0 && targetDims.length === 0) {
-      setTargetDims([d[0].id, d[4]?.id].filter(Boolean));
-    }
-    if (p.length > 0 && (!selectedProj || !p.some((x) => x.id === selectedProj))) {
-      setSelectedProj(p[0].id);
+    const seq = ++loadMasterSeqRef.current;
+    try {
+      const [d, p] = await Promise.all([
+        api.listP5Dimensions(),
+        api.listP5Projects(academicYearId, gradeLevelId),
+      ]);
+      if (seq !== loadMasterSeqRef.current) return;
+      setDims(d);
+      setProjects(p);
+      setTargetDims((prev) =>
+        prev.length > 0 ? prev : [d[0]?.id, d[4]?.id].filter((id): id is string => Boolean(id))
+      );
+      setSelectedProj((prev) => {
+        if (p.length === 0) return "";
+        return p.some((x) => x.id === prev) ? prev : p[0].id;
+      });
+      if (p.length === 0) {
+        setRows([]);
+        setIsDirty(false);
+      }
+    } catch (e) {
+      if (seq === loadMasterSeqRef.current) {
+        setErr(e instanceof Error ? e.message : String(e));
+      }
     }
   }
 
   useEffect(() => {
     loadMaster();
-  }, [academicYearId]);
+  }, [academicYearId, gradeLevelId]);
 
   useEffect(() => {
+    const seq = ++loadAssessSeqRef.current;
     if (classId && selectedProj) {
-      api.listP5Assessments(classId, selectedProj).then((list) => {
-        setRows(list);
-        setIsDirty(false);
-      });
+      api
+        .listP5Assessments(classId, selectedProj)
+        .then((list) => {
+          if (seq !== loadAssessSeqRef.current) return;
+          setRows(list);
+          setIsDirty(false);
+        })
+        .catch((e) => {
+          if (seq === loadAssessSeqRef.current) {
+            setErr(e instanceof Error ? e.message : String(e));
+          }
+        });
     } else {
       setRows([]);
       setIsDirty(false);
     }
   }, [classId, selectedProj]);
 
+  function handleSelectProject(nextId: string) {
+    if (nextId === selectedProj) return;
+    if (isDirty && !isLocked) {
+      setPendingProjId(nextId);
+      return;
+    }
+    setSelectedProj(nextId);
+  }
+
   async function handleCreateProject(e: FormEvent) {
     e.preventDefault();
-    if (!title.trim() || targetDims.length === 0 || !activeClass) {
-      setErr("Isi nama kegiatan dan pilih minimal 1 Dimensi Profil Lulusan.");
+    if (isLocked) return;
+    const resolvedTheme = theme === "__CUSTOM__" ? customTheme.trim() : theme;
+    if (!title.trim() || !resolvedTheme || targetDims.length === 0 || !activeClass) {
+      setErr("Isi nama kegiatan, tema kegiatan, dan pilih minimal 1 Dimensi Profil Lulusan.");
       return;
     }
     setErr(null);
@@ -903,11 +1032,12 @@ export function KokurikulerPage({
         academic_year_id: academicYearId,
         grade_level_id: activeClass.grade_level_id,
         activity_form: activityForm,
-        theme_name: theme,
+        theme_name: resolvedTheme,
         project_title: title,
         target_dimension_ids: targetDims,
       });
       setTitle("");
+      if (theme === "__CUSTOM__") setCustomTheme("");
       setMsg(`Program kokurikuler "${created.project_title}" berhasil ditambahkan.`);
       await loadMaster();
       setSelectedProj(created.id);
@@ -917,12 +1047,13 @@ export function KokurikulerPage({
   }
 
   async function handleDeleteProject() {
-    if (!confirmDeleteProj) return;
+    if (!confirmDeleteProj || isLocked) return;
     setDeletingProj(true);
     try {
       await api.deleteP5Project(confirmDeleteProj.id);
       setMsg(`Kegiatan "${confirmDeleteProj.project_title}" berhasil dihapus.`);
       setConfirmDeleteProj(null);
+      setIsDirty(false);
       await loadMaster();
       onRefresh();
     } catch (e) {
@@ -933,8 +1064,8 @@ export function KokurikulerPage({
     }
   }
 
-  async function handleSaveScores() {
-    if (rows.length === 0) return;
+  async function handleSaveScores(): Promise<boolean> {
+    if (rows.length === 0 || isLocked) return false;
     setSaving(true);
     setErr(null);
     setMsg(null);
@@ -951,8 +1082,10 @@ export function KokurikulerPage({
       setIsDirty(false);
       setMsg("Asesmen kokurikuler siswa berhasil disimpan ke rapor.");
       onRefresh();
+      return true;
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -987,6 +1120,11 @@ export function KokurikulerPage({
         </div>
       </div>
 
+      <ActionLoadingBar
+        active={saving || deletingProj}
+        label={saving ? "Menyimpan asesmen kokurikuler..." : "Menghapus projek kokurikuler..."}
+      />
+
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
@@ -1016,9 +1154,10 @@ export function KokurikulerPage({
           <div>
             <label className="block font-semibold text-wan-ink mb-1">Bentuk Kegiatan</label>
             <select
+              disabled={isLocked}
               value={activityForm}
               onChange={(e) => setActivityForm(e.target.value)}
-              className="w-full h-10 rounded border border-wan-line px-3 bg-white"
+              className="w-full h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
             >
               {KOKURIKULER_FORMS.map((f) => (
                 <option key={f} value={f}>
@@ -1027,28 +1166,43 @@ export function KokurikulerPage({
               ))}
             </select>
           </div>
-          <div>
-            <label className="block font-semibold text-wan-ink mb-1">Tema Kegiatan</label>
-            <select
-              value={theme}
-              onChange={(e) => setTheme(e.target.value)}
-              className="w-full h-10 rounded border border-wan-line px-3 bg-white"
-            >
-              {KOKURIKULER_THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-2">
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Tema Kegiatan</label>
+              <select
+                disabled={isLocked}
+                value={theme}
+                onChange={(e) => setTheme(e.target.value)}
+                className="w-full h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
+              >
+                {KOKURIKULER_THEMES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+                <option value="__CUSTOM__">Lainnya (Ketik Tema Sendiri)</option>
+              </select>
+            </div>
+            {theme === "__CUSTOM__" && (
+              <input
+                disabled={isLocked}
+                value={customTheme}
+                onChange={(e) => setCustomTheme(e.target.value)}
+                placeholder="Ketik tema kegiatan sekolah Anda..."
+                className="w-full h-9 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
+                required
+              />
+            )}
           </div>
           <div>
             <label className="block font-semibold text-wan-ink mb-1">Nama Kegiatan Kokurikuler</label>
             <div className="flex gap-2">
               <input
+                disabled={isLocked}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Misalnya: Kebun Sekolah (Cabai & Ubi)"
-                className="flex-1 h-10 rounded border border-wan-line px-3"
+                className="flex-1 h-10 rounded border border-wan-line px-3 disabled:bg-slate-100 disabled:text-slate-500"
                 required
               />
               <button
@@ -1072,7 +1226,9 @@ export function KokurikulerPage({
               return (
                 <label
                   key={d.id}
-                  className={`flex items-start gap-2 rounded border p-2.5 cursor-pointer transition-colors ${
+                  className={`flex items-start gap-2 rounded border p-2.5 transition-colors ${
+                    isLocked ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                  } ${
                     checked
                       ? "bg-[#CCFBF1] border-[#0F766E] text-wan-ink"
                       : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
@@ -1080,6 +1236,7 @@ export function KokurikulerPage({
                 >
                   <input
                     type="checkbox"
+                    disabled={isLocked}
                     checked={checked}
                     onChange={(e) =>
                       setTargetDims((prev) =>
@@ -1114,7 +1271,7 @@ export function KokurikulerPage({
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <select
                 value={selectedProj}
-                onChange={(e) => setSelectedProj(e.target.value)}
+                onChange={(e) => handleSelectProject(e.target.value)}
                 className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[260px]"
               >
                 {projects.map((p) => (
@@ -1159,8 +1316,9 @@ export function KokurikulerPage({
                 Tema: <strong>{activeProject.theme_name}</strong>
               </span>
               <span className="text-slate-600">
-                Rubrik: <strong>MB</strong> (Mulai Berkembang) · <strong>BSH</strong> (Berkembang
-                Sesuai Harapan) · <strong>SB</strong> (Sangat Berkembang)
+                Rubrik: <strong>MB</strong> (Mulai Berkembang) · <strong>SB</strong> (Sedang
+                Berkembang) · <strong>BSH</strong> (Berkembang Sesuai Harapan) ·{" "}
+                <strong>SAB</strong> (Sangat Berkembang)
               </span>
             </div>
           )}
@@ -1191,6 +1349,7 @@ export function KokurikulerPage({
                     <div>
                       <label className="block font-semibold text-wan-slate mb-1">Capaian Rubrik</label>
                       <select
+                        disabled={isLocked}
                         value={r.achievement_level}
                         onChange={(e) => {
                           const val = e.target.value as P5AssessmentRow["achievement_level"];
@@ -1201,18 +1360,20 @@ export function KokurikulerPage({
                           );
                           setIsDirty(true);
                         }}
-                        className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium"
+                        className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                       >
                         <option value="MB">MB · Mulai Berkembang</option>
+                        <option value="SB">SB · Sedang Berkembang</option>
                         <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
-                        <option value="SB">SB · Sangat Berkembang</option>
+                        <option value="SAB">SAB · Sangat Berkembang</option>
                       </select>
                     </div>
                     <div>
                       <label className="block font-semibold text-wan-slate mb-1">
-                        Catatan / Deskripsi Perkembangan
+                        Catatan / Deskripsi Perkembangan (Opsional)
                       </label>
                       <input
+                        disabled={isLocked}
                         value={r.process_note ?? ""}
                         placeholder="Deskripsi perkembangan yang terlihat..."
                         onChange={(e) => {
@@ -1223,11 +1384,7 @@ export function KokurikulerPage({
                             )
                           );
                         }}
-                        className={`w-full h-10 rounded-lg border px-2.5 ${
-                          !(r.process_note ?? "").trim()
-                            ? "border-rose-400 bg-rose-100"
-                            : "border-slate-300 bg-white"
-                        }`}
+                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                       />
                     </div>
                   </div>
@@ -1241,8 +1398,8 @@ export function KokurikulerPage({
                   <tr>
                     <th className="px-3 py-3 text-left">Nama Siswa</th>
                     <th className="px-3 py-3 text-left">Dimensi Profil Lulusan</th>
-                    <th className="px-3 py-3 text-left w-56">Capaian Rubrik</th>
-                    <th className="px-3 py-3 text-left">Catatan / Deskripsi Perkembangan</th>
+                    <th className="px-3 py-3 text-left w-60">Capaian Rubrik</th>
+                    <th className="px-3 py-3 text-left">Catatan / Deskripsi Perkembangan (Opsional)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-wan-line">
@@ -1256,6 +1413,7 @@ export function KokurikulerPage({
                       </td>
                       <td className="px-3 py-2.5">
                         <select
+                          disabled={isLocked}
                           value={r.achievement_level}
                           onChange={(e) => {
                             const val = e.target.value as P5AssessmentRow["achievement_level"];
@@ -1266,15 +1424,17 @@ export function KokurikulerPage({
                             );
                             setIsDirty(true);
                           }}
-                          className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium"
+                          className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                         >
                           <option value="MB">MB · Mulai Berkembang</option>
+                          <option value="SB">SB · Sedang Berkembang</option>
                           <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
-                          <option value="SB">SB · Sangat Berkembang</option>
+                          <option value="SAB">SAB · Sangat Berkembang</option>
                         </select>
                       </td>
-                      <td className={`px-3 py-2.5 ${!(r.process_note ?? "").trim() ? "bg-rose-100" : ""}`}>
+                      <td className="px-3 py-2.5">
                         <input
+                          disabled={isLocked}
                           value={r.process_note ?? ""}
                           placeholder="Deskripsi perkembangan yang terlihat..."
                           onChange={(e) => {
@@ -1285,7 +1445,7 @@ export function KokurikulerPage({
                               )
                             );
                           }}
-                          className={`w-full h-9 rounded border px-2.5 ${!(r.process_note ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
+                          className="w-full h-9 rounded border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                         />
                       </td>
                     </tr>
@@ -1315,6 +1475,34 @@ export function KokurikulerPage({
           </button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingProjId)}
+        title="Perubahan Asesmen Belum Disimpan"
+        message="Anda telah mengubah asesmen kokurikuler pada kegiatan saat ini tetapi belum menyimpannya. Pilih tindakan sebelum berpindah kegiatan:"
+        details={[
+          "Simpan & Pindah: menyimpan seluruh asesmen saat ini lalu membuka kegiatan tujuan.",
+          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah.",
+        ]}
+        confirmLabel="Simpan & Pindah"
+        altLabel="Buang Perubahan"
+        altTone="danger"
+        tone="warning"
+        busy={saving}
+        onConfirm={async () => {
+          const nextId = pendingProjId;
+          const ok = await handleSaveScores();
+          setPendingProjId(null);
+          if (ok && nextId) setSelectedProj(nextId);
+        }}
+        onAlt={() => {
+          const nextId = pendingProjId;
+          setIsDirty(false);
+          setPendingProjId(null);
+          if (nextId) setSelectedProj(nextId);
+        }}
+        onCancel={() => setPendingProjId(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDeleteProj)}
@@ -1359,22 +1547,40 @@ export function EkstrakurikulerPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<StudentExtracurricularRow | null>(null);
+  const [confirmOverwrite, setConfirmOverwrite] = useState<StudentExtracurricularRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const classId = activeClass?.id ?? "";
+  const loadSeqRef = useRef(0);
 
   async function loadAll() {
-    if (!classId) return;
-    const [eks, stList, rList] = await Promise.all([
-      api.listExtracurriculars(),
-      api.listStudents(academicYearId, classId),
-      api.listStudentExtracurriculars(classId),
-    ]);
-    setEkskuls(eks);
-    setStudents(stList);
-    setRows(rList);
-    if (eks[0] && !eksId) setEksId(eks[0].id);
-    if (stList[0]?.enrollment_id && !stuEnrId) setStuEnrId(stList[0].enrollment_id);
+    const seq = ++loadSeqRef.current;
+    if (!classId) {
+      setStudents([]);
+      setRows([]);
+      setStuEnrId("");
+      return;
+    }
+    try {
+      const [eks, stList, rList] = await Promise.all([
+        api.listExtracurriculars(),
+        api.listStudents(academicYearId, classId),
+        api.listStudentExtracurriculars(classId),
+      ]);
+      if (seq !== loadSeqRef.current) return;
+      setEkskuls(eks);
+      setStudents(stList);
+      setRows(rList);
+      setEksId((prev) => (eks.some((x) => x.id === prev) ? prev : eks[0]?.id ?? ""));
+      setStuEnrId((prev) =>
+        stList.some((s) => s.enrollment_id === prev) ? prev : stList[0]?.enrollment_id ?? ""
+      );
+    } catch (e) {
+      if (seq === loadSeqRef.current) {
+        setErr(e instanceof Error ? e.message : String(e));
+      }
+    }
   }
 
   useEffect(() => {
@@ -1383,22 +1589,34 @@ export function EkstrakurikulerPage({
 
   async function handleAddMasterEkskul(e: FormEvent) {
     e.preventDefault();
-    if (!newEksName.trim()) return;
+    if (isLocked || !newEksName.trim()) return;
     setErr(null);
+    setSaving(true);
     try {
       const created = await api.createExtracurricular(newEksName);
       setNewEksName("");
+      setEksId(created.id);
       setMsg(`Ekstrakurikuler "${created.name}" ditambahkan.`);
       await loadAll();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handleSaveScore(e: FormEvent) {
-    e.preventDefault();
-    if (!stuEnrId || !eksId) return;
+  const existingEntry = useMemo(
+    () =>
+      rows.find(
+        (r) => r.student_enrollment_id === stuEnrId && r.extracurricular_id === eksId
+      ) ?? null,
+    [rows, stuEnrId, eksId]
+  );
+
+  async function commitSaveScore() {
+    if (isLocked || !stuEnrId || !eksId) return;
     setErr(null);
+    setSaving(true);
     try {
       await api.saveStudentExtracurricular({
         student_enrollment_id: stuEnrId,
@@ -1407,16 +1625,34 @@ export function EkstrakurikulerPage({
         description: desc,
       });
       setDesc("");
-      setMsg("Nilai ekstrakurikuler berhasil disimpan.");
+      setConfirmOverwrite(null);
+      setMsg(
+        existingEntry
+          ? "Nilai ekstrakurikuler siswa berhasil diperbarui."
+          : "Nilai ekstrakurikuler berhasil disimpan."
+      );
       await loadAll();
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+      setConfirmOverwrite(null);
+    } finally {
+      setSaving(false);
     }
   }
 
+  async function handleSaveScore(e: FormEvent) {
+    e.preventDefault();
+    if (isLocked || !stuEnrId || !eksId) return;
+    if (existingEntry) {
+      setConfirmOverwrite(existingEntry);
+      return;
+    }
+    await commitSaveScore();
+  }
+
   async function handleDeleteRow() {
-    if (!confirmDelete?.id) return;
+    if (isLocked || !confirmDelete?.id) return;
     setDeleting(true);
     try {
       await api.deleteStudentExtracurricular(confirmDelete.id);
@@ -1457,6 +1693,11 @@ export function EkstrakurikulerPage({
           </span>
         </div>
       )}
+      <ActionLoadingBar
+        active={saving || deleting}
+        label={saving ? "Menyimpan data ekstrakurikuler..." : "Menghapus entri ekstrakurikuler..."}
+      />
+
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
@@ -1493,14 +1734,16 @@ export function EkstrakurikulerPage({
               </h3>
               <div className="flex gap-2">
                 <input
+                  disabled={isLocked || saving}
                   value={newEksName}
                   onChange={(e) => setNewEksName(e.target.value)}
                   placeholder="Misalnya: Tari / Pencak Silat"
-                  className="flex-1 h-9 rounded-lg border border-wan-line px-3 text-xs"
+                  className="flex-1 h-9 rounded-lg border border-wan-line px-3 text-xs disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <button
                   type="submit"
-                  className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-semibold"
+                  disabled={isLocked || saving || !newEksName.trim()}
+                  className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-semibold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -1526,9 +1769,10 @@ export function EkstrakurikulerPage({
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <select
+                  disabled={isLocked || saving}
                   value={stuEnrId}
                   onChange={(e) => setStuEnrId(e.target.value)}
-                  className="h-10 rounded border border-wan-line px-3 bg-white"
+                  className="h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   {students.map((s) => (
                     <option key={s.id} value={s.enrollment_id ?? ""}>
@@ -1537,9 +1781,10 @@ export function EkstrakurikulerPage({
                   ))}
                 </select>
                 <select
+                  disabled={isLocked || saving}
                   value={eksId}
                   onChange={(e) => setEksId(e.target.value)}
-                  className="h-10 rounded border border-wan-line px-3 bg-white"
+                  className="h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   {ekskuls.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -1548,9 +1793,10 @@ export function EkstrakurikulerPage({
                   ))}
                 </select>
                 <select
+                  disabled={isLocked || saving}
                   value={predicate}
                   onChange={(e) => setPredicate(e.target.value)}
-                  className="h-10 rounded border border-wan-line px-3 bg-white"
+                  className="h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   <option>Sangat Baik</option>
                   <option>Baik</option>
@@ -1560,19 +1806,27 @@ export function EkstrakurikulerPage({
               </div>
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <input
+                  disabled={isLocked || saving}
                   value={desc}
                   onChange={(e) => setDesc(e.target.value)}
                   placeholder="Keterangan keaktifan siswa dalam ekstrakurikuler..."
-                  className={`flex-1 h-10 rounded border px-3 ${!desc.trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
+                  className="flex-1 h-10 rounded border border-slate-300 bg-white px-3 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <button
                   type="submit"
-                  disabled={isLocked}
+                  disabled={isLocked || saving || !stuEnrId || !eksId}
                   className="w-full sm:w-auto h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  Simpan Nilai Ekstrakurikuler
+                  {existingEntry ? "Perbarui Nilai Ekstrakurikuler" : "Simpan Nilai Ekstrakurikuler"}
                 </button>
               </div>
+              {existingEntry && !isLocked && (
+                <div className="rounded-md bg-amber-50 border border-amber-300 px-3 py-1.5 text-[11px] text-amber-900">
+                  <strong>Catatan:</strong> {existingEntry.student_name} sudah memiliki nilai{" "}
+                  <strong>{existingEntry.extracurricular_name}</strong> ({existingEntry.predicate}).
+                  Menyimpan akan menimpa entri tersebut.
+                </div>
+              )}
             </form>
           </div>
 
@@ -1606,9 +1860,9 @@ export function EkstrakurikulerPage({
                       {r.id && (
                         <button
                           type="button"
-                          disabled={isLocked}
+                          disabled={isLocked || deleting || saving}
                           onClick={() => setConfirmDelete(r)}
-                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold disabled:bg-slate-200 disabled:text-slate-500"
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Hapus Nilai Ekstrakurikuler
                         </button>
@@ -1643,7 +1897,7 @@ export function EkstrakurikulerPage({
                         {r.id && (
                           <button
                             type="button"
-                            disabled={isLocked}
+                            disabled={isLocked || deleting || saving}
                             onClick={() => setConfirmDelete(r)}
                             className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                             title="Hapus nilai ekstrakurikuler"
@@ -1662,6 +1916,21 @@ export function EkstrakurikulerPage({
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmOverwrite)}
+        title="Perbarui Nilai Ekstrakurikuler yang Sudah Ada"
+        message={`Siswa "${confirmOverwrite?.student_name ?? ""}" sudah memiliki catatan untuk ekstrakurikuler "${confirmOverwrite?.extracurricular_name ?? ""}". Timpa dengan predikat "${predicate}"?`}
+        details={[
+          `Data lama: Predikat "${confirmOverwrite?.predicate ?? "-"}" · Keterangan: "${confirmOverwrite?.description || "-"}"`,
+          `Data baru: Predikat "${predicate}" · Keterangan: "${desc.trim() || "-"}"`,
+        ]}
+        confirmLabel="Ya, Perbarui"
+        tone="warning"
+        busy={saving}
+        onConfirm={commitSaveScore}
+        onCancel={() => setConfirmOverwrite(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}
@@ -1703,6 +1972,37 @@ export function KehadiranNotesPage({
 
   const [isDirty, setIsDirty] = useState(false);
   const classId = activeClass?.id ?? "";
+  const isSemester2 = activeYear?.semester === 2;
+  const gradeNum = Number(activeClass?.grade_label?.match(/\d+/)?.[0] ?? 0);
+  const isGrade6 = gradeNum === 6;
+  const defaultNextGradeLabel =
+    gradeNum >= 1 && gradeNum < 6 ? `Kelas ${gradeNum + 1}` : "";
+  const loadSeqRef = useRef(0);
+
+  function parseNonNegativeInt(raw: string): number {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.floor(n);
+  }
+
+  function handlePromotionChange(rowIdx: number, nextStatusRaw: string) {
+    const nextStatus = nextStatusRaw || null;
+    setIsDirty(true);
+    setRows((prev) =>
+      prev.map((x, idx) => {
+        if (idx !== rowIdx) return x;
+        const nextLabel =
+          nextStatus === "NAIK_KELAS"
+            ? x.next_grade_label?.trim() || defaultNextGradeLabel || null
+            : null;
+        return {
+          ...x,
+          promotion_status: nextStatus,
+          next_grade_label: nextLabel,
+        };
+      })
+    );
+  }
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -1720,11 +2020,20 @@ export function KehadiranNotesPage({
   }, [isDirty]);
 
   useEffect(() => {
+    const seq = ++loadSeqRef.current;
     if (classId) {
-      api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER").then((list) => {
-        setRows(list);
-        setIsDirty(false);
-      });
+      api
+        .listAttendanceAndNotes(classId, "AKHIR_SEMESTER")
+        .then((list) => {
+          if (seq !== loadSeqRef.current) return;
+          setRows(list);
+          setIsDirty(false);
+        })
+        .catch((e) => {
+          if (seq === loadSeqRef.current) {
+            setErr(e instanceof Error ? e.message : String(e));
+          }
+        });
     } else {
       setRows([]);
       setIsDirty(false);
@@ -1732,7 +2041,7 @@ export function KehadiranNotesPage({
   }, [classId, academicYearId]);
 
   async function handleSave() {
-    if (rows.length === 0) return;
+    if (rows.length === 0 || isLocked) return;
     setSaving(true);
     setMsg(null);
     setErr(null);
@@ -1805,10 +2114,17 @@ export function KehadiranNotesPage({
         <div className="rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-3.5 py-2 text-[11px] text-[#0A0E16]">
           <strong>Info Semester {activeYear.semester}:</strong>{" "}
           {activeYear.semester === 1
-            ? "Pada Semester 1 (Ganjil), Rapor tidak mencetak keputusan kenaikan kelas (kolom Status Kenaikan opsional sebagai arsip internal)."
-            : "Pada Semester 2 (Genap), pilihan Status Kenaikan Kelas / Kelulusan akan tercetak pada bagian Keputusan Akhir Rapor PDF & Buku Induk."}
+            ? "Pada Semester 1 (Ganjil), rapor hanya mencetak ketidakhadiran & catatan wali kelas (keputusan kenaikan kelas/kelulusan hanya aktif pada Semester 2)."
+            : isGrade6
+            ? "Pada Semester 2 (Genap) Kelas 6, pilih status Kelulusan (Lulus / Tidak Lulus) yang akan tercetak pada bagian Keputusan Akhir Rapor PDF & Buku Induk."
+            : "Pada Semester 2 (Genap), pilih Status Kenaikan Kelas (Naik Kelas / Tinggal Kelas) dan kelas tujuan yang akan tercetak pada Rapor PDF & Buku Induk."}
         </div>
       )}
+
+      <ActionLoadingBar
+        active={saving}
+        label="Menyimpan data kehadiran, catatan wali kelas, dan kenaikan kelas..."
+      />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -1831,7 +2147,7 @@ export function KehadiranNotesPage({
                 className="bg-white rounded-lg border border-wan-line p-3.5 space-y-3 text-xs"
               >
                 <div className="font-bold text-sm text-wan-ink pb-2 border-b border-wan-line">
-                  {i + 1}. {r.student_name}
+                  {r.attendance_number ?? i + 1}. {r.student_name}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {(
@@ -1848,18 +2164,19 @@ export function KehadiranNotesPage({
                       <input
                         type="number"
                         min={0}
+                        step={1}
+                        disabled={isLocked}
                         value={r[item.field]}
                         onChange={(e) => {
+                          const parsed = parseNonNegativeInt(e.target.value);
                           setIsDirty(true);
                           setRows((prev) =>
                             prev.map((x, idx) =>
-                              idx === i
-                                ? { ...x, [item.field]: Math.max(0, Number(e.target.value)) }
-                                : x
+                              idx === i ? { ...x, [item.field]: parsed } : x
                             )
                           );
                         }}
-                        className="w-full h-10 rounded-lg border border-wan-line px-2 text-center font-mono font-bold"
+                        className="w-full h-10 rounded-lg border border-wan-line px-2 text-center font-mono font-bold disabled:bg-slate-100 disabled:text-slate-500"
                       />
                     </div>
                   ))}
@@ -1870,6 +2187,7 @@ export function KehadiranNotesPage({
                   </label>
                   <textarea
                     rows={2}
+                    disabled={isLocked}
                     value={r.teacher_note ?? ""}
                     placeholder="Pertahankan semangat belajarnya..."
                     onChange={(e) => {
@@ -1880,42 +2198,73 @@ export function KehadiranNotesPage({
                         )
                       );
                     }}
-                    className={`w-full rounded-lg border px-2.5 py-2 ${
+                    className={`w-full rounded-lg border px-2.5 py-2 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${
                       !(r.teacher_note ?? "").trim()
-                        ? "border-rose-400 bg-rose-100"
+                        ? "border-amber-300 bg-amber-50/40"
                         : "border-slate-300 bg-white"
                     }`}
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-wan-slate mb-1">
-                    Status Kenaikan / Kelulusan
-                  </label>
-                  <select
-                    value={r.promotion_status ?? ""}
-                    onChange={(e) => {
-                      setIsDirty(true);
-                      setRows((prev) =>
-                        prev.map((x, idx) =>
-                          idx === i
-                            ? { ...x, promotion_status: e.target.value || null }
-                            : x
-                        )
-                      );
-                    }}
-                    className={`w-full h-10 rounded-lg border px-2.5 ${
-                      !(r.promotion_status ?? "").trim()
-                        ? "border-rose-400 bg-rose-100"
-                        : "border-slate-300 bg-white"
-                    }`}
-                  >
-                    <option value="">-- Semester 1 / Belum --</option>
-                    <option value="NAIK_KELAS">Naik Kelas</option>
-                    <option value="TINGGAL_KELAS">Tinggal Kelas</option>
-                    <option value="LULUS">Lulus (Kelas 6)</option>
-                    <option value="TIDAK_LULUS">Belum Lulus</option>
-                  </select>
-                </div>
+                {isSemester2 && (
+                  <div className="space-y-1.5">
+                    <label className="block font-semibold text-wan-slate">
+                      {isGrade6 ? "Status Kelulusan" : "Status Kenaikan Kelas"}
+                    </label>
+                    <select
+                      disabled={isLocked}
+                      value={r.promotion_status ?? ""}
+                      onChange={(e) => handlePromotionChange(i, e.target.value)}
+                      className={`w-full h-10 rounded-lg border px-2.5 disabled:bg-slate-100 disabled:text-slate-500 ${
+                        !(r.promotion_status ?? "").trim()
+                          ? "border-amber-300 bg-amber-50/40"
+                          : "border-slate-300 bg-white"
+                      }`}
+                    >
+                      <option value="">-- Pilih Keputusan --</option>
+                      {isGrade6 ? (
+                        <>
+                          <option value="LULUS">Lulus</option>
+                          <option value="TIDAK_LULUS">Tidak Lulus</option>
+                          {r.promotion_status &&
+                            r.promotion_status !== "LULUS" &&
+                            r.promotion_status !== "TIDAK_LULUS" && (
+                              <option value={r.promotion_status}>
+                                {r.promotion_status.replace(/_/g, " ")}
+                              </option>
+                            )}
+                        </>
+                      ) : (
+                        <>
+                          <option value="NAIK_KELAS">Naik Kelas</option>
+                          <option value="TINGGAL_KELAS">Tinggal Kelas</option>
+                          {r.promotion_status &&
+                            r.promotion_status !== "NAIK_KELAS" &&
+                            r.promotion_status !== "TINGGAL_KELAS" && (
+                              <option value={r.promotion_status}>
+                                {r.promotion_status.replace(/_/g, " ")}
+                              </option>
+                            )}
+                        </>
+                      )}
+                    </select>
+                    {r.promotion_status === "NAIK_KELAS" && (
+                      <input
+                        disabled={isLocked}
+                        value={r.next_grade_label ?? ""}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setRows((prev) =>
+                            prev.map((x, idx) =>
+                              idx === i ? { ...x, next_grade_label: e.target.value } : x
+                            )
+                          );
+                        }}
+                        placeholder={defaultNextGradeLabel || "Contoh: Kelas 5"}
+                        className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1929,36 +2278,46 @@ export function KehadiranNotesPage({
                 <th className="px-3 py-3 text-center w-20">Sakit</th>
                 <th className="px-3 py-3 text-center w-20">Izin</th>
                 <th className="px-3 py-3 text-center w-20">Alpa</th>
-                <th className="px-3 py-3 text-left min-w-[260px]">Catatan Wali Kelas</th>
-                <th className="px-3 py-3 text-left w-40">Status Kenaikan</th>
+                <th className="px-3 py-3 text-left min-w-[280px]">Catatan Wali Kelas</th>
+                {isSemester2 && (
+                  <th className="px-3 py-3 text-left w-48">
+                    {isGrade6 ? "Status Kelulusan" : "Status Kenaikan"}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
               {rows.map((r, i) => (
-                <tr key={r.student_enrollment_id} className="hover:bg-wan-mist">
-                  <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
+                <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist">
+                  <td className="px-3 py-2.5 font-semibold text-wan-ink">
+                    {r.attendance_number ? `${r.attendance_number}. ` : ""}
+                    {r.student_name}
+                  </td>
                   {(["sick_days", "permission_days", "absent_days"] as const).map((field) => (
                     <td key={field} className="px-3 py-2.5 text-center">
                       <input
                         type="number"
                         min={0}
+                        step={1}
+                        disabled={isLocked}
                         value={r[field]}
                         onChange={(e) => {
+                          const parsed = parseNonNegativeInt(e.target.value);
                           setIsDirty(true);
                           setRows((prev) =>
                             prev.map((x, idx) =>
-                              idx === i
-                                ? { ...x, [field]: Math.max(0, Number(e.target.value)) }
-                                : x
+                              idx === i ? { ...x, [field]: parsed } : x
                             )
                           );
                         }}
-                        className="w-16 h-9 rounded border border-wan-line px-2 text-center font-mono"
+                        className="w-16 h-9 rounded border border-wan-line px-2 text-center font-mono disabled:bg-slate-100 disabled:text-slate-500"
                       />
                     </td>
                   ))}
-                  <td className={`px-3 py-2.5 ${!(r.teacher_note ?? "").trim() ? "bg-rose-100" : ""}`}>
-                    <input
+                  <td className="px-3 py-2.5">
+                    <textarea
+                      rows={2}
+                      disabled={isLocked}
                       value={r.teacher_note ?? ""}
                       placeholder="Pertahankan semangat belajarnya..."
                       onChange={(e) => {
@@ -1969,31 +2328,70 @@ export function KehadiranNotesPage({
                           )
                         );
                       }}
-                      className={`w-full h-9 rounded border px-2.5 ${!(r.teacher_note ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
+                      className={`w-full rounded border px-2.5 py-1.5 leading-snug focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${
+                        !(r.teacher_note ?? "").trim()
+                          ? "border-amber-300 bg-amber-50/40"
+                          : "border-slate-300 bg-white"
+                      }`}
                     />
                   </td>
-                  <td className={`px-3 py-2.5 ${!(r.promotion_status ?? "").trim() ? "bg-rose-100" : ""}`}>
-                    <select
-                      value={r.promotion_status ?? ""}
-                      onChange={(e) => {
-                        setIsDirty(true);
-                        setRows((prev) =>
-                          prev.map((x, idx) =>
-                            idx === i
-                              ? { ...x, promotion_status: e.target.value || null }
-                              : x
-                          )
-                        );
-                      }}
-                      className={`w-full h-9 rounded border px-2 ${!(r.promotion_status ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-slate-300 bg-white"}`}
-                    >
-                      <option value="">-- Semester 1 / Belum --</option>
-                      <option value="NAIK_KELAS">Naik Kelas</option>
-                      <option value="TINGGAL_KELAS">Tinggal Kelas</option>
-                      <option value="LULUS">Lulus (Kelas 6)</option>
-                      <option value="TIDAK_LULUS">Belum Lulus</option>
-                    </select>
-                  </td>
+                  {isSemester2 && (
+                    <td className="px-3 py-2.5 space-y-1.5">
+                      <select
+                        disabled={isLocked}
+                        value={r.promotion_status ?? ""}
+                        onChange={(e) => handlePromotionChange(i, e.target.value)}
+                        className={`w-full h-9 rounded border px-2 disabled:bg-slate-100 disabled:text-slate-500 ${
+                          !(r.promotion_status ?? "").trim()
+                            ? "border-amber-300 bg-amber-50/40"
+                            : "border-slate-300 bg-white"
+                        }`}
+                      >
+                        <option value="">-- Pilih Keputusan --</option>
+                        {isGrade6 ? (
+                          <>
+                            <option value="LULUS">Lulus</option>
+                            <option value="TIDAK_LULUS">Tidak Lulus</option>
+                            {r.promotion_status &&
+                              r.promotion_status !== "LULUS" &&
+                              r.promotion_status !== "TIDAK_LULUS" && (
+                                <option value={r.promotion_status}>
+                                  {r.promotion_status.replace(/_/g, " ")}
+                                </option>
+                              )}
+                          </>
+                        ) : (
+                          <>
+                            <option value="NAIK_KELAS">Naik Kelas</option>
+                            <option value="TINGGAL_KELAS">Tinggal Kelas</option>
+                            {r.promotion_status &&
+                              r.promotion_status !== "NAIK_KELAS" &&
+                              r.promotion_status !== "TINGGAL_KELAS" && (
+                                <option value={r.promotion_status}>
+                                  {r.promotion_status.replace(/_/g, " ")}
+                                </option>
+                              )}
+                          </>
+                        )}
+                      </select>
+                      {r.promotion_status === "NAIK_KELAS" && (
+                        <input
+                          disabled={isLocked}
+                          value={r.next_grade_label ?? ""}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setRows((prev) =>
+                              prev.map((x, idx) =>
+                                idx === i ? { ...x, next_grade_label: e.target.value } : x
+                              )
+                            );
+                          }}
+                          placeholder={defaultNextGradeLabel || "Contoh: Kelas 5"}
+                          className="w-full h-8 rounded border border-slate-300 bg-white px-2 text-[11px] disabled:bg-slate-100 disabled:text-slate-500"
+                        />
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

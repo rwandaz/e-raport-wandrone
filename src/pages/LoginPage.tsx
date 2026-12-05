@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { BookOpenCheck, CheckCircle2, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
+import { ActionLoadingBar } from "../components/LoadingScreen";
 import type { UserSession } from "../types";
 
 interface LoginPageProps {
@@ -27,6 +28,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   const [schoolName, setSchoolName] = useState("");
   const [gradeNumber, setGradeNumber] = useState<number>(4);
   const [className, setClassName] = useState("4A");
+  const [classNameEdited, setClassNameEdited] = useState(false);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
 
@@ -86,7 +88,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               Aplikasi pengolahan nilai dan rapor Kurikulum Merdeka khusus{" "}
               <strong className="text-white font-semibold">Guru Kelas Sekolah Dasar</strong>. Kelola
               Tujuan Pembelajaran, penilaian harian, hingga ekspor siap unggah ke{" "}
-              <strong className="text-[#2DD4BF] font-semibold">E-Raport SD Dapodik</strong> dalam
+              <strong className="text-[#2DD4BF] font-semibold">e-Rapor SD Dapodik</strong> dalam
               satu alur kerja.
             </p>
           </div>
@@ -107,7 +109,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
-                <span>Ekspor Excel &amp; ZIP siap unggah langsung ke E-Raport SD Dapodik</span>
+                <span>Ekspor Excel &amp; ZIP siap unggah langsung ke e-Rapor SD Dapodik</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
@@ -119,7 +121,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
         {/* Right Form Panel (Compact Zero-Scroll) */}
         <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-center">
-          <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
             <div className="flex items-center gap-2.5 lg:hidden">
               <img
                 src="/favicon.png"
@@ -136,11 +138,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 p-0.5 rounded bg-wan-mist border border-wan-line w-full lg:w-auto lg:min-w-[260px] ml-auto">
+            <div className="grid grid-cols-2 p-0.5 rounded bg-wan-mist border border-wan-line w-full sm:w-auto sm:min-w-[240px] sm:ml-auto">
               <button
                 type="button"
                 onClick={() => {
                   setMode("LOGIN");
+                  setPassword("");
                   setError(null);
                 }}
                 className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
@@ -156,6 +159,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 type="button"
                 onClick={() => {
                   setMode("SIGNUP");
+                  setPassword("");
                   setError(null);
                 }}
                 className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
@@ -254,7 +258,9 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       onChange={(e) => {
                         const gn = Number(e.target.value);
                         setGradeNumber(gn);
-                        setClassName(`Kelas ${gn}`);
+                        if (!classNameEdited || !className.trim() || /^Kelas\s+[1-6]$/i.test(className.trim())) {
+                          setClassName(`${gn}A`);
+                        }
                       }}
                       className="w-full h-9 rounded border border-wan-line px-2 text-xs bg-white focus:border-teal-600 focus:outline-none"
                     >
@@ -272,7 +278,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     <input
                       type="text"
                       value={className}
-                      onChange={(e) => setClassName(e.target.value)}
+                      onChange={(e) => {
+                        setClassName(e.target.value);
+                        setClassNameEdited(e.target.value.trim().length > 0);
+                      }}
                       placeholder="Misalnya: 4A"
                       className="w-full h-9 rounded border border-wan-line px-2.5 text-xs focus:border-teal-600 focus:outline-none"
                       required
@@ -323,10 +332,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
+                  placeholder={mode === "SIGNUP" ? "Minimal 6 karakter" : "Masukkan kata sandi"}
                   className="w-full h-9 rounded border border-wan-line pl-8 pr-3 text-xs focus:border-teal-600 focus:outline-none"
                   required
-                  minLength={6}
+                  minLength={mode === "SIGNUP" ? 6 : undefined}
                 />
               </div>
             </div>
@@ -334,6 +343,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             {error && (
               <AlertBanner tone="error" message={error} onClose={() => setError(null)} />
             )}
+
+            <ActionLoadingBar
+              active={loading}
+              label={mode === "LOGIN" ? "Memverifikasi akun Anda..." : "Mendaftarkan akun & menyiapkan kelas..."}
+              compact
+            />
 
             <button
               type="submit"

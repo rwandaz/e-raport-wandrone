@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyRound, Loader2, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ActionLoadingBar } from "../components/LoadingScreen";
 import type { AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
 
@@ -17,6 +18,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
 
   const [resetUser, setResetUser] = useState<AdminUserRecord | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  const resetPanelRef = useRef<HTMLDivElement | null>(null);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -28,8 +30,6 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     onConfirm: () => Promise<void>;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-
-  const isPrimaryAdmin = (session.username ?? "").toLowerCase() === "rwandaz";
 
   async function loadUsers() {
     setLoading(true);
@@ -47,9 +47,11 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     loadUsers();
   }, []);
 
-  function isPrimaryRow(u: AdminUserRecord) {
-    return (u.username ?? "").toLowerCase() === "rwandaz";
-  }
+  useEffect(() => {
+    if (resetUser) {
+      resetPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [resetUser]);
 
   function askToggleActive(u: AdminUserRecord) {
     const nextActive = !u.is_active;
@@ -80,17 +82,16 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
 
   function askToggleRole(u: AdminUserRecord) {
     const nextRole = u.role === "super_admin" ? "user" : "super_admin";
+    const nextRoleLabel = nextRole === "super_admin" ? "Super Admin" : "Guru";
     setConfirmState({
       open: true,
       title: nextRole === "super_admin" ? "Jadikan Super Admin" : "Turunkan ke Guru Biasa",
-      message: `Ubah peran akun "${u.full_name}" menjadi ${
-        nextRole === "super_admin" ? "Super Admin" : "Guru"
-      }?`,
+      message: `Ubah peran akun "${u.full_name}" menjadi ${nextRoleLabel}?`,
       details:
         nextRole === "super_admin"
           ? [
               "Pengguna ini akan mendapat akses penuh ke menu Panel Super Admin untuk melihat, mereset sandi, menonaktifkan, atau menghapus akun guru lain.",
-              "Akun utama (rwandaz) tetap terlindungi dari penurunan peran atau penghapusan oleh admin lain.",
+              "Akun super admin utama tetap terlindungi di server dari penurunan peran atau penghapusan oleh admin lain.",
             ]
           : [
               "Akses ke menu Panel Super Admin dicabut; akun hanya dapat mengelola kelas & data sekolahnya sendiri.",
@@ -99,7 +100,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
       tone: "warning",
       onConfirm: async () => {
         await api.adminUpdateUser({ user_id: u.id, role: nextRole });
-        setMsg(`Peran akun ${u.full_name} diubah menjadi ${nextRole}.`);
+        setMsg(`Peran akun ${u.full_name} diubah menjadi ${nextRoleLabel}.`);
         await loadUsers();
       },
     });
@@ -107,12 +108,12 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
 
   function askResetPassword() {
     if (!resetUser) return;
-    if (newPassword.trim().length < 6) {
+    if (newPassword.length < 6) {
       setErr("Kata sandi baru minimal 6 karakter.");
       return;
     }
     const target = resetUser;
-    const pwd = newPassword.trim();
+    const pwd = newPassword;
     setConfirmState({
       open: true,
       title: "Konfirmasi Reset Kata Sandi",
@@ -214,11 +215,19 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
         </div>
       </div>
 
+      <ActionLoadingBar
+        active={loading || confirmBusy}
+        label={confirmBusy ? "Memproses perubahan akun pengguna..." : "Memuat daftar akun pengguna..."}
+      />
+
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {resetUser && (
-        <div className="bg-amber-50 border border-amber-200 rounded p-3.5 flex flex-wrap items-center gap-2.5">
+        <div
+          ref={resetPanelRef}
+          className="bg-amber-50 border border-amber-200 rounded p-3.5 flex flex-wrap items-center gap-2.5"
+        >
           <div className="text-xs text-amber-900 flex-1 min-w-[200px]">
             Reset sandi: <strong>{resetUser.full_name}</strong> ({resetUser.username || resetUser.email})
           </div>
@@ -304,10 +313,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
             </div>
           ) : (
             filtered.map((u) => {
-              const rowIsPrimary = isPrimaryRow(u);
               const isSelf = u.id === session.user_id;
-              const canModifyTarget = !rowIsPrimary || isPrimaryAdmin;
-              const canDeleteTarget = !rowIsPrimary && !isSelf;
 
               return (
                 <div key={`mu-${u.id}`} className="p-3.5 space-y-2.5 text-xs">
@@ -315,9 +321,9 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-slate-900 flex flex-wrap items-center gap-1.5">
                         <span>{u.full_name}</span>
-                        {rowIsPrimary && (
-                          <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                            Akun Utama
+                        {isSelf && (
+                          <span className="rounded bg-[#CCFBF1] border border-[#0F766E] px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                            Akun Anda
                           </span>
                         )}
                       </div>
@@ -351,20 +357,18 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    {canModifyTarget && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetUser(u);
-                          setNewPassword("");
-                          setErr(null);
-                        }}
-                        className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-medium text-slate-800"
-                      >
-                        <KeyRound className="w-3.5 h-3.5" /> Reset Sandi
-                      </button>
-                    )}
-                    {!isSelf && !rowIsPrimary && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetUser(u);
+                        setNewPassword("");
+                        setErr(null);
+                      }}
+                      className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-medium text-slate-800"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" /> Reset Sandi
+                    </button>
+                    {!isSelf && (
                       <>
                         <button
                           type="button"
@@ -386,16 +390,14 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                           <Power className="w-3.5 h-3.5" />
                           {u.is_active ? "Nonaktifkan" : "Aktifkan"}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => askDelete(u)}
+                          className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 px-2.5 font-semibold text-rose-800"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Hapus
+                        </button>
                       </>
-                    )}
-                    {canDeleteTarget && (
-                      <button
-                        type="button"
-                        onClick={() => askDelete(u)}
-                        className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 px-2.5 font-semibold text-rose-800"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Hapus
-                      </button>
                     )}
                   </div>
                 </div>
@@ -434,19 +436,16 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                 </tr>
               ) : (
                 filtered.map((u) => {
-                  const rowIsPrimary = isPrimaryRow(u);
                   const isSelf = u.id === session.user_id;
-                  const canModifyTarget = !rowIsPrimary || isPrimaryAdmin;
-                  const canDeleteTarget = !rowIsPrimary && !isSelf;
 
                   return (
                     <tr key={u.id} className="even:bg-slate-50 hover:bg-wan-mist">
                       <td className="px-3.5 py-2.5">
                         <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>{u.full_name}</span>
-                          {rowIsPrimary && (
-                            <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                              Akun Utama
+                          {isSelf && (
+                            <span className="rounded bg-[#CCFBF1] border border-[#0F766E] px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                              Akun Anda
                             </span>
                           )}
                         </div>
@@ -492,21 +491,19 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5 text-right space-x-1 whitespace-nowrap">
-                        {canModifyTarget && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetUser(u);
-                              setNewPassword("");
-                              setErr(null);
-                            }}
-                            title="Reset Kata Sandi"
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-800 hover:bg-slate-100 font-medium"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" /> Reset
-                          </button>
-                        )}
-                        {!isSelf && !rowIsPrimary && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetUser(u);
+                            setNewPassword("");
+                            setErr(null);
+                          }}
+                          title="Reset Kata Sandi"
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-800 hover:bg-slate-100 font-medium"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" /> Reset
+                        </button>
+                        {!isSelf && (
                           <>
                             <button
                               type="button"
@@ -529,16 +526,14 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                               <Power className="w-3.5 h-3.5" />
                               {u.is_active ? "Nonaktifkan" : "Aktifkan"}
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => askDelete(u)}
+                              className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 py-1 font-semibold"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Hapus
+                            </button>
                           </>
-                        )}
-                        {canDeleteTarget && (
-                          <button
-                            type="button"
-                            onClick={() => askDelete(u)}
-                            className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 py-1 font-semibold"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Hapus
-                          </button>
                         )}
                       </td>
                     </tr>

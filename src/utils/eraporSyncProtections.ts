@@ -8,18 +8,21 @@ import type {
   SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
-import type {
-  EraporDiscoveredForm,
-  EraporDiscoveredPage,
-  EraporSiteMap,
-  EraporTabInfo,
-  ExtensionStatus,
+import {
+  REQUIRED_EXTENSION_VERSION,
+  type EraporDiscoveredForm,
+  type EraporDiscoveredPage,
+  type EraporSiteMap,
+  type EraporTabInfo,
+  type ExtensionStatus,
 } from "./eraporExtensionBridge";
 import {
   condenseForEraporTp,
   evaluateEraporValidation,
   inferDapodikSubjectCode,
   matchAndFillEraporNilai,
+  normalizeNisn,
+  normalizeStudentName,
   type MatchedEraporNilaiRow,
   type ParsedEraporNilaiTemplate,
   type ParsedEraporTpCol,
@@ -43,11 +46,7 @@ export interface PreflightEvaluation {
 }
 
 function normalizeText(s: string | null | undefined): string {
-  return String(s || "")
-    .toLowerCase()
-    .replace(/[.,'`]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeStudentName(s);
 }
 
 function tokenSimilarity(a: string, b: string): number {
@@ -116,15 +115,50 @@ export function isPlausibleDetectedSchoolName(raw: string | null | undefined): b
   return !tailTokens.every((tok) => UI_NON_SCHOOL_TOKENS.has(tok) || /^v\d+$/.test(tok));
 }
 
+const GENERIC_SCHOOL_PREFIX_TOKENS = new Set([
+  "upt",
+  "uptd",
+  "satuan",
+  "pendidikan",
+  "sd",
+  "sdn",
+  "sds",
+  "sdk",
+  "sdit",
+  "mi",
+  "min",
+  "mis",
+  "negeri",
+  "swasta",
+  "inpres",
+]);
+
 function schoolTokenSimilarity(a: string, b: string): number {
-  const wordsA = new Set(normalizeSchoolTokens(a));
-  const wordsB = new Set(normalizeSchoolTokens(b));
-  if (wordsA.size === 0 || wordsB.size === 0) return 0;
+  const rawA = normalizeSchoolTokens(a);
+  const rawB = normalizeSchoolTokens(b);
+  if (rawA.length === 0 || rawB.length === 0) return 0;
+
+  const distA = rawA.filter((t) => !GENERIC_SCHOOL_PREFIX_TOKENS.has(t));
+  const distB = rawB.filter((t) => !GENERIC_SCHOOL_PREFIX_TOKENS.has(t));
+  const wordsA = new Set(distA.length > 0 ? distA : rawA);
+  const wordsB = new Set(distB.length > 0 ? distB : rawB);
+
+  // Cocokkan terhadap set yang lebih ringkas agar footer panjang ("SDN 01 Sukamaju Kec. X Kab. Y") tidak false-block,
+  // namun pastikan kata non-angka pembeda ("sukamaju" vs "sukamulya") tidak berbeda total!
+  const alphaA = [...wordsA].filter((w) => !/^\d+$/.test(w));
+  const alphaB = [...wordsB].filter((w) => !/^\d+$/.test(w));
+  if (alphaA.length > 0 && alphaB.length > 0) {
+    const smallerAlpha = alphaA.length <= alphaB.length ? alphaA : alphaB;
+    const largerAlphaSet = new Set(alphaA.length <= alphaB.length ? alphaB : alphaA);
+    const alphaHits = smallerAlpha.filter((w) => largerAlphaSet.has(w)).length;
+    if (alphaHits === 0) return 0;
+  }
+
   let hits = 0;
   wordsA.forEach((w) => {
     if (wordsB.has(w)) hits++;
   });
-  return hits / Math.max(wordsA.size, wordsB.size);
+  return hits / Math.min(wordsA.size, wordsB.size);
 }
 
 export function evaluatePreflightChecks(params: {
@@ -150,12 +184,23 @@ export function evaluatePreflightChecks(params: {
       hardBlock: true,
     });
     hardBlocks.push("Ekstensi WanDrone e-Rapor SD Bridge belum terdeteksi.");
+  } else if (isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
+    indicators.push({
+      key: "extension",
+      label: "Ekstensi Browser",
+      tone: "error",
+      detail: `Versi ekstensi lama (v${extStatus.version || "?"}) — wajib perbarui ke v${REQUIRED_EXTENSION_VERSION}.`,
+      hardBlock: true,
+    });
+    hardBlocks.push(
+      `Ekstensi masih versi v${extStatus.version || "?"}; perbarui ke v${REQUIRED_EXTENSION_VERSION} agar fitur sinkronisasi & keamanan berjalan penuh.`
+    );
   } else {
     indicators.push({
       key: "extension",
       label: "Ekstensi Browser",
       tone: "ok",
-      detail: `Terhubung (v${extStatus.version || "1.0.0"}).`,
+      detail: `Terhubung (v${extStatus.version || REQUIRED_EXTENSION_VERSION}).`,
     });
   }
 
@@ -212,16 +257,33 @@ export function evaluatePreflightChecks(params: {
     const who = selectedTab.teacherName
       ? `Login aktif: ${selectedTab.teacherName}`
       : "Sesi login aktif di tab e-Rapor";
-    if (
+    const wanNpsn = (school?.npsn || "").replace(/[^0-9]/g, "");
+    const tabNpsn = (selectedTab.npsn || "").replace(/[^0-9]/g, "");
+    const npsnMismatch = Boolean(wanNpsn.length === 8 && tabNpsn.length === 8 && wanNpsn !== tabNpsn);
+    const npsnExactMatch = Boolean(wanNpsn.length === 8 && tabNpsn.length === 8 && wanNpsn === tabNpsn);
+
+    if (npsnMismatch) {
+      indicators.push({
+        key: "session",
+        label: "Sesi Login Guru",
+        tone: "error",
+        detail: `NPSN tidak cocok: WanDrone (${wanNpsn}) vs e-Rapor (${tabNpsn}).`,
+        hardBlock: true,
+      });
+      hardBlocks.push(
+        `NPSN berbeda (WanDrone ${wanNpsn} vs e-Rapor ${tabNpsn}) — diblokir agar tidak salah sekolah.`
+      );
+    } else if (
+      !npsnExactMatch &&
       school?.name &&
       isPlausibleDetectedSchoolName(selectedTab.schoolName) &&
-      schoolTokenSimilarity(school.name, selectedTab.schoolName) < 0.35
+      schoolTokenSimilarity(school.name, selectedTab.schoolName) < 0.5
     ) {
       indicators.push({
         key: "session",
         label: "Sesi Login Guru",
         tone: "error",
-        detail: `Sekolah tidak cocok: Wandrone "${school.name}" vs e-Rapor "${selectedTab.schoolName}".`,
+        detail: `Sekolah tidak cocok: WanDrone "${school.name}" vs e-Rapor "${selectedTab.schoolName}".`,
         hardBlock: true,
       });
       hardBlocks.push(
@@ -248,8 +310,8 @@ export function evaluatePreflightChecks(params: {
         : "Tahun ajaran Wandrone belum dipilih.",
     });
   } else {
-    const tabYear = selectedTab.yearLabel.replace(/\s+/g, "");
-    const wanYear = activeYear.year_label.replace(/\s+/g, "");
+    const tabYear = (selectedTab.yearLabel || "").replace(/\s+/g, "");
+    const wanYear = (activeYear.year_label || "").replace(/\s+/g, "");
     const yearMismatch = Boolean(tabYear && wanYear && tabYear !== wanYear);
     const semMismatch = Boolean(
       selectedTab.semester && selectedTab.semester !== activeYear.semester
@@ -413,19 +475,26 @@ export function analyzePullStudents(
   matchedRatio: number;
 } {
   const byNisn = new Map<string, Student>();
-  const byName = new Map<string, Student>();
+  const byNameMulti = new Map<string, Student[]>();
   for (const s of existingStudents) {
-    if (s.nisn?.trim()) byNisn.set(s.nisn.trim(), s);
-    byName.set(normalizeText(s.full_name), s);
+    const nNisn = normalizeNisn(s.nisn);
+    if (nNisn) byNisn.set(nNisn, s);
+    const nName = normalizeText(s.full_name);
+    if (nName) {
+      const arr = byNameMulti.get(nName) ?? [];
+      arr.push(s);
+      byNameMulti.set(nName, arr);
+    }
   }
 
   const matchedExistingIds = new Set<string>();
   const rows: PullStudentAnalysisRow[] = incomingList.map((inc, idx) => {
-    const nisn = inc.nisn?.trim() || "";
+    const nisn = normalizeNisn(inc.nisn) || (inc.nisn?.trim() || "");
+    const normNisnKey = normalizeNisn(inc.nisn);
     const normName = normalizeText(inc.full_name);
 
-    if (nisn && byNisn.has(nisn)) {
-      const stu = byNisn.get(nisn)!;
+    if (normNisnKey && byNisn.has(normNisnKey)) {
+      const stu = byNisn.get(normNisnKey)!;
       matchedExistingIds.add(stu.id);
       const { diffFields, onlyFillsEmpty } = collectStudentDiffs(stu, inc);
       const hasConflictDiff = diffFields.length > 0;
@@ -441,10 +510,23 @@ export function analyzePullStudents(
       };
     }
 
-    if (byName.has(normName)) {
-      const stu = byName.get(normName)!;
-      const stuNisn = stu.nisn?.trim() || "";
-      if (nisn && stuNisn && nisn !== stuNisn) {
+    const nameCandidates = byNameMulti.get(normName) ?? [];
+    if (nameCandidates.length > 1) {
+      return {
+        rowKey: `pull_stu_${idx}`,
+        incoming: inc,
+        matchKind: "AMBIGUOUS",
+        matchedStudent: null,
+        ambiguousCandidates: nameCandidates,
+        hasConflictDiff: true,
+        conflictNote: `Terdapat ${nameCandidates.length} siswa bernama sama di WanDrone. Pilih pasangan manual atau impor sebagai siswa baru.`,
+        decision: "skip",
+      };
+    }
+    if (nameCandidates.length === 1) {
+      const stu = nameCandidates[0];
+      const stuNisn = normalizeNisn(stu.nisn) || (stu.nisn?.trim() || "");
+      if (normNisnKey && stuNisn && normNisnKey !== stuNisn) {
         // Same name, DIFFERENT NISN -> AMBIGUOUS! Never auto-merge!
         return {
           rowKey: `pull_stu_${idx}`,
@@ -453,7 +535,7 @@ export function analyzePullStudents(
           matchedStudent: null,
           ambiguousCandidates: [stu],
           hasConflictDiff: true,
-          conflictNote: `Nama sama, tapi NISN berbeda (e-Rapor: ${nisn} vs Wandrone: ${stuNisn}).`,
+          conflictNote: `Nama sama, tapi NISN berbeda (e-Rapor: ${nisn} vs WanDrone: ${stuNisn}).`,
           decision: "skip",
         };
       }
@@ -580,10 +662,16 @@ export function analyzePushGrades(params: {
 
   const colIndices = params.parsed.tpColumns.map((c) => c.colIndex);
   const byNisn = new Map<string, SubjectGradeRow>();
-  const byName = new Map<string, SubjectGradeRow>();
+  const byNameMulti = new Map<string, SubjectGradeRow[]>();
   for (const gr of params.gradeRows) {
-    if (gr.nisn?.trim()) byNisn.set(gr.nisn.trim(), gr);
-    byName.set(normalizeText(gr.student_name), gr);
+    const nNisn = normalizeNisn(gr.nisn);
+    if (nNisn) byNisn.set(nNisn, gr);
+    const nName = normalizeText(gr.student_name);
+    if (nName) {
+      const arr = byNameMulti.get(nName) ?? [];
+      arr.push(gr);
+      byNameMulti.set(nName, arr);
+    }
   }
 
   let matchedCount = 0;
@@ -594,8 +682,11 @@ export function analyzePushGrades(params: {
 
   const rows: PushGradeDiffRow[] = params.parsed.students.map((st, idx) => {
     const filled = filledRows[idx];
+    const stNisnKey = normalizeNisn(st.nisn);
+    const nameList = byNameMulti.get(normalizeText(st.studentName)) ?? [];
     const gradeMatch =
-      (st.nisn && byNisn.get(st.nisn)) || byName.get(normalizeText(st.studentName)) || null;
+      (stNisnKey && byNisn.get(stNisnKey)) ||
+      (nameList.length === 1 ? nameList[0] : null);
     if (filled.matchedBy !== "TIDAK_COCOK") matchedCount++;
 
     const eraporScore = st.existingScore;
@@ -861,15 +952,35 @@ export function downloadSyncSnapshotJson(record: SyncSnapshotRecord): void {
 // ============================================================================
 
 const CORE_SUBJECT_KEYWORDS: { key: string; label: string; regex: RegExp }[] = [
-  { key: "PAI", label: "Pendidikan Agama", regex: /\bagama\b|\bpai\b|\bpabp\b/i },
-  { key: "PPKN", label: "Pendidikan Pancasila", regex: /\bpancasila\b|\bppkn\b/i },
-  { key: "BIND", label: "Bahasa Indonesia", regex: /\bbahasa\s+indonesia\b/i },
-  { key: "MTK", label: "Matematika", regex: /\bmatematika\b/i },
+  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /agama\s+kristen|\bpak\b/i },
+  { key: "PAKAT", label: "Pendidikan Agama Katolik", regex: /agama\s+katolik|\bpakat\b/i },
+  { key: "PAH", label: "Pendidikan Agama Hindu", regex: /agama\s+hindu|\bpah\b/i },
+  { key: "PAB", label: "Pendidikan Agama Buddha", regex: /agama\s+buddha|agama\s+budha|\bpab\b/i },
+  { key: "PAKH", label: "Pendidikan Agama Khonghucu", regex: /agama\s+khonghucu|agama\s+konghucu|\bpakh\b/i },
+  { key: "PAI", label: "Pendidikan Agama Islam", regex: /agama\s+islam|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b/i },
+  { key: "PPKN", label: "Pendidikan Pancasila", regex: /\bpancasila\b|\bppkn\b|\bpkn\b/i },
+  { key: "BIND", label: "Bahasa Indonesia", regex: /\bbahasa\s+indonesia\b|\bb\.?\s*indo\b|\bbind\b/i },
+  { key: "BING", label: "Bahasa Inggris", regex: /\bbahasa\s+inggris\b|\bb\.?\s*ing\b|\bbing\b/i },
+  { key: "MTK", label: "Matematika", regex: /\bmatematika\b|\bmtk\b/i },
   { key: "IPAS", label: "IPAS", regex: /\bipas\b|alam\s+dan\s+sosial/i },
-  { key: "PJOK", label: "PJOK", regex: /\bpjok\b|jasmani|olahraga/i },
-  { key: "SBD", label: "Seni Budaya", regex: /\bseni\b|\bsbdp\b/i },
-  { key: "BING", label: "Bahasa Inggris", regex: /\bbahasa\s+inggris\b/i },
+  { key: "PJOK", label: "PJOK", regex: /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga/i },
+  { key: "SBD_MUSIK", label: "Seni Musik", regex: /\bseni\s+musik\b|\bsbd_musik\b/i },
+  { key: "SBD_RUPA", label: "Seni Rupa", regex: /\bseni\s+rupa\b|\bsbd_rupa\b/i },
+  { key: "SBD_TARI", label: "Seni Tari", regex: /\bseni\s+tari\b|\bsbd_tari\b/i },
+  { key: "SBD_TEATER", label: "Seni Teater", regex: /\bseni\s+teater\b|\bsbd_teater\b/i },
+  { key: "SBD", label: "Seni dan Budaya", regex: /\bseni\b|\bsbdp\b|\bsbd\b/i },
+  { key: "KKA", label: "Koding dan Kecerdasan Artifisial", regex: /\bkoding\b|kecerdasan\s+artifisial|\bkka\b/i },
+  { key: "MULOK", label: "Muatan Lokal", regex: /\bmuatan\s+lokal\b|\bmulok\b|\bbahasa\s+(?:jawa|sunda|bali|daerah|madura|minang|batak|bugis|banjar)\b/i },
+  { key: "PBP", label: "Pembelajaran Berbasis Projek", regex: /berbasis\s+projek|\bpbp\b/i },
 ];
+
+function isCompatibleSubjectKeys(keyA: string, keyB: string): boolean {
+  if (keyA === keyB) return true;
+  // Mapel generik SBD ("Seni dan Budaya") boleh cocok dengan salah satu cabang seni spesifik (Rupa/Musik/Tari/Teater)
+  if (keyA === "SBD" && keyB.startsWith("SBD_")) return true;
+  if (keyB === "SBD" && keyA.startsWith("SBD_")) return true;
+  return false;
+}
 
 export function checkTemplateSubjectMatch(
   parsed: ParsedEraporNilaiTemplate,
@@ -877,25 +988,33 @@ export function checkTemplateSubjectMatch(
 ): { ok: boolean; reason?: string } {
   const tplCode = parsed.dapodikSubjectCode?.trim() || "";
   const subjCode = inferDapodikSubjectCode(subject);
-  if (tplCode && subjCode && tplCode !== subjCode) {
-    return {
-      ok: false,
-      reason: `DIBLOKIR: Template di Tab e-Rapor adalah kode mapel ${tplCode} ("${
-        parsed.title || "Template Lain"
-      }"), sedangkan Anda memilih ${subject.name} (kode ${subjCode}). Pastikan Anda membuka halaman Import Nilai ${subject.name} di Tab sebelah.`,
-    };
-  }
-
   const title = parsed.title || "";
-  if (title) {
-    const tplCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(title));
-    const subjCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(`${subject.name} ${subject.code}`));
-    if (tplCore && subjCore && tplCore.key !== subjCore.key) {
+  const tplCore = title ? CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(title)) : undefined;
+  const subjCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(`${subject.name} ${subject.code}`));
+
+  if (tplCode && subjCode && tplCode !== subjCode) {
+    // Kecualikan jika keduanya SBD generik vs cabang seni yang kompatibel
+    if (!(tplCore && subjCore && isCompatibleSubjectKeys(tplCore.key, subjCore.key))) {
       return {
         ok: false,
-        reason: `DIBLOKIR: Template di Tab e-Rapor terbaca untuk "${tplCore.label}", bukan "${subject.name}". Buka halaman ${subject.name} di Tab e-Rapor terlebih dahulu.`,
+        reason: `DIBLOKIR: Template di Tab e-Rapor adalah kode mapel ${tplCode} ("${
+          parsed.title || "Template Lain"
+        }"), sedangkan Anda memilih ${subject.name} (kode ${subjCode}). Pastikan Anda membuka halaman Import Nilai ${subject.name} di Tab sebelah.`,
       };
     }
+  }
+
+  if (tplCore && subjCore && !isCompatibleSubjectKeys(tplCore.key, subjCore.key)) {
+    return {
+      ok: false,
+      reason: `DIBLOKIR: Template di Tab e-Rapor terbaca untuk "${tplCore.label}", bukan "${subject.name}". Buka halaman ${subject.name} di Tab e-Rapor terlebih dahulu.`,
+    };
+  }
+  if (tplCore && !subjCore) {
+    return {
+      ok: false,
+      reason: `DIBLOKIR: Template di Tab e-Rapor milik "${tplCore.label}", sedangkan Anda memilih "${subject.name}". Pastikan memilih mapel yang sama.`,
+    };
   }
 
   return { ok: true };
@@ -908,11 +1027,18 @@ export function checkTpSubjectContextMatch(
   if (!contextText.trim()) return { ok: true };
   const detectedCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(contextText));
   const subjCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(`${subject.name} ${subject.code}`));
-  if (detectedCore && subjCore && detectedCore.key !== subjCore.key) {
+  if (detectedCore && subjCore && !isCompatibleSubjectKeys(detectedCore.key, subjCore.key)) {
     return {
       ok: false,
       detectedLabel: detectedCore.label,
       reason: `DIBLOKIR: Halaman/tabel TP yang terbaca dari e-Rapor milik "${detectedCore.label}", bukan "${subject.name}". Pastikan sub-menu atau filter "${subject.name}" tersedia di e-Rapor lalu klik Pindai Ulang.`,
+    };
+  }
+  if (detectedCore && !subjCore) {
+    return {
+      ok: false,
+      detectedLabel: detectedCore.label,
+      reason: `DIBLOKIR: Halaman/tabel TP milik "${detectedCore.label}", bukan "${subject.name}".`,
     };
   }
   return { ok: true };
@@ -960,7 +1086,7 @@ export function isExtensionVersionOlder(
   installedVersion: string | undefined,
   requiredVersion: string
 ): boolean {
-  if (!installedVersion) return false;
+  if (!installedVersion) return true;
   const a = installedVersion.split(".").map((n) => Number(n) || 0);
   const b = requiredVersion.split(".").map((n) => Number(n) || 0);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -970,6 +1096,29 @@ export function isExtensionVersionOlder(
     if (va > vb) return false;
   }
   return false;
+}
+
+function stripOriginFromUrl(urlStr: string): string {
+  return String(urlStr || "").replace(/^https?:\/\/[^/\s]+/gi, "");
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildClassMatchTokens(className?: string | null): string[] {
+  const norm = normalizeText(className);
+  if (!norm) return [];
+  const stripped = norm.replace(/^kelas\s+/, "").trim();
+  const romMap: Record<number, string> = { 1: "i", 2: "ii", 3: "iii", 4: "iv", 5: "v", 6: "vi" };
+  const out = [norm, stripped];
+  const m = stripped.match(/^([1-6])\s*([a-z]?)$/);
+  if (m) {
+    out.push(`${m[1]}${m[2]}`, `${m[1]} ${m[2]}`.trim());
+    const rom = romMap[Number(m[1])];
+    if (rom) out.push(`${rom}${m[2]}`, `${rom} ${m[2]}`.trim());
+  }
+  return Array.from(new Set(out.filter(Boolean)));
 }
 
 function scoreContextMatchForSubject(
@@ -982,8 +1131,9 @@ function scoreContextMatchForSubject(
   const dapCode = inferDapodikSubjectCode(subject);
   if (dapCode && h.includes(dapCode.toLowerCase())) score += 100;
   if (subject.name && h.includes(subject.name.toLowerCase())) score += 60;
-  if (subject.code && subject.code.length >= 2 && h.includes(subject.code.toLowerCase())) {
-    score += 30;
+  if (subject.code && subject.code.length >= 2) {
+    const codeRe = new RegExp(`\\b${escapeRegExp(subject.code.toLowerCase())}\\b`, "i");
+    if (codeRe.test(h)) score += 30;
   }
 
   const core = CORE_SUBJECT_KEYWORDS.find((c) =>
@@ -991,7 +1141,10 @@ function scoreContextMatchForSubject(
   );
   if (core && core.regex.test(h)) score += 45;
 
-  if (activeClass?.name && h.includes(activeClass.name.toLowerCase())) score += 15;
+  const classTokens = buildClassMatchTokens(activeClass?.name);
+  if (classTokens.some((ct) => new RegExp(`\\b${escapeRegExp(ct)}\\b`, "i").test(h))) {
+    score += 20;
+  }
   return score;
 }
 
@@ -1024,11 +1177,13 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
 
   for (const page of candidatePages) {
     for (const link of page.excelLinks) {
-      const hay = `${link.contextText} ${link.text} ${link.href}`;
+      // Hapus skema "http://host" agar regex TP tidak pernah cocok ke "http://"
+      const hay = `${link.contextText} ${link.text} ${stripOriginFromUrl(link.href)}`;
       if (kind === "ekskul" && !/ekskul/i.test(hay)) continue;
       if (kind === "nilai" && !/f_nilai|nilai/i.test(hay)) continue;
       if (kind === "nilai" && /ekskul/i.test(hay)) continue;
-      if (kind === "tp" && !/f_tp|tujuan|tp/i.test(hay)) continue;
+      if (kind === "tp" && !/f_tp|tujuan|\btp\b/i.test(hay)) continue;
+      if (kind === "tp" && /f_nilai|ekskul/i.test(hay)) continue;
       if (subject && kind !== "ekskul" && !checkTpSubjectContextMatch(hay, subject).ok) continue;
 
       const s =
@@ -1054,12 +1209,12 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
   for (const page of candidatePages) {
     for (const f of page.forms) {
       if (!f.hasFileInput) continue;
-      const hay = `${f.action} ${f.contextText || ""} ${page.url} ${page.title}`;
+      const hay = `${stripOriginFromUrl(f.action)} ${f.contextText || ""} ${stripOriginFromUrl(page.url)} ${page.title}`;
       if (subject && kind !== "ekskul" && !checkTpSubjectContextMatch(hay, subject).ok) continue;
       const s =
         (page === siteMap.pages[kind] ? 30 : 0) +
         (kind === "ekskul" && /ekskul/i.test(hay) ? 70 : 0) +
-        (kind === "tp" && /tp|tujuan/i.test(hay) ? 70 : 0) +
+        (kind === "tp" && /\btp\b|f_tp|tujuan/i.test(hay) && !/nilai|ekskul/i.test(hay) ? 70 : 0) +
         (kind === "nilai" && /nilai/i.test(hay) && !/ekskul/i.test(hay) ? 70 : 0) +
         (subject && kind !== "ekskul" ? scoreContextMatchForSubject(hay, subject, activeClass) : 0);
       if (s > bestFormScore) {
@@ -1111,29 +1266,40 @@ export function analyzePushAttendanceAndNotes(params: {
   const nisnCol = lower.findIndex((h) => h.includes("nisn"));
   const sakitCol = lower.findIndex((h) => h.includes("sakit"));
   const izinCol = lower.findIndex((h) => h.includes("izin"));
-  const alpaCol = lower.findIndex((h) => h.includes("alpa") || h.includes("tanpa"));
+  const alpaCol = lower.findIndex(
+    (h) => h.includes("alpa") || h.includes("alpha") || h.includes("tanpa")
+  );
   const noteCol = lower.findIndex((h) => h.includes("catatan"));
 
+  const studentByEnrId = new Map<string, Student>();
   const studentByName = new Map<string, Student>();
   for (const s of params.students) {
+    if (s.enrollment_id) studentByEnrId.set(s.enrollment_id, s);
     studentByName.set(normalizeText(s.full_name), s);
   }
 
   return params.wandroneRows.map((wr, idx) => {
-    const stu = studentByName.get(normalizeText(wr.student_name));
-    const nisn = stu?.nisn?.trim() || "";
+    const stu =
+      studentByEnrId.get(wr.student_enrollment_id) ??
+      studentByName.get(normalizeText(wr.student_name));
+    const nisn = normalizeNisn(stu?.nisn) || (stu?.nisn?.trim() || "");
     const resolvedNameCol = nameCol >= 0 ? nameCol : 1;
 
     const eRow = params.eraporRows.find((r) => {
-      if (nisn && nisnCol >= 0 && (r[nisnCol] || "").includes(nisn)) return true;
+      if (nisn && nisnCol >= 0) {
+        const cellNisn = normalizeNisn(r[nisnCol]);
+        if (cellNisn && cellNisn === nisn) return true;
+      }
       const rName = normalizeText(r[resolvedNameCol]);
       return Boolean(rName && rName === normalizeText(wr.student_name));
     });
 
     const parseNum = (v: string | undefined): number | null => {
-      if (v === undefined || v === "") return null;
-      const n = Number(v.replace(/[^0-9-]/g, ""));
-      return Number.isFinite(n) ? n : null;
+      if (v === undefined) return null;
+      const cleaned = v.replace(/[^0-9-]/g, "");
+      if (!cleaned || cleaned === "-") return null;
+      const n = Number(cleaned);
+      return Number.isFinite(n) && n >= 0 ? n : null;
     };
 
     const eSick = eRow && sakitCol >= 0 ? parseNum(eRow[sakitCol]) : null;
@@ -1183,7 +1349,10 @@ export function analyzePushAttendanceAndNotes(params: {
         wandroneNote: wNote,
         wandronePromotion: wPromo,
         category: "READY_NEW",
-        reason: "Data absensi/catatan e-Rapor masih kosong — siap diisi.",
+        reason:
+          params.eraporRows.length === 0
+            ? "Tabel absensi e-Rapor belum terbaca/dinamis — siap diisi saat eksekusi."
+            : "Data absensi/catatan e-Rapor masih kosong — siap diisi.",
         choice: "overwrite_erapor",
       };
     }
@@ -1192,7 +1361,8 @@ export function analyzePushAttendanceAndNotes(params: {
       (eSick ?? 0) === wr.sick_days &&
       (eIzin ?? 0) === wr.permission_days &&
       (eAlpa ?? 0) === wr.absent_days;
-    const sameNote = !noteCol || normalizeText(eNote) === normalizeText(wNote);
+    // Perbaikan bug kritis: gunakan noteCol < 0 (bukan !noteCol yang bernilai false saat -1!)
+    const sameNote = noteCol < 0 || normalizeText(eNote) === normalizeText(wNote);
     if (sameCounts && sameNote) {
       return {
         rowKey: `att_${idx}`,
@@ -1229,7 +1399,9 @@ export function analyzePushAttendanceAndNotes(params: {
       wandroneNote: wNote,
       wandronePromotion: wPromo,
       category: "CONFLICT",
-      reason: `Berbeda (e-Rapor S/I/A: ${eSick ?? 0}/${eIzin ?? 0}/${eAlpa ?? 0} vs WanDrone: ${wr.sick_days}/${wr.permission_days}/${wr.absent_days}).`,
+      reason: !sameCounts
+        ? `Kehadiran berbeda (e-Rapor S/I/A: ${eSick ?? 0}/${eIzin ?? 0}/${eAlpa ?? 0} vs WanDrone: ${wr.sick_days}/${wr.permission_days}/${wr.absent_days}).`
+        : "Catatan wali kelas di e-Rapor berbeda dengan WanDrone.",
       choice: "keep_erapor",
     };
   });
