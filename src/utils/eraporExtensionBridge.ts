@@ -1,5 +1,5 @@
 export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
-export const REQUIRED_EXTENSION_VERSION = "1.0.3";
+export const REQUIRED_EXTENSION_VERSION = "1.0.4";
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
 /**

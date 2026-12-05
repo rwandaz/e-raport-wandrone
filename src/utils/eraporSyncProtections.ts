@@ -61,6 +61,72 @@ function tokenSimilarity(a: string, b: string): number {
   return hits / Math.max(wordsA.size, wordsB.size);
 }
 
+const UI_NON_SCHOOL_TOKENS = new Set([
+  "dashboard",
+  "beranda",
+  "home",
+  "login",
+  "masuk",
+  "versi",
+  "terbaru",
+  "resmi",
+  "kurikulum",
+  "merdeka",
+  "dapodik",
+  "kemendikbud",
+  "kemdikbud",
+  "kemendikdasmen",
+  "semester",
+  "tahun",
+  "ajaran",
+  "pelajaran",
+  "ganjil",
+  "genap",
+  "aplikasi",
+  "sistem",
+  "menu",
+  "profil",
+  "pengaturan",
+  "berbasis",
+  "erapor",
+  "e-rapor",
+]);
+
+function normalizeSchoolTokens(raw: string | null | undefined): string[] {
+  const cleaned = normalizeText(raw)
+    .replace(/\bmadrasah\s+ibtidaiyah\s+negeri\b/g, "min")
+    .replace(/\bmadrasah\s+ibtidaiyah\b/g, "mi")
+    .replace(/\bsd\s+negeri\b/g, "sdn")
+    .replace(/\bsd\s+n\b/g, "sdn")
+    .replace(/\bsd\s+swasta\b/g, "sds");
+  return cleaned
+    .split(" ")
+    .filter(Boolean)
+    .map((w) => (/^\d+$/.test(w) ? String(Number(w)) : w))
+    .filter((w) => /^\d+$/.test(w) || w.length >= 2);
+}
+
+export function isPlausibleDetectedSchoolName(raw: string | null | undefined): boolean {
+  const norm = normalizeText(raw);
+  if (!norm || norm.length < 4 || /\be-?rapor\b/i.test(norm)) return false;
+  const tailTokens = normalizeSchoolTokens(
+    norm.replace(/^(?:uptd\s+)?(?:sdn|sd\s+negeri|sd\s+swasta|sds|sdit|min|mis|mi|sd)\b\s*/i, "")
+  );
+  if (tailTokens.length === 0) return false;
+  return !tailTokens.every((tok) => UI_NON_SCHOOL_TOKENS.has(tok) || /^v\d+$/.test(tok));
+}
+
+function schoolTokenSimilarity(a: string, b: string): number {
+  const wordsA = new Set(normalizeSchoolTokens(a));
+  const wordsB = new Set(normalizeSchoolTokens(b));
+  if (wordsA.size === 0 || wordsB.size === 0) return 0;
+  let hits = 0;
+  wordsA.forEach((w) => {
+    if (wordsB.has(w)) hits++;
+  });
+  return hits / Math.max(wordsA.size, wordsB.size);
+}
+
 export function evaluatePreflightChecks(params: {
   extStatus: ExtensionStatus;
   selectedTab: EraporTabInfo | null;
@@ -148,8 +214,8 @@ export function evaluatePreflightChecks(params: {
       : "Sesi login aktif di tab e-Rapor";
     if (
       school?.name &&
-      selectedTab.schoolName &&
-      tokenSimilarity(school.name, selectedTab.schoolName) < 0.35
+      isPlausibleDetectedSchoolName(selectedTab.schoolName) &&
+      schoolTokenSimilarity(school.name, selectedTab.schoolName) < 0.35
     ) {
       indicators.push({
         key: "session",

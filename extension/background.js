@@ -73,9 +73,58 @@ function probeTabDomScript() {
     }
   }
 
-  // Extract school name if present
-  const schoolMatch = bodyText.match(/(SD\s*N(?:EGERI)?\s+[^\n\r|•]{2,60}|SD\s+[A-Z0-9][^\n\r|•]{2,60})/i);
-  const schoolName = schoolMatch ? schoolMatch[1].replace(/\s+/g, " ").trim() : "";
+  // Extract school name line-by-line (never cross newlines like "e-Rapor SD\nDashboard")
+  const schoolName = (() => {
+    const rawFooter = (document.querySelector("footer, .main-footer, .brand-text, .navbar-brand")?.innerText || "").slice(0, 1000);
+    const candidateLines = `${title}\n${bodyText}\n${rawFooter}`
+      .split(/[\r\n|•]+/)
+      .map((line) =>
+        line
+          .replace(/[ \t]+/g, " ")
+          .replace(/^(?:aplikasi[ \t]+)?e-?rapor[ \t]*(?:[-–:][ \t]*)?/i, "")
+          .trim()
+      )
+      .filter((line) => line.length >= 5);
+
+    const fakeTailRe =
+      /^(?:dashboard|beranda|home|login|masuk|versi|terbaru|resmi|kurikulum|merdeka|dapodik|kemendikbud|kemdikbud|kemendikdasmen|semester|tahun|ajaran|pelajaran|ganjil|genap|nilai|ekskul|absensi|rapor|leger|cetak|pengaturan|profil|administrator|admin|operator|guru|wali|kelas|user|aplikasi|sistem|menu|berbasis|v?\d+(?:\.\d+)*)$/i;
+
+    const cleanMatch = (raw) =>
+      raw
+        .replace(/^e-?rapor[ \t]+/i, "")
+        .replace(/[ \t]+-[ \t]+(?:dashboard|beranda|e-?rapor.*|login.*)$/i, "")
+        .replace(/[ \t]+/g, " ")
+        .replace(/[-–:\s]+$/, "")
+        .trim();
+
+    const isValidSchoolCandidate = (cand) => {
+      if (!cand || cand.length < 5 || /^e-?rapor\b/i.test(cand)) return false;
+      const tail = cand
+        .replace(/^(?:uptd[ \t]+)?(?:sd[ \t]*n(?:egeri)?|sdn|sd[ \t]+(?:negeri|swasta|it|inpres|katolik|kristen|muhammadiyah|ma['’]?arif|islam|plus|terpadu)|sds|sdit|min|mis|mi|sd)[ \t]+/i, "")
+        .trim();
+      if (!tail || tail.length < 2) return false;
+      const tailWords = tail.split(/\s+/).filter(Boolean);
+      if (tailWords.every((w) => fakeTailRe.test(w))) return false;
+      return true;
+    };
+
+    const priorityPatterns = [
+      /\b((?:UPTD[ \t]+)?(?:SD[ \t]*N(?:EGERI)?|SDN|SD[ \t]+(?:NEGERI|SWASTA|IT|INPRES|KATOLIK|KRISTEN|MUHAMMADIYAH|MA['’]?ARIF|ISLAM|PLUS|TERPADU)|SDS|SDIT|MIN|MIS|MI)[ \t]+[A-Z0-9][^\r\n|•;]{1,60})/gi,
+      /\b(SD[ \t]+[A-Z0-9][A-Za-z0-9.''’\- \t]{2,55})/g,
+    ];
+
+    for (const re of priorityPatterns) {
+      for (const line of candidateLines) {
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(line)) !== null) {
+          const cand = cleanMatch(m[1]);
+          if (isValidSchoolCandidate(cand)) return cand;
+        }
+      }
+    }
+    return "";
+  })();
 
   // Extract semester / academic year text
   let yearLabel = "";
