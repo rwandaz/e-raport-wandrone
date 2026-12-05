@@ -1,0 +1,254 @@
+export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
+export const REQUIRED_EXTENSION_VERSION = "1.0.0";
+
+export type HostType = "localhost" | "radmin_vpn" | "lan" | "other";
+
+export interface ExtensionStatus {
+  installed: boolean;
+  version?: string;
+  name?: string;
+}
+
+export interface EraporRouteRef {
+  label: string;
+  url: string;
+}
+
+export interface EraporFormInfo {
+  index: number;
+  action: string;
+  method: string;
+  hasFileInput: boolean;
+  fileFieldName: string;
+  hiddenFields: Record<string, string>;
+}
+
+export interface EraporExcelLink {
+  text: string;
+  href: string;
+  absUrl: string;
+}
+
+export interface EraporTabInfo {
+  tabId: number;
+  windowId: number;
+  favIconUrl: string;
+  url: string;
+  origin: string;
+  pathname: string;
+  title: string;
+  hostType: HostType;
+  latencyMs: number;
+  loggedIn: boolean;
+  looksLikeErapor: boolean;
+  teacherName: string;
+  schoolName: string;
+  yearLabel: string;
+  semester: number | null;
+  detectedRoutes: {
+    siswa: EraporRouteRef | null;
+    tp: EraporRouteRef | null;
+    nilai: EraporRouteRef | null;
+    ekskul: EraporRouteRef | null;
+    absensi: EraporRouteRef | null;
+  };
+  forms: EraporFormInfo[];
+  excelLinks: EraporExcelLink[];
+  primaryTableRows: number;
+  activeSelectSummary: { name: string; selectedText: string; selectedValue: string }[];
+}
+
+export interface ActiveTableData {
+  headers: string[];
+  rows: string[][];
+  pageUrl: string;
+  pageTitle: string;
+}
+
+export interface TabFetchResult {
+  ok: boolean;
+  status: number;
+  finalUrl: string;
+  contentType: string;
+  latencyMs: number;
+  sessionExpired?: boolean;
+  text?: string;
+  base64?: string;
+  error?: string;
+}
+
+export interface FormUploadResult {
+  ok: boolean;
+  status: number;
+  finalUrl?: string;
+  latencyMs?: number;
+  sessionExpired?: boolean;
+  bodySnippet?: string;
+  error?: string;
+}
+
+export interface FillInputsResult {
+  ok: boolean;
+  filledCount: number;
+  unmatched: string[];
+  error?: string;
+}
+
+let reqSeq = 0;
+
+function sendBridgeRequest<T>(
+  action: string,
+  payload: Record<string, unknown> = {},
+  timeoutMs = 15000
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const requestId = `wandrone_req_${Date.now()}_${++reqSeq}`;
+    let settled = false;
+
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("message", onMessage);
+      reject(new Error(`Timeout menunggu respons ekstensi (${action}).`));
+    }, timeoutMs);
+
+    function onMessage(event: MessageEvent) {
+      if (event.source !== window) return;
+      const msg = event.data;
+      if (!msg || msg.source !== "WANDRONE_EXT" || msg.requestId !== requestId) return;
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+      if (msg.ok) {
+        resolve(msg.data as T);
+      } else {
+        reject(new Error(msg.error || `Gagal menjalankan ${action} pada ekstensi.`));
+      }
+    }
+
+    window.addEventListener("message", onMessage);
+    window.postMessage(
+      {
+        source: "WANDRONE_APP",
+        requestId,
+        action,
+        payload,
+      },
+      "*"
+    );
+  });
+}
+
+export async function pingExtension(timeoutMs = 1200): Promise<ExtensionStatus> {
+  try {
+    const res = await sendBridgeRequest<{ installed: boolean; version?: string; name?: string }>(
+      "EXT_PING",
+      {},
+      timeoutMs
+    );
+    return {
+      installed: Boolean(res?.installed),
+      version: res?.version,
+      name: res?.name,
+    };
+  } catch {
+    return { installed: false };
+  }
+}
+
+export function onExtensionReady(callback: (status: ExtensionStatus) => void): () => void {
+  function handler(event: MessageEvent) {
+    if (event.source !== window) return;
+    const msg = event.data;
+    if (msg?.source === "WANDRONE_EXT" && msg.type === "EXT_READY") {
+      callback({
+        installed: true,
+        version: msg.version,
+        name: msg.name,
+      });
+    }
+  }
+  window.addEventListener("message", handler);
+  return () => window.removeEventListener("message", handler);
+}
+
+export function scanEraporTabs(): Promise<EraporTabInfo[]> {
+  return sendBridgeRequest<EraporTabInfo[]>("SCAN_ERAPOR_TABS", {}, 10000);
+}
+
+export function inspectEraporTab(tabId: number): Promise<EraporTabInfo> {
+  return sendBridgeRequest<EraporTabInfo>("INSPECT_TAB", { tabId }, 10000);
+}
+
+export function focusEraporTab(tabId: number): Promise<{ focused: boolean }> {
+  return sendBridgeRequest<{ focused: boolean }>("FOCUS_TAB", { tabId }, 5000);
+}
+
+export function readActiveTable(tabId: number): Promise<ActiveTableData> {
+  return sendBridgeRequest<ActiveTableData>("READ_ACTIVE_TABLE", { tabId }, 10000);
+}
+
+export function fetchTabResource(
+  tabId: number,
+  url: string,
+  responseType: "text" | "base64" = "text"
+): Promise<TabFetchResult> {
+  return sendBridgeRequest<TabFetchResult>(
+    "FETCH_TAB_RESOURCE",
+    { tabId, url, responseType },
+    25000
+  );
+}
+
+export function submitFormUpload(
+  tabId: number,
+  params: {
+    formAction: string;
+    method?: string;
+    fileFieldName?: string;
+    fileName: string;
+    mimeType?: string;
+    fileBase64: string;
+    extraFields?: Record<string, string>;
+  }
+): Promise<FormUploadResult> {
+  return sendBridgeRequest<FormUploadResult>("SUBMIT_FORM_UPLOAD", { tabId, ...params }, 30000);
+}
+
+export function fillActivePageInputs(
+  tabId: number,
+  rows: { nisn?: string; name: string; score: number | null }[]
+): Promise<FillInputsResult> {
+  return sendBridgeRequest<FillInputsResult>(
+    "FILL_ACTIVE_PAGE_INPUTS",
+    { tabId, rows },
+    15000
+  );
+}
+
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+export function formatHostTypeLabel(hostType: HostType): string {
+  if (hostType === "localhost") return "Localhost";
+  if (hostType === "radmin_vpn") return "Radmin VPN (26.x)";
+  if (hostType === "lan") return "Jaringan LAN";
+  return "Host Lain";
+}

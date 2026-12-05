@@ -1,0 +1,727 @@
+import type {
+  AcademicYear,
+  ClassGroup,
+  School,
+  Student,
+  Subject,
+  SubjectGradeRow,
+  TujuanPembelajaran,
+} from "../types";
+import type { EraporTabInfo, ExtensionStatus } from "./eraporExtensionBridge";
+import {
+  condenseForEraporTp,
+  evaluateEraporValidation,
+  inferDapodikSubjectCode,
+  matchAndFillEraporNilai,
+  type MatchedEraporNilaiRow,
+  type ParsedEraporNilaiTemplate,
+} from "./eraporSdBridge";
+
+export type IndicatorTone = "ok" | "warn" | "error" | "idle";
+
+export interface PreflightIndicator {
+  key: "extension" | "tab" | "session" | "semester" | "class_subject";
+  label: string;
+  tone: IndicatorTone;
+  detail: string;
+  hardBlock?: boolean;
+}
+
+export interface PreflightEvaluation {
+  indicators: PreflightIndicator[];
+  hardBlocks: string[];
+  warnings: string[];
+  canOperate: boolean;
+}
+
+function normalizeText(s: string | null | undefined): string {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[.,'`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenSimilarity(a: string, b: string): number {
+  const wordsA = new Set(normalizeText(a).split(" ").filter((w) => w.length >= 2));
+  const wordsB = new Set(normalizeText(b).split(" ").filter((w) => w.length >= 2));
+  if (wordsA.size === 0 || wordsB.size === 0) return 0;
+  let hits = 0;
+  wordsA.forEach((w) => {
+    if (wordsB.has(w)) hits++;
+  });
+  return hits / Math.max(wordsA.size, wordsB.size);
+}
+
+export function evaluatePreflightChecks(params: {
+  extStatus: ExtensionStatus;
+  selectedTab: EraporTabInfo | null;
+  activeYear: AcademicYear | null;
+  activeClass: ClassGroup | null;
+  school: School | null;
+  subjects: Subject[];
+}): PreflightEvaluation {
+  const { extStatus, selectedTab, activeYear, activeClass, school, subjects } = params;
+  const indicators: PreflightIndicator[] = [];
+  const hardBlocks: string[] = [];
+  const warnings: string[] = [];
+
+  // 1. Extension status
+  if (!extStatus.installed) {
+    indicators.push({
+      key: "extension",
+      label: "Ekstensi Browser",
+      tone: "error",
+      detail: "Ekstensi belum terpasang atau belum aktif di browser ini.",
+      hardBlock: true,
+    });
+    hardBlocks.push("Ekstensi WanDrone e-Rapor SD Bridge belum terdeteksi.");
+  } else {
+    indicators.push({
+      key: "extension",
+      label: "Ekstensi Browser",
+      tone: "ok",
+      detail: `Terhubung (v${extStatus.version || "1.0.0"}).`,
+    });
+  }
+
+  // 2. Tab & Connection
+  if (!selectedTab) {
+    indicators.push({
+      key: "tab",
+      label: "Tab e-Rapor Dapodik",
+      tone: "error",
+      detail: "Belum ada tab e-Rapor (localhost / Radmin VPN) yang terbuka.",
+      hardBlock: true,
+    });
+    hardBlocks.push("Tab e-Rapor Dapodik belum terbuka di tab sebelah.");
+  } else {
+    const pingNote =
+      selectedTab.latencyMs > 1200
+        ? `Latensi tinggi (${selectedTab.latencyMs} ms — periksa kestabilan Radmin VPN)`
+        : `Ping ${selectedTab.latencyMs} ms`;
+    const hostNote = `${selectedTab.origin} · ${pingNote}`;
+    if (selectedTab.latencyMs > 1800) {
+      warnings.push(`Koneksi ke ${selectedTab.origin} cukup lambat (${selectedTab.latencyMs} ms).`);
+    }
+    indicators.push({
+      key: "tab",
+      label: "Tab e-Rapor Dapodik",
+      tone: selectedTab.looksLikeErapor ? "ok" : "warn",
+      detail: selectedTab.looksLikeErapor
+        ? hostNote
+        : `${hostNote} (halaman belum dikenali sebagai e-Rapor — pastikan tab benar)`,
+    });
+    if (!selectedTab.looksLikeErapor) {
+      warnings.push("Tab terpilih belum terdeteksi ciri khas halaman e-Rapor Dapodik.");
+    }
+  }
+
+  // 3. Teacher login session
+  if (!selectedTab) {
+    indicators.push({
+      key: "session",
+      label: "Sesi Login Guru",
+      tone: "idle",
+      detail: "Menunggu tab e-Rapor terbuka.",
+    });
+  } else if (!selectedTab.loggedIn) {
+    indicators.push({
+      key: "session",
+      label: "Sesi Login Guru",
+      tone: "error",
+      detail: "Sesi login belum aktif atau habis (masih di halaman login).",
+      hardBlock: true,
+    });
+    hardBlocks.push("Guru belum login di Tab e-Rapor Dapodik (atau sesi login habis).");
+  } else {
+    const who = selectedTab.teacherName
+      ? `Login aktif: ${selectedTab.teacherName}`
+      : "Sesi login aktif di tab e-Rapor";
+    if (
+      school?.name &&
+      selectedTab.schoolName &&
+      tokenSimilarity(school.name, selectedTab.schoolName) < 0.35
+    ) {
+      indicators.push({
+        key: "session",
+        label: "Sesi Login Guru",
+        tone: "error",
+        detail: `Sekolah tidak cocok: Wandrone "${school.name}" vs e-Rapor "${selectedTab.schoolName}".`,
+        hardBlock: true,
+      });
+      hardBlocks.push(
+        `Nama sekolah berbeda (${school.name} vs ${selectedTab.schoolName}) — diblokir agar tidak salah sekolah.`
+      );
+    } else {
+      indicators.push({
+        key: "session",
+        label: "Sesi Login Guru",
+        tone: "ok",
+        detail: who,
+      });
+    }
+  }
+
+  // 4. Semester & Academic Year match
+  if (!selectedTab || !activeYear) {
+    indicators.push({
+      key: "semester",
+      label: "Tahun Ajaran & Semester",
+      tone: "idle",
+      detail: activeYear
+        ? `Wandrone: ${activeYear.year_label} Sem ${activeYear.semester}`
+        : "Tahun ajaran Wandrone belum dipilih.",
+    });
+  } else {
+    const tabYear = selectedTab.yearLabel.replace(/\s+/g, "");
+    const wanYear = activeYear.year_label.replace(/\s+/g, "");
+    const yearMismatch = Boolean(tabYear && wanYear && tabYear !== wanYear);
+    const semMismatch = Boolean(
+      selectedTab.semester && selectedTab.semester !== activeYear.semester
+    );
+
+    if (yearMismatch || semMismatch) {
+      const tabDesc = `${tabYear || "?"} Sem ${selectedTab.semester ?? "?"}`;
+      const wanDesc = `${wanYear} Sem ${activeYear.semester}`;
+      indicators.push({
+        key: "semester",
+        label: "Tahun Ajaran & Semester",
+        tone: "error",
+        detail: `TIDAK COCOK! Wandrone (${wanDesc}) vs e-Rapor (${tabDesc}).`,
+        hardBlock: true,
+      });
+      hardBlocks.push(
+        `Tahun Ajaran/Semester tidak cocok: Wandrone ${wanDesc} vs e-Rapor ${tabDesc}.`
+      );
+    } else if (tabYear || selectedTab.semester) {
+      indicators.push({
+        key: "semester",
+        label: "Tahun Ajaran & Semester",
+        tone: "ok",
+        detail: `Cocok: ${wanYear} Semester ${activeYear.semester}.`,
+      });
+    } else {
+      indicators.push({
+        key: "semester",
+        label: "Tahun Ajaran & Semester",
+        tone: "warn",
+        detail: `Wandrone: ${wanYear} Sem ${activeYear.semester} (semester e-Rapor tidak terbaca di halaman ini, pastikan manual).`,
+      });
+      warnings.push("Label semester tidak tampak di halaman tab e-Rapor saat ini; pastikan sudah sesuai.");
+    }
+  }
+
+  // 5. Class & Subject readiness
+  const mappedSubjectsCount = subjects.filter((s) => Boolean(inferDapodikSubjectCode(s))).length;
+  if (!activeClass) {
+    indicators.push({
+      key: "class_subject",
+      label: "Kelas & Kode Mapel",
+      tone: "error",
+      detail: "Kelas aktif di Wandrone belum tersedia.",
+      hardBlock: true,
+    });
+    hardBlocks.push("Kelas aktif di Wandrone belum tersedia.");
+  } else {
+    indicators.push({
+      key: "class_subject",
+      label: "Kelas & Kode Mapel",
+      tone: mappedSubjectsCount > 0 ? "ok" : "warn",
+      detail: `${activeClass.name} (Fase ${activeClass.phase_code}) · ${mappedSubjectsCount}/${subjects.length} mapel punya Kode Dapodik.`,
+    });
+  }
+
+  return {
+    indicators,
+    hardBlocks,
+    warnings,
+    canOperate: hardBlocks.length === 0,
+  };
+}
+
+// ============================================================================
+// PRE-PULL ANALYSIS (Siswa, TP, Nilai dari e-Rapor -> Wandrone)
+// ============================================================================
+
+export interface IncomingEraporStudent {
+  nisn?: string;
+  nis?: string;
+  full_name: string;
+  gender?: "L" | "P";
+  attendance_number?: number;
+  birth_place?: string;
+  religion?: string;
+}
+
+export type PullStudentMatchKind =
+  | "MATCH_NISN"
+  | "MATCH_NAME"
+  | "AMBIGUOUS"
+  | "NEW_IN_ERAPOR";
+
+export type PullStudentDecision = "import_new" | "update_existing" | "pair_manual" | "skip";
+
+export interface PullStudentAnalysisRow {
+  rowKey: string;
+  incoming: IncomingEraporStudent;
+  matchKind: PullStudentMatchKind;
+  matchedStudent: Student | null;
+  ambiguousCandidates: Student[];
+  hasConflictDiff: boolean;
+  conflictNote: string;
+  decision: PullStudentDecision;
+  manualPairStudentId?: string;
+}
+
+export function analyzePullStudents(
+  incomingList: IncomingEraporStudent[],
+  existingStudents: Student[]
+): {
+  rows: PullStudentAnalysisRow[];
+  onlyInWandrone: Student[];
+  matchedRatio: number;
+} {
+  const byNisn = new Map<string, Student>();
+  const byName = new Map<string, Student>();
+  for (const s of existingStudents) {
+    if (s.nisn?.trim()) byNisn.set(s.nisn.trim(), s);
+    byName.set(normalizeText(s.full_name), s);
+  }
+
+  const matchedExistingIds = new Set<string>();
+  const rows: PullStudentAnalysisRow[] = incomingList.map((inc, idx) => {
+    const nisn = inc.nisn?.trim() || "";
+    const normName = normalizeText(inc.full_name);
+
+    if (nisn && byNisn.has(nisn)) {
+      const stu = byNisn.get(nisn)!;
+      matchedExistingIds.add(stu.id);
+      const diffFields: string[] = [];
+      if (normalizeText(stu.full_name) !== normName) {
+        diffFields.push(`Nama: "${stu.full_name}" → "${inc.full_name}"`);
+      }
+      if (inc.nis && stu.nis && inc.nis.trim() !== stu.nis.trim()) {
+        diffFields.push(`NIS: ${stu.nis} → ${inc.nis}`);
+      }
+      const hasConflictDiff = diffFields.length > 0;
+      return {
+        rowKey: `pull_stu_${idx}`,
+        incoming: inc,
+        matchKind: "MATCH_NISN",
+        matchedStudent: stu,
+        ambiguousCandidates: [],
+        hasConflictDiff,
+        conflictNote: diffFields.join("; "),
+        decision: hasConflictDiff ? "skip" : "skip",
+      };
+    }
+
+    if (byName.has(normName)) {
+      const stu = byName.get(normName)!;
+      const stuNisn = stu.nisn?.trim() || "";
+      if (nisn && stuNisn && nisn !== stuNisn) {
+        // Same name, DIFFERENT NISN -> AMBIGUOUS! Never auto-merge!
+        return {
+          rowKey: `pull_stu_${idx}`,
+          incoming: inc,
+          matchKind: "AMBIGUOUS",
+          matchedStudent: null,
+          ambiguousCandidates: [stu],
+          hasConflictDiff: true,
+          conflictNote: `Nama sama, tapi NISN berbeda (e-Rapor: ${nisn} vs Wandrone: ${stuNisn}).`,
+          decision: "skip",
+        };
+      }
+      matchedExistingIds.add(stu.id);
+      const needsNisnFill = Boolean(nisn && !stuNisn);
+      return {
+        rowKey: `pull_stu_${idx}`,
+        incoming: inc,
+        matchKind: "MATCH_NAME",
+        matchedStudent: stu,
+        ambiguousCandidates: [],
+        hasConflictDiff: needsNisnFill,
+        conflictNote: needsNisnFill ? `Akan melengkapi NISN kosong menjadi ${nisn}.` : "",
+        decision: needsNisnFill ? "update_existing" : "skip",
+      };
+    }
+
+    // Check fuzzy similarity (>= 0.6) -> AMBIGUOUS candidate
+    const candidates = existingStudents.filter(
+      (s) => tokenSimilarity(s.full_name, inc.full_name) >= 0.6
+    );
+    if (candidates.length > 0) {
+      return {
+        rowKey: `pull_stu_${idx}`,
+        incoming: inc,
+        matchKind: "AMBIGUOUS",
+        matchedStudent: null,
+        ambiguousCandidates: candidates,
+        hasConflictDiff: true,
+        conflictNote: `Nama mirip dengan "${candidates[0].full_name}" (NISN berbeda/kosong). Pilih manual.`,
+        decision: "skip",
+      };
+    }
+
+    return {
+      rowKey: `pull_stu_${idx}`,
+      incoming: inc,
+      matchKind: "NEW_IN_ERAPOR",
+      matchedStudent: null,
+      ambiguousCandidates: [],
+      hasConflictDiff: false,
+      conflictNote: "Siswa baru ditemukan di e-Rapor, belum ada di Wandrone.",
+      decision: "import_new",
+    };
+  });
+
+  const onlyInWandrone = existingStudents.filter((s) => !matchedExistingIds.has(s.id));
+  const matchedRatio =
+    incomingList.length > 0 ? matchedExistingIds.size / incomingList.length : 1;
+
+  return { rows, onlyInWandrone, matchedRatio };
+}
+
+// ============================================================================
+// PRE-PUSH ANALYSIS (Wandrone -> e-Rapor)
+// ============================================================================
+
+export type PushRowCategory = "READY_NEW" | "CONFLICT" | "SAME" | "BLOCKED";
+export type PushConflictChoice = "keep_erapor" | "overwrite_erapor" | "pull_to_wandrone";
+
+export interface PushGradeDiffRow {
+  rowIndex: number;
+  no: number;
+  nisn: string;
+  studentName: string;
+  matchedBy: MatchedEraporNilaiRow["matchedBy"];
+  studentEnrollmentId: string | null;
+  eraporScore: number | null;
+  eraporTpSummary: string;
+  wandroneScore: number | null;
+  wandroneTpStatuses: Record<number, "" | "T" | "R">;
+  wandroneTpSummary: string;
+  validStatus: "Valid" | "Tidak Valid" | "Kosong";
+  category: PushRowCategory;
+  reason: string;
+  choice: PushConflictChoice;
+}
+
+function summarizeTpMap(map: Record<number, "" | "T" | "R">): string {
+  const entries = Object.entries(map)
+    .filter(([, v]) => v === "T" || v === "R")
+    .sort(([a], [b]) => Number(a) - Number(b));
+  if (entries.length === 0) return "-";
+  const tCount = entries.filter(([, v]) => v === "T").length;
+  const rCount = entries.filter(([, v]) => v === "R").length;
+  return `${tCount}T / ${rCount}R`;
+}
+
+function tpMapsEqual(
+  a: Record<number, "" | "T" | "R">,
+  b: Record<number, "" | "T" | "R">,
+  colIndices: number[]
+): boolean {
+  for (const col of colIndices) {
+    if ((a[col] || "") !== (b[col] || "")) return false;
+  }
+  return true;
+}
+
+export function analyzePushGrades(params: {
+  parsed: ParsedEraporNilaiTemplate;
+  gradeRows: SubjectGradeRow[];
+  tps: TujuanPembelajaran[];
+}): {
+  rows: PushGradeDiffRow[];
+  matchedRatio: number;
+  rombelMismatchBlock: boolean;
+  summary: {
+    readyNew: number;
+    conflict: number;
+    same: number;
+    blocked: number;
+  };
+} {
+  const filledRows = matchAndFillEraporNilai({
+    parsed: params.parsed,
+    gradeRows: params.gradeRows,
+    tps: params.tps,
+  });
+
+  const colIndices = params.parsed.tpColumns.map((c) => c.colIndex);
+  const byNisn = new Map<string, SubjectGradeRow>();
+  const byName = new Map<string, SubjectGradeRow>();
+  for (const gr of params.gradeRows) {
+    if (gr.nisn?.trim()) byNisn.set(gr.nisn.trim(), gr);
+    byName.set(normalizeText(gr.student_name), gr);
+  }
+
+  let matchedCount = 0;
+  let readyNew = 0;
+  let conflict = 0;
+  let same = 0;
+  let blocked = 0;
+
+  const rows: PushGradeDiffRow[] = params.parsed.students.map((st, idx) => {
+    const filled = filledRows[idx];
+    const gradeMatch =
+      (st.nisn && byNisn.get(st.nisn)) || byName.get(normalizeText(st.studentName)) || null;
+    if (filled.matchedBy !== "TIDAK_COCOK") matchedCount++;
+
+    const eraporScore = st.existingScore;
+    const wanScore = filled.score;
+    const eraporTpSum = summarizeTpMap(st.existingTpStatuses);
+    const wanTpSum = summarizeTpMap(filled.tpStatuses);
+
+    if (filled.matchedBy === "TIDAK_COCOK") {
+      blocked++;
+      return {
+        rowIndex: st.rowIndex,
+        no: st.no,
+        nisn: st.nisn,
+        studentName: st.studentName,
+        matchedBy: filled.matchedBy,
+        studentEnrollmentId: null,
+        eraporScore,
+        eraporTpSummary: eraporTpSum,
+        wandroneScore: wanScore,
+        wandroneTpStatuses: filled.tpStatuses,
+        wandroneTpSummary: wanTpSum,
+        validStatus: filled.validStatus,
+        category: "BLOCKED",
+        reason: "Siswa tidak ditemukan di kelas aktif Wandrone.",
+        choice: "keep_erapor",
+      };
+    }
+
+    if (filled.validStatus !== "Valid" || wanScore === null) {
+      blocked++;
+      return {
+        rowIndex: st.rowIndex,
+        no: st.no,
+        nisn: st.nisn,
+        studentName: st.studentName,
+        matchedBy: filled.matchedBy,
+        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+        eraporScore,
+        eraporTpSummary: eraporTpSum,
+        wandroneScore: wanScore,
+        wandroneTpStatuses: filled.tpStatuses,
+        wandroneTpSummary: wanTpSum,
+        validStatus: filled.validStatus,
+        category: "BLOCKED",
+        reason:
+          filled.validStatus === "Kosong"
+            ? "Nilai di Wandrone masih kosong."
+            : "Status T/R di Wandrone belum valid aturan e-Rapor (nilai <100 wajib minimal 1 R).",
+        choice: "keep_erapor",
+      };
+    }
+
+    if (eraporScore === null) {
+      readyNew++;
+      return {
+        rowIndex: st.rowIndex,
+        no: st.no,
+        nisn: st.nisn,
+        studentName: st.studentName,
+        matchedBy: filled.matchedBy,
+        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+        eraporScore,
+        eraporTpSummary: eraporTpSum,
+        wandroneScore: wanScore,
+        wandroneTpStatuses: filled.tpStatuses,
+        wandroneTpSummary: wanTpSum,
+        validStatus: filled.validStatus,
+        category: "READY_NEW",
+        reason: "Nilai di e-Rapor masih kosong, siap diisi.",
+        choice: "overwrite_erapor",
+      };
+    }
+
+    const sameScore = eraporScore === wanScore;
+    const sameTp = tpMapsEqual(st.existingTpStatuses, filled.tpStatuses, colIndices);
+    if (sameScore && sameTp) {
+      same++;
+      return {
+        rowIndex: st.rowIndex,
+        no: st.no,
+        nisn: st.nisn,
+        studentName: st.studentName,
+        matchedBy: filled.matchedBy,
+        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+        eraporScore,
+        eraporTpSummary: eraporTpSum,
+        wandroneScore: wanScore,
+        wandroneTpStatuses: filled.tpStatuses,
+        wandroneTpSummary: wanTpSum,
+        validStatus: filled.validStatus,
+        category: "SAME",
+        reason: "Nilai & T/R sudah sama persis.",
+        choice: "keep_erapor",
+      };
+    }
+
+    conflict++;
+    return {
+      rowIndex: st.rowIndex,
+      no: st.no,
+      nisn: st.nisn,
+      studentName: st.studentName,
+      matchedBy: filled.matchedBy,
+      studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+      eraporScore,
+      eraporTpSummary: eraporTpSum,
+      wandroneScore: wanScore,
+      wandroneTpStatuses: filled.tpStatuses,
+      wandroneTpSummary: wanTpSum,
+      validStatus: filled.validStatus,
+      category: "CONFLICT",
+      reason: !sameScore
+        ? `Nilai berbeda (e-Rapor: ${eraporScore} vs Wandrone: ${wanScore}).`
+        : `Penanda TP T/R berbeda (e-Rapor: ${eraporTpSum} vs Wandrone: ${wanTpSum}).`,
+      choice: "keep_erapor",
+    };
+  });
+
+  const total = params.parsed.students.length;
+  const matchedRatio = total > 0 ? matchedCount / total : 1;
+  const rombelMismatchBlock = total >= 3 && matchedRatio < 0.5;
+
+  return {
+    rows,
+    matchedRatio,
+    rombelMismatchBlock,
+    summary: { readyNew, conflict, same, blocked },
+  };
+}
+
+export interface PushTpDiffRow {
+  tpId: string;
+  tpCode: string;
+  semester: number;
+  condensedText: string;
+  originalLength: number;
+  category: "READY_NEW" | "SAME" | "CONFLICT";
+  existingEraporMatch: string | null;
+  includeInPush: boolean;
+}
+
+export function analyzePushTps(
+  eraporExistingTexts: string[],
+  wandroneTps: TujuanPembelajaran[]
+): PushTpDiffRow[] {
+  const normErapor = eraporExistingTexts.map((t) => ({
+    raw: t,
+    norm: normalizeText(t),
+  }));
+
+  return wandroneTps.map((tp) => {
+    const condensed = condenseForEraporTp(tp.description);
+    const norm = normalizeText(condensed);
+    const exact = normErapor.find((e) => e.norm === norm);
+    if (exact) {
+      return {
+        tpId: tp.id,
+        tpCode: tp.tp_code,
+        semester: tp.target_semester,
+        condensedText: condensed,
+        originalLength: tp.description.trim().length,
+        category: "SAME",
+        existingEraporMatch: exact.raw,
+        includeInPush: false,
+      };
+    }
+
+    const near = normErapor.find((e) => tokenSimilarity(e.raw, condensed) >= 0.65);
+    if (near) {
+      return {
+        tpId: tp.id,
+        tpCode: tp.tp_code,
+        semester: tp.target_semester,
+        condensedText: condensed,
+        originalLength: tp.description.trim().length,
+        category: "CONFLICT",
+        existingEraporMatch: near.raw,
+        includeInPush: false,
+      };
+    }
+
+    return {
+      tpId: tp.id,
+      tpCode: tp.tp_code,
+      semester: tp.target_semester,
+      condensedText: condensed,
+      originalLength: tp.description.trim().length,
+      category: "READY_NEW",
+      existingEraporMatch: null,
+      includeInPush: true,
+    };
+  });
+}
+
+// ============================================================================
+// SNAPSHOT / UNDO BACKUP LOG
+// ============================================================================
+
+const SNAPSHOT_STORAGE_KEY = "wandrone_erapor_sync_snapshots_v1";
+
+export interface SyncSnapshotRecord {
+  id: string;
+  createdAt: string;
+  direction: "pull" | "push";
+  dataType: "siswa" | "tp" | "nilai" | "ekskul";
+  subjectName?: string;
+  className: string;
+  academicYearLabel: string;
+  eraporOrigin: string;
+  overwrittenCount: number;
+  summary: string;
+  previousValues: {
+    studentName: string;
+    nisn: string;
+    oldValue: string;
+    newValue: string;
+  }[];
+}
+
+export function loadSyncSnapshotHistory(): SyncSnapshotRecord[] {
+  try {
+    const raw = window.localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SyncSnapshotRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSyncSnapshotRecord(record: SyncSnapshotRecord): SyncSnapshotRecord[] {
+  const list = loadSyncSnapshotHistory();
+  const next = [record, ...list].slice(0, 20);
+  try {
+    window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
+
+export function downloadSyncSnapshotJson(record: SyncSnapshotRecord): void {
+  const blob = new Blob([JSON.stringify(record, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `cadangan_sync_${record.dataType}_${record.createdAt.slice(0, 19).replace(/[:T]/g, "-")}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Re-export evaluateEraporValidation so UI uses consistent validation
+export { evaluateEraporValidation };

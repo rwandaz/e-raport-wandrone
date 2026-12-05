@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>WanDrone e-Rapor Bridge</title>
+    <style>
+      body {
+        width: 320px;
+        margin: 0;
+        padding: 14px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #0a0e16;
+        color: #e8eef4;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #232b38;
+      }
+      .header img {
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
+      }
+      .title {
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .sub {
+        font-size: 11px;
+        color: #2dd4bf;
+        font-weight: 600;
+      }
+      .card {
+        margin-top: 10px;
+        padding: 10px;
+        border-radius: 8px;
+        background: #111827;
+        border: 1px solid #232b38;
+        font-size: 12px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .ok {
+        background: #064e3b;
+        color: #34d399;
+      }
+      .warn {
+        background: #78350f;
+        color: #fcd34d;
+      }
+      .list {
+        margin: 8px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .list li {
+        padding: 6px 0;
+        border-top: 1px solid #1f2937;
+        font-size: 11px;
+      }
+      button {
+        margin-top: 10px;
+        width: 100%;
+        height: 34px;
+        border: 0;
+        border-radius: 7px;
+        background: #2dd4bf;
+        color: #0a0e16;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #22b8a6;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <img src="icon.png" alt="Logo" />
+      <div>
+        <div class="title">WanDrone e-Rapor SD Bridge</div>
+        <div class="sub" id="ext-version">Ekstensi Sinkronisasi 2-Tab</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div>Status: <span class="pill ok">Aktif</span></div>
+      <div id="tab-summary" style="margin-top: 6px; color: #9fb0c4;">Memindai tab e-Rapor...</div>
+      <ul class="list" id="tab-list"></ul>
+    </div>
+
+    <button id="btn-rescan" type="button">Pindai Ulang Tab e-Rapor</button>
+    <script src="popup.js"></script>
+  </body>
+</html>

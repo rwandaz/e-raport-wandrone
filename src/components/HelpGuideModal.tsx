@@ -123,6 +123,16 @@ export const PAGE_HELP_GUIDES: Record<
       "Pilih nama siswa pada dropdown di atas untuk melihat rekam jejak akademik per semester.",
     ],
   },
+  erapor_live_sync: {
+    title: "Panduan Sinkronisasi Live 2-Tab (Ekstensi)",
+    summary: "Tarik dan kirim data langsung antara e-Rapor WanDrone dan Tab e-Rapor Dapodik (localhost atau Radmin VPN) dengan proteksi konflik.",
+    steps: [
+      "Pasang Ekstensi WanDrone (.zip) 1 kali melalui tombol Panduan Pasang.",
+      "Buka e-Rapor Dapodik di Tab Sebelah dan login sebagai Guru, lalu pastikan 5 Lampu Indikator Kesiapan berwarna hijau.",
+      "Selalu klik Periksa / Pratinjau terlebih dahulu untuk melihat deteksi konflik sebelum menarik atau mengirim data.",
+    ],
+    tip: "Jika semester atau rombel berbeda, sistem otomatis menolak pengiriman agar tidak merusak data di e-Rapor Dapodik.",
+  },
   erapor_export: {
     title: "Panduan E-Raport SD Dapodik (Ekspor Siap Unggah)",
     summary: "Unduh file Excel TP, Nilai, dan Ekstrakurikuler yang sudah kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",

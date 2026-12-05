@@ -18,6 +18,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   School,
   ShieldCheck,
   Sparkles,
@@ -124,8 +125,14 @@ const TEACHER_MENU_GROUPS: {
     },
     items: [
       {
+        id: "erapor_live_sync",
+        label: "Sinkronisasi Live",
+        icon: RefreshCw,
+        badge: "2-TAB",
+      },
+      {
         id: "erapor_export",
-        label: "E-Raport SD Dapodik",
+        label: "Ekspor Manual Excel",
         icon: FileUp,
       },
     ],
@@ -146,7 +153,8 @@ const PAGE_TITLES: Record<PageId, string> = {
   rapor_semester: "Rapor Akhir Semester (SAS)",
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
-  erapor_export: "E-Raport SD Dapodik (Ekspor Siap Unggah)",
+  erapor_live_sync: "Sinkronisasi Live E-Raport SD Dapodik (2-Tab)",
+  erapor_export: "E-Raport SD Dapodik (Ekspor Manual Excel)",
   admin_users: "Manajemen Akun Pengguna Web",
 };
 

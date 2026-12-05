@@ -7,6 +7,7 @@ import { LoadingScreen } from "./components/LoadingScreen";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EraporExportPage } from "./pages/EraporExportPage";
+import { EraporLiveSyncPage } from "./pages/EraporLiveSyncPage";
 import {
   EkstrakurikulerPage,
   KehadiranNotesPage,
@@ -322,6 +323,14 @@ export function App() {
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
                 onRefresh={refresh}
+                onNavigate={requestNavigate}
+              />
+            )}
+            {activePage === "erapor_live_sync" && (
+              <EraporLiveSyncPage
+                academicYearId={activeYearId}
+                activeClass={activeClass}
+                activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
               />
             )}
