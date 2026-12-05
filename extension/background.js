@@ -3764,6 +3764,384 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return { ok: true, data: out };
     }
 
+    if (action === "DIAGNOSE_ERAPOR_STRUCTURE") {
+      const sourceTab = await assertValidTargetTab(payload.tabId);
+
+      // 1. Kumpulkan seluruh link menu sidebar/navigasi pada tab aktif
+      const collectMenuScript = () => {
+        const origin = window.location.origin;
+        const seen = new Set();
+        const links = [];
+        for (const el of Array.from(document.querySelectorAll("a[href], [onclick], [data-href], [data-url]"))) {
+          const text = (el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim();
+          const href = el.getAttribute("href") || el.getAttribute("data-href") || el.getAttribute("data-url") || "";
+          const onclick = (el.getAttribute("onclick") || "").replace(/\s+/g, " ").trim().slice(0, 140);
+          let absUrl = "";
+          let path = "";
+          try {
+            if (href && href !== "#" && !/^javascript:/i.test(href)) {
+              const u = new URL(href, window.location.href);
+              if (u.origin === origin) {
+                absUrl = u.href;
+                path = `${u.pathname}${u.search}`;
+              }
+            }
+          } catch {
+            // ignore
+          }
+          if (!absUrl && !onclick) continue;
+          if (/logout|keluar|login|signout/i.test(`${text} ${path} ${onclick}`)) continue;
+          if (/\.(png|jpg|jpeg|svg|css|js|ico)(\?|$)/i.test(path)) continue;
+          const key = `${text}|${path}|${onclick}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const parentMenu = (
+            el.closest("li.treeview, li.nav-item.has-treeview, .nav-item, .sidebar-menu > li")?.querySelector("a, span")
+              ?.textContent || ""
+          )
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 60);
+          links.push({
+            text: text.slice(0, 80),
+            path: path.slice(0, 160),
+            absUrl,
+            onclick,
+            groupHint: parentMenu === text ? "" : parentMenu,
+          });
+          if (links.length >= 120) break;
+        }
+        return { origin, activeUrl: window.location.href, links };
+      };
+
+      // 2. Snapshot teknis struktur halaman (tanpa password / PII siswa)
+      const snapshotStructureScript = (category, className, subjectName) => {
+        return (async () => {
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const norm = (s) =>
+            String(s || "")
+              .toLowerCase()
+              .replace(/[^a-z0-9\s]/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+
+          const p = window.location.pathname.toLowerCase();
+          const visiblePwd = Array.from(document.querySelectorAll('input[type="password"]:not([disabled])')).find(
+            (el) => {
+              const st = window.getComputedStyle(el);
+              return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+            }
+          );
+          if (visiblePwd && (p.includes("login") || p.includes("auth"))) {
+            return { category, url: window.location.href, title: document.title || "", sessionExpired: true, selects: [], tables: [], forms: [], actions: [], ajaxHints: [] };
+          }
+
+          await sleep(600);
+
+          // Jika ada select kelas / mapel, coba pilih supaya tabel & form AJAX muncul
+          const triggerSelect = (sel, opt) => {
+            if (!sel || !opt || sel.value === opt.value) return false;
+            Array.from(sel.options).forEach((o) => (o.selected = o === opt));
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function") jq(sel).val(opt.value).trigger("change");
+            } catch {
+              // ignore
+            }
+            return true;
+          };
+
+          if (className) {
+            const clsNum = norm(className).replace(/\b(kelas|kls|rombel)\b/g, " ").trim();
+            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+              const hint = `${sel.name} ${sel.id} ${sel.closest("div, td, .form-group")?.textContent || ""}`.toLowerCase();
+              if (!/kelas|rombel|tingkat/.test(hint)) continue;
+              const hit = Array.from(sel.options).find((o) => {
+                if (!o.value) return false;
+                const oc = norm(o.textContent).replace(/\b(kelas|kls|rombel)\b/g, " ").trim();
+                return oc === clsNum || (clsNum && new RegExp(`(^|\\s)${clsNum.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([a-z]|\\s|$)`).test(oc));
+              });
+              if (hit && triggerSelect(sel, hit)) await sleep(900);
+            }
+          }
+          if (subjectName) {
+            const sn = norm(subjectName);
+            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+              const hint = `${sel.name} ${sel.id} ${sel.closest("div, td, .form-group")?.textContent || ""}`.toLowerCase();
+              if (/length|entries|kelas|rombel/.test(hint)) continue;
+              const hit = Array.from(sel.options).find((o) => o.value && norm(o.textContent).includes(sn));
+              if (hit && triggerSelect(sel, hit)) await sleep(900);
+            }
+          }
+
+          const extractFlatHeaders = (t) => {
+            const theadRows = Array.from(t.querySelectorAll("thead tr"));
+            const firstTr = theadRows.length === 0 ? t.querySelector("tr") : null;
+            const rowsToRead = theadRows.length > 0 ? theadRows : firstTr ? [firstTr] : [];
+            if (rowsToRead.length === 0) return [];
+            const grid = [];
+            for (let r = 0; r < rowsToRead.length; r++) {
+              grid[r] = grid[r] || [];
+              let col = 0;
+              for (const cell of Array.from(rowsToRead[r].querySelectorAll("th, td"))) {
+                while (grid[r][col] !== undefined) col++;
+                const rs = Math.max(1, parseInt(cell.getAttribute("rowspan") || "1", 10) || 1);
+                const cs = Math.max(1, parseInt(cell.getAttribute("colspan") || "1", 10) || 1);
+                const txt = (cell.textContent || "").replace(/\s+/g, " ").trim();
+                for (let dr = 0; dr < rs; dr++) {
+                  grid[r + dr] = grid[r + dr] || [];
+                  for (let dc = 0; dc < cs; dc++) {
+                    if (dr === 0 || !grid[r + dr][col + dc]) grid[r + dr][col + dc] = txt;
+                  }
+                }
+                col += cs;
+              }
+            }
+            const totalCols = Math.max(...grid.map((row) => row.length), 0);
+            const out = [];
+            for (let c = 0; c < totalCols; c++) {
+              let leaf = "";
+              for (let r = grid.length - 1; r >= 0; r--) {
+                const v = (grid[r]?.[c] || "").trim();
+                if (v) {
+                  leaf = v;
+                  break;
+                }
+              }
+              out.push(leaf);
+            }
+            return out;
+          };
+
+          const selects = Array.from(document.querySelectorAll("select")).slice(0, 10).map((sel) => ({
+            name: sel.getAttribute("name") || "",
+            id: sel.getAttribute("id") || "",
+            labelHint: (sel.closest("div, td, .form-group, label")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+            optionCount: sel.options.length,
+            selectedText: (sel.options[sel.selectedIndex]?.text || "").trim().slice(0, 60),
+            sampleOptions: Array.from(sel.options).slice(0, 8).map((o) => ({
+              value: (o.value || "").slice(0, 40),
+              text: (o.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60),
+            })),
+          }));
+
+          const tables = Array.from(document.querySelectorAll("table")).slice(0, 5).map((t) => {
+            const headers = extractFlatHeaders(t);
+            const bodyRows = Array.from(t.querySelectorAll("tbody tr"));
+            const firstRow = bodyRows[0] || Array.from(t.querySelectorAll("tr"))[1];
+            const sampleRowCells = firstRow
+              ? Array.from(firstRow.querySelectorAll("td, th")).slice(0, 20).map((cell, idx) => {
+                  const controls = Array.from(cell.querySelectorAll("input, select, textarea, a, button"))
+                    .slice(0, 5)
+                    .map((ctrl) => ({
+                      tag: ctrl.tagName.toLowerCase(),
+                      type: ctrl.getAttribute("type") || "",
+                      name: ctrl.getAttribute("name") || "",
+                      id: ctrl.getAttribute("id") || "",
+                      className: (ctrl.getAttribute("class") || "").slice(0, 60),
+                      placeholder: (ctrl.getAttribute("placeholder") || ctrl.getAttribute("title") || "").slice(0, 40),
+                      optionsCount: ctrl.tagName === "SELECT" ? ctrl.options.length : undefined,
+                    }));
+                  const rawTxt = (cell.textContent || "").replace(/\s+/g, " ").trim();
+                  return {
+                    colIndex: idx,
+                    header: headers[idx] || "",
+                    hasText: rawTxt.length > 0,
+                    controls,
+                  };
+                })
+              : [];
+            return { rowCount: bodyRows.length, headers, sampleRowCells };
+          });
+
+          const forms = Array.from(document.querySelectorAll("form")).slice(0, 8).map((f) => {
+            let actionPath = "";
+            try {
+              const u = new URL(f.getAttribute("action") || window.location.href, window.location.href);
+              actionPath = `${u.pathname}${u.search}`;
+            } catch {
+              actionPath = f.getAttribute("action") || "";
+            }
+            const fileInp = f.querySelector('input[type="file"]');
+            const fields = Array.from(f.querySelectorAll("input, select, textarea"))
+              .filter((el) => (el.getAttribute("type") || "").toLowerCase() !== "password")
+              .slice(0, 25)
+              .map((el) => ({
+                tag: el.tagName.toLowerCase(),
+                type: el.getAttribute("type") || "",
+                name: el.getAttribute("name") || "",
+                id: el.getAttribute("id") || "",
+              }));
+            const submitLabels = Array.from(f.querySelectorAll('button, input[type="submit"]'))
+              .map((b) => (b.textContent || b.value || "").replace(/\s+/g, " ").trim())
+              .filter(Boolean)
+              .slice(0, 6);
+            return {
+              actionPath,
+              method: (f.getAttribute("method") || "GET").toUpperCase(),
+              enctype: f.getAttribute("enctype") || "",
+              hasFileInput: Boolean(fileInp),
+              fileFieldName: fileInp?.getAttribute("name") || "",
+              fields,
+              submitLabels,
+            };
+          });
+
+          const contentRoot =
+            document.querySelector(".content-wrapper, main, #main, .container-fluid, .content") || document.body;
+          const actions = [];
+          const seenAct = new Set();
+          for (const el of Array.from(contentRoot.querySelectorAll("a[href], button, [onclick], [data-href], [data-url]"))) {
+            const text = (el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60);
+            const href = el.getAttribute("href") || "";
+            const onclick = (el.getAttribute("onclick") || "").replace(/\s+/g, " ").trim().slice(0, 140);
+            const dataUrl = (el.getAttribute("data-href") || el.getAttribute("data-url") || "").slice(0, 140);
+            let hrefPath = "";
+            try {
+              if (href && href !== "#" && !/^javascript:/i.test(href)) {
+                const u = new URL(href, window.location.href);
+                if (u.origin === window.location.origin) hrefPath = `${u.pathname}${u.search}`.slice(0, 140);
+              }
+            } catch {
+              // ignore
+            }
+            if (!text && !onclick && !hrefPath && !dataUrl) continue;
+            if (/logout|keluar|profil|sidebar/i.test(`${text} ${hrefPath}`)) continue;
+            const k = `${text}|${hrefPath}|${onclick}|${dataUrl}`;
+            if (seenAct.has(k)) continue;
+            seenAct.add(k);
+            actions.push({ tag: el.tagName.toLowerCase(), text, hrefPath, onclick, dataUrl });
+            if (actions.length >= 25) break;
+          }
+
+          const ajaxHints = [];
+          const seenHints = new Set();
+          for (const sc of Array.from(document.querySelectorAll("script:not([src])"))) {
+            const body = sc.textContent || "";
+            if (!body || body.length > 40000) continue;
+            const re = /(?:url\s*:\s*['"]|fetch\s*\(\s*['"]|axios\.[a-z]+\s*\(\s*['"]|\$\.(?:post|get|ajax)\s*\(\s*['"]|href\s*=\s*['"])([^'"\s<>]{2,120})['"]/gi;
+            let m;
+            while ((m = re.exec(body)) !== null) {
+              const ep = m[1].trim();
+              if (!seenHints.has(ep)) {
+                seenHints.add(ep);
+                ajaxHints.push(ep);
+                if (ajaxHints.length >= 20) break;
+              }
+            }
+            if (ajaxHints.length >= 20) break;
+          }
+
+          return {
+            category,
+            url: window.location.href,
+            title: document.title || "",
+            selects,
+            tables,
+            forms,
+            actions,
+            ajaxHints,
+          };
+        })();
+      };
+
+      const menuRes = await chrome.scripting.executeScript({
+        target: { tabId: payload.tabId },
+        func: collectMenuScript,
+      });
+      const menuData = menuRes?.[0]?.result;
+      if (!menuData) {
+        return { ok: false, error: "Gagal membaca daftar menu Tab e-Rapor." };
+      }
+
+      const activeSnapRes = await executeScriptInTab(
+        payload.tabId,
+        snapshotStructureScript,
+        ["active_tab", payload.className || "", payload.subjectName || ""]
+      ).catch(() => null);
+
+      const categoryMatchers = [
+        ["import_nilai", /import.?nilai|impor.?nilai|unggah.?nilai/i],
+        ["input_nilai", /input.?nilai|nilai.?akhir|nilai.?sumatif|nilai.?rapor|\bpenilaian\b/i],
+        ["import_ekskul", /import.?ekskul|impor.?ekskul|unggah.?ekskul/i],
+        ["ekskul", /ekskul|ekstrakurikuler/i],
+        ["absensi", /absen|kehadiran|ketidakhadiran|presensi/i],
+        ["catatan", /catatan.?walas|catatan.?wali|perkembangan/i],
+        ["tp", /tujuan.?pembelajaran|import.?tp|\btp\b/i],
+      ];
+
+      const sampleTargets = [];
+      const usedUrls = new Set([menuData.activeUrl]);
+      for (const [cat, re] of categoryMatchers) {
+        for (const l of menuData.links) {
+          if (!l.absUrl || usedUrls.has(l.absUrl)) continue;
+          if (/cetak|leger|rekap|grafik|pdf/i.test(`${l.text} ${l.path}`) && !/import|input/i.test(`${l.text} ${l.path}`)) {
+            continue;
+          }
+          if (cat === "input_nilai" && /ekskul|import/i.test(`${l.text} ${l.path}`)) continue;
+          if (cat === "import_nilai" && /ekskul/i.test(`${l.text} ${l.path}`)) continue;
+          if (re.test(`${l.text} ${l.path} ${l.groupHint}`)) {
+            usedUrls.add(l.absUrl);
+            sampleTargets.push({ category: cat, url: l.absUrl });
+            break;
+          }
+        }
+      }
+
+      const pages = [];
+      if (activeSnapRes) pages.push(activeSnapRes);
+
+      if (sampleTargets.length > 0) {
+        const tempTab = await chrome.tabs.create({
+          url: sampleTargets[0].url,
+          active: false,
+          windowId: sourceTab.windowId,
+          index: typeof sourceTab.index === "number" ? sourceTab.index + 1 : undefined,
+        });
+        if (tempTab?.id) {
+          try {
+            for (let i = 0; i < sampleTargets.length; i++) {
+              const target = sampleTargets[i];
+              if (i === 0) {
+                await waitForTabLoad(tempTab.id, 12000);
+              } else {
+                await navigateTabAndWait(tempTab.id, target.url, 12000);
+              }
+              const snap = await executeScriptInTab(
+                tempTab.id,
+                snapshotStructureScript,
+                [target.category, payload.className || "", payload.subjectName || ""]
+              ).catch(() => null);
+              if (snap) pages.push(snap);
+            }
+          } finally {
+            await chrome.tabs.remove(tempTab.id).catch(() => {});
+          }
+        }
+      }
+
+      return {
+        ok: true,
+        data: {
+          ok: true,
+          extensionVersion: chrome.runtime.getManifest().version,
+          scannedAt: new Date().toISOString(),
+          origin: menuData.origin,
+          activeUrl: menuData.activeUrl,
+          totalMenuLinks: menuData.links.length,
+          menuLinks: menuData.links.map(({ text, path, onclick, groupHint }) => ({
+            text,
+            path,
+            onclick,
+            groupHint,
+          })),
+          pages,
+        },
+      };
+    }
+
     return { ok: false, error: `Aksi tidak dikenal: ${action}` };
   })()
     .then((result) => sendResponse(result))

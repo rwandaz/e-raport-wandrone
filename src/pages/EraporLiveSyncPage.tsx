@@ -4,7 +4,9 @@ import {
   ArrowDownToLine,
   ArrowRight,
   ArrowUpFromLine,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   History,
@@ -14,6 +16,7 @@ import {
   Puzzle,
   RefreshCw,
   RotateCw,
+  SearchCode,
   Settings2,
   ShieldCheck,
   Wifi,
@@ -46,6 +49,7 @@ import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
   collectCandidateRouteUrls,
+  diagnoseEraporStructure,
   discoverEraporSiteMap,
   EXTENSION_DOWNLOAD_URL,
   fetchEraporTpForSubject,
@@ -67,6 +71,7 @@ import {
   submitFormUpload,
   type EraporFormInfo,
   type EraporSiteMap,
+  type EraporStructureDiagnostics,
   type EraporTabInfo,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
@@ -502,6 +507,11 @@ export function EraporLiveSyncPage({
   const [auditReport, setAuditReport] = useState<SyncAuditReport | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
 
+  // Diagnostik Struktur Halaman e-Rapor (untuk pemetaan mode Tanpa Excel)
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [diagReport, setDiagReport] = useState<EraporStructureDiagnostics | null>(null);
+  const [diagCopied, setDiagCopied] = useState(false);
+
   // Pre-Push state
   const [loadedTemplateBuffer, setLoadedTemplateBuffer] = useState<ArrayBuffer | null>(null);
   const [loadedTpTemplateBuffer, setLoadedTpTemplateBuffer] = useState<ArrayBuffer | null>(null);
@@ -813,6 +823,55 @@ export function EraporLiveSyncPage({
     },
     [refreshExtensionAndTabs]
   );
+
+  async function handleRunDiagnostics() {
+    if (!selectedTab) {
+      setBannerErr("Pilih atau buka Tab e-Rapor terlebih dahulu sebelum menjalankan diagnosa.");
+      return;
+    }
+    setDiagBusy(true);
+    setDiagCopied(false);
+    setBannerErr(null);
+    setProgressText("Mengumpulkan struktur menu, tabel, dan form e-Rapor lewat Tab Bayangan...");
+    try {
+      const targetSubj = subjects.find((s) => s.id === (pullSubjectId || selectedSubjectId)) ?? subjects[0];
+      const res = await diagnoseEraporStructure(selectedTab.tabId, {
+        className: activeClass?.name || "",
+        subjectName: targetSubj?.name || "",
+      });
+      if (!res?.ok) {
+        throw new Error(res?.error || "Gagal membaca struktur halaman e-Rapor.");
+      }
+      setDiagReport(res);
+      setBannerMsg(
+        `Diagnostik selesai: ${res.menuLinks.length} link menu & ${res.pages.length} halaman e-Rapor berhasil dipetakan.`
+      );
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDiagBusy(false);
+      setProgressText(null);
+    }
+  }
+
+  async function handleCopyDiagnostics() {
+    if (!diagReport) return;
+    const text = JSON.stringify(diagReport, null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setDiagCopied(true);
+    window.setTimeout(() => setDiagCopied(false), 2500);
+  }
 
   useEffect(() => {
     refreshExtensionAndTabs();
@@ -4380,10 +4439,12 @@ export function EraporLiveSyncPage({
       {bannerMsg && <AlertBanner tone="success" message={bannerMsg} onClose={() => setBannerMsg(null)} />}
       {bannerErr && <AlertBanner tone="error" message={bannerErr} onClose={() => setBannerErr(null)} />}
       <ActionLoadingBar
-        active={Boolean(progressText || controlsLocked || checkingExt || scanningTabs)}
+        active={Boolean(progressText || controlsLocked || checkingExt || scanningTabs || diagBusy)}
         label={
           progressText ||
-          (auditBusy
+          (diagBusy
+            ? "Memetakan struktur menu, form, dan kolom e-Rapor..."
+            : auditBusy
             ? "Memeriksa kesesuaian data antara WanDrone dan e-Rapor..."
             : scanningTabs
             ? "Memindai tab e-Rapor Dapodik di latar belakang..."
@@ -4587,7 +4648,7 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={refreshExtensionAndTabs}
-                  disabled={checkingExt || scanningTabs || controlsLocked}
+                  disabled={checkingExt || scanningTabs || controlsLocked || diagBusy}
                   className="inline-flex items-center gap-1 h-8 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-xs font-bold text-[#0F766E] disabled:opacity-60"
                 >
                   <RefreshCw
@@ -4597,8 +4658,22 @@ export function EraporLiveSyncPage({
                 </button>
                 <button
                   type="button"
+                  onClick={handleRunDiagnostics}
+                  disabled={!selectedTab || controlsLocked || diagBusy}
+                  title="Petakan struktur menu, tabel, dan input e-Rapor (tanpa password/data sensitif) untuk dikirim ke pengembang"
+                  className="inline-flex items-center gap-1 h-8 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-2.5 text-xs font-bold text-indigo-800 disabled:opacity-60"
+                >
+                  {diagBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <SearchCode className="w-3.5 h-3.5" />
+                  )}
+                  Diagnosa e-Rapor
+                </button>
+                <button
+                  type="button"
                   onClick={() => reloadReturningToPage("erapor_live_sync")}
-                  disabled={controlsLocked}
+                  disabled={controlsLocked || diagBusy}
                   className="inline-flex items-center gap-1 h-8 rounded-lg border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 text-xs font-semibold text-wan-slate disabled:opacity-60"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
@@ -4714,6 +4789,43 @@ export function EraporLiveSyncPage({
               </div>
             )}
           </div>
+
+          {diagReport && (
+            <div className="rounded-xl bg-white border border-indigo-300 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <h4 className="font-display font-bold text-sm text-indigo-950 flex items-center gap-2">
+                    <SearchCode className="w-4 h-4 text-indigo-600" />
+                    Hasil Diagnostik Struktur e-Rapor ({diagReport.menuLinks.length} menu ·{" "}
+                    {diagReport.pages.length} halaman)
+                  </h4>
+                  <p className="text-xs text-wan-slate">
+                    Klik <strong>Salin Laporan Diagnostik</strong> lalu tempel di chat agar jalur Tanpa Excel (form web / AJAX) bisa langsung disesuaikan dengan struktur e-Rapor sekolah Anda.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyDiagnostics}
+                    className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 text-xs font-bold"
+                  >
+                    {diagCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {diagCopied ? "Tersalin!" : "Salin Laporan Diagnostik"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiagReport(null)}
+                    className="inline-flex items-center h-8 rounded-lg border border-[#D6DCE5] bg-white hover:bg-slate-100 px-3 text-xs font-semibold text-wan-slate"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+              <pre className="max-h-72 overflow-auto rounded-lg bg-slate-950 text-slate-100 p-3 text-[11px] leading-relaxed font-mono">
+                {JSON.stringify(diagReport, null, 2)}
+              </pre>
+            </div>
+          )}
 
           {/* PEMILIH KONTEN BERDASARKAN TAB AKTIF: CEK KESESUAIAN / AMBIL DATA / KIRIM DATA */}
           {activeMode === "audit" ? (

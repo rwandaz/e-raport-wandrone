@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.10";
+export const REQUIRED_EXTENSION_VERSION = "1.0.11";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -450,6 +450,79 @@ export function shadowSyncExtract(params: {
   useActiveTab?: boolean;
 }): Promise<ShadowExtractResult> {
   return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 45000);
+}
+
+export interface EraporDiagnosticPageSnapshot {
+  category: string;
+  url: string;
+  title: string;
+  sessionExpired?: boolean;
+  selects: {
+    name: string;
+    id: string;
+    labelHint: string;
+    optionCount: number;
+    selectedText: string;
+    sampleOptions: { value: string; text: string }[];
+  }[];
+  tables: {
+    rowCount: number;
+    headers: string[];
+    sampleRowCells: {
+      colIndex: number;
+      header: string;
+      hasText: boolean;
+      controls: {
+        tag: string;
+        type: string;
+        name: string;
+        id: string;
+        className: string;
+        placeholder?: string;
+        optionsCount?: number;
+      }[];
+    }[];
+  }[];
+  forms: {
+    actionPath: string;
+    method: string;
+    enctype: string;
+    hasFileInput: boolean;
+    fileFieldName: string;
+    fields: { tag: string; type: string; name: string; id: string }[];
+    submitLabels: string[];
+  }[];
+  actions: {
+    tag: string;
+    text: string;
+    hrefPath: string;
+    onclick: string;
+    dataUrl: string;
+  }[];
+  ajaxHints: string[];
+}
+
+export interface EraporStructureDiagnostics {
+  ok: boolean;
+  error?: string;
+  extensionVersion: string;
+  scannedAt: string;
+  origin: string;
+  activeUrl: string;
+  totalMenuLinks: number;
+  menuLinks: { text: string; path: string; onclick: string; groupHint: string }[];
+  pages: EraporDiagnosticPageSnapshot[];
+}
+
+export function diagnoseEraporStructure(
+  tabId: number,
+  options?: { className?: string; subjectName?: string }
+): Promise<EraporStructureDiagnostics> {
+  return sendBridgeRequest<EraporStructureDiagnostics>(
+    "DIAGNOSE_ERAPOR_STRUCTURE",
+    { tabId, className: options?.className || "", subjectName: options?.subjectName || "" },
+    65000
+  );
 }
 
 export function shadowSubmitAttendance(params: {
