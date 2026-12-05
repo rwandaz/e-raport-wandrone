@@ -3081,7 +3081,7 @@ export function EraporLiveSyncPage({
           <button
             type="button"
             onClick={toggleExpertMode}
-            title="Beralih antara Mode Terpandu (penjelasan lengkap) dan Mode Ringkas (untuk operator ahli)"
+            title="Beralih antara Mode Terpandu (langkah lengkap & penjelasan) dan Mode Ringkas (tampilan padat)"
             className={`inline-flex items-center gap-1.5 h-9 rounded-lg border px-3 text-xs font-bold transition-colors ${
               expertMode
                 ? "border-amber-400 bg-amber-950 text-amber-300"
@@ -3089,7 +3089,7 @@ export function EraporLiveSyncPage({
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
-            {expertMode ? "Mode Ringkas (Ahli)" : "Mode Terpandu"}
+            {expertMode ? "Mode Ringkas" : "Mode Terpandu"}
           </button>
           <button
             type="button"
@@ -3240,15 +3240,19 @@ export function EraporLiveSyncPage({
       ) : (
         /* WIZARD TERPANDU LANGKAH 1 -> 2 -> 3 -> 4 */
         <div className="space-y-4">
-          {/* LANGKAH 1: KONEKSI & 5 LAMPU INDIKATOR */}
-          <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
+          {/* LANGKAH 1: KONEKSI & INDIKATOR KESIAPAN (PENUH DI MODE TERPANDU, RINGKAS 1 BARIS DI MODE RINGKAS) */}
+          <div className={`rounded-xl bg-white border border-[#D6DCE5] ${expertMode ? "px-4 py-3 space-y-2.5" : "p-4 space-y-3"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
-                  1
-                </span>
+                {!expertMode && (
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
+                    1
+                  </span>
+                )}
                 <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Langkah 1 · Cek Koneksi &amp; Kesiapan Tab Sebelah
+                  {expertMode
+                    ? "Koneksi & Tab e-Rapor"
+                    : "Langkah 1 · Cek Koneksi & Kesiapan Tab Sebelah"}
                 </h3>
                 {preflight.canOperate && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-bold">
@@ -3311,33 +3315,46 @@ export function EraporLiveSyncPage({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
-              {preflight.indicators.map((ind) => (
-                <div
-                  key={ind.key}
-                  className={`rounded-lg border p-3 space-y-1 ${toneBadgeClass(ind.tone)}`}
-                >
-                  <div className="flex items-center gap-1.5 font-bold text-xs">
+            {expertMode ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {preflight.indicators.map((ind) => (
+                  <span
+                    key={ind.key}
+                    title={ind.detail}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${toneBadgeClass(ind.tone)}`}
+                  >
                     {toneIcon(ind.tone)}
-                    <span className="truncate">{ind.label}</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed font-medium">{ind.detail}</p>
-                  {!expertMode && (
-                    <p className="text-[10px] opacity-80 leading-snug border-t border-current/15 pt-1">
-                      {preflightPurposeHint(ind.key)}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {!expertMode && (
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-1.5">
-                <span className="font-bold text-wan-ink">Arti Warna Indikator:</span>
-                <span>🟢 <strong>Siap</strong> (normal)</span>
-                <span>🟡 <strong>Perlu Cek Manual</strong> (periksa ulang)</span>
-                <span>🔴 <strong>Diblokir</strong> (wajib dibenahi dulu)</span>
+                    <span>{ind.label}</span>
+                  </span>
+                ))}
               </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-2.5">
+                  {preflight.indicators.map((ind) => (
+                    <div
+                      key={ind.key}
+                      className={`rounded-lg border p-3 space-y-1 ${toneBadgeClass(ind.tone)}`}
+                    >
+                      <div className="flex items-center gap-1.5 font-bold text-xs">
+                        {toneIcon(ind.tone)}
+                        <span className="truncate">{ind.label}</span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed font-medium">{ind.detail}</p>
+                      <p className="text-[10px] opacity-80 leading-snug border-t border-current/15 pt-1">
+                        {preflightPurposeHint(ind.key)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-1.5">
+                  <span className="font-bold text-wan-ink">Arti Warna Indikator:</span>
+                  <span>🟢 <strong>Siap</strong> (normal)</span>
+                  <span>🟡 <strong>Perlu Cek Manual</strong> (periksa ulang)</span>
+                  <span>🔴 <strong>Diblokir</strong> (wajib dibenahi dulu)</span>
+                </div>
+              </>
             )}
 
             {isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
@@ -3525,13 +3542,19 @@ export function EraporLiveSyncPage({
           <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
-                  2
-                </span>
+                {!expertMode && (
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
+                    2
+                  </span>
+                )}
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {direction === "pull"
-                    ? "Ambil Data (e-Rapor → WanDrone) · Tiap Tombol Punya Pengaturan Sendiri"
-                    : "Kirim Data (WanDrone → e-Rapor) · Bebas Pilih Sesuai Kebutuhan"}
+                    ? expertMode
+                      ? "Ambil Data (e-Rapor → WanDrone)"
+                      : "Langkah 2 · Pilih & Atur Data yang Akan Diambil (e-Rapor → WanDrone)"
+                    : expertMode
+                    ? "Kirim Data (WanDrone → e-Rapor)"
+                    : "Langkah 2 · Pilih & Atur Data yang Akan Dikirim (WanDrone → e-Rapor)"}
                 </h3>
               </div>
             </div>
@@ -3550,7 +3573,7 @@ export function EraporLiveSyncPage({
                         </span>
                       </div>
                       <label className="block text-[11px] text-wan-slate space-y-1">
-                        <span>Pengaturan simpan biodata:</span>
+                        {!expertMode && <span>Pengaturan simpan biodata:</span>}
                         <select
                           value={pullStudentMode}
                           onChange={(e) => setPullStudentMode(e.target.value as "all" | "fill_empty" | "only_new")}
@@ -3616,7 +3639,7 @@ export function EraporLiveSyncPage({
                       type="button"
                       disabled={busyAction || !preflight.canOperate || !pullSubjectId}
                       onClick={() => handleInspectForPull("tp", pullSubjectId)}
-                      className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] text-xs font-bold disabled:opacity-50"
+                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
                     >
                       Periksa &amp; Ambil TP
                     </button>
@@ -3627,6 +3650,9 @@ export function EraporLiveSyncPage({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-wan-ink">3. Ambil Nilai &amp; T/R</span>
+                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
+                          {pullSubjectGradeRows.filter((r) => r.final_score !== null).length}/{students.length} terisi
+                        </span>
                       </div>
                       <select
                         value={pullSubjectId}
@@ -3658,7 +3684,7 @@ export function EraporLiveSyncPage({
                       type="button"
                       disabled={busyAction || !preflight.canOperate || !pullSubjectId}
                       onClick={() => handleInspectForPull("nilai", pullSubjectId)}
-                      className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] text-xs font-bold disabled:opacity-50"
+                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
                     >
                       Periksa &amp; Ambil Nilai
                     </button>
@@ -3686,7 +3712,7 @@ export function EraporLiveSyncPage({
                       type="button"
                       disabled={busyAction || !preflight.canOperate}
                       onClick={() => handleInspectForPull("ekskul")}
-                      className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] text-xs font-bold disabled:opacity-50"
+                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
                     >
                       Periksa &amp; Ambil Ekskul
                     </button>
@@ -3697,6 +3723,9 @@ export function EraporLiveSyncPage({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-wan-ink">5. Ambil Kehadiran &amp; Catatan</span>
+                        <span className="rounded bg-white border border-[#D6DCE5] px-2 py-0.5 text-[10px] font-mono text-wan-slate">
+                          {attRows.length} siswa
+                        </span>
                       </div>
                       <select
                         value={pullAbsensiMode}
@@ -3711,7 +3740,7 @@ export function EraporLiveSyncPage({
                       type="button"
                       disabled={busyAction || !preflight.canOperate}
                       onClick={() => handleInspectForPull("absensi")}
-                      className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] text-xs font-bold disabled:opacity-50"
+                      className="h-9 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold disabled:opacity-50"
                     >
                       Periksa &amp; Ambil Kehadiran
                     </button>
@@ -3719,17 +3748,19 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
             ) : (
-              /* TAB KIRIM DATA (PUSH) — TIDAK KAKU, MASING-MASING PUNYA SETTINGAN SENDIRI */
+              /* TAB KIRIM DATA (PUSH) — 4 KATEGORI MANDIRI DENGAN SETTINGAN MASING-MASING */
               <div className="rounded-xl border border-[#0A0E16] bg-[#F3F5F8] p-4 space-y-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
-                    <ArrowUpFromLine className="w-4 h-4 text-[#0A0E16]" />
-                    Pilih Jenis Data yang Mau Dikirim ke e-Rapor Dapodik
+                {!expertMode && (
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
+                      <ArrowUpFromLine className="w-4 h-4 text-[#0A0E16]" />
+                      Pilih Jenis Data yang Mau Dikirim ke e-Rapor Dapodik
+                    </div>
+                    <p className="text-xs text-wan-slate">
+                      Setiap kategori berdiri sendiri dengan pengaturan masing-masing dan bisa dijalankan sesuai kebutuhan Anda.
+                    </p>
                   </div>
-                  <p className="text-xs text-wan-slate">
-                    Setiap kategori berdiri sendiri dan bisa langsung dijalankan sesuai kebutuhan Anda.
-                  </p>
-                </div>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
@@ -3784,28 +3815,9 @@ export function EraporLiveSyncPage({
                     }`}
                   >
                     <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Per Kelas
+                      Per Kelas ({ekskulRows.length} data)
                     </div>
                     <div className="text-xs font-bold mt-0.5">Kirim Ekskul</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => {
-                      setPushKind("absensi");
-                      setPushAnalyzedKind(null);
-                    }}
-                    className={`rounded-lg border p-2.5 text-left transition-colors ${
-                      pushKind === "ekskul"
-                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
-                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Tahap C
-                    </div>
-                    <div className="text-xs font-bold mt-0.5">3. Ekskul</div>
                   </button>
 
                   <button
@@ -3822,96 +3834,99 @@ export function EraporLiveSyncPage({
                     }`}
                   >
                     <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
-                      Tahap D
+                      Per Kelas ({attRows.length} siswa)
                     </div>
-                    <div className="text-xs font-bold mt-0.5">4. Absensi</div>
+                    <div className="text-xs font-bold mt-0.5">Kirim Kehadiran &amp; Catatan</div>
                   </button>
                 </div>
 
-                {/* Progress Bar TP & Nilai */}
-                <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-wan-ink">
-                      Progres: TP {syncedTpCount}/{subjects.length} · Nilai {syncedNilaiCount}/
-                      {subjects.length} Selesai
-                    </span>
-                    <span className="font-mono font-bold text-[#0F766E]">
-                      {subjects.length > 0
-                        ? Math.round(
-                            ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
-                          )
-                        : 0}
-                      %
-                    </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-                    <div
-                      className="h-full bg-[#2DD4BF] transition-all"
-                      style={{
-                        width: `${
-                          subjects.length > 0
-                            ? ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {subjects.map((s) => {
-                      const tpSt = subjectTpStatuses[s.id] || "idle";
-                      const valSt = subjectNilaiStatuses[s.id] || "idle";
-                      const isSel = s.id === selectedSubjectId;
-                      const iconOf = (st: SubjectSyncState) =>
-                        st === "synced"
-                          ? "🟢"
-                          : st === "conflict"
-                          ? "🟡"
-                          : st === "blocked"
-                          ? "🔴"
-                          : "⚪";
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() => {
-                            setSelectedSubjectId(s.id);
-                            setPushAnalyzedKind(null);
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                            isSel
-                              ? "border-[#0F766E] bg-[#0A0E16] text-[#2DD4BF]"
-                              : "border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink"
-                          }`}
-                        >
-                          <span className="font-bold">{s.code || s.name}</span>
-                          <span className="text-[10px] opacity-90">
-                            TP {iconOf(tpSt)} | Nilai {iconOf(valSt)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Keterangan Indikator Checklist Mapel */}
-                  {!expertMode && (
-                    <div className="text-[10px] text-wan-slate border-t border-[#D6DCE5] pt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
-                      <span>⚪ Belum diperiksa</span>
-                      <span>🟡 Ada konflik beda</span>
-                      <span>🔴 Tertahan/tidak valid</span>
-                      <span>🟢 Selesai terkirim</span>
+                {/* Progress Bar & Checklist Mapel (hanya tampil saat Kirim TP atau Nilai) */}
+                {(pushKind === "tp" || pushKind === "nilai") && (
+                  <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-wan-ink">
+                        Progres: TP {syncedTpCount}/{subjects.length} · Nilai {syncedNilaiCount}/
+                        {subjects.length} Selesai
+                      </span>
+                      <span className="font-mono font-bold text-[#0F766E]">
+                        {subjects.length > 0
+                          ? Math.round(
+                              ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
+                            )
+                          : 0}
+                        %
+                      </span>
                     </div>
-                  )}
-                </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className="h-full bg-[#2DD4BF] transition-all"
+                        style={{
+                          width: `${
+                            subjects.length > 0
+                              ? ((syncedTpCount + syncedNilaiCount) / (subjects.length * 2)) * 100
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
 
-                {/* ANTREAN MULTI-MAPEL (UNTUK PENGGUNA AHLI) */}
-                {(expertMode || batchQueue.length > 0) && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {subjects.map((s) => {
+                        const tpSt = subjectTpStatuses[s.id] || "idle";
+                        const valSt = subjectNilaiStatuses[s.id] || "idle";
+                        const isSel = s.id === selectedSubjectId;
+                        const iconOf = (st: SubjectSyncState) =>
+                          st === "synced"
+                            ? "🟢"
+                            : st === "conflict"
+                            ? "🟡"
+                            : st === "blocked"
+                            ? "🔴"
+                            : "⚪";
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => {
+                              setSelectedSubjectId(s.id);
+                              setPushAnalyzedKind(null);
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                              isSel
+                                ? "border-[#0F766E] bg-[#0A0E16] text-[#2DD4BF]"
+                                : "border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 text-wan-ink"
+                            }`}
+                          >
+                            <span className="font-bold">{s.code || s.name}</span>
+                            <span className="text-[10px] opacity-90">
+                              TP {iconOf(tpSt)} | Nilai {iconOf(valSt)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Keterangan Indikator Checklist Mapel */}
+                    {!expertMode && (
+                      <div className="text-[10px] text-wan-slate border-t border-[#D6DCE5] pt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span>⚪ Belum diperiksa</span>
+                        <span>🟡 Ada konflik beda</span>
+                        <span>🔴 Tertahan/tidak valid</span>
+                        <span>🟢 Selesai terkirim</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* ANTREAN MULTI-MAPEL (MODE RINGKAS / KIRIM MAPEL SEKALIGUS) */}
+                {(expertMode || batchQueue.length > 0) &&
+                  (pushKind === "tp" || pushKind === "nilai") && (
                   <div className="rounded-lg bg-white border border-amber-300 p-3 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-wan-ink flex items-center gap-1.5">
                         <Layers className="w-3.5 h-3.5 text-amber-600" />
-                        Antrean Multi-Mapel (Ahli · Berhenti Otomatis Jika Ada Konflik)
+                        Antrean Multi-Mapel (Mode Ringkas · Berhenti Otomatis Jika Ada Konflik)
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -4123,21 +4138,21 @@ export function EraporLiveSyncPage({
             )}
           </div>
 
-          {/* LANGKAH 4 BANNER SUKSES + TOMBOL AJAKAN (KHUSUS TAB KIRIM DATA) */}
-          {direction === "push" && lastCompletedStage && (
+          {/* LANGKAH 4 BANNER SUKSES + TOMBOL AJAKAN (MODE TERPANDU) */}
+          {!expertMode && direction === "push" && lastCompletedStage && (
             <div className="rounded-xl bg-emerald-50 border-2 border-emerald-400 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-display font-bold text-sm text-emerald-950">
-                    Langkah 4 Selesai · {lastCompletedStage.kind === "tp" ? "TP" : "Nilai"}{" "}
+                    {lastCompletedStage.kind === "tp" ? "TP" : "Nilai"}{" "}
                     {lastCompletedStage.subjectName} Berhasil Masuk ke e-Rapor!
                   </div>
                   <div className="text-xs text-emerald-900 mt-0.5">
                     {lastCompletedStage.kind === "tp"
-                      ? `TP ${lastCompletedStage.subjectName} sudah masuk. Langkah berikutnya adalah mengirim Nilai & T/R untuk mapel yang sama.`
+                      ? `TP ${lastCompletedStage.subjectName} sudah masuk. Jika siap, Anda dapat langsung mengirim Nilai & T/R untuk mapel yang sama.`
                       : nextPendingSubject
-                      ? `Masih ada mapel berikutnya yang belum lengkap (TP ${syncedTpCount}/${subjects.length} · Nilai ${syncedNilaiCount}/${subjects.length}).`
+                      ? `Masih ada mapel lain yang belum selesai dikirim (TP ${syncedTpCount}/${subjects.length} · Nilai ${syncedNilaiCount}/${subjects.length}).`
                       : "Semua TP dan Nilai mata pelajaran di daftar sudah selesai dikirim!"}
                   </div>
                 </div>
@@ -4149,7 +4164,7 @@ export function EraporLiveSyncPage({
                   onClick={() => handleInspectForPush(lastCompletedStage.subjectId, "nilai")}
                   className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
                 >
-                  <span>Lanjut Tahap B: Kirim Nilai {lastCompletedStage.subjectName}</span>
+                  <span>Kirim Nilai {lastCompletedStage.subjectName} Sekarang</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               ) : (
@@ -4166,10 +4181,10 @@ export function EraporLiveSyncPage({
                     className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
                   >
                     <span>
-                      Lanjut Mapel Berikutnya:{" "}
+                      Mapel Berikutnya:{" "}
                       {subjectTpStatuses[nextPendingSubject.id] === "synced"
                         ? "Kirim Nilai"
-                        : "1. Kirim TP"}{" "}
+                        : "Kirim TP"}{" "}
                       {nextPendingSubject.name}
                     </span>
                     <ArrowRight className="w-4 h-4" />
@@ -4183,20 +4198,26 @@ export function EraporLiveSyncPage({
           {direction === "pull" && pullAnalyzedKind === "siswa" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
-                  3
-                </span>
+                {!expertMode && (
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
+                    3
+                  </span>
+                )}
                 <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Langkah 3 · Periksa Data Siswa Sebelum Disimpan ke WanDrone
+                  {expertMode
+                    ? "Pratinjau Simpan Siswa"
+                    : "Langkah 3 · Periksa Data Siswa Sebelum Disimpan ke WanDrone"}
                 </h3>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                  <span>🟢 <strong>Siswa Baru:</strong> Belum ada di WanDrone, siap ditambahkan.</span>
-                  <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di WanDrone.</span>
-                  <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
-                </div>
+                {!expertMode && (
+                  <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                    <span>🟢 <strong>Siswa Baru:</strong> Belum ada di WanDrone, siap ditambahkan.</span>
+                    <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di WanDrone.</span>
+                    <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
+                  </div>
+                )}
                 {pullStudentRows.some((r) => r.matchedStudent && r.hasConflictDiff) && (
                   <button
                     type="button"
@@ -4335,9 +4356,11 @@ export function EraporLiveSyncPage({
                   type="button"
                   onClick={handleApplyPullStudents}
                   disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold"
                 >
-                  Langkah 4 · Simpan Pilihan Siswa ke WanDrone
+                  {expertMode
+                    ? "Simpan Pilihan Siswa ke WanDrone"
+                    : "Langkah 4 · Simpan Pilihan Siswa ke WanDrone"}
                 </button>
               </div>
             </div>
@@ -4345,9 +4368,29 @@ export function EraporLiveSyncPage({
 
           {direction === "pull" && pullAnalyzedKind === "tp" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 3 · Pilih TP yang Mau Disimpan ke WanDrone ({selectedSubject?.name})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  {expertMode
+                    ? `Pratinjau Simpan TP (${pullSubject?.name ?? "-"})`
+                    : `Langkah 3 · Pilih TP yang Mau Disimpan ke WanDrone (${pullSubject?.name ?? "-"})`}
+                </h3>
+                {pullTpItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allSelected = pullTpItems.every((x) => x.selected);
+                      setPullTpItems((prev) => prev.map((x) => ({ ...x, selected: !allSelected })));
+                    }}
+                    className={`text-xs font-semibold px-2.5 py-1 rounded border transition-colors ${
+                      pullTpItems.every((x) => x.selected)
+                        ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        : "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
+                    }`}
+                  >
+                    {pullTpItems.every((x) => x.selected) ? "Kosongkan" : "Pilih Semua"}
+                  </button>
+                )}
+              </div>
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
@@ -4382,10 +4425,12 @@ export function EraporLiveSyncPage({
                 <button
                   type="button"
                   onClick={handleApplyPullTps}
-                  disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
+                  disabled={busyAction || pullTpItems.filter((x) => x.selected).length === 0}
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
-                  Langkah 4 · Simpan TP Terpilih ke WanDrone
+                  {expertMode
+                    ? `Simpan ${pullTpItems.filter((x) => x.selected).length} TP ke WanDrone`
+                    : `Langkah 4 · Simpan ${pullTpItems.filter((x) => x.selected).length} TP ke WanDrone`}
                 </button>
               </div>
             </div>
@@ -4393,30 +4438,61 @@ export function EraporLiveSyncPage({
 
           {direction === "pull" && pullAnalyzedKind === "nilai" && pullGradeRows.length > 0 && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Pratinjau Tarik Nilai dari e-Rapor ({pullSubject?.name})
-              </h3>
-              <p className="text-xs text-wan-slate">
-                Ditemukan{" "}
-                <strong>
-                  {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}
-                </strong>{" "}
-                siswa yang sudah memiliki nilai di e-Rapor. Mode aktif:{" "}
-                <strong>
-                  {pullNilaiMode === "fill_empty"
-                    ? "Isi nilai kosong di WanDrone saja"
-                    : "Timpa nilai WanDrone yang ada"}
-                </strong>
-                .
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  {expertMode
+                    ? `Pratinjau Tarik Nilai (${pullSubject?.name ?? "-"})`
+                    : `Langkah 3 · Pratinjau Tarik Nilai dari e-Rapor (${pullSubject?.name ?? "-"})`}
+                </h3>
+                <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
+                  {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}{" "}
+                  nilai terbaca ·{" "}
+                  {pullNilaiMode === "fill_empty" ? "Isi Kosong Saja" : "Timpa Nilai Ada"}
+                </span>
+              </div>
+              {!expertMode && (
+                <p className="text-xs text-wan-slate">
+                  Ditemukan{" "}
+                  <strong>
+                    {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}
+                  </strong>{" "}
+                  siswa yang sudah memiliki nilai di e-Rapor. Data WanDrone lama akan dicatat ke Riwayat sebelum diperbarui.
+                </p>
+              )}
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-72 overflow-y-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
+                    <tr>
+                      <th className="px-3 py-2">No</th>
+                      <th className="px-3 py-2">Siswa</th>
+                      <th className="px-3 py-2">Nilai e-Rapor</th>
+                      <th className="px-3 py-2">Nilai WanDrone Sekarang</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D6DCE5]">
+                    {pullGradeRows.map((r) => (
+                      <tr key={r.rowIndex} className="bg-white">
+                        <td className="px-3 py-2">{r.no}</td>
+                        <td className="px-3 py-2 font-semibold">{r.studentName}</td>
+                        <td className="px-3 py-2 font-mono font-bold text-[#0F766E]">
+                          {r.eraporScore !== null ? r.eraporScore : <span className="text-slate-400 italic">Kosong</span>}
+                        </td>
+                        <td className="px-3 py-2 font-mono">
+                          {r.wandroneScore !== null ? r.wandroneScore : <span className="text-slate-400 italic">Kosong</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleApplyPullGradesFromErapor}
                   disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
-                  Simpan Nilai ke WanDrone
+                  {expertMode ? "Simpan Nilai ke WanDrone" : "Langkah 4 · Simpan Nilai ke WanDrone"}
                 </button>
               </div>
             </div>
@@ -4425,7 +4501,9 @@ export function EraporLiveSyncPage({
           {direction === "pull" && pullAnalyzedKind === "ekskul" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <h3 className="font-display font-bold text-sm text-wan-ink">
-                Pratinjau Tarik Ekstrakurikuler dari e-Rapor ({pullEkskulItems.length} baris terisi)
+                {expertMode
+                  ? `Pratinjau Tarik Ekskul (${pullEkskulItems.length} baris)`
+                  : `Langkah 3 · Pratinjau Tarik Ekstrakurikuler dari e-Rapor (${pullEkskulItems.length} baris terisi)`}
               </h3>
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
@@ -4454,9 +4532,11 @@ export function EraporLiveSyncPage({
                   type="button"
                   onClick={handleApplyPullEkskul}
                   disabled={busyAction || pullEkskulItems.length === 0}
-                  className="h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
-                  Simpan Ekstrakurikuler ke WanDrone
+                  {expertMode
+                    ? "Simpan Ekstrakurikuler ke WanDrone"
+                    : "Langkah 4 · Simpan Ekstrakurikuler ke WanDrone"}
                 </button>
               </div>
             </div>
@@ -4465,7 +4545,9 @@ export function EraporLiveSyncPage({
           {direction === "pull" && pullAnalyzedKind === "absensi" && pullAttendanceRows.length > 0 && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <h3 className="font-display font-bold text-sm text-wan-ink">
-                Pratinjau Tarik Kehadiran &amp; Catatan dari e-Rapor
+                {expertMode
+                  ? `Pratinjau Tarik Kehadiran & Catatan (${pullAttendanceRows.length} siswa)`
+                  : "Langkah 3 · Pratinjau Tarik Kehadiran & Catatan dari e-Rapor"}
               </h3>
               <p className="text-xs text-wan-slate">
                 Mode:{" "}
@@ -4480,9 +4562,11 @@ export function EraporLiveSyncPage({
                   type="button"
                   onClick={handleApplyPullAbsensi}
                   disabled={busyAction}
-                  className="h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
+                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
-                  Simpan Kehadiran &amp; Catatan ke WanDrone
+                  {expertMode
+                    ? "Simpan Kehadiran & Catatan ke WanDrone"
+                    : "Langkah 4 · Simpan Kehadiran & Catatan ke WanDrone"}
                 </button>
               </div>
             </div>
@@ -4492,11 +4576,15 @@ export function EraporLiveSyncPage({
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
-                    3
-                  </span>
+                  {!expertMode && (
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
+                      3
+                    </span>
+                  )}
                   <h3 className="font-display font-bold text-sm text-wan-ink">
-                    Langkah 3 · Periksa &amp; Selesaikan Konflik ({selectedSubject?.name})
+                    {expertMode
+                      ? `Pratinjau Kirim Nilai (${selectedSubject?.name})`
+                      : `Langkah 3 · Periksa & Selesaikan Konflik (${selectedSubject?.name})`}
                   </h3>
                 </div>
 
@@ -4525,49 +4613,66 @@ export function EraporLiveSyncPage({
                 </div>
               )}
 
-              {/* 4 Kotak Angka Besar + Keterangan Arti Tiap Indikator */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-1">
-                  <div className="text-[11px] font-bold text-emerald-800">🟢 Siap Isi Baru</div>
-                  <div className="text-xl font-display font-bold text-emerald-950">
-                    {pushGradeRows.filter((r) => r.category === "READY_NEW").length} Siswa
-                  </div>
-                  <p className="text-[10px] text-emerald-900 leading-snug">
-                    Di e-Rapor masih kosong &amp; data WanDrone valid — aman langsung dikirim.
-                  </p>
+              {expertMode ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-900">
+                    🟢 {pushGradeRows.filter((r) => r.category === "READY_NEW").length} Baru
+                  </span>
+                  <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-bold text-amber-900">
+                    🟡 {pushGradeRows.filter((r) => r.category === "CONFLICT").length} Konflik
+                  </span>
+                  <span className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 font-bold text-slate-700">
+                    ⚪ {pushGradeRows.filter((r) => r.category === "SAME").length} Sama
+                  </span>
+                  <span className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 font-bold text-rose-900">
+                    🔴 {pushGradeRows.filter((r) => r.category === "BLOCKED").length} Tertahan
+                  </span>
                 </div>
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-1">
-                  <div className="text-[11px] font-bold text-amber-800">
-                    🟡 Butuh Pilihan (Konflik)
+              ) : (
+                /* 4 Kotak Angka Besar + Keterangan Arti Tiap Indikator */
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-1">
+                    <div className="text-[11px] font-bold text-emerald-800">🟢 Siap Isi Baru</div>
+                    <div className="text-xl font-display font-bold text-emerald-950">
+                      {pushGradeRows.filter((r) => r.category === "READY_NEW").length} Siswa
+                    </div>
+                    <p className="text-[10px] text-emerald-900 leading-snug">
+                      Di e-Rapor masih kosong &amp; data WanDrone valid — aman langsung dikirim.
+                    </p>
                   </div>
-                  <div className="text-xl font-display font-bold text-amber-950">
-                    {pushGradeRows.filter((r) => r.category === "CONFLICT").length} Siswa
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-1">
+                    <div className="text-[11px] font-bold text-amber-800">
+                      🟡 Butuh Pilihan (Konflik)
+                    </div>
+                    <div className="text-xl font-display font-bold text-amber-950">
+                      {pushGradeRows.filter((r) => r.category === "CONFLICT").length} Siswa
+                    </div>
+                    <p className="text-[10px] text-amber-900 leading-snug">
+                      Di e-Rapor sudah ada nilai berbeda — pilih pertahankan, timpa, atau tarik balik.
+                    </p>
                   </div>
-                  <p className="text-[10px] text-amber-900 leading-snug">
-                    Di e-Rapor sudah ada nilai berbeda — pilih pertahankan, timpa, atau tarik balik.
-                  </p>
+                  <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 space-y-1">
+                    <div className="text-[11px] font-bold text-slate-700">⚪ Sudah Sama</div>
+                    <div className="text-xl font-display font-bold text-slate-900">
+                      {pushGradeRows.filter((r) => r.category === "SAME").length} Siswa
+                    </div>
+                    <p className="text-[10px] text-slate-700 leading-snug">
+                      Nilai &amp; T/R di kedua aplikasi sudah identik — dilewati otomatis.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 space-y-1">
+                    <div className="text-[11px] font-bold text-rose-800">
+                      🔴 Tertahan / Diblokir
+                    </div>
+                    <div className="text-xl font-display font-bold text-rose-950">
+                      {pushGradeRows.filter((r) => r.category === "BLOCKED").length} Siswa
+                    </div>
+                    <p className="text-[10px] text-rose-900 leading-snug">
+                      Siswa tidak cocok atau nilai/T-R belum valid — ditolak otomatis demi keamanan.
+                    </p>
+                  </div>
                 </div>
-                <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 space-y-1">
-                  <div className="text-[11px] font-bold text-slate-700">⚪ Sudah Sama</div>
-                  <div className="text-xl font-display font-bold text-slate-900">
-                    {pushGradeRows.filter((r) => r.category === "SAME").length} Siswa
-                  </div>
-                  <p className="text-[10px] text-slate-700 leading-snug">
-                    Nilai &amp; T/R di kedua aplikasi sudah identik — dilewati otomatis.
-                  </p>
-                </div>
-                <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 space-y-1">
-                  <div className="text-[11px] font-bold text-rose-800">
-                    🔴 Tertahan / Diblokir
-                  </div>
-                  <div className="text-xl font-display font-bold text-rose-950">
-                    {pushGradeRows.filter((r) => r.category === "BLOCKED").length} Siswa
-                  </div>
-                  <p className="text-[10px] text-rose-900 leading-snug">
-                    Siswa tidak cocok atau nilai/T-R belum valid — ditolak otomatis demi keamanan.
-                  </p>
-                </div>
-              </div>
+              )}
 
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
@@ -4694,7 +4799,9 @@ export function EraporLiveSyncPage({
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
-                  Langkah 4 · Kirim Nilai ke Tab e-Rapor
+                  {expertMode
+                    ? "Kirim Nilai ke Tab e-Rapor"
+                    : "Langkah 4 · Kirim Nilai ke Tab e-Rapor"}
                 </button>
               </div>
             </div>
@@ -4702,14 +4809,38 @@ export function EraporLiveSyncPage({
 
           {direction === "push" && pushAnalyzedKind === "tp" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 3 · Pilih TP untuk Dikirim ke Tab e-Rapor ({selectedSubject?.name})
-              </h3>
-              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                <span>🟢 <strong>TP Baru:</strong> Belum ada di tabel Tab e-Rapor — siap dikirim.</span>
-                <span>🟡 <strong>Mirip di e-Rapor:</strong> Sudah ada TP serupa — periksa agar tidak ganda.</span>
-                <span>⚪ <strong>Sudah Ada:</strong> Teks TP sudah sama persis di e-Rapor.</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  {expertMode
+                    ? `Pratinjau Kirim TP (${selectedSubject?.name})`
+                    : `Langkah 3 · Pilih TP untuk Dikirim ke Tab e-Rapor (${selectedSubject?.name})`}
+                </h3>
+                {pushTpRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allSelected = pushTpRows.every((r) => r.includeInPush);
+                      setPushTpRows((prev) =>
+                        prev.map((r) => ({ ...r, includeInPush: !allSelected }))
+                      );
+                    }}
+                    className={`text-xs font-semibold px-2.5 py-1 rounded border transition-colors ${
+                      pushTpRows.every((r) => r.includeInPush)
+                        ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        : "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
+                    }`}
+                  >
+                    {pushTpRows.every((r) => r.includeInPush) ? "Kosongkan" : "Pilih Semua"}
+                  </button>
+                )}
               </div>
+              {!expertMode && (
+                <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                  <span>🟢 <strong>TP Baru:</strong> Belum ada di tabel Tab e-Rapor — siap dikirim.</span>
+                  <span>🟡 <strong>Mirip di e-Rapor:</strong> Sudah ada TP serupa — periksa agar tidak ganda.</span>
+                  <span>⚪ <strong>Sudah Ada:</strong> Teks TP sudah sama persis di e-Rapor.</span>
+                </div>
+              )}
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
@@ -4768,7 +4899,9 @@ export function EraporLiveSyncPage({
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
-                  Langkah 4 · Kirim TP Terpilih ke Tab e-Rapor
+                  {expertMode
+                    ? "Kirim TP Terpilih ke Tab e-Rapor"
+                    : "Langkah 4 · Kirim TP Terpilih ke Tab e-Rapor"}
                 </button>
               </div>
             </div>
@@ -4777,12 +4910,16 @@ export function EraporLiveSyncPage({
           {direction === "push" && pushAnalyzedKind === "ekskul" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 3 · Pratinjau Kirim Ekstrakurikuler ke Tab e-Rapor ({activeClass.name})
+                {expertMode
+                  ? `Pratinjau Kirim Ekstrakurikuler (${activeClass.name})`
+                  : `Langkah 3 · Pratinjau Kirim Ekstrakurikuler ke Tab e-Rapor (${activeClass.name})`}
               </h3>
-              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                <span>🟢 <strong>Cocok:</strong> Siswa &amp; nama ekstrakurikuler cocok dengan data WanDrone — siap dikirim.</span>
-                <span>⚪ <strong>Tidak Cocok / Kosong:</strong> Tidak ada data ekskul untuk baris ini di WanDrone.</span>
-              </div>
+              {!expertMode && (
+                <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                  <span>🟢 <strong>Cocok:</strong> Siswa &amp; nama ekstrakurikuler cocok dengan data WanDrone — siap dikirim.</span>
+                  <span>⚪ <strong>Tidak Cocok / Kosong:</strong> Tidak ada data ekskul untuk baris ini di WanDrone.</span>
+                </div>
+              )}
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
@@ -4828,7 +4965,9 @@ export function EraporLiveSyncPage({
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
-                  Langkah 4 · Kirim Ekstrakurikuler ke Tab e-Rapor
+                  {expertMode
+                    ? "Kirim Ekstrakurikuler ke Tab e-Rapor"
+                    : "Langkah 4 · Kirim Ekstrakurikuler ke Tab e-Rapor"}
                 </button>
               </div>
             </div>
@@ -4837,7 +4976,9 @@ export function EraporLiveSyncPage({
           {direction === "push" && pushAnalyzedKind === "absensi" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 3 · Pratinjau Kirim Absensi &amp; Catatan Wali Kelas ({activeClass.name})
+                {expertMode
+                  ? `Pratinjau Kirim Kehadiran & Catatan (${activeClass.name})`
+                  : `Langkah 3 · Pratinjau Kirim Kehadiran & Catatan Wali Kelas (${activeClass.name})`}
               </h3>
               {!expertMode && (
                 <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
@@ -4934,7 +5075,9 @@ export function EraporLiveSyncPage({
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                 >
                   <ArrowUpFromLine className="w-4 h-4" />
-                  Langkah 4 · Kirim Absensi &amp; Catatan ke Tab e-Rapor
+                  {expertMode
+                    ? "Kirim Kehadiran & Catatan ke Tab e-Rapor"
+                    : "Langkah 4 · Kirim Kehadiran & Catatan ke Tab e-Rapor"}
                 </button>
               </div>
             </div>
