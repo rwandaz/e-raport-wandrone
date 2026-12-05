@@ -232,7 +232,6 @@ export function EraporLiveSyncPage({
   const [selectedTabId, setSelectedTabId] = useState<number | null>(null);
   const [scanningTabs, setScanningTabs] = useState(false);
   const [siteMap, setSiteMap] = useState<EraporSiteMap | null>(null);
-  const [scanningSiteMap, setScanningSiteMap] = useState(false);
   const [resolvedUploadForm, setResolvedUploadForm] = useState<EraporFormInfo | null>(null);
 
   const [school, setSchool] = useState<School | null>(null);
@@ -422,15 +421,12 @@ export function EraporLiveSyncPage({
   }, [academicYearId, activeClass, selectedSubjectId]);
 
   const runSiteMapDiscovery = useCallback(async (tabId: number) => {
-    setScanningSiteMap(true);
     try {
       const map = await discoverEraporSiteMap(tabId);
       setSiteMap(map);
     } catch {
       // Fallback safely when older extension version or page doesn't support site map
       setSiteMap(null);
-    } finally {
-      setScanningSiteMap(false);
     }
   }, []);
 
@@ -2628,8 +2624,8 @@ export function EraporLiveSyncPage({
               <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
                 <span>
                   <strong>Pembaruan Ekstensi Tersedia (v{REQUIRED_EXTENSION_VERSION}):</strong>{" "}
-                  Versi Anda saat ini v{extStatus.version}. Perbarui ekstensi agar mendukung mode{" "}
-                  <strong>Tanpa Bolak-Balik Tab</strong> secara penuh.
+                  Versi Anda saat ini v{extStatus.version}. Perbarui ekstensi ke versi terbaru agar
+                  seluruh fitur deteksi &amp; sinkronisasi berjalan optimal.
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -2646,34 +2642,6 @@ export function EraporLiveSyncPage({
                   >
                     Download (.zip)
                   </a>
-                </div>
-              </div>
-            )}
-
-            {selectedTab?.loggedIn && (
-              <div className="rounded-lg bg-[#CCFBF1]/40 border border-[#2DD4BF] px-3 py-2 text-[11px] text-wan-ink flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-[#0F766E]">
-                    Mode Tanpa Bolak-Balik Tab:
-                  </span>
-                  {scanningSiteMap ? (
-                    <span className="text-wan-slate">Memetakan menu e-Rapor di latar belakang...</span>
-                  ) : siteMap ? (
-                    <>
-                      <span>Siswa {siteMap.pages.siswa ? "✓" : "—"}</span>
-                      <span>· TP {siteMap.pages.tp ? "✓" : "—"}</span>
-                      <span>· Nilai {siteMap.pages.nilai ? "✓" : "—"}</span>
-                      <span>· Ekskul {siteMap.pages.ekskul ? "✓" : "—"}</span>
-                      <span>· Absensi {siteMap.pages.absensi ? "✓" : "—"}</span>
-                      <span className="text-wan-slate">
-                        (Cukup login 1x di Tab sebelah, semua aksi bisa langsung dari sini)
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-wan-slate">
-                      Klik Pindai Ulang untuk memetakan semua menu e-Rapor secara otomatis.
-                    </span>
-                  )}
                 </div>
               </div>
             )}

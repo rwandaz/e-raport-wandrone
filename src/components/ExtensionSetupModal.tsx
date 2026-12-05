@@ -199,7 +199,7 @@ export function ExtensionSetupModal({
                     Ekstensi v{extStatus.version} Berhasil Terdeteksi!
                   </div>
                   <div className="text-[11px] text-emerald-900 mt-0.5">
-                    Penghubung aktif (respons {lastPingMs ?? 1} ms). Mode Tanpa Bolak-Balik Tab
+                    Penghubung aktif (respons {lastPingMs ?? 1} ms). Koneksi ke tab e-Rapor Dapodik
                     siap digunakan.
                   </div>
                 </div>
@@ -226,8 +226,8 @@ export function ExtensionSetupModal({
                 </span>
               </div>
               <p className="text-[11px] text-amber-900 leading-relaxed">
-                Pembaruan <strong>v{REQUIRED_EXTENSION_VERSION}</strong> menambahkan{" "}
-                <strong>Mode Tanpa Bolak-Balik Tab</strong> (cukup login 1x di Tab e-Rapor).
+                Pembaruan <strong>v{REQUIRED_EXTENSION_VERSION}</strong> meningkatkan akurasi
+                deteksi tab, nama sekolah, dan sinkronisasi dengan e-Rapor Dapodik.
                 Data nilai Anda di WanDrone maupun di e-Rapor <strong>tetap aman</strong> saat
                 memperbarui ekstensi.
               </p>
@@ -510,21 +510,20 @@ export function ExtensionSetupModal({
           <div className="rounded-lg bg-[#CCFBF1]/45 border border-[#2DD4BF] p-3.5 space-y-1.5">
             <div className="font-bold text-[#0F766E] text-sm flex items-center gap-1.5">
               <ArrowRight className="w-4 h-4" />
-              Cara Pakai Harian (Tanpa Bolak-Balik Tab)
+              Cara Pakai Harian
             </div>
             <ol className="list-decimal list-inside space-y-1 text-wan-ink leading-relaxed">
               <li>
                 Buka <strong>e-Rapor Dapodik</strong> (<code>localhost</code> atau IP{" "}
-                <strong>Radmin VPN</strong>) di <strong>Tab Sebelah</strong> lalu{" "}
-                <strong>Login sebagai Guru</strong>. Setelah login, biarkan saja tab tersebut.
+                <strong>Radmin VPN</strong>) di tab browser sebelah lalu{" "}
+                <strong>Login sebagai Guru</strong>.
               </li>
               <li>
                 Kembali ke tab <strong>e-Rapor WanDrone</strong>, pastikan semua{" "}
                 <strong>5 Lampu Indikator Kesiapan</strong> berwarna hijau.
               </li>
               <li>
-                Jalankan <strong>Ambil Data</strong> atau <strong>Kirim TP → Nilai → Ekskul</strong>{" "}
-                langsung dari sini.
+                Jalankan <strong>Ambil Data</strong> atau <strong>Kirim TP → Nilai → Ekskul</strong>.
               </li>
             </ol>
           </div>
