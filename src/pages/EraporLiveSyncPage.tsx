@@ -31,6 +31,7 @@ import type {
   PageId,
   School,
   Student,
+  StudentExtracurricularRow,
   Subject,
   SubjectGradeRow,
   TujuanPembelajaran,
@@ -58,7 +59,9 @@ import {
   injectEraporNilaiExcel,
   parseEraporNilaiTemplate,
   parseStudentsFromEraporExcel,
+  previewAndInjectEraporEkskul,
   sortSubjectsDapodikOrder,
+  type MatchedEraporEkskulRow,
   type ParsedEraporNilaiTemplate,
 } from "../utils/eraporSdBridge";
 import {
@@ -75,7 +78,9 @@ import {
   analyzePullStudents,
   analyzePushGrades,
   analyzePushTps,
+  checkTemplateSubjectMatch,
   evaluatePreflightChecks,
+  mapEraporTpFlagsToWandroneIds,
   type IncomingEraporStudent,
   type IndicatorTone,
   type PullStudentAnalysisRow,
@@ -89,7 +94,7 @@ import {
 type WorkspaceView = "wizard" | "history";
 type SyncDirection = "pull" | "push";
 type PullDataKind = "siswa" | "tp" | "nilai";
-type PushDataKind = "nilai" | "tp";
+type PushDataKind = "nilai" | "tp" | "ekskul";
 type SubjectSyncState = "idle" | "conflict" | "blocked" | "synced";
 
 function toneBadgeClass(tone: IndicatorTone): string {
@@ -219,6 +224,9 @@ export function EraporLiveSyncPage({
   const [pushRombelMismatch, setPushRombelMismatch] = useState(false);
   const [pushMissingEraporTpWarn, setPushMissingEraporTpWarn] = useState(false);
   const [pushTpRows, setPushTpRows] = useState<PushTpDiffRow[]>([]);
+  const [ekskulRows, setEkskulRows] = useState<StudentExtracurricularRow[]>([]);
+  const [ekskulTemplateBuffer, setEkskulTemplateBuffer] = useState<ArrayBuffer | null>(null);
+  const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
   const [pushAnalyzedKind, setPushAnalyzedKind] = useState<PushDataKind | null>(null);
 
   // Step 4 completion banner for "TP -> Nilai -> Mapel Berikutnya"
@@ -307,15 +315,35 @@ export function EraporLiveSyncPage({
     listRestorePoints().then(setRestorePoints).catch(() => {});
   }, []);
 
+  // Hydrate checklist status [TP | Nilai] from persisted 20-step restorePoints so state survives refresh
+  useEffect(() => {
+    if (!academicYearId || !activeClass) return;
+    const tpMap: Record<string, SubjectSyncState> = {};
+    const nilaiMap: Record<string, SubjectSyncState> = {};
+    // Iterate oldest -> newest so latest status wins
+    const chronological = [...restorePoints].reverse();
+    for (const rp of chronological) {
+      if (rp.academicYearId !== academicYearId || rp.classId !== activeClass.id) continue;
+      if (!rp.subjectId) continue;
+      if (rp.direction === "push" && !rp.rolledBackAt) {
+        if (rp.dataType === "tp") tpMap[rp.subjectId] = "synced";
+        if (rp.dataType === "nilai") nilaiMap[rp.subjectId] = "synced";
+      }
+    }
+    setSubjectTpStatuses((prev) => ({ ...tpMap, ...prev }));
+    setSubjectNilaiStatuses((prev) => ({ ...nilaiMap, ...prev }));
+  }, [restorePoints, academicYearId, activeClass]);
+
   const loadWorkspaceData = useCallback(async () => {
     if (!academicYearId || !activeClass) return;
     try {
-      const [sch, subjList, gradeList, stuList, tpList] = await Promise.all([
+      const [sch, subjList, gradeList, stuList, tpList, eksList] = await Promise.all([
         api.getSchoolProfile(),
         api.listSubjects(),
         api.listGradeLevels(),
         api.listStudents(academicYearId, activeClass.id),
         api.listTujuanPembelajaran(academicYearId),
+        api.listStudentExtracurriculars(activeClass.id),
       ]);
       const sortedSubj = sortSubjectsDapodikOrder(subjList);
       setSchool(sch);
@@ -323,6 +351,7 @@ export function EraporLiveSyncPage({
       setGrades(gradeList);
       setStudents(stuList);
       setAllTps(tpList);
+      setEkskulRows(eksList);
       setSelectedSubjectId((prev) =>
         prev && sortedSubj.some((s) => s.id === prev) ? prev : sortedSubj[0]?.id ?? ""
       );
@@ -359,11 +388,6 @@ export function EraporLiveSyncPage({
           setSelectedTabId((prev) =>
             prev && found.some((t) => t.tabId === prev) ? prev : found[0].tabId
           );
-          const first = found[0];
-          const nilaiXlsx = first.excelLinks.find((l) => /f_nilai|nilai/i.test(`${l.text} ${l.href}`));
-          if (nilaiXlsx && !customTemplateUrl) setCustomTemplateUrl(nilaiXlsx.absUrl);
-          const uploadForm = first.forms.find((f) => f.hasFileInput);
-          if (uploadForm && !customUploadAction) setCustomUploadAction(uploadForm.action);
         }
       } else {
         setTabs([]);
@@ -374,7 +398,7 @@ export function EraporLiveSyncPage({
       setCheckingExt(false);
       setScanningTabs(false);
     }
-  }, [customTemplateUrl, customUploadAction]);
+  }, []);
 
   useEffect(() => {
     refreshExtensionAndTabs();
@@ -532,6 +556,12 @@ export function EraporLiveSyncPage({
         }
         const buf = base64ToArrayBuffer(fetched.base64);
         const parsed = await parseEraporNilaiTemplate(buf);
+        if (selectedSubject) {
+          const subjCheck = checkTemplateSubjectMatch(parsed, selectedSubject);
+          if (!subjCheck.ok) {
+            throw new Error(subjCheck.reason);
+          }
+        }
         setLoadedTemplateBuffer(buf);
         setParsedTemplate(parsed);
         const analysis = analyzePushGrades({ parsed, gradeRows, tps: subjectTps });
@@ -549,6 +579,7 @@ export function EraporLiveSyncPage({
       setProgressText(null);
     }
   }
+
 
   function updatePullStudentDecision(rowKey: string, decision: PullStudentDecision, manualId?: string) {
     setPullStudentRows((prev) =>
@@ -655,6 +686,7 @@ export function EraporLiveSyncPage({
     }
   }
 
+
   async function handleApplyPullTps() {
     if (!activeClass || !selectedSubject || !activeYear) return;
     const picked = pullTpItems.filter((t) => t.selected);
@@ -715,6 +747,7 @@ export function EraporLiveSyncPage({
     }
   }
 
+
   async function handleApplyPullGradesFromErapor() {
     if (!selectedSubject || !academicYearId || !activeClass) return;
     const rowsWithEraporScore = pushGradeRows.filter(
@@ -752,11 +785,22 @@ export function EraporLiveSyncPage({
         academicYearId,
         selectedSubject.id,
         "AKHIR_SEMESTER",
-        rowsWithEraporScore.map((r) => ({
-          student_enrollment_id: r.studentEnrollmentId!,
-          final_score: r.eraporScore,
-          is_manual_override: false,
-        }))
+        rowsWithEraporScore.map((r) => {
+          const mappedFlags = mapEraporTpFlagsToWandroneIds(
+            r.eraporTpStatuses,
+            parsedTemplate?.tpColumns ?? [],
+            subjectTps
+          );
+          return {
+            student_enrollment_id: r.studentEnrollmentId!,
+            final_score: r.eraporScore,
+            highest_tp_id: mappedFlags.optimalTpIds[0] ?? null,
+            lowest_tp_id: mappedFlags.improvementTpIds[0] ?? null,
+            optimal_tp_ids: mappedFlags.optimalTpIds,
+            improvement_tp_ids: mappedFlags.improvementTpIds,
+            is_manual_override: false,
+          };
+        })
       );
 
       const nextPoints = await appendRestorePoint({
@@ -808,6 +852,7 @@ export function EraporLiveSyncPage({
       setProgressText(null);
     }
   }
+
 
   // ============================================================================
   // PUSH: Inspect, Diff & Safeguarded Execution
@@ -878,6 +923,12 @@ export function EraporLiveSyncPage({
 
         const buf = base64ToArrayBuffer(fetched.base64);
         const parsed = await parseEraporNilaiTemplate(buf);
+        const subjCheck = checkTemplateSubjectMatch(parsed, targetSubj);
+        if (!subjCheck.ok) {
+          setSubjectNilaiStatuses((prev) => ({ ...prev, [targetSubj.id]: "blocked" }));
+          throw new Error(subjCheck.reason);
+        }
+
         const analysis = analyzePushGrades({
           parsed,
           gradeRows: freshGrades,
@@ -912,9 +963,27 @@ export function EraporLiveSyncPage({
             `Langkah 3 siap (Nilai ${targetSubj.name}): ${analysis.summary.readyNew} siap isi baru, ${analysis.summary.conflict} konflik berbeda, ${analysis.summary.same} sudah sama, ${analysis.summary.blocked} tertahan.`
           );
         }
-      } else {
+      } else if (targetKind === "tp") {
         const tbl = await readActiveTable(freshTab.tabId);
-        const existingTps = parseTpsFromHtmlTable(tbl.headers, tbl.rows).map((t) => t.text);
+        let existingTps = parseTpsFromHtmlTable(tbl.headers, tbl.rows).map((t) => t.text);
+        if (existingTps.length === 0 && freshTab.detectedRoutes.tp) {
+          const fetched = await fetchTabResource(
+            freshTab.tabId,
+            freshTab.detectedRoutes.tp.url,
+            "text"
+          );
+          if (fetched.sessionExpired) throw new Error(fetched.error);
+          if (fetched.ok && fetched.text) {
+            const doc = new DOMParser().parseFromString(fetched.text, "text/html");
+            const headers = Array.from(doc.querySelectorAll("table thead th")).map((th) =>
+              (th.textContent || "").trim()
+            );
+            const rows = Array.from(doc.querySelectorAll("table tbody tr")).map((tr) =>
+              Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim())
+            );
+            existingTps = parseTpsFromHtmlTable(headers, rows).map((t) => t.text);
+          }
+        }
         const diff = analyzePushTps(existingTps, freshTps);
         setPushTpRows(diff);
         setPushAnalyzedKind("tp");
@@ -931,6 +1000,34 @@ export function EraporLiveSyncPage({
             diff.filter((d) => d.category === "READY_NEW").length
           } TP baru siap kirim, ${diff.filter((d) => d.category === "CONFLICT").length} mirip/konflik.`
         );
+      } else {
+        // Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx)
+        const targetUrl =
+          customTemplateUrl.trim() ||
+          freshTab.excelLinks.find((l) => /ekskul/i.test(`${l.text} ${l.href}`))?.absUrl;
+        if (!targetUrl) {
+          throw new Error(
+            "Link template f_nilai_ekskulwalas_*.xlsx belum ditemukan di Tab e-Rapor. Buka halaman Import Nilai Ekstrakurikuler di Tab e-Rapor terlebih dahulu."
+          );
+        }
+        const fetched = await fetchTabResource(freshTab.tabId, targetUrl, "base64");
+        if (fetched.sessionExpired) throw new Error(fetched.error);
+        if (!fetched.ok || !fetched.base64) {
+          throw new Error(fetched.error || "Gagal mengambil template ekstrakurikuler dari Tab e-Rapor.");
+        }
+        const buf = base64ToArrayBuffer(fetched.base64);
+        const preview = await previewAndInjectEraporEkskul({
+          templateBuffer: buf,
+          ekskulRows,
+          writeFile: false,
+        });
+        setEkskulTemplateBuffer(buf);
+        setMatchedEkskulRows(preview.rows);
+        setPushAnalyzedKind("ekskul");
+        const matchedCnt = preview.rows.filter((r) => r.matched).length;
+        setBannerMsg(
+          `Langkah 3 siap (Ekstrakurikuler): ${matchedCnt} dari ${preview.rows.length} baris template cocok dengan data WanDrone.`
+        );
       }
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
@@ -939,6 +1036,7 @@ export function EraporLiveSyncPage({
       setProgressText(null);
     }
   }
+
 
   function applyPushBulkMode(mode: "only_empty" | "overwrite_all_diff") {
     setPushGradeRows((prev) =>
@@ -1007,8 +1105,10 @@ export function EraporLiveSyncPage({
         return;
       }
       executePushNilai();
-    } else {
+    } else if (pushKind === "tp") {
       executePushTp();
+    } else {
+      executePushEkskul();
     }
   }
 
@@ -1052,11 +1152,22 @@ export function EraporLiveSyncPage({
           academicYearId,
           selectedSubject.id,
           "AKHIR_SEMESTER",
-          pullBackConflictRows.map((r) => ({
-            student_enrollment_id: r.studentEnrollmentId!,
-            final_score: r.eraporScore,
-            is_manual_override: false,
-          }))
+          pullBackConflictRows.map((r) => {
+            const mappedFlags = mapEraporTpFlagsToWandroneIds(
+              r.eraporTpStatuses,
+              parsedTemplate.tpColumns,
+              subjectTps
+            );
+            return {
+              student_enrollment_id: r.studentEnrollmentId!,
+              final_score: r.eraporScore,
+              highest_tp_id: mappedFlags.optimalTpIds[0] ?? null,
+              lowest_tp_id: mappedFlags.improvementTpIds[0] ?? null,
+              optimal_tp_ids: mappedFlags.optimalTpIds,
+              improvement_tp_ids: mappedFlags.improvementTpIds,
+              is_manual_override: false,
+            };
+          })
         );
 
         const pullPoints = await appendRestorePoint({
@@ -1244,6 +1355,7 @@ export function EraporLiveSyncPage({
     }
   }
 
+
   async function executePushTp() {
     if (!selectedTab || !selectedSubject || !activeGrade || !activeClass) return;
     const pickedTpIds = new Set(pushTpRows.filter((r) => r.includeInPush).map((r) => r.tpId));
@@ -1327,6 +1439,100 @@ export function EraporLiveSyncPage({
       });
       setPushAnalyzedKind(null);
       setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab e-Rapor!`);
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(false);
+      setProgressText(null);
+    }
+  }
+
+
+  async function executePushEkskul() {
+    if (!selectedTab || !ekskulTemplateBuffer || !activeClass) return;
+    const matchedCount = matchedEkskulRows.filter((r) => r.matched).length;
+    if (matchedCount === 0) {
+      setBannerErr("Tidak ada baris ekstrakurikuler yang cocok untuk dikirim ke e-Rapor.");
+      return;
+    }
+
+    setBusyAction(true);
+    setBannerErr(null);
+    setProgressText(`Menyiapkan ${matchedCount} data ekstrakurikuler untuk Tab e-Rapor...`);
+    try {
+      const freshTab = await assertTabSessionFresh();
+      const injected = await previewAndInjectEraporEkskul({
+        templateBuffer: ekskulTemplateBuffer,
+        ekskulRows,
+        writeFile: true,
+      });
+      if (!injected.outputBuffer) {
+        throw new Error("Gagal membungkus file Excel ekstrakurikuler.");
+      }
+
+      const fileName = `f_nilai_ekskulwalas_wandrone_sync.xlsx`;
+      const uploadForm =
+        freshTab.forms.find((f) => f.hasFileInput) ||
+        (customUploadAction.trim()
+          ? {
+              action: customUploadAction.trim(),
+              method: "POST",
+              fileFieldName: "file",
+              hiddenFields: {},
+            }
+          : null);
+
+      if (!uploadForm) {
+        triggerExcelDownload(injected.outputBuffer, fileName);
+        setBannerMsg(
+          `Buka halaman Import Ekstrakurikuler di Tab e-Rapor agar form upload terdeteksi otomatis. File ${fileName} sudah diunduh.`
+        );
+        return;
+      }
+
+      const res = await submitFormUpload(freshTab.tabId, {
+        formAction: uploadForm.action,
+        method: uploadForm.method,
+        fileFieldName: uploadForm.fileFieldName,
+        fileName,
+        fileBase64: arrayBufferToBase64(injected.outputBuffer),
+        extraFields: uploadForm.hiddenFields,
+      });
+      if (!res.ok) {
+        throw new Error(res.error || "Gagal mengirim file ekstrakurikuler ke Tab e-Rapor.");
+      }
+
+      const nextPoints = await appendRestorePoint({
+        direction: "push",
+        dataType: "ekskul",
+        title: `Kirim Ekstrakurikuler (${matchedCount} baris)`,
+        summary: `Mengirim ${matchedCount} baris predikat & deskripsi ekstrakurikuler ke e-Rapor.`,
+        classId: activeClass.id,
+        className: activeClass.name,
+        academicYearId,
+        academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+        eraporOrigin: freshTab.origin,
+        canAutoRollback: true,
+        diffItems: matchedEkskulRows
+          .filter((r) => r.matched)
+          .map((r) => ({
+            label: `${r.studentName} · ${r.ekskulName}`,
+            sublabel: `NISN: ${r.nisn || "-"}`,
+            beforeText: "(Template e-Rapor lama)",
+            afterText: `${r.predicate} — ${r.description}`,
+          })),
+        eraporRollback: {
+          originalTemplateBase64: arrayBufferToBase64(ekskulTemplateBuffer),
+          fileName: "restore_ekskul_lama.xlsx",
+          formAction: uploadForm.action,
+          formMethod: uploadForm.method,
+          fileFieldName: uploadForm.fileFieldName,
+          hiddenFields: uploadForm.hiddenFields,
+        },
+      });
+      setRestorePoints(nextPoints);
+      setPushAnalyzedKind(null);
+      setBannerMsg(`${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab e-Rapor!`);
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1491,6 +1697,7 @@ export function EraporLiveSyncPage({
       setProgressText(null);
     }
   }
+
 
   async function handleClearHistory() {
     const empty = await clearRestoreHistory();
@@ -1892,8 +2099,8 @@ export function EraporLiveSyncPage({
                   </p>
                 </div>
 
-                {/* Urutan 2 Tahap: TP Dulu -> Nilai */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* Urutan 3 Tahap: TP Dulu -> Nilai -> Ekskul */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     disabled={busyAction}
@@ -1930,6 +2137,25 @@ export function EraporLiveSyncPage({
                       Tahap B (Setelah TP)
                     </div>
                     <div className="text-xs font-bold mt-0.5">2. Kirim Nilai &amp; T/R</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => {
+                      setPushKind("ekskul");
+                      setPushAnalyzedKind(null);
+                    }}
+                    className={`rounded-lg border p-2.5 text-left transition-colors ${
+                      pushKind === "ekskul"
+                        ? "border-[#0F766E] bg-[#0A0E16] text-[#E8EEF4]"
+                        : "border-[#D6DCE5] bg-white hover:bg-slate-100 text-wan-ink"
+                    }`}
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#2DD4BF]">
+                      Tahap C (Kelas)
+                    </div>
+                    <div className="text-xs font-bold mt-0.5">3. Kirim Ekskul</div>
                   </button>
                 </div>
 
@@ -2037,8 +2263,12 @@ export function EraporLiveSyncPage({
                     className="flex-1 inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
                   >
                     <ShieldAlert className="w-4 h-4" />
-                    Periksa &amp; Siapkan {pushKind === "tp" ? "1. Kirim TP" : "2. Kirim Nilai"} (
-                    {selectedSubject?.name || "Pilih Mapel"})
+                    Periksa &amp; Siapkan{" "}
+                    {pushKind === "tp"
+                      ? `1. Kirim TP (${selectedSubject?.name || "Pilih Mapel"})`
+                      : pushKind === "nilai"
+                      ? `2. Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
+                      : `3. Kirim Ekskul (${activeClass.name})`}
                   </button>
                 </div>
               </div>
@@ -2603,38 +2833,126 @@ export function EraporLiveSyncPage({
             </div>
           )}
 
+          {direction === "push" && pushAnalyzedKind === "ekskul" && (
+            <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
+              <h3 className="font-display font-bold text-sm text-wan-ink">
+                Langkah 3 · Pratinjau Kirim Ekstrakurikuler ke Tab e-Rapor ({activeClass.name})
+              </h3>
+              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                <span>🟢 <strong>Cocok:</strong> Siswa &amp; nama ekstrakurikuler cocok dengan data WanDrone — siap dikirim.</span>
+                <span>⚪ <strong>Tidak Cocok / Kosong:</strong> Tidak ada data ekskul untuk baris ini di WanDrone.</span>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                    <tr>
+                      <th className="px-3 py-2">No</th>
+                      <th className="px-3 py-2">Siswa</th>
+                      <th className="px-3 py-2">Ekstrakurikuler</th>
+                      <th className="px-3 py-2">Predikat &amp; Keterangan</th>
+                      <th className="px-3 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D6DCE5]">
+                    {matchedEkskulRows.map((row) => (
+                      <tr key={row.rowIndex} className="bg-white">
+                        <td className="px-3 py-2">{row.no}</td>
+                        <td className="px-3 py-2 font-semibold text-wan-ink">{row.studentName}</td>
+                        <td className="px-3 py-2">{row.ekskulName}</td>
+                        <td className="px-3 py-2">
+                          <span className="font-bold">{row.predicate || "-"}</span>
+                          {row.description ? ` · ${row.description}` : ""}
+                        </td>
+                        <td className="px-3 py-2">
+                          {row.matched ? (
+                            <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
+                              Siap Kirim
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 font-bold">
+                              Dilewati
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={requestExecutePush}
+                  disabled={busyAction || matchedEkskulRows.filter((r) => r.matched).length === 0}
+                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600"
+                >
+                  <ArrowUpFromLine className="w-4 h-4" />
+                  Langkah 4 · Kirim Ekstrakurikuler ke Tab e-Rapor
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* PENGATURAN LANJUTAN (TERSEMBUNYI UNTUK OPERATOR) */}
           <details className="rounded-xl bg-white border border-[#D6DCE5] p-3.5 text-xs">
             <summary className="cursor-pointer font-bold text-wan-slate">
-              Pengaturan Lanjutan (Khusus Operator Jika Link Otomatis Tidak Terdeteksi)
+              Pengaturan Lanjutan (Opsional — Override Manual Jika Link Otomatis Tab e-Rapor Tidak Terdeteksi)
             </summary>
+            <div className="mt-3 rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-2.5 space-y-1 text-[11px] text-wan-slate">
+              <div>
+                <strong>Terdeteksi otomatis dari Tab e-Rapor saat ini:</strong>{" "}
+                {selectedTab?.excelLinks.find((l) => /f_nilai|ekskul|f_tp/i.test(`${l.text} ${l.href}`))
+                  ?.absUrl || "(Belum ada link template pada halaman yang terbuka)"}
+              </div>
+              <div>
+                <strong>Form upload otomatis:</strong>{" "}
+                {selectedTab?.forms.find((f) => f.hasFileInput)?.action ||
+                  "(Belum ada form upload file pada halaman yang terbuka)"}
+              </div>
+            </div>
             <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
               <label className="space-y-1 block">
                 <span className="font-semibold text-wan-slate">
-                  URL Unduhan Template Excel e-Rapor (<code>f_nilai_*.xlsx</code>)
+                  Override Manual URL Unduhan Template (kosongkan untuk otomatis)
                 </span>
                 <input
                   type="text"
                   value={customTemplateUrl}
                   onChange={(e) => setCustomTemplateUrl(e.target.value)}
-                  placeholder="Otomatis dari Tab e-Rapor..."
+                  placeholder="Kosong = selalu ikuti Tab e-Rapor yang sedang dibuka"
                   className="w-full h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs text-wan-ink"
                 />
               </label>
               <label className="space-y-1 block">
-                <span className="font-semibold text-wan-slate">URL Action Form Upload e-Rapor</span>
+                <span className="font-semibold text-wan-slate">
+                  Override Manual URL Form Upload (kosongkan untuk otomatis)
+                </span>
                 <input
                   type="text"
                   value={customUploadAction}
                   onChange={(e) => setCustomUploadAction(e.target.value)}
-                  placeholder="Otomatis dari form di Tab e-Rapor..."
+                  placeholder="Kosong = selalu ikuti form di Tab e-Rapor"
                   className="w-full h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs text-wan-ink"
                 />
               </label>
             </div>
+            {(customTemplateUrl || customUploadAction) && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomTemplateUrl("");
+                    setCustomUploadAction("");
+                  }}
+                  className="rounded border border-rose-300 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800"
+                >
+                  Hapus Override Manual (Kembali ke Mode Otomatis)
+                </button>
+              </div>
+            )}
             {selectedTab && selectedTab.excelLinks.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-wan-slate">Link terdeteksi:</span>
+                <span className="text-[11px] font-semibold text-wan-slate">Klik untuk pilih manual:</span>
                 {selectedTab.excelLinks.slice(0, 6).map((l, i) => (
                   <button
                     key={i}

@@ -44,7 +44,7 @@ export interface RestorePointRecord {
   stepNumber: number;
   createdAt: string;
   direction: "pull" | "push" | "rollback";
-  dataType: "siswa" | "tp" | "nilai";
+  dataType: "siswa" | "tp" | "nilai" | "ekskul";
   title: string;
   summary: string;
   classId: string;

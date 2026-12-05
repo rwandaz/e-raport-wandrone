@@ -15,6 +15,7 @@ import {
   matchAndFillEraporNilai,
   type MatchedEraporNilaiRow,
   type ParsedEraporNilaiTemplate,
+  type ParsedEraporTpCol,
 } from "./eraporSdBridge";
 
 export type IndicatorTone = "ok" | "warn" | "error" | "idle";
@@ -398,6 +399,7 @@ export interface PushGradeDiffRow {
   matchedBy: MatchedEraporNilaiRow["matchedBy"];
   studentEnrollmentId: string | null;
   eraporScore: number | null;
+  eraporTpStatuses: Record<number, "" | "T" | "R">;
   eraporTpSummary: string;
   wandroneScore: number | null;
   wandroneTpStatuses: Record<number, "" | "T" | "R">;
@@ -485,6 +487,7 @@ export function analyzePushGrades(params: {
         matchedBy: filled.matchedBy,
         studentEnrollmentId: null,
         eraporScore,
+        eraporTpStatuses: st.existingTpStatuses,
         eraporTpSummary: eraporTpSum,
         wandroneScore: wanScore,
         wandroneTpStatuses: filled.tpStatuses,
@@ -506,6 +509,7 @@ export function analyzePushGrades(params: {
         matchedBy: filled.matchedBy,
         studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
         eraporScore,
+        eraporTpStatuses: st.existingTpStatuses,
         eraporTpSummary: eraporTpSum,
         wandroneScore: wanScore,
         wandroneTpStatuses: filled.tpStatuses,
@@ -530,6 +534,7 @@ export function analyzePushGrades(params: {
         matchedBy: filled.matchedBy,
         studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
         eraporScore,
+        eraporTpStatuses: st.existingTpStatuses,
         eraporTpSummary: eraporTpSum,
         wandroneScore: wanScore,
         wandroneTpStatuses: filled.tpStatuses,
@@ -553,6 +558,7 @@ export function analyzePushGrades(params: {
         matchedBy: filled.matchedBy,
         studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
         eraporScore,
+        eraporTpStatuses: st.existingTpStatuses,
         eraporTpSummary: eraporTpSum,
         wandroneScore: wanScore,
         wandroneTpStatuses: filled.tpStatuses,
@@ -573,6 +579,7 @@ export function analyzePushGrades(params: {
       matchedBy: filled.matchedBy,
       studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
       eraporScore,
+      eraporTpStatuses: st.existingTpStatuses,
       eraporTpSummary: eraporTpSum,
       wandroneScore: wanScore,
       wandroneTpStatuses: filled.tpStatuses,
@@ -721,6 +728,85 @@ export function downloadSyncSnapshotJson(record: SyncSnapshotRecord): void {
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ============================================================================
+// SUBJECT TEMPLATE MISMATCH GUARD & T/R FLAG REVERSE MAPPING
+// ============================================================================
+
+const CORE_SUBJECT_KEYWORDS: { key: string; label: string; regex: RegExp }[] = [
+  { key: "PAI", label: "Pendidikan Agama", regex: /\bagama\b|\bpai\b|\bpabp\b/i },
+  { key: "PPKN", label: "Pendidikan Pancasila", regex: /\bpancasila\b|\bppkn\b/i },
+  { key: "BIND", label: "Bahasa Indonesia", regex: /\bbahasa\s+indonesia\b/i },
+  { key: "MTK", label: "Matematika", regex: /\bmatematika\b/i },
+  { key: "IPAS", label: "IPAS", regex: /\bipas\b|alam\s+dan\s+sosial/i },
+  { key: "PJOK", label: "PJOK", regex: /\bpjok\b|jasmani|olahraga/i },
+  { key: "SBD", label: "Seni Budaya", regex: /\bseni\b|\bsbdp\b/i },
+  { key: "BING", label: "Bahasa Inggris", regex: /\bbahasa\s+inggris\b/i },
+];
+
+export function checkTemplateSubjectMatch(
+  parsed: ParsedEraporNilaiTemplate,
+  subject: Subject
+): { ok: boolean; reason?: string } {
+  const tplCode = parsed.dapodikSubjectCode?.trim() || "";
+  const subjCode = inferDapodikSubjectCode(subject);
+  if (tplCode && subjCode && tplCode !== subjCode) {
+    return {
+      ok: false,
+      reason: `DIBLOKIR: Template di Tab e-Rapor adalah kode mapel ${tplCode} ("${
+        parsed.title || "Template Lain"
+      }"), sedangkan Anda memilih ${subject.name} (kode ${subjCode}). Pastikan Anda membuka halaman Import Nilai ${subject.name} di Tab sebelah.`,
+    };
+  }
+
+  const title = parsed.title || "";
+  if (title) {
+    const tplCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(title));
+    const subjCore = CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(`${subject.name} ${subject.code}`));
+    if (tplCore && subjCore && tplCore.key !== subjCore.key) {
+      return {
+        ok: false,
+        reason: `DIBLOKIR: Template di Tab e-Rapor terbaca untuk "${tplCore.label}", bukan "${subject.name}". Buka halaman ${subject.name} di Tab e-Rapor terlebih dahulu.`,
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+export function mapEraporTpFlagsToWandroneIds(
+  eraporTpStatuses: Record<number, "" | "T" | "R">,
+  tpColumns: ParsedEraporTpCol[],
+  wandroneTps: TujuanPembelajaran[]
+): { optimalTpIds: string[]; improvementTpIds: string[] } {
+  const optimalTpIds: string[] = [];
+  const improvementTpIds: string[] = [];
+
+  for (const col of tpColumns) {
+    const flag = eraporTpStatuses[col.colIndex];
+    if (flag !== "T" && flag !== "R") continue;
+    if (!col.tpText) continue;
+
+    let bestTp: TujuanPembelajaran | null = null;
+    let bestSim = 0.35;
+    for (const tp of wandroneTps) {
+      const sim = tokenSimilarity(col.tpText, tp.description);
+      if (sim > bestSim) {
+        bestSim = sim;
+        bestTp = tp;
+      }
+    }
+    if (bestTp) {
+      if (flag === "T" && !optimalTpIds.includes(bestTp.id)) {
+        optimalTpIds.push(bestTp.id);
+      } else if (flag === "R" && !improvementTpIds.includes(bestTp.id)) {
+        improvementTpIds.push(bestTp.id);
+      }
+    }
+  }
+
+  return { optimalTpIds, improvementTpIds };
 }
 
 // Re-export evaluateEraporValidation so UI uses consistent validation
