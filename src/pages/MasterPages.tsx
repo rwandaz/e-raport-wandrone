@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
+  BookOpenText,
   Calendar,
   Check,
   CheckCircle2,
@@ -28,13 +29,11 @@ import type {
   AcademicYear,
   CapaianPembelajaran,
   ClassGroup,
-  CpTpTabMode,
   ExcelImportResult,
   GradeLevel,
   PageId,
   School,
   Student,
-  StudentsFilterMode,
   Subject,
   TujuanPembelajaran,
   UserSession,
@@ -919,28 +918,17 @@ export function StudentsPage({
   academicYearId,
   activeClass,
   activeYear,
-  filterMode = "ALL",
-  onFilterModeChange,
-  openModalSignal = 0,
   onNavigate,
   onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
-  filterMode?: StudentsFilterMode;
-  onFilterModeChange?: (mode: StudentsFilterMode) => void;
-  openModalSignal?: number;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
 }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [search, setSearch] = useState("");
-  const [stuName, setStuName] = useState("");
-  const [stuNis, setStuNis] = useState("");
-  const [stuNisn, setStuNisn] = useState("");
-  const [stuGender, setStuGender] = useState<"L" | "P">("L");
-  const [stuAbsen, setStuAbsen] = useState<string>("");
 
   // Modal Form Identitas Lengkap sesuai data Peserta Didik e-Rapor Dapodik
   const [studentModalOpen, setStudentModalOpen] = useState(false);
@@ -983,39 +971,6 @@ export function StudentsPage({
   useEffect(() => {
     loadAll();
   }, [academicYearId, classGroupId]);
-
-  useEffect(() => {
-    if (openModalSignal > 0 && !isLocked && classGroupId) {
-      openStudentDetailModal(null);
-    }
-  }, [openModalSignal]);
-
-  async function handleSaveStudent(e: FormEvent) {
-    e.preventDefault();
-    if (!stuName.trim() || !classGroupId) return;
-    setErr(null);
-    setMsg(null);
-    try {
-      await api.upsertStudent({
-        academic_year_id: academicYearId,
-        class_group_id: classGroupId,
-        attendance_number: stuAbsen ? Number(stuAbsen) : undefined,
-        nis: stuNis || undefined,
-        nisn: stuNisn || undefined,
-        full_name: stuName,
-        gender: stuGender,
-      });
-      setMsg(`Siswa "${stuName}" berhasil ditambahkan ke ${activeClass?.name ?? "kelas aktif"}.`);
-      setStuName("");
-      setStuNis("");
-      setStuNisn("");
-      setStuAbsen("");
-      await loadAll();
-      onRefresh();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-  }
 
   function openStudentDetailModal(s: Student | null) {
     setEditingStudent(s);
@@ -1192,25 +1147,14 @@ export function StudentsPage({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return students.filter((s) => {
-      if (filterMode === "INCOMPLETE") {
-        const isComplete = Boolean(
-          s.nis?.trim() &&
-            s.nisn?.trim() &&
-            s.birth_place?.trim() &&
-            s.birth_date?.trim() &&
-            s.religion?.trim()
-        );
-        if (isComplete) return false;
-      }
-      if (!q) return true;
-      return (
+    if (!q) return students;
+    return students.filter(
+      (s) =>
         s.full_name.toLowerCase().includes(q) ||
         (s.nis ?? "").toLowerCase().includes(q) ||
         (s.nisn ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [students, search, filterMode]);
+    );
+  }, [students, search]);
 
   if (!activeClass) {
     return (
@@ -1238,6 +1182,15 @@ export function StudentsPage({
           </p>
         </div>
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
+          <button
+            type="button"
+            disabled={isLocked}
+            onClick={() => openStudentDetailModal(null)}
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Tambah Siswa</span>
+          </button>
           <button
             type="button"
             disabled={isLocked || importing}
@@ -1335,93 +1288,18 @@ export function StudentsPage({
         </div>
       )}
 
-      {/* Form Tambah Cepat Siswa */}
-      <form
-        onSubmit={handleSaveStudent}
-        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="font-display font-bold text-sm text-wan-ink">
-            Tambah 1 Peserta Didik Cepat
-          </h4>
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() => openStudentDetailModal(null)}
-            className="text-xs font-bold text-[#0F766E] hover:underline disabled:opacity-50"
-          >
-            + Tambah Siswa (Biodata Lengkap)
-          </button>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-12 gap-2.5 text-sm items-center">
-          <input
-            value={stuAbsen}
-            onChange={(e) => setStuAbsen(e.target.value)}
-            placeholder="No Absen"
-            type="number"
-            min={1}
-            className={`md:col-span-1 h-9 rounded-lg border px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuAbsen.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
-          />
-          <input
-            value={stuNis}
-            onChange={(e) => setStuNis(e.target.value)}
-            placeholder="NIS"
-            className={`md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNis.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
-          />
-          <input
-            value={stuNisn}
-            onChange={(e) => setStuNisn(e.target.value)}
-            placeholder="NISN"
-            className={`col-span-2 md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNisn.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
-          />
-          <input
-            value={stuName}
-            onChange={(e) => setStuName(e.target.value)}
-            placeholder="Nama Lengkap Siswa"
-            className={`col-span-2 md:col-span-4 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuName.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
-            required
-          />
-          <select
-            value={stuGender}
-            onChange={(e) => setStuGender(e.target.value as "L" | "P")}
-            className="md:col-span-1 h-9 rounded-lg border border-wan-line px-2.5 text-xs bg-white"
-          >
-            <option value="L">L</option>
-            <option value="P">P</option>
-          </select>
-          <button
-            type="submit"
-            disabled={isLocked}
-            className="md:col-span-2 h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            Tambah Siswa
-          </button>
-        </div>
-      </form>
-
       {students.length === 0 ? (
         <EmptyStateBanner
           tone="info"
           title="Daftar Siswa Masih Kosong"
-          description="Tambahkan siswa melalui formulir di atas atau gunakan tombol Unduh Template Excel lalu Impor Excel Siswa (.xlsx) untuk mengisi daftar siswa dengan cepat."
+          description="Klik tombol Tambah Siswa atau gunakan tombol Template Kosong lalu Impor Excel (.xlsx) / Impor dari File e-Rapor SD untuk mengisi daftar siswa dengan cepat."
         />
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-hidden">
           <div className="px-5 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-wan-ink inline-flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-wan-tealDeep" />
-              {filterMode === "INCOMPLETE"
-                ? `Biodata Belum Lengkap: ${filtered.length} dari ${students.length} siswa`
-                : `Total Siswa Terdaftar: ${students.length}`}
-              {filterMode === "INCOMPLETE" && onFilterModeChange && (
-                <button
-                  type="button"
-                  onClick={() => onFilterModeChange("ALL")}
-                  className="ml-1 rounded bg-white border border-wan-line px-2 py-0.5 text-[11px] font-bold text-[#0F766E] hover:bg-[#CCFBF1]"
-                >
-                  Tampilkan Semua
-                </button>
-              )}
+              Total Siswa Terdaftar: {students.length}
             </span>
             <div className="relative w-full sm:w-72">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -2355,22 +2233,12 @@ export function CpTpPage({
   academicYearId,
   activeClass,
   activeYear,
-  selectedSubjectId: controlledSubjectId,
-  onSelectSubjectId,
-  activeTab: controlledTab,
-  onSelectTab,
-  onOpenSidebar,
   onRefresh,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
-  selectedSubjectId?: string;
-  onSelectSubjectId?: (id: string) => void;
-  activeTab?: CpTpTabMode;
-  onSelectTab?: (tab: CpTpTabMode) => void;
-  onOpenSidebar?: () => void;
   onRefresh: () => void;
   onNavigate: (page: PageId) => void;
 }) {
@@ -2379,19 +2247,9 @@ export function CpTpPage({
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
 
-  const [internalSubjectId, setInternalSubjectId] = useState<string>("");
-  const activeSubjectId = controlledSubjectId || internalSubjectId;
-  const setActiveSubjectId = (id: string) => {
-    setInternalSubjectId(id);
-    onSelectSubjectId?.(id);
-  };
+  const [activeSubjectId, setActiveSubjectId] = useState<string>("");
   const [semFilter, setSemFilter] = useState<"ALL" | 1 | 2>("ALL");
-  const [internalTab, setInternalTab] = useState<CpTpTabMode>("LIST");
-  const activeTab = controlledTab || internalTab;
-  const setActiveTab = (tab: CpTpTabMode) => {
-    setInternalTab(tab);
-    onSelectTab?.(tab);
-  };
+  const [activeTab, setActiveTab] = useState<"LIST" | "COMPOSE" | "CATALOG">("LIST");
   const [preselectedCpId, setPreselectedCpId] = useState<string | null>(null);
   const [selectedTp, setSelectedTp] = useState<TujuanPembelajaran | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
@@ -2734,42 +2592,81 @@ export function CpTpPage({
         </div>
       </div>
 
-      {/* Header Konteks Aktif (Pemilihan Mapel & Alur ada di Bilah Samping) */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4" />
+      {/* Bar Kontrol Tunggal: Dropdown Mata Pelajaran + 3 Tombol Tab Sejajar 1 Baris */}
+      <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
+              <label className="text-xs font-bold text-wan-ink shrink-0">Mata Pelajaran:</label>
+            </div>
+            <select
+              value={activeSubject.id}
+              onChange={(e) => {
+                setActiveSubjectId(e.target.value);
+                setPreselectedCpId(null);
+                setEditingId(null);
+                setCpId("");
+              }}
+              className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[230px]"
+            >
+              {subjects.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name} ({tpCountBySubject.get(sub.id) ?? 0} TP)
+                </option>
+              ))}
+            </select>
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-wan-slate">
-              Konteks CP &amp; TP Aktif
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-wan-ink">
-              <span>{activeSubject.name}</span>
-              <span className="rounded bg-[#CCFBF1] text-[#0F766E] px-2 py-0.5 text-[11px] font-mono">
-                {currentSubjectTps.length} TP
+
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("LIST")}
+              className={`h-10 sm:h-9 inline-flex items-center justify-between sm:justify-start gap-2 px-3 rounded-lg font-bold transition-colors ${
+                activeTab === "LIST"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
+              }`}
+            >
+              <span>Daftar TP Tersimpan</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                  activeTab === "LIST"
+                    ? "bg-[#2DD4BF] text-[#0A0E16] font-bold"
+                    : "bg-white text-wan-ink border border-wan-line"
+                }`}
+              >
+                {currentSubjectTps.length}
               </span>
-              <span className="text-slate-400">·</span>
-              <span className="text-[#0F766E]">
-                {activeTab === "LIST"
-                  ? "Daftar TP Tersimpan"
-                  : activeTab === "COMPOSE"
-                  ? "Susun TP dari CP"
-                  : `Eksplorasi Katalog CP (${cps.length})`}
-              </span>
-            </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("COMPOSE")}
+              className={`h-10 sm:h-9 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 rounded-lg font-bold transition-colors ${
+                activeTab === "COMPOSE"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Susun TP dari CP</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("CATALOG")}
+              className={`h-10 sm:h-9 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 rounded-lg font-bold transition-colors ${
+                activeTab === "CATALOG"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
+              }`}
+            >
+              <BookOpenText className="w-3.5 h-3.5" />
+              <span>Eksplorasi Katalog CP ({cps.length})</span>
+            </button>
           </div>
         </div>
-        {onOpenSidebar && (
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            className="lg:hidden h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 text-xs font-bold"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span>Pilih Mapel &amp; Alur</span>
-          </button>
-        )}
       </div>
 
       {isLocked && (
@@ -2825,13 +2722,6 @@ export function CpTpPage({
                   className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("COMPOSE")}
-                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-2xs"
-                >
-                  <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
                 </button>
                 <button
                   type="button"

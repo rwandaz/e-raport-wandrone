@@ -30,7 +30,6 @@ import type {
   AttendanceAndNoteRow,
   ClassGroup,
   GradeLevel,
-  LiveSyncViewMode,
   PageId,
   School,
   Student,
@@ -39,6 +38,8 @@ import type {
   SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
+
+type LiveSyncViewMode = "pull" | "push" | "audit" | "history";
 import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
@@ -249,25 +250,14 @@ export function EraporLiveSyncPage({
   academicYearId,
   activeClass,
   activeYear,
-  mode: controlledMode,
-  onModeChange,
-  onRefreshParent,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
-  mode?: LiveSyncViewMode;
-  onModeChange?: (mode: LiveSyncViewMode) => void;
-  onRefreshParent?: () => void;
   onNavigate: (page: PageId) => void;
 }) {
-  const [internalMode, setInternalMode] = useState<LiveSyncViewMode>("pull");
-  const activeMode: LiveSyncViewMode = controlledMode || internalMode;
-  const setActiveMode = (next: LiveSyncViewMode) => {
-    setInternalMode(next);
-    onModeChange?.(next);
-  };
+  const [activeMode, setActiveMode] = useState<LiveSyncViewMode>("pull");
   const direction: SyncDirection = activeMode === "pull" ? "pull" : "push";
   const setDirection = (next: SyncDirection) => setActiveMode(next);
   const [expertMode, setExpertMode] = useState<boolean>(() => {
@@ -1083,7 +1073,6 @@ export function EraporLiveSyncPage({
       setRestorePoints(nextPoints);
 
       await loadWorkspaceData();
-      onRefreshParent?.();
       setPullAnalyzedKind(null);
       setBannerMsg(
         `${inserted.length} TP dari e-Rapor berhasil disimpan ke ${pullSubject.name} (titik pemulihan tercatat).`
@@ -1198,7 +1187,6 @@ export function EraporLiveSyncPage({
         "AKHIR_SEMESTER"
       );
       setPullSubjectGradeRows(freshGrades);
-      onRefreshParent?.();
       setPullAnalyzedKind(null);
       setBannerMsg(
         `${rowsWithEraporScore.length} nilai dari e-Rapor berhasil ditarik ke WanDrone (${pullSubject.name}).`
@@ -1256,7 +1244,6 @@ export function EraporLiveSyncPage({
       }
 
       await loadWorkspaceData();
-      onRefreshParent?.();
       setPullAnalyzedKind(null);
       setBannerMsg(`${saved} data ekstrakurikuler dari e-Rapor berhasil disimpan ke WanDrone.`);
     } catch (e) {
@@ -1299,7 +1286,6 @@ export function EraporLiveSyncPage({
         }))
       );
       await loadWorkspaceData();
-      onRefreshParent?.();
       setPullAnalyzedKind(null);
       setBannerMsg(`${candidates.length} data kehadiran & catatan berhasil ditarik ke WanDrone.`);
     } catch (e) {
@@ -3547,41 +3533,6 @@ export function EraporLiveSyncPage({
                     ? "Ambil Data (e-Rapor → WanDrone) · Tiap Tombol Punya Pengaturan Sendiri"
                     : "Kirim Data (WanDrone → e-Rapor) · Bebas Pilih Sesuai Kebutuhan"}
                 </h3>
-              </div>
-
-              <div className="inline-flex rounded-xl bg-[#F3F5F8] border border-[#D6DCE5] p-1 text-xs">
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => {
-                    setDirection("pull");
-                    setBannerErr(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-bold transition-colors ${
-                    direction === "pull"
-                      ? "bg-[#0F766E] text-white shadow-xs"
-                      : "text-wan-slate hover:text-wan-ink"
-                  }`}
-                >
-                  <ArrowDownToLine className="w-3.5 h-3.5" />
-                  <span>Tab Ambil Data</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => {
-                    setDirection("push");
-                    setBannerErr(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-bold transition-colors ${
-                    direction === "push"
-                      ? "bg-[#0A0E16] text-[#2DD4BF] shadow-xs"
-                      : "text-wan-slate hover:text-wan-ink"
-                  }`}
-                >
-                  <ArrowUpFromLine className="w-3.5 h-3.5" />
-                  <span>Tab Kirim Data</span>
-                </button>
               </div>
             </div>
 

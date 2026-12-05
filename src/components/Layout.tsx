@@ -4,7 +4,6 @@ import {
   Award,
   BookOpen,
   Calendar,
-  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   FileSpreadsheet,
@@ -26,14 +25,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type {
-  AcademicYear,
-  ClassGroup,
-  PageId,
-  SidebarSubSelection,
-  SidebarWorkspaceSummary,
-  UserSession,
-} from "../types";
+import type { AcademicYear, ClassGroup, PageId, UserSession } from "../types";
 import {
   onExtensionReady,
   pingExtension,
@@ -49,26 +41,12 @@ interface LayoutProps {
   onSwitchMode?: (mode: "teacher" | "admin") => void;
   activePage: PageId;
   onNavigate: (page: PageId) => void;
-  onSubNavigate?: (page: PageId, patch: Partial<SidebarSubSelection>, openStudentModal?: boolean) => void;
-  sidebarSummary?: SidebarWorkspaceSummary;
-  subSelection?: SidebarSubSelection;
-  mobileMenuOpen?: boolean;
-  onMobileMenuOpenChange?: (open: boolean) => void;
   academicYears: AcademicYear[];
   activeYearId: string;
   onYearChange: (yearId: string) => void;
   activeClass: ClassGroup | null;
   onRequestLogout: () => void;
   children: ReactNode;
-}
-
-interface SidebarSubEntry {
-  key: string;
-  label: string;
-  badge?: string;
-  active?: boolean;
-  kind?: "section" | "item";
-  onClick?: () => void;
 }
 
 const TEACHER_MENU_GROUPS: {
@@ -193,11 +171,6 @@ export function Layout({
   onSwitchMode,
   activePage,
   onNavigate,
-  onSubNavigate,
-  sidebarSummary,
-  subSelection,
-  mobileMenuOpen: controlledMobileOpen,
-  onMobileMenuOpenChange,
   academicYears,
   activeYearId,
   onYearChange,
@@ -206,21 +179,9 @@ export function Layout({
   children,
 }: LayoutProps) {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
-  const [internalMobileOpen, setInternalMobileOpen] = useState(false);
-  const mobileMenuOpen = controlledMobileOpen ?? internalMobileOpen;
-  const setMobileMenuOpen = (next: boolean) => {
-    setInternalMobileOpen(next);
-    onMobileMenuOpenChange?.(next);
-  };
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [extStatus, setExtStatus] = useState<ExtensionStatus>({ installed: false });
-  const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({
-    [activePage]: true,
-  });
-
-  useEffect(() => {
-    setExpandedPages((prev) => ({ ...prev, [activePage]: true }));
-  }, [activePage]);
 
   useEffect(() => {
     let active = true;
@@ -243,251 +204,9 @@ export function Layout({
 
   const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
 
-  function handleSelectPage(page: PageId, hasSubItems = false) {
+  function handleSelectPage(page: PageId) {
     onNavigate(page);
-    if (hasSubItems) {
-      setExpandedPages((prev) => ({
-        ...prev,
-        [page]: activePage === page ? !prev[page] : true,
-      }));
-    } else {
-      setMobileMenuOpen(false);
-    }
-  }
-
-  function handleSelectSubItem(
-    page: PageId,
-    patch: Partial<SidebarSubSelection>,
-    openStudentModal = false
-  ) {
-    if (onSubNavigate) {
-      onSubNavigate(page, patch, openStudentModal);
-    } else {
-      onNavigate(page);
-    }
-    setExpandedPages((prev) => ({ ...prev, [page]: true }));
     setMobileMenuOpen(false);
-  }
-
-  function getMenuIndicatorAndSubs(itemId: PageId): {
-    summaryBadge?: string;
-    summaryTone?: string;
-    subItems: SidebarSubEntry[];
-  } {
-    const sum = sidebarSummary;
-    const sel = subSelection;
-    if (!sum || !sel) return { subItems: [] };
-
-    const subjList = sum.subjects;
-    const stuTotal = sum.studentTotal;
-
-    if (itemId === "students") {
-      return {
-        summaryBadge: stuTotal > 0 ? `${stuTotal} Siswa` : "Kosong",
-        subItems: [
-          {
-            key: "stu-all",
-            label: "Semua Siswa",
-            badge: String(stuTotal),
-            active: activePage === "students" && sel.studentsFilter === "ALL",
-            onClick: () => handleSelectSubItem("students", { studentsFilter: "ALL" }),
-          },
-          {
-            key: "stu-incomplete",
-            label: "Biodata Belum Lengkap",
-            badge: String(sum.studentIncompleteCount),
-            active: activePage === "students" && sel.studentsFilter === "INCOMPLETE",
-            onClick: () => handleSelectSubItem("students", { studentsFilter: "INCOMPLETE" }),
-          },
-          {
-            key: "stu-add-full",
-            label: "+ Tambah Biodata Lengkap",
-            onClick: () => handleSelectSubItem("students", { studentsFilter: "ALL" }, true),
-          },
-        ],
-      };
-    }
-
-    if (itemId === "subjects") {
-      return {
-        summaryBadge: `${subjList.length} Mapel`,
-        subItems: [],
-      };
-    }
-
-    if (itemId === "cp_tp") {
-      const readyCount = subjList.filter((s) => (sum.tpCountBySubject[s.id] ?? 0) > 0).length;
-      const subItems: SidebarSubEntry[] = [
-        { key: "tp-hdr-tab", label: "ALUR KERJA", kind: "section" },
-        {
-          key: "tp-tab-list",
-          label: "Daftar TP Tersimpan",
-          active: activePage === "cp_tp" && sel.cpTpTab === "LIST",
-          onClick: () => handleSelectSubItem("cp_tp", { cpTpTab: "LIST" }),
-        },
-        {
-          key: "tp-tab-compose",
-          label: "Susun TP dari CP",
-          active: activePage === "cp_tp" && sel.cpTpTab === "COMPOSE",
-          onClick: () => handleSelectSubItem("cp_tp", { cpTpTab: "COMPOSE" }),
-        },
-        {
-          key: "tp-tab-catalog",
-          label: "Eksplorasi Katalog CP",
-          active: activePage === "cp_tp" && sel.cpTpTab === "CATALOG",
-          onClick: () => handleSelectSubItem("cp_tp", { cpTpTab: "CATALOG" }),
-        },
-      ];
-      if (subjList.length > 0) {
-        subItems.push({ key: "tp-hdr-subj", label: "MATA PELAJARAN", kind: "section" });
-        subjList.forEach((s) => {
-          const cnt = sum.tpCountBySubject[s.id] ?? 0;
-          subItems.push({
-            key: `tp-sub-${s.id}`,
-            label: s.short_name || s.name,
-            badge: `${cnt} TP`,
-            active: activePage === "cp_tp" && sel.cpTpSubjectId === s.id,
-            onClick: () => handleSelectSubItem("cp_tp", { cpTpSubjectId: s.id }),
-          });
-        });
-      }
-      return {
-        summaryBadge: subjList.length > 0 ? `${readyCount}/${subjList.length}` : undefined,
-        subItems,
-      };
-    }
-
-    if (itemId === "input_nilai") {
-      const pct = sum.dashboardStats?.intrakurikuler.percent;
-      const subItems: SidebarSubEntry[] = [];
-      if (subjList.length > 0) {
-        subItems.push({ key: "nil-hdr-subj", label: "PILIH MAPEL", kind: "section" });
-        subjList.forEach((s) => {
-          const filled = sum.gradeProgressBySubject[s.id] ?? 0;
-          const badge =
-            stuTotal > 0 ? (filled >= stuTotal ? "✓" : `${filled}/${stuTotal}`) : "0";
-          subItems.push({
-            key: `nil-sub-${s.id}`,
-            label: s.short_name || s.name,
-            badge,
-            active: activePage === "input_nilai" && sel.inputNilaiSubjectId === s.id,
-            onClick: () => handleSelectSubItem("input_nilai", { inputNilaiSubjectId: s.id }),
-          });
-        });
-      }
-      return {
-        summaryBadge: pct !== undefined ? `${pct}%` : undefined,
-        subItems,
-      };
-    }
-
-    if (itemId === "kokurikuler") {
-      const pct = sum.dashboardStats?.kokurikuler.percent;
-      const subItems: SidebarSubEntry[] = sum.p5Projects.map((p) => ({
-        key: `p5-${p.id}`,
-        label: p.project_title,
-        active: activePage === "kokurikuler" && sel.kokurikulerProjectId === p.id,
-        onClick: () => handleSelectSubItem("kokurikuler", { kokurikulerProjectId: p.id }),
-      }));
-      return {
-        summaryBadge: pct !== undefined ? `${pct}%` : `${sum.p5Projects.length}`,
-        subItems,
-      };
-    }
-
-    if (itemId === "ekstrakurikuler") {
-      return {
-        summaryBadge: `${sum.ekskulCount} Isian`,
-        subItems: [],
-      };
-    }
-
-    if (itemId === "kehadiran") {
-      return {
-        summaryBadge: stuTotal > 0 ? `${sum.attendanceFilledCount}/${stuTotal}` : undefined,
-        subItems: [
-          {
-            key: "abs-all",
-            label: "Semua Siswa",
-            badge: String(stuTotal),
-            active: activePage === "kehadiran" && sel.kehadiranFilter === "ALL",
-            onClick: () => handleSelectSubItem("kehadiran", { kehadiranFilter: "ALL" }),
-          },
-          {
-            key: "abs-empty",
-            label: "Catatan Belum Diisi",
-            badge: String(Math.max(0, stuTotal - sum.attendanceFilledCount)),
-            active: activePage === "kehadiran" && sel.kehadiranFilter === "EMPTY",
-            onClick: () => handleSelectSubItem("kehadiran", { kehadiranFilter: "EMPTY" }),
-          },
-        ],
-      };
-    }
-
-    if (itemId === "erapor_live_sync") {
-      return {
-        subItems: [
-          {
-            key: "live-pull",
-            label: "Ambil Data (Tarik)",
-            active: activePage === "erapor_live_sync" && sel.liveSyncMode === "pull",
-            onClick: () => handleSelectSubItem("erapor_live_sync", { liveSyncMode: "pull" }),
-          },
-          {
-            key: "live-push",
-            label: "Kirim Data (Unggah)",
-            active: activePage === "erapor_live_sync" && sel.liveSyncMode === "push",
-            onClick: () => handleSelectSubItem("erapor_live_sync", { liveSyncMode: "push" }),
-          },
-          {
-            key: "live-audit",
-            label: "Cek Kesesuaian Data",
-            active: activePage === "erapor_live_sync" && sel.liveSyncMode === "audit",
-            onClick: () => handleSelectSubItem("erapor_live_sync", { liveSyncMode: "audit" }),
-          },
-          {
-            key: "live-history",
-            label: "Konsol Riwayat",
-            active: activePage === "erapor_live_sync" && sel.liveSyncMode === "history",
-            onClick: () => handleSelectSubItem("erapor_live_sync", { liveSyncMode: "history" }),
-          },
-        ],
-      };
-    }
-
-    if (itemId === "erapor_export") {
-      return {
-        summaryBadge: "4 Format",
-        subItems: [
-          {
-            key: "exp-tp",
-            label: "1. Format TP",
-            active: activePage === "erapor_export" && sel.exportSection === "tp",
-            onClick: () => handleSelectSubItem("erapor_export", { exportSection: "tp" }),
-          },
-          {
-            key: "exp-nilai",
-            label: "2. Nilai & T/R",
-            active: activePage === "erapor_export" && sel.exportSection === "nilai",
-            onClick: () => handleSelectSubItem("erapor_export", { exportSection: "nilai" }),
-          },
-          {
-            key: "exp-ekskul",
-            label: "3. Ekstrakurikuler",
-            active: activePage === "erapor_export" && sel.exportSection === "ekskul",
-            onClick: () => handleSelectSubItem("erapor_export", { exportSection: "ekskul" }),
-          },
-          {
-            key: "exp-absensi",
-            label: "4. Absensi & Catatan",
-            active: activePage === "erapor_export" && sel.exportSection === "absensi",
-            onClick: () => handleSelectSubItem("erapor_export", { exportSection: "absensi" }),
-          },
-        ],
-      };
-    }
-
-    return { subItems: [] };
   }
 
   const sidebarContent = (
@@ -552,17 +271,13 @@ export function Layout({
                   const Icon = item.icon;
                   const active = activePage === item.id;
                   const isLiveSyncItem = item.id === "erapor_live_sync";
-                  const meta = getMenuIndicatorAndSubs(item.id);
-                  const hasSubs = meta.subItems.length > 0;
-                  const isExpanded = hasSubs && Boolean(expandedPages[item.id]);
-
                   const liveBadge = isLiveSyncItem
                     ? !extStatus.installed
                       ? "PASANG"
                       : isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)
                       ? "UPDATE"
                       : "AKTIF"
-                    : meta.summaryBadge ?? item.badge;
+                    : item.badge;
                   const liveBadgeTone = isLiveSyncItem
                     ? active
                       ? "bg-[#0A0E16] text-[#2DD4BF]"
@@ -575,89 +290,32 @@ export function Layout({
                     ? "bg-[#0A0E16] text-[#2DD4BF]"
                     : grp.tone.badgeIdle;
                   return (
-                    <div key={item.id} className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectPage(item.id, hasSubs)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors ${
-                          active ? grp.tone.activeBtn : grp.tone.hoverBtn
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 truncate">
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              active ? "text-[#0A0E16]" : grp.tone.iconIdle
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectPage(item.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors ${
+                        active ? grp.tone.activeBtn : grp.tone.hoverBtn
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            active ? "text-[#0A0E16]" : grp.tone.iconIdle
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {liveBadge ? (
+                        <span
+                          className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${liveBadgeTone}`}
+                        >
+                          {liveBadge}
                         </span>
-                        <span className="ml-1.5 flex items-center gap-1 shrink-0">
-                          {liveBadge && (
-                            <span
-                              className={`rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${liveBadgeTone}`}
-                            >
-                              {liveBadge}
-                            </span>
-                          )}
-                          {hasSubs ? (
-                            isExpanded ? (
-                              <ChevronDown
-                                className={`w-3.5 h-3.5 shrink-0 ${
-                                  active ? "text-[#0A0E16]" : "text-[#9FB0C4]"
-                                }`}
-                              />
-                            ) : (
-                              <ChevronRight
-                                className={`w-3.5 h-3.5 shrink-0 ${
-                                  active ? "text-[#0A0E16]" : "text-[#9FB0C4]"
-                                }`}
-                              />
-                            )
-                          ) : (
-                            active && <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16] shrink-0" />
-                          )}
-                        </span>
-                      </button>
-
-                      {isExpanded && (
-                        <div className="ml-3 pl-2.5 border-l border-[#232B38] space-y-0.5 py-1">
-                          {meta.subItems.map((sub) =>
-                            sub.kind === "section" ? (
-                              <div
-                                key={sub.key}
-                                className="px-2 pt-1.5 pb-0.5 text-[9px] font-bold tracking-wider text-[#64748B]"
-                              >
-                                {sub.label}
-                              </div>
-                            ) : (
-                              <button
-                                key={sub.key}
-                                type="button"
-                                onClick={sub.onClick}
-                                className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[11px] text-left transition-colors ${
-                                  sub.active
-                                    ? "bg-[#132229] text-[#2DD4BF] font-bold border border-[#0F766E]/60"
-                                    : "text-[#CBD5E1] hover:bg-[#161F2E] hover:text-[#2DD4BF]"
-                                }`}
-                              >
-                                <span className="truncate">{sub.label}</span>
-                                {sub.badge && (
-                                  <span
-                                    className={`ml-1 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono font-bold ${
-                                      sub.active
-                                        ? "bg-[#2DD4BF] text-[#0A0E16]"
-                                        : "bg-[#161F2E] text-[#9FB0C4]"
-                                    }`}
-                                  >
-                                    {sub.badge}
-                                  </span>
-                                )}
-                              </button>
-                            )
-                          )}
-                        </div>
+                      ) : (
+                        active && <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16] shrink-0" />
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>

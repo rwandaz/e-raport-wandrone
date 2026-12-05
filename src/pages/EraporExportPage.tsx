@@ -25,7 +25,6 @@ import type {
   AcademicYear,
   AttendanceAndNoteRow,
   ClassGroup,
-  ExportSectionMode,
   GradeLevel,
   PageId,
   StudentExtracurricularRow,
@@ -104,13 +103,11 @@ export function EraporExportPage({
   academicYearId,
   activeClass,
   activeYear,
-  focusSection,
   onNavigate,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
-  focusSection?: ExportSectionMode | null;
   onNavigate: (page: PageId) => void;
 }) {
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
@@ -175,12 +172,6 @@ export function EraporExportPage({
       setAttRows(att);
     });
   }, [classId, academicYearId]);
-
-  useEffect(() => {
-    if (focusSection) {
-      jumpToSection(focusSection);
-    }
-  }, [focusSection]);
 
   const activeGrade = useMemo(() => {
     if (!grades.length) return null;

@@ -24,14 +24,7 @@ import {
   SubjectsPage,
 } from "./pages/MasterPages";
 import { BukuIndukPage, RaporViewPage, RekapNilaiPage } from "./pages/ReportPages";
-import type {
-  AcademicYear,
-  ClassGroup,
-  PageId,
-  SidebarSubSelection,
-  SidebarWorkspaceSummary,
-  UserSession,
-} from "./types";
+import type { AcademicYear, ClassGroup, PageId, UserSession } from "./types";
 
 const ADMIN_MODE_STORAGE_KEY = "wandrone_admin_mode";
 
@@ -46,31 +39,8 @@ export function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [openStudentModalSignal, setOpenStudentModalSignal] = useState(0);
-  const [sidebarSummary, setSidebarSummary] = useState<SidebarWorkspaceSummary>({
-    subjects: [],
-    tpCountBySubject: {},
-    gradeProgressBySubject: {},
-    studentTotal: 0,
-    studentIncompleteCount: 0,
-    p5Projects: [],
-    ekskulCount: 0,
-    attendanceFilledCount: 0,
-    dashboardStats: null,
-  });
-  const [subSelection, setSubSelection] = useState<SidebarSubSelection>({
-    cpTpSubjectId: "",
-    cpTpTab: "LIST",
-    inputNilaiSubjectId: "",
-    studentsFilter: "ALL",
-    kokurikulerProjectId: "",
-    kehadiranFilter: "ALL",
-    liveSyncMode: "pull",
-    exportSection: "tp",
-  });
   const [pendingNavAction, setPendingNavAction] = useState<
-    | { type: "page"; page: PageId; subPatch?: Partial<SidebarSubSelection>; openStudentModal?: boolean }
+    | { type: "page"; page: PageId }
     | { type: "year"; yearId: string }
     | { type: "mode"; mode: "teacher" | "admin" }
     | null
@@ -92,70 +62,6 @@ export function App() {
     ]);
     if (freshSession) setSession(freshSession);
     setActiveClass(ensuredClass);
-
-    if (chosenYearId) {
-      try {
-        const [subjList, tpList, p5List, dashStats, stuList, progMap, eksList, attList] =
-          await Promise.all([
-            api.listSubjects(),
-            api.listTujuanPembelajaran(chosenYearId, undefined, ensuredClass?.grade_level_id),
-            api.listP5Projects(chosenYearId),
-            ensuredClass ? api.getDashboardStats(chosenYearId, "AKHIR_SEMESTER") : Promise.resolve(null),
-            ensuredClass ? api.listStudents(chosenYearId, ensuredClass.id) : Promise.resolve([]),
-            ensuredClass
-              ? api.listSubjectGradeProgress(chosenYearId, ensuredClass.id, "AKHIR_SEMESTER")
-              : Promise.resolve({} as Record<string, number>),
-            ensuredClass ? api.listStudentExtracurriculars(ensuredClass.id) : Promise.resolve([]),
-            ensuredClass
-              ? api.listAttendanceAndNotes(ensuredClass.id, "AKHIR_SEMESTER")
-              : Promise.resolve([]),
-          ]);
-        const tpCounts: Record<string, number> = {};
-        for (const tp of tpList) {
-          tpCounts[tp.subject_id] = (tpCounts[tp.subject_id] ?? 0) + 1;
-        }
-        const incompleteStu = stuList.filter(
-          (s) =>
-            !(
-              s.nis?.trim() &&
-              s.nisn?.trim() &&
-              s.birth_place?.trim() &&
-              s.birth_date?.trim() &&
-              s.religion?.trim()
-            )
-        ).length;
-        const attFilled = attList.filter((r) => (r.teacher_note ?? "").trim().length > 0).length;
-
-        setSidebarSummary({
-          subjects: subjList,
-          tpCountBySubject: tpCounts,
-          gradeProgressBySubject: progMap,
-          studentTotal: stuList.length,
-          studentIncompleteCount: incompleteStu,
-          p5Projects: p5List,
-          ekskulCount: eksList.length,
-          attendanceFilledCount: attFilled,
-          dashboardStats: dashStats,
-        });
-        setSubSelection((prev) => ({
-          ...prev,
-          cpTpSubjectId:
-            prev.cpTpSubjectId && subjList.some((s) => s.id === prev.cpTpSubjectId)
-              ? prev.cpTpSubjectId
-              : subjList[0]?.id ?? "",
-          inputNilaiSubjectId:
-            prev.inputNilaiSubjectId && subjList.some((s) => s.id === prev.inputNilaiSubjectId)
-              ? prev.inputNilaiSubjectId
-              : subjList[0]?.id ?? "",
-          kokurikulerProjectId:
-            prev.kokurikulerProjectId && p5List.some((p) => p.id === prev.kokurikulerProjectId)
-              ? prev.kokurikulerProjectId
-              : p5List[0]?.id ?? "",
-        }));
-      } catch {
-        // Biarkan halaman tetap berjalan bila salah satu query ringkasan gagal
-      }
-    }
   }, [session?.user_id, activeYearId]);
 
   useEffect(() => {
@@ -218,20 +124,6 @@ export function App() {
     setActivePage(nextPage);
   }
 
-  function requestNavigateSub(
-    nextPage: PageId,
-    subPatch: Partial<SidebarSubSelection>,
-    openStudentModal = false
-  ) {
-    if (hasUnsavedChanges) {
-      setPendingNavAction({ type: "page", page: nextPage, subPatch, openStudentModal });
-      return;
-    }
-    setActivePage(nextPage);
-    setSubSelection((prev) => ({ ...prev, ...subPatch }));
-    if (openStudentModal) setOpenStudentModalSignal((x) => x + 1);
-  }
-
   function requestYearChange(yearId: string) {
     if (yearId === activeYearId) return;
     if (hasUnsavedChanges) {
@@ -257,12 +149,6 @@ export function App() {
     setHasUnsavedChanges(false);
     if (action.type === "page") {
       setActivePage(action.page);
-      if (action.subPatch) {
-        setSubSelection((prev) => ({ ...prev, ...action.subPatch }));
-      }
-      if (action.openStudentModal) {
-        setOpenStudentModalSignal((x) => x + 1);
-      }
     } else if (action.type === "year") {
       setActiveYearId(action.yearId);
     } else if (action.type === "mode") {
@@ -395,11 +281,6 @@ export function App() {
         onSwitchMode={session.role === "super_admin" ? requestSwitchMode : undefined}
         activePage={activePage}
         onNavigate={requestNavigate}
-        onSubNavigate={requestNavigateSub}
-        sidebarSummary={sidebarSummary}
-        subSelection={subSelection}
-        mobileMenuOpen={mobileMenuOpen}
-        onMobileMenuOpenChange={setMobileMenuOpen}
         academicYears={academicYears}
         activeYearId={activeYearId}
         onYearChange={requestYearChange}
@@ -440,11 +321,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                filterMode={subSelection.studentsFilter}
-                onFilterModeChange={(studentsFilter) =>
-                  setSubSelection((prev) => ({ ...prev, studentsFilter }))
-                }
-                openModalSignal={openStudentModalSignal}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
               />
@@ -455,13 +331,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                selectedSubjectId={subSelection.cpTpSubjectId}
-                onSelectSubjectId={(cpTpSubjectId) =>
-                  setSubSelection((prev) => ({ ...prev, cpTpSubjectId }))
-                }
-                activeTab={subSelection.cpTpTab}
-                onSelectTab={(cpTpTab) => setSubSelection((prev) => ({ ...prev, cpTpTab }))}
-                onOpenSidebar={() => setMobileMenuOpen(true)}
                 onRefresh={refresh}
                 onNavigate={requestNavigate}
               />
@@ -471,11 +340,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                mode={subSelection.liveSyncMode}
-                onModeChange={(liveSyncMode) =>
-                  setSubSelection((prev) => ({ ...prev, liveSyncMode }))
-                }
-                onRefreshParent={refresh}
                 onNavigate={requestNavigate}
               />
             )}
@@ -484,7 +348,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                focusSection={subSelection.exportSection}
                 onNavigate={requestNavigate}
               />
             )}
@@ -493,8 +356,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                selectedSubjectId={subSelection.inputNilaiSubjectId}
-                onOpenSidebar={() => setMobileMenuOpen(true)}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
                 onDirtyChange={setHasUnsavedChanges}
@@ -505,8 +366,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                selectedProjectId={subSelection.kokurikulerProjectId}
-                onOpenSidebar={() => setMobileMenuOpen(true)}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
                 onDirtyChange={setHasUnsavedChanges}
@@ -526,7 +385,6 @@ export function App() {
                 academicYearId={activeYearId}
                 activeClass={activeClass}
                 activeYear={activeAcademicYear}
-                filterMode={subSelection.kehadiranFilter}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
                 onDirtyChange={setHasUnsavedChanges}
