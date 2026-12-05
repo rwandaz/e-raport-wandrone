@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   FileUp,
   GraduationCap,
+  Loader2,
   Sparkles,
   Upload,
   X,
@@ -161,6 +162,7 @@ export function EraporExportPage({
   const [err, setErr] = useState<string | null>(null);
   const [zipBusy, setZipBusy] = useState<string | null>(null);
   const [dlBusy, setDlBusy] = useState<string | null>(null);
+  const [dlKey, setDlKey] = useState<string | null>(null);
 
   // TP Template state per-mata pelajaran (agar template 1 mapel tidak pernah merusak mapel lain)
   const [tpTemplateTargetSubId, setTpTemplateTargetSubId] = useState<string>("");
@@ -350,9 +352,11 @@ export function EraporExportPage({
   async function handleDownloadTpForSubject(sub: Subject) {
     if (!activeGrade) return;
     setDlBusy(`Menyiapkan file TP ${sub.name}...`);
+    setDlKey(`tp:${sub.id}`);
     const subTps = tpsBySubject.get(sub.id) ?? [];
     if (subTps.length === 0) {
       setDlBusy(null);
+      setDlKey(null);
       return;
     }
     setErr(null);
@@ -373,6 +377,7 @@ export function EraporExportPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setDlBusy(null);
+      setDlKey(null);
     }
   }
 
@@ -604,6 +609,7 @@ export function EraporExportPage({
     setErr(null);
     setMsg(null);
     setDlBusy(`Menyiapkan file ${activeNilaiTemplate.fileName}...`);
+    setDlKey("nilai_active");
     try {
       const outBuf = await injectEraporNilaiExcel({
         templateBuffer: activeNilaiTemplate.buffer,
@@ -624,6 +630,7 @@ export function EraporExportPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setDlBusy(null);
+      setDlKey(null);
     }
   }
 
@@ -709,6 +716,8 @@ export function EraporExportPage({
   async function handleDownloadEkskul() {
     if (!ekskulBuf) return;
     setErr(null);
+    setDlBusy("Menyiapkan file Excel Ekstrakurikuler...");
+    setDlKey("ekskul_single");
     try {
       const res = await previewAndInjectEraporEkskul({
         templateBuffer: ekskulBuf,
@@ -725,6 +734,9 @@ export function EraporExportPage({
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
+      setDlKey(null);
     }
   }
 
@@ -781,6 +793,8 @@ export function EraporExportPage({
   async function handleDownloadAttendanceExcel() {
     if (!activeClass || attRows.length === 0) return;
     setErr(null);
+    setDlBusy("Menyiapkan Excel Absensi & Catatan...");
+    setDlKey("absensi_single");
     try {
       const buf = await buildAttendanceAndNotesExcel({
         className: activeClass.name,
@@ -792,6 +806,9 @@ export function EraporExportPage({
       setMsg(`Rekap absensi & catatan wali kelas berhasil diunduh (.xlsx).`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
+      setDlKey(null);
     }
   }
 
@@ -858,6 +875,8 @@ export function EraporExportPage({
   async function handleDownloadKokurikulerExcel() {
     if (!activeClass || p5Projects.length === 0) return;
     setErr(null);
+    setDlBusy("Menyiapkan Rekap Excel Kokurikuler...");
+    setDlKey("kokurikuler_single");
     try {
       const excelBuf = await buildKokurikulerRecapExcel({
         className: activeClass.name,
@@ -870,6 +889,9 @@ export function EraporExportPage({
       setMsg("Rekap asesmen Kokurikuler SD (8 Dimensi Profil Lulusan) berhasil diunduh (.xlsx).");
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
+      setDlKey(null);
     }
   }
 
@@ -1009,7 +1031,11 @@ export function EraporExportPage({
               onClick={handleDownloadFullBundleZip}
               className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5" />
+              {zipBusy === "all" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Archive className="w-3.5 h-3.5" />
+              )}
               <span>{zipBusy === "all" ? "Membuat ZIP..." : "Unduh Semua (.zip)"}</span>
             </button>
             <button
@@ -1163,7 +1189,11 @@ export function EraporExportPage({
               onClick={handleDownloadAllTpZip}
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              {zipBusy === "tp" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+              ) : (
+                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              )}
               <span>{zipBusy === "tp" ? "Membuat ZIP..." : "Unduh TP (.zip)"}</span>
             </button>
             <button
@@ -1329,11 +1359,16 @@ export function EraporExportPage({
                             </button>
                             <button
                               type="button"
+                              disabled={dlKey === `tp:${sub.id}`}
                               onClick={() => handleDownloadTpForSubject(sub)}
-                              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold"
+                              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold disabled:opacity-60"
                             >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Unduh .xlsx</span>
+                              {dlKey === `tp:${sub.id}` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                              <span>{dlKey === `tp:${sub.id}` ? "Menyiapkan..." : "Unduh .xlsx"}</span>
                             </button>
                           </div>
                         ) : (
@@ -1436,11 +1471,16 @@ export function EraporExportPage({
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={dlKey === `tp:${sub.id}`}
                                     onClick={() => handleDownloadTpForSubject(sub)}
-                                    className="h-8 inline-flex items-center gap-1 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-sm"
+                                    className="h-8 inline-flex items-center gap-1 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-sm disabled:opacity-60"
                                   >
-                                    <Download className="w-3.5 h-3.5" />
-                                    <span>Unduh f_tp.xlsx</span>
+                                    {dlKey === `tp:${sub.id}` ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>{dlKey === `tp:${sub.id}` ? "Menyiapkan..." : "Unduh f_tp.xlsx"}</span>
                                   </button>
                                 </>
                               ) : (
@@ -1547,7 +1587,11 @@ export function EraporExportPage({
                 onClick={handleDownloadAllNilaiZip}
                 className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
               >
-                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                {zipBusy === "nilai" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+                ) : (
+                  <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                )}
                 <span>
                   {zipBusy === "nilai"
                     ? "Membuat ZIP..."
@@ -1624,11 +1668,16 @@ export function EraporExportPage({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={dlKey === "nilai_active"}
                     onClick={handleDownloadInjectedNilai}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm disabled:opacity-60"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>Unduh .xlsx Aktif</span>
+                    {dlKey === "nilai_active" ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    <span>{dlKey === "nilai_active" ? "Menyiapkan..." : "Unduh .xlsx Aktif"}</span>
                   </button>
                   <button
                     type="button"
@@ -1636,8 +1685,12 @@ export function EraporExportPage({
                     onClick={handleDownloadAllNilaiZip}
                     className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                   >
-                    <Archive className="w-4 h-4 text-[#2DD4BF]" />
-                    <span>Unduh ZIP ({nilaiTemplates.length})</span>
+                    {zipBusy === "nilai" ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-[#2DD4BF]" />
+                    ) : (
+                      <Archive className="w-4 h-4 text-[#2DD4BF]" />
+                    )}
+                    <span>{zipBusy === "nilai" ? "Membuat ZIP..." : `Unduh ZIP (${nilaiTemplates.length})`}</span>
                   </button>
                 </div>
               )}
@@ -1847,7 +1900,11 @@ export function EraporExportPage({
               onClick={handleDownloadEkskulZip}
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              {zipBusy === "ekskul" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+              ) : (
+                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              )}
               <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Unduh Ekstrakurikuler (.zip)"}</span>
             </button>
             <button
@@ -1903,11 +1960,16 @@ export function EraporExportPage({
                 {ekskulBuf && (
                   <button
                     type="button"
+                    disabled={dlKey === "ekskul_single"}
                     onClick={handleDownloadEkskul}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shadow-sm"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shadow-sm disabled:opacity-60"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>Unduh File Ekstrakurikuler (.xlsx)</span>
+                    {dlKey === "ekskul_single" ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    <span>{dlKey === "ekskul_single" ? "Menyiapkan..." : "Unduh File Ekstrakurikuler (.xlsx)"}</span>
                   </button>
                 )}
                 <button
@@ -1916,8 +1978,12 @@ export function EraporExportPage({
                   onClick={handleDownloadEkskulZip}
                   className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  <Archive className="w-4 h-4 text-[#2DD4BF]" />
-                  <span>Unduh Ekstrakurikuler (.zip)</span>
+                  {zipBusy === "ekskul" ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#2DD4BF]" />
+                  ) : (
+                    <Archive className="w-4 h-4 text-[#2DD4BF]" />
+                  )}
+                  <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Unduh Ekstrakurikuler (.zip)"}</span>
                 </button>
               </div>
             </div>
@@ -1993,7 +2059,11 @@ export function EraporExportPage({
               onClick={handleDownloadAttendanceZip}
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              {zipBusy === "absensi" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+              ) : (
+                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              )}
               <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Unduh Absensi (.zip)"}</span>
             </button>
             <button
@@ -2025,11 +2095,16 @@ export function EraporExportPage({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={dlKey === "absensi_single"}
                     onClick={handleDownloadAttendanceExcel}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold"
+                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold disabled:opacity-60"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Unduh Excel (.xlsx)</span>
+                    {dlKey === "absensi_single" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>{dlKey === "absensi_single" ? "Menyiapkan..." : "Unduh Excel (.xlsx)"}</span>
                   </button>
                   <button
                     type="button"
@@ -2037,8 +2112,12 @@ export function EraporExportPage({
                     onClick={handleDownloadAttendanceZip}
                     className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                   >
-                    <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                    <span>Unduh Absensi (.zip)</span>
+                    {zipBusy === "absensi" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                    )}
+                    <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Unduh Absensi (.zip)"}</span>
                   </button>
                 </div>
               </div>
@@ -2183,7 +2262,11 @@ export function EraporExportPage({
               onClick={handleDownloadKokurikulerZip}
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              {zipBusy === "kokurikuler" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+              ) : (
+                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              )}
               <span>{zipBusy === "kokurikuler" ? "Membuat ZIP..." : "Unduh Kokurikuler (.zip)"}</span>
             </button>
             <button
@@ -2223,11 +2306,16 @@ export function EraporExportPage({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      disabled={dlKey === "kokurikuler_single"}
                       onClick={handleDownloadKokurikulerExcel}
-                      className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold"
+                      className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold disabled:opacity-60"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Unduh Rekap Excel (.xlsx)</span>
+                      {dlKey === "kokurikuler_single" ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>{dlKey === "kokurikuler_single" ? "Menyiapkan..." : "Unduh Rekap Excel (.xlsx)"}</span>
                     </button>
                     <button
                       type="button"
@@ -2235,8 +2323,12 @@ export function EraporExportPage({
                       onClick={handleDownloadKokurikulerZip}
                       className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                     >
-                      <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                      <span>Unduh Kokurikuler (.zip)</span>
+                      {zipBusy === "kokurikuler" ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+                      ) : (
+                        <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                      )}
+                      <span>{zipBusy === "kokurikuler" ? "Membuat ZIP..." : "Unduh Kokurikuler (.zip)"}</span>
                     </button>
                   </div>
                 </div>

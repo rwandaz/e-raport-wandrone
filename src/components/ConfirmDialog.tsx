@@ -1,5 +1,5 @@
 import { useEffect, useId } from "react";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, Loader2, X } from "lucide-react";
 import { ActionLoadingBar } from "./LoadingScreen";
 
 interface ConfirmDialogProps {
@@ -133,18 +133,20 @@ export function ConfirmDialog({
               type="button"
               onClick={onAlt}
               disabled={busy}
-              className={`h-10 sm:h-9 rounded-lg px-4 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${altStyle}`}
+              className={`h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${altStyle}`}
             >
-              {busy ? "Memproses..." : altLabel}
+              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />}
+              <span>{busy ? "Memproses..." : altLabel}</span>
             </button>
           )}
           <button
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`h-10 sm:h-9 rounded-lg px-4 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${confirmStyle}`}
+            className={`h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${confirmStyle}`}
           >
-            {busy ? "Memproses..." : confirmLabel}
+            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />}
+            <span>{busy ? "Memproses..." : confirmLabel}</span>
           </button>
         </div>
       </div>

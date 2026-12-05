@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Download, FileCheck, Lock, Printer } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, Download, FileCheck, Loader2, Lock, Printer } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -42,6 +42,7 @@ export function RaporViewPage({
   const [card, setCard] = useState<StudentReportCard | null>(null);
   const [loadingCard, setLoadingCard] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
+  const [finalizeMode, setFinalizeMode] = useState<"single" | "all" | null>(null);
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [showConfirmFinalizeAll, setShowConfirmFinalizeAll] = useState(false);
@@ -114,6 +115,7 @@ export function RaporViewPage({
     const targetEnr = card?.student_enrollment_id || selectedEnr;
     if (!targetEnr) return;
     setFinalizing(true);
+    setFinalizeMode("single");
     setErr(null);
     try {
       const res = await api.finalizeReportCardSnapshot(targetEnr, "AKHIR_SEMESTER");
@@ -128,6 +130,7 @@ export function RaporViewPage({
       setShowConfirmFinalize(false);
     } finally {
       setFinalizing(false);
+      setFinalizeMode(null);
     }
   }
 
@@ -135,6 +138,7 @@ export function RaporViewPage({
     const targets = students.filter((s) => Boolean(s.enrollment_id));
     if (targets.length === 0) return;
     setFinalizing(true);
+    setFinalizeMode("all");
     setErr(null);
     setMsg(null);
     let succeededCount = 0;
@@ -160,6 +164,7 @@ export function RaporViewPage({
     } finally {
       setBatchProgress(null);
       setFinalizing(false);
+      setFinalizeMode(null);
     }
   }
 
@@ -257,7 +262,11 @@ export function RaporViewPage({
             onClick={() => setShowConfirmFinalizeAll(true)}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            {finalizing && finalizeMode === "all" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            )}
             {batchProgress || "Finalisasi Semua Siswa"}
           </button>
           <button
@@ -266,8 +275,16 @@ export function RaporViewPage({
             onClick={() => setShowConfirmFinalize(true)}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <FileCheck className="w-3.5 h-3.5" />
-            {card?.is_finalized ? "Perbarui Arsip" : "Finalisasi Rapor"}
+            {finalizing && finalizeMode === "single" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileCheck className="w-3.5 h-3.5" />
+            )}
+            {finalizing && finalizeMode === "single"
+              ? "Memfinalisasi..."
+              : card?.is_finalized
+              ? "Perbarui Arsip"
+              : "Finalisasi Rapor"}
           </button>
           <button
             type="button"
@@ -740,7 +757,11 @@ export function RekapNilaiPage({
             onClick={handleExportExcel}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Download className="w-3.5 h-3.5 text-[#0F766E]" />{" "}
+            {exporting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-[#0F766E]" />
+            )}{" "}
             {exporting ? "Menyiapkan..." : "Unduh Excel Leger"}
           </button>
           <button

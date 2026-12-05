@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   FileEdit,
   FileText,
+  Loader2,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -820,7 +821,7 @@ export function TpGeneratorPanel({
                   onClick={handleSaveCustomCp}
                   className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 text-xs font-bold transition-colors shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
-                  <Save className="w-3.5 h-3.5" />
+                  {savingCustomCp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                   <span>{locked ? "Semester Terkunci" : savingCustomCp ? "Menyimpan..." : "Simpan CP Mandiri"}</span>
                 </button>
               </div>
@@ -984,7 +985,7 @@ export function TpGeneratorPanel({
                 onClick={() => handleGenerate()}
                 className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
-                <Sparkles className="w-4 h-4" />
+                {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                 <span>{busy ? "Menyusun Draf TP..." : "Buat Draf TP & Lanjut ke Tahap 2"}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -1288,7 +1289,7 @@ export function TpGeneratorPanel({
                   onClick={handleSaveSelected}
                   className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                   <span>
                     {locked
                       ? "Semester Terkunci"

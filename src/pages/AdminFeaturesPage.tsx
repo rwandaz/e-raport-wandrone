@@ -34,6 +34,7 @@ export function AdminFeaturesPage({
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
+    actionKey: string;
     title: string;
     message: string;
     details?: string[];
@@ -91,6 +92,7 @@ export function AdminFeaturesPage({
     const nextEnabled = !currentlyEnabled;
     setConfirmState({
       open: true,
+      actionKey: `user:${u.id}`,
       title: nextEnabled
         ? `Tambahkan Fitur ke ${u.full_name}`
         : `Sembunyikan Fitur dari ${u.full_name}`,
@@ -139,6 +141,7 @@ export function AdminFeaturesPage({
 
     setConfirmState({
       open: true,
+      actionKey: nextEnabled ? "bulk:enable" : "bulk:disable",
       title: nextEnabled
         ? `Tambahkan Fitur ke Kelompok`
         : `Sembunyikan Fitur dari Kelompok`,
@@ -296,7 +299,12 @@ export function AdminFeaturesPage({
                 onClick={() => askBulkToggleFeature(true)}
                 className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white px-3 text-xs font-semibold"
               >
-                <Plus className="w-3.5 h-3.5" /> Tambahkan / Rilis Fitur
+                {confirmBusy && confirmState?.actionKey === "bulk:enable" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" />
+                )}{" "}
+                Tambahkan / Rilis Fitur
               </button>
               <button
                 type="button"
@@ -304,7 +312,12 @@ export function AdminFeaturesPage({
                 onClick={() => askBulkToggleFeature(false)}
                 className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 px-3 text-xs font-semibold"
               >
-                <EyeOff className="w-3.5 h-3.5" /> Sembunyikan
+                {confirmBusy && confirmState?.actionKey === "bulk:disable" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <EyeOff className="w-3.5 h-3.5" />
+                )}{" "}
+                Sembunyikan
               </button>
             </div>
           </div>
@@ -410,14 +423,19 @@ export function AdminFeaturesPage({
                     </span>
                     <button
                       type="button"
+                      disabled={confirmBusy}
                       onClick={() => askToggleUserFeature(u)}
-                      className={`h-8 inline-flex items-center gap-1 rounded-lg border px-3 text-xs font-semibold ${
+                      className={`h-8 inline-flex items-center gap-1 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
                         isOn
                           ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
                           : "border-[#0F766E] bg-[#0F766E] text-white hover:bg-[#115E59]"
                       }`}
                     >
-                      {isOn ? (
+                      {confirmBusy && confirmState?.actionKey === `user:${u.id}` ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Memproses...
+                        </>
+                      ) : isOn ? (
                         <>
                           <EyeOff className="w-3.5 h-3.5" /> Sembunyikan
                         </>
@@ -513,14 +531,19 @@ export function AdminFeaturesPage({
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         <button
                           type="button"
+                          disabled={confirmBusy}
                           onClick={() => askToggleUserFeature(u)}
-                          className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold border transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold border transition-colors disabled:opacity-50 ${
                             isOn
                               ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
                               : "border-[#0F766E] bg-[#0F766E] text-white hover:bg-[#115E59]"
                           }`}
                         >
-                          {isOn ? (
+                          {confirmBusy && confirmState?.actionKey === `user:${u.id}` ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Memproses...
+                            </>
+                          ) : isOn ? (
                             <>
                               <EyeOff className="w-3.5 h-3.5" /> Sembunyikan
                             </>

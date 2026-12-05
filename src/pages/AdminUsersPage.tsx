@@ -240,10 +240,12 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           />
           <button
             type="button"
+            disabled={confirmBusy}
             onClick={askResetPassword}
-            className="h-9 rounded bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-semibold"
+            className="h-9 inline-flex items-center justify-center gap-1.5 rounded bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 text-xs font-semibold"
           >
-            Simpan Sandi
+            {confirmBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{confirmBusy ? "Menyimpan..." : "Simpan Sandi"}</span>
           </button>
           <button
             type="button"

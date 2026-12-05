@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
+  Loader2,
   Puzzle,
   Radio,
   RefreshCw,
@@ -251,9 +252,10 @@ export function ExtensionSetupModal({
                 type="button"
                 onClick={handleFullDiagnosticTest}
                 disabled={testingConn}
-                className="shrink-0 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 text-xs font-bold disabled:opacity-60"
+                className="shrink-0 h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 text-xs font-bold disabled:opacity-60"
               >
-                {testingConn ? "Menguji..." : "Tes Koneksi Lengkap"}
+                {testingConn && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                <span>{testingConn ? "Menguji..." : "Tes Koneksi Lengkap"}</span>
               </button>
             </div>
           ) : isOutdated ? (

@@ -5,6 +5,7 @@ import {
   Download,
   FileSpreadsheet,
   History,
+  Loader2,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -88,8 +89,12 @@ export function SyncHistoryConsole({
               onClick={() => setConfirmClearOpen(true)}
               className="inline-flex items-center gap-1 h-8 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 text-xs font-semibold text-rose-700 disabled:opacity-50"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              Bersihkan
+              {confirmClearOpen && busy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="w-3.5 h-3.5" />
+              )}
+              {confirmClearOpen && busy ? "Membersihkan..." : "Bersihkan"}
             </button>
           )}
         </div>
@@ -216,28 +221,36 @@ export function SyncHistoryConsole({
                     </button>
 
                     {rec.canAutoRollback && (
-                      <button
-                        type="button"
-                        disabled={
-                          busy ||
-                          Boolean(rec.rolledBackAt) ||
-                          (wandroneLocked && rec.direction === "pull")
-                        }
-                        title={
-                          rec.rolledBackAt
-                            ? "Langkah ini sudah pernah di-rollback sebelumnya."
-                            : wandroneLocked && rec.direction === "pull"
-                            ? "Semester berstatus terkunci — rollback data WanDrone dinonaktifkan."
-                            : undefined
-                        }
-                        onClick={() =>
-                          setPendingRollback({ record: rec, newerStepsCount: idx })
-                        }
-                        className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        {rec.rolledBackAt ? "Sudah Di-Rollback" : "Rollback ke Sebelum Ini"}
-                      </button>
+                        <button
+                          type="button"
+                          disabled={
+                            busy ||
+                            Boolean(rec.rolledBackAt) ||
+                            (wandroneLocked && rec.direction === "pull")
+                          }
+                          title={
+                            rec.rolledBackAt
+                              ? "Langkah ini sudah pernah di-rollback sebelumnya."
+                              : wandroneLocked && rec.direction === "pull"
+                              ? "Semester berstatus terkunci — rollback data WanDrone dinonaktifkan."
+                              : undefined
+                          }
+                          onClick={() =>
+                            setPendingRollback({ record: rec, newerStepsCount: idx })
+                          }
+                          className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {pendingRollback?.record.id === rec.id && busy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          )}
+                          {pendingRollback?.record.id === rec.id && busy
+                            ? "Memulihkan..."
+                            : rec.rolledBackAt
+                            ? "Sudah Di-Rollback"
+                            : "Rollback ke Sebelum Ini"}
+                        </button>
                     )}
 
                     {rec.eraporRollback?.originalTemplateBase64 && (

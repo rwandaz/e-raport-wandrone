@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Download, Info, Layers, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Download, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -370,19 +370,29 @@ export function InputNilaiPage({
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
-            disabled={rows.length === 0}
+            disabled={rows.length === 0 || importingExcel}
             onClick={handleExportExcel}
             className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Download className="w-3.5 h-3.5" /> Template Excel
+            {importingExcel ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}{" "}
+            Template Excel
           </button>
           <button
             type="button"
-            disabled={isLocked || rows.length === 0}
+            disabled={isLocked || rows.length === 0 || importingExcel}
             onClick={() => setConfirmImport(true)}
             className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Upload className="w-3.5 h-3.5" /> Impor Excel
+            {importingExcel ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Upload className="w-3.5 h-3.5" />
+            )}{" "}
+            {importingExcel ? "Memproses..." : "Impor Excel"}
           </button>
           <button
             type="button"
@@ -390,7 +400,12 @@ export function InputNilaiPage({
             onClick={handleSave}
             className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
+            {saving ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5" />
+            )}{" "}
+            {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
           </button>
         </div>
       </div>
@@ -829,7 +844,7 @@ export function InputNilaiPage({
             onClick={handleSave}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
           >
-            <Save className="w-3.5 h-3.5" />
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>{saving ? "Menyimpan..." : "Simpan Semua Nilai"}</span>
           </button>
         </div>
@@ -934,6 +949,7 @@ export function KokurikulerPage({
 
   const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
   const [deletingProj, setDeletingProj] = useState(false);
+  const [creatingProj, setCreatingProj] = useState(false);
 
   const classId = activeClass?.id ?? "";
   const gradeLevelId = activeClass?.grade_level_id;
@@ -1027,6 +1043,7 @@ export function KokurikulerPage({
     }
     setErr(null);
     setMsg(null);
+    setCreatingProj(true);
     try {
       const created = await api.createP5Project({
         academic_year_id: academicYearId,
@@ -1043,6 +1060,8 @@ export function KokurikulerPage({
       setSelectedProj(created.id);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCreatingProj(false);
     }
   }
 
@@ -1207,10 +1226,11 @@ export function KokurikulerPage({
               />
               <button
                 type="submit"
-                disabled={isLocked}
-                className="h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                disabled={isLocked || creatingProj}
+                className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
               >
-                + Buat
+                {creatingProj && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{creatingProj ? "Membuat..." : "+ Buat"}</span>
               </button>
             </div>
           </div>
@@ -1301,9 +1321,10 @@ export function KokurikulerPage({
               type="button"
               disabled={isLocked || saving || rows.length === 0}
               onClick={handleSaveScores}
-              className="w-full sm:w-auto h-10 sm:h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
-              {saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>{saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}</span>
             </button>
           </div>
 
@@ -1470,7 +1491,7 @@ export function KokurikulerPage({
             onClick={handleSaveScores}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
           >
-            <Save className="w-3.5 h-3.5" />
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>{saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}</span>
           </button>
         </div>
@@ -1550,6 +1571,7 @@ export function EkstrakurikulerPage({
   const [confirmOverwrite, setConfirmOverwrite] = useState<StudentExtracurricularRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingTarget, setSavingTarget] = useState<"master" | "score" | null>(null);
 
   const classId = activeClass?.id ?? "";
   const loadSeqRef = useRef(0);
@@ -1592,6 +1614,7 @@ export function EkstrakurikulerPage({
     if (isLocked || !newEksName.trim()) return;
     setErr(null);
     setSaving(true);
+    setSavingTarget("master");
     try {
       const created = await api.createExtracurricular(newEksName);
       setNewEksName("");
@@ -1602,6 +1625,7 @@ export function EkstrakurikulerPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
+      setSavingTarget(null);
     }
   }
 
@@ -1617,6 +1641,7 @@ export function EkstrakurikulerPage({
     if (isLocked || !stuEnrId || !eksId) return;
     setErr(null);
     setSaving(true);
+    setSavingTarget("score");
     try {
       await api.saveStudentExtracurricular({
         student_enrollment_id: stuEnrId,
@@ -1638,6 +1663,7 @@ export function EkstrakurikulerPage({
       setConfirmOverwrite(null);
     } finally {
       setSaving(false);
+      setSavingTarget(null);
     }
   }
 
@@ -1743,9 +1769,13 @@ export function EkstrakurikulerPage({
                 <button
                   type="submit"
                   disabled={isLocked || saving || !newEksName.trim()}
-                  className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-semibold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  className="h-9 inline-flex items-center justify-center rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-semibold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
-                  <Plus className="w-4 h-4" />
+                  {saving && savingTarget === "master" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1815,9 +1845,16 @@ export function EkstrakurikulerPage({
                 <button
                   type="submit"
                   disabled={isLocked || saving || !stuEnrId || !eksId}
-                  className="w-full sm:w-auto h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  {existingEntry ? "Perbarui Nilai Ekstrakurikuler" : "Simpan Nilai Ekstrakurikuler"}
+                  {saving && savingTarget === "score" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {saving && savingTarget === "score"
+                      ? "Menyimpan..."
+                      : existingEntry
+                      ? "Perbarui Nilai Ekstrakurikuler"
+                      : "Simpan Nilai Ekstrakurikuler"}
+                  </span>
                 </button>
               </div>
               {existingEntry && !isLocked && (
@@ -2096,7 +2133,8 @@ export function KehadiranNotesPage({
           onClick={handleSave}
           className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
         >
-          <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}
+          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+          <span>{saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}</span>
         </button>
       </div>
 
@@ -2412,7 +2450,7 @@ export function KehadiranNotesPage({
             onClick={handleSave}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
           >
-            <Save className="w-3.5 h-3.5" />
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>{saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}</span>
           </button>
         </div>

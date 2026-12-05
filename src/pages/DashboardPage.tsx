@@ -7,6 +7,7 @@ import {
   FileText,
   GraduationCap,
   Layers,
+  Loader2,
   Users,
 } from "lucide-react";
 import { api } from "../api/webApi";
@@ -346,7 +347,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
               onClick={handleBackup}
               className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg border border-[#0A0E16] bg-white hover:bg-[#D6DCE5] text-xs font-semibold text-[#0A0E16] transition-colors disabled:opacity-50"
             >
-              <DatabaseBackup className="w-4 h-4" />
+              {backingUp ? <Loader2 className="w-4 h-4 animate-spin" /> : <DatabaseBackup className="w-4 h-4" />}
               <span>{backingUp ? "Menyiapkan Cadangan..." : "Unduh Cadangan JSON"}</span>
             </button>
           </div>

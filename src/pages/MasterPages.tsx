@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   FileSpreadsheet,
+  Loader2,
   Lock,
   Plus,
   Save,
@@ -212,7 +213,7 @@ export function SchoolAndClassPage({
             disabled={saving}
             className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500"
           >
-            <Save className="w-3.5 h-3.5" />
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
           </button>
         </div>
@@ -423,7 +424,7 @@ export function SchoolAndClassPage({
             disabled={saving}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Save className="w-4 h-4" />
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>{saving ? "Menyimpan..." : "Simpan Profil Guru & Sekolah"}</span>
           </button>
         </div>
@@ -688,7 +689,7 @@ export function AcademicYearsPage({
             disabled={creatingPkg}
             className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Plus className="w-4 h-4" />{" "}
+            {creatingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}{" "}
             <span>{creatingPkg ? "Membuat..." : "Buat Paket 1 Tahun"}</span>
           </button>
         </div>
@@ -715,9 +716,10 @@ export function AcademicYearsPage({
                     type="button"
                     disabled={addingSemKey === `${pkg.label}:1`}
                     onClick={() => handleCompleteMissingSemester(pkg.label, 1)}
-                    className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
                   >
-                    {addingSemKey === `${pkg.label}:1` ? "Menambahkan..." : "+ Lengkapi Semester 1"}
+                    {addingSemKey === `${pkg.label}:1` && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>{addingSemKey === `${pkg.label}:1` ? "Menambahkan..." : "+ Lengkapi Semester 1"}</span>
                   </button>
                 )}
                 {!pkg.items.some((i) => i.semester === 2) && (
@@ -725,9 +727,10 @@ export function AcademicYearsPage({
                     type="button"
                     disabled={addingSemKey === `${pkg.label}:2`}
                     onClick={() => handleCompleteMissingSemester(pkg.label, 2)}
-                    className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
                   >
-                    {addingSemKey === `${pkg.label}:2` ? "Menambahkan..." : "+ Lengkapi Semester 2"}
+                    {addingSemKey === `${pkg.label}:2` && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>{addingSemKey === `${pkg.label}:2` ? "Menambahkan..." : "+ Lengkapi Semester 2"}</span>
                   </button>
                 )}
                 {!pkg.hasActive && (
@@ -792,7 +795,8 @@ export function AcademicYearsPage({
                                   onClick={() => handleSaveReportDate(y)}
                                   className="h-8 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-[11px] font-semibold inline-flex items-center gap-1 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                                 >
-                                  <Check className="w-3.5 h-3.5" /> Simpan
+                                  {savingDate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                                  <span>{savingDate ? "Menyimpan..." : "Simpan"}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1004,6 +1008,8 @@ export function StudentsPage({
   const [modalErr, setModalErr] = useState<string | null>(null);
 
   const [importing, setImporting] = useState(false);
+  const [importSourceBusy, setImportSourceBusy] = useState<"excel" | "erapor" | null>(null);
+  const [exportingStudentsBusy, setExportingStudentsBusy] = useState<"data" | "template" | null>(null);
   const [confirmImportMode, setConfirmImportMode] = useState<"excel" | "erapor" | null>(null);
   const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -1093,17 +1099,21 @@ export function StudentsPage({
 
   async function handleDownloadTemplate() {
     setErr(null);
+    setExportingStudentsBusy("template");
     try {
       const file = await api.exportStudentsTemplateExcel();
       setMsg(`Template Excel siswa berhasil diunduh (${file}).`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportingStudentsBusy(null);
     }
   }
 
   async function handleExportStudentsData() {
     if (!classGroupId || !activeClass) return;
     setErr(null);
+    setExportingStudentsBusy("data");
     try {
       const file = await api.exportStudentsDataExcel(
         academicYearId,
@@ -1113,12 +1123,15 @@ export function StudentsPage({
       setMsg(`Data lengkap siswa berhasil diekspor (${file}).`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportingStudentsBusy(null);
     }
   }
 
   async function handleImportExcel() {
     if (!classGroupId) return;
     setImporting(true);
+    setImportSourceBusy("excel");
     setErr(null);
     setMsg(null);
     setImportResult(null);
@@ -1136,12 +1149,14 @@ export function StudentsPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setImporting(false);
+      setImportSourceBusy(null);
     }
   }
 
   async function handleImportEraporSd() {
     if (!classGroupId) return;
     setImporting(true);
+    setImportSourceBusy("erapor");
     setErr(null);
     setMsg(null);
     setImportResult(null);
@@ -1159,6 +1174,7 @@ export function StudentsPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setImporting(false);
+      setImportSourceBusy(null);
     }
   }
 
@@ -1253,25 +1269,38 @@ export function StudentsPage({
             onClick={() => setConfirmImportMode("erapor")}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3.5 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span>Impor dari File e-Rapor SD</span>
+            {importSourceBusy === "erapor" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
+            ) : (
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
+            )}
+            <span>{importSourceBusy === "erapor" ? "Mengimpor..." : "Impor dari File e-Rapor SD"}</span>
           </button>
           <button
             type="button"
-            disabled={students.length === 0}
+            disabled={students.length === 0 || exportingStudentsBusy !== null}
             onClick={handleExportStudentsData}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-100 disabled:text-slate-400"
           >
-            <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span>Ekspor Siswa (.xlsx)</span>
+            {exportingStudentsBusy === "data" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-[#0F766E]" />
+            )}
+            <span>{exportingStudentsBusy === "data" ? "Menyiapkan..." : "Ekspor Siswa (.xlsx)"}</span>
           </button>
           <button
             type="button"
+            disabled={exportingStudentsBusy !== null}
             onClick={handleDownloadTemplate}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16]"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-100 disabled:text-slate-400"
           >
-            <Download className="w-3.5 h-3.5 text-slate-600" />
-            <span>Template Kosong</span>
+            {exportingStudentsBusy === "template" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-slate-600" />
+            )}
+            <span>{exportingStudentsBusy === "template" ? "Mengunduh..." : "Template Kosong"}</span>
           </button>
           <button
             type="button"
@@ -1279,8 +1308,12 @@ export function StudentsPage({
             onClick={() => setConfirmImportMode("excel")}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Upload className="w-3.5 h-3.5 text-[#2DD4BF]" />
-            <span>{importing ? "Mengimpor..." : "Impor Excel (.xlsx)"}</span>
+            {importSourceBusy === "excel" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+            ) : (
+              <Upload className="w-3.5 h-3.5 text-[#2DD4BF]" />
+            )}
+            <span>{importSourceBusy === "excel" ? "Mengimpor..." : "Impor Excel (.xlsx)"}</span>
           </button>
         </div>
       </div>
@@ -1769,9 +1802,10 @@ export function StudentsPage({
                 <button
                   type="submit"
                   disabled={savingModal || isLocked}
-                  className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 font-bold disabled:opacity-50"
+                  className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 font-bold disabled:opacity-50"
                 >
-                  {savingModal ? "Menyimpan..." : "Simpan Data Lengkap"}
+                  {savingModal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{savingModal ? "Menyimpan..." : "Simpan Data Lengkap"}</span>
                 </button>
               </div>
             </form>
@@ -1991,6 +2025,7 @@ export function SubjectsPage({
   const [confirmDelete, setConfirmDelete] = useState<Subject | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [savingSubject, setSavingSubject] = useState(false);
+  const [togglingSubjectId, setTogglingSubjectId] = useState<string | null>(null);
   const [addingTplCode, setAddingTplCode] = useState<string | null>(null);
   const isLocked = Boolean(activeYear?.is_final_locked);
 
@@ -2062,6 +2097,7 @@ export function SubjectsPage({
     setMsg(null);
     setErr(null);
     setSavingSubject(true);
+    setTogglingSubjectId(s.id);
     try {
       await api.upsertSubject({
         id: s.id,
@@ -2082,6 +2118,7 @@ export function SubjectsPage({
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSavingSubject(false);
+      setTogglingSubjectId(null);
     }
   }
 
@@ -2298,11 +2335,21 @@ export function SubjectsPage({
               >
                 {editingSubject ? (
                   <>
-                    <Save className="w-4 h-4" /> {savingSubject ? "Menyimpan..." : "Simpan Perubahan"}
+                    {savingSubject && !togglingSubjectId ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Save className="w-4 h-4" />
+                    )}{" "}
+                    {savingSubject && !togglingSubjectId ? "Menyimpan..." : "Simpan Perubahan"}
                   </>
                 ) : (
                   <>
-                    <Plus className="w-4 h-4" /> {savingSubject ? "Menyimpan..." : "Tambah Mata Pelajaran"}
+                    {savingSubject && !togglingSubjectId ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}{" "}
+                    {savingSubject && !togglingSubjectId ? "Menyimpan..." : "Tambah Mata Pelajaran"}
                   </>
                 )}
               </button>
@@ -2350,7 +2397,11 @@ export function SubjectsPage({
                     </div>
                   </div>
                   <span className="shrink-0 w-7 h-7 rounded-md bg-[#0A0E16] text-[#2DD4BF] inline-flex items-center justify-center">
-                    <Plus className="w-3.5 h-3.5" />
+                    {addingTplCode === tpl.code ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
                   </span>
                 </button>
               ))}
@@ -2410,9 +2461,10 @@ export function SubjectsPage({
                     type="button"
                     disabled={savingSubject}
                     onClick={() => handleToggleActive(s)}
-                    className="h-9 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                    className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
                   >
-                    {s.is_active ? "Nonaktifkan" : "Aktifkan"}
+                    {togglingSubjectId === s.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>{togglingSubjectId === s.id ? "Memproses..." : s.is_active ? "Nonaktifkan" : "Aktifkan"}</span>
                   </button>
                   <button
                     type="button"
@@ -2478,14 +2530,15 @@ export function SubjectsPage({
                       type="button"
                       disabled={savingSubject}
                       onClick={() => handleToggleActive(s)}
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold transition-colors disabled:opacity-50 ${
                         s.is_active
                           ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                           : "bg-slate-200 text-slate-600 hover:bg-slate-300"
                       }`}
                       title="Klik untuk mengubah status aktif mata pelajaran"
                     >
-                      {s.is_active ? "Aktif" : "Non-aktif"}
+                      {togglingSubjectId === s.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>{s.is_active ? "Aktif" : "Non-aktif"}</span>
                     </button>
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
@@ -3075,19 +3128,29 @@ export function CpTpPage({
                 </button>
                 <button
                   type="button"
-                  disabled={isLocked}
+                  disabled={isLocked || busyTpAction}
                   onClick={handleImportEraporTp}
                   className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" /> Impor TP (.xlsx e-Rapor)
+                  {busyTpAction ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                  )}{" "}
+                  Impor TP (.xlsx e-Rapor)
                 </button>
                 <button
                   type="button"
-                  disabled={currentSubjectTps.length === 0}
+                  disabled={currentSubjectTps.length === 0 || busyTpAction}
                   onClick={handleDownloadEraporTp}
                   className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  <Download className="w-3.5 h-3.5 text-[#0F766E]" /> Unduh Format TP e-Rapor SD
+                  {busyTpAction ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 text-[#0F766E]" />
+                  )}{" "}
+                  Unduh Format TP e-Rapor SD
                 </button>
               </div>
             </div>
@@ -3140,9 +3203,10 @@ export function CpTpPage({
                   <button
                     type="submit"
                     disabled={busyTpAction || isLocked}
-                    className="h-9 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                   >
-                    {busyTpAction ? "Menyimpan..." : "Simpan"}
+                    {busyTpAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{busyTpAction ? "Menyimpan..." : "Simpan"}</span>
                   </button>
                 </div>
               </form>
@@ -3221,9 +3285,14 @@ export function CpTpPage({
                                   type="button"
                                   disabled={savingEdit}
                                   onClick={() => saveEditTp(tp)}
-                                  className="h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-[#0A0E16] text-[#2DD4BF] font-bold"
+                                  className="h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-[#0A0E16] text-[#2DD4BF] font-bold disabled:opacity-50"
                                 >
-                                  <Check className="w-3.5 h-3.5" /> Simpan
+                                  {savingEdit ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5" />
+                                  )}{" "}
+                                  {savingEdit ? "Menyimpan..." : "Simpan"}
                                 </button>
                                 <button
                                   type="button"
@@ -3369,10 +3438,14 @@ export function CpTpPage({
                                     type="button"
                                     disabled={savingEdit}
                                     onClick={() => saveEditTp(tp)}
-                                    className="p-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16]"
+                                    className="p-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] disabled:opacity-50"
                                     title="Simpan"
                                   >
-                                    <Check className="w-3.5 h-3.5" />
+                                    {savingEdit ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Check className="w-3.5 h-3.5" />
+                                    )}
                                   </button>
                                   <button
                                     type="button"

@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { BookOpenCheck, CheckCircle2, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
+import { BookOpenCheck, CheckCircle2, Loader2, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ActionLoadingBar } from "../components/LoadingScreen";
@@ -353,13 +353,16 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] font-bold text-xs transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+              className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] font-bold text-xs transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
-              {loading
-                ? "Memproses..."
-                : mode === "LOGIN"
-                ? "Masuk Sekarang"
-                : "Daftar & Mulai Mengajar"}
+              {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />}
+              <span>
+                {loading
+                  ? "Memproses..."
+                  : mode === "LOGIN"
+                  ? "Masuk Sekarang"
+                  : "Daftar & Mulai Mengajar"}
+              </span>
             </button>
           </form>
         </div>

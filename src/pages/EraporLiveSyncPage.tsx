@@ -9,6 +9,7 @@ import {
   ExternalLink,
   History,
   Layers,
+  Loader2,
   Lock,
   Puzzle,
   RefreshCw,
@@ -488,6 +489,7 @@ export function EraporLiveSyncPage({
   const [confirmPullTpReplaceOpen, setConfirmPullTpReplaceOpen] = useState(false);
   const [overwritePendingCount, setOverwritePendingCount] = useState(0);
   const [busyAction, setBusyAction] = useState(false);
+  const [activeBtnKey, setActiveBtnKey] = useState<string | null>(null);
   const [progressText, setProgressText] = useState<string | null>(null);
   const [useShadowTab, setUseShadowTab] = useState<boolean>(() => {
     try {
@@ -1289,6 +1291,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("inspect_pull");
     setProgressText("Membaca data dari Tab e-Rapor Dapodik (mode baca aman)...");
     try {
       const freshTab = await assertTabSessionFresh();
@@ -1635,6 +1638,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -1659,6 +1663,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("apply_pull");
     setBannerErr(null);
     const addedStudentIds: string[] = [];
     const updatedStudents: ReturnType<typeof snapshotStudentForRestore>[] = [];
@@ -1762,6 +1767,7 @@ export function EraporLiveSyncPage({
       );
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -1793,6 +1799,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("apply_pull");
     setProgressText(`Menyimpan ${picked.length} TP ke WanDrone...`);
     try {
       const existingList = pullSubjectTps;
@@ -1887,6 +1894,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -1905,6 +1913,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("apply_pull");
     setProgressText(`Menyimpan ${rowsWithEraporScore.length} nilai dari e-Rapor ke WanDrone...`);
     try {
       const gradeMap = new Map(pullSubjectGradeRows.map((g) => [g.student_enrollment_id, g]));
@@ -2001,6 +2010,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -2016,6 +2026,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("apply_pull");
     setProgressText(`Menyimpan ${candidates.length} data ekstrakurikuler ke WanDrone...`);
     try {
       const existingEks = await api.listExtracurriculars();
@@ -2100,6 +2111,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -2122,6 +2134,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("apply_pull");
     setProgressText(`Menyimpan ${candidates.length} baris kehadiran/catatan ke WanDrone...`);
     try {
       const prevMap = new Map(attRows.map((a) => [a.student_enrollment_id, a]));
@@ -2186,6 +2199,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -2571,6 +2585,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey(subjectIdOverride ? "inspect_push_next" : "inspect_push");
     setProgressText(
       `Memeriksa ${
         targetKind === "tp"
@@ -2875,6 +2890,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -2966,6 +2982,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("exec_push");
     setBannerErr(null);
     setBannerMsg(null);
 
@@ -3210,6 +3227,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -3225,6 +3243,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("exec_push");
     setBannerErr(null);
     setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab e-Rapor...`);
     try {
@@ -3305,6 +3324,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -3319,6 +3339,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("exec_push");
     setBannerErr(null);
     setProgressText(`Menyiapkan ${matchedCount} data ekstrakurikuler untuk Tab e-Rapor...`);
     try {
@@ -3402,6 +3423,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -3434,6 +3456,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("exec_push");
     setBannerErr(null);
     setProgressText("Memproses pengiriman Absensi & Catatan Wali Kelas ke Tab e-Rapor...");
     try {
@@ -3582,6 +3605,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -3597,6 +3621,7 @@ export function EraporLiveSyncPage({
     }
 
     setBusyAction(true);
+    setActiveBtnKey("inspect_batch");
     setBannerErr(null);
     setBannerMsg(null);
     const reports: BatchSubjectQueueItem[] = [];
@@ -3759,6 +3784,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -3768,6 +3794,7 @@ export function EraporLiveSyncPage({
     if (readyItems.length === 0 || !activeClass || !activeGrade) return;
 
     setBusyAction(true);
+    setActiveBtnKey("exec_batch");
     setBannerErr(null);
     let sentCount = 0;
     let currentItem: BatchSubjectQueueItem | null = null;
@@ -3951,6 +3978,7 @@ export function EraporLiveSyncPage({
       );
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -3967,6 +3995,7 @@ export function EraporLiveSyncPage({
       return;
     }
     setBusyAction(true);
+    setActiveBtnKey("rollback");
     setProgressText(`Memulihkan data sebelum Langkah #${record.stepNumber}...`);
 
     try {
@@ -4152,6 +4181,7 @@ export function EraporLiveSyncPage({
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyAction(false);
+      setActiveBtnKey(null);
       setProgressText(null);
     }
   }
@@ -4869,18 +4899,25 @@ export function EraporLiveSyncPage({
                       }
                       className="flex-1 h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                     >
-                      <ArrowDownToLine className="w-4 h-4" />
+                      {activeBtnKey === "inspect_pull" ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ArrowDownToLine className="w-4 h-4" />
+                      )}
                       <span>
-                        Periksa &amp; Ambil{" "}
-                        {pullKind === "siswa"
-                          ? "Daftar Siswa"
-                          : pullKind === "tp"
-                          ? `TP (${pullSubject?.name || "Pilih Mapel"})`
-                          : pullKind === "nilai"
-                          ? `Nilai (${pullSubject?.name || "Pilih Mapel"})`
-                          : pullKind === "ekskul"
-                          ? "Ekstrakurikuler"
-                          : "Kehadiran & Catatan"}
+                        {activeBtnKey === "inspect_pull"
+                          ? "Memeriksa Data..."
+                          : `Periksa & Ambil ${
+                              pullKind === "siswa"
+                                ? "Daftar Siswa"
+                                : pullKind === "tp"
+                                ? `TP (${pullSubject?.name || "Pilih Mapel"})`
+                                : pullKind === "nilai"
+                                ? `Nilai (${pullSubject?.name || "Pilih Mapel"})`
+                                : pullKind === "ekskul"
+                                ? "Ekstrakurikuler"
+                                : "Kehadiran & Catatan"
+                            }`}
                       </span>
                     </button>
                   </div>
@@ -5113,16 +5150,23 @@ export function EraporLiveSyncPage({
                       onClick={() => handleInspectForPush()}
                       className="flex-1 h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                     >
-                      <ArrowUpFromLine className="w-4 h-4" />
+                      {activeBtnKey === "inspect_push" ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ArrowUpFromLine className="w-4 h-4" />
+                      )}
                       <span>
-                        Periksa &amp; Siapkan{" "}
-                        {pushKind === "tp"
-                          ? `Kirim TP (${selectedSubject?.name || "Pilih Mapel"})`
-                          : pushKind === "nilai"
-                          ? `Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
-                          : pushKind === "ekskul"
-                          ? `Kirim Ekskul (${activeClass.name})`
-                          : `Kirim Kehadiran & Catatan (${activeClass.name})`}
+                        {activeBtnKey === "inspect_push"
+                          ? "Memeriksa Data..."
+                          : `Periksa & Siapkan ${
+                              pushKind === "tp"
+                                ? `Kirim TP (${selectedSubject?.name || "Pilih Mapel"})`
+                                : pushKind === "nilai"
+                                ? `Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
+                                : pushKind === "ekskul"
+                                ? `Kirim Ekskul (${activeClass.name})`
+                                : `Kirim Kehadiran & Catatan (${activeClass.name})`
+                            }`}
                       </span>
                     </button>
 
@@ -5350,18 +5394,28 @@ export function EraporLiveSyncPage({
                             batchSelectedIds.length === 0
                           }
                           onClick={() => handleInspectBatchQueue(pushKind === "tp" ? "tp" : "nilai")}
-                          className="h-8 rounded bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3 text-[11px] font-bold disabled:opacity-50"
+                          className="h-8 inline-flex items-center justify-center gap-1.5 rounded bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3 text-[11px] font-bold disabled:opacity-50"
                         >
-                          Periksa Antrean ({batchSelectedIds.length} Mapel)
+                          {activeBtnKey === "inspect_batch" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          <span>
+                            {activeBtnKey === "inspect_batch"
+                              ? "Memeriksa Antrean..."
+                              : `Periksa Antrean (${batchSelectedIds.length} Mapel)`}
+                          </span>
                         </button>
                         {batchQueue.some((q) => q.status === "ready") && (
                           <button
                             type="button"
                             disabled={controlsLocked}
                             onClick={handleExecuteBatchSafeSubjects}
-                            className="h-8 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-3 text-[11px] font-bold disabled:opacity-50"
+                            className="h-8 inline-flex items-center justify-center gap-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white px-3 text-[11px] font-bold disabled:opacity-50"
                           >
-                            Kirim {batchQueue.filter((q) => q.status === "ready").length} Mapel Aman Sekaligus
+                            {activeBtnKey === "exec_batch" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                            <span>
+                              {activeBtnKey === "exec_batch"
+                                ? "Mengirim Antrean..."
+                                : `Kirim ${batchQueue.filter((q) => q.status === "ready").length} Mapel Aman Sekaligus`}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -5424,8 +5478,13 @@ export function EraporLiveSyncPage({
                   onClick={() => handleInspectForPush(lastCompletedStage.subjectId, "nilai")}
                   className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
                 >
-                  <span>Kirim Nilai {lastCompletedStage.subjectName} Sekarang</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {activeBtnKey === "inspect_push_next" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "inspect_push_next"
+                      ? `Menyiapkan Nilai ${lastCompletedStage.subjectName}...`
+                      : `Kirim Nilai ${lastCompletedStage.subjectName} Sekarang`}
+                  </span>
+                  {activeBtnKey !== "inspect_push_next" && <ArrowRight className="w-4 h-4" />}
                 </button>
               ) : (
                 nextPendingSubject && (
@@ -5440,14 +5499,17 @@ export function EraporLiveSyncPage({
                     }
                     className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
                   >
+                    {activeBtnKey === "inspect_push_next" && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>
-                      Mapel Berikutnya:{" "}
-                      {subjectTpStatuses[nextPendingSubject.id] === "synced"
-                        ? "Kirim Nilai"
-                        : "Kirim TP"}{" "}
-                      {nextPendingSubject.name}
+                      {activeBtnKey === "inspect_push_next"
+                        ? `Menyiapkan ${nextPendingSubject.name}...`
+                        : `Mapel Berikutnya: ${
+                            subjectTpStatuses[nextPendingSubject.id] === "synced"
+                              ? "Kirim Nilai"
+                              : "Kirim TP"
+                          } ${nextPendingSubject.name}`}
                     </span>
-                    <ArrowRight className="w-4 h-4" />
+                    {activeBtnKey !== "inspect_push_next" && <ArrowRight className="w-4 h-4" />}
                   </button>
                 )
               )}
@@ -5621,11 +5683,16 @@ export function EraporLiveSyncPage({
                     !preflight.canOperate ||
                     pullStudentActionableCount === 0
                   }
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  {expertMode
-                    ? `Simpan ${pullStudentActionableCount} Siswa ke WanDrone`
-                    : `Langkah 4 · Simpan ${pullStudentActionableCount} Siswa ke WanDrone`}
+                  {activeBtnKey === "apply_pull" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "apply_pull"
+                      ? "Menyimpan Siswa..."
+                      : expertMode
+                      ? `Simpan ${pullStudentActionableCount} Siswa ke WanDrone`
+                      : `Langkah 4 · Simpan ${pullStudentActionableCount} Siswa ke WanDrone`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -5696,11 +5763,16 @@ export function EraporLiveSyncPage({
                     !preflight.canOperate ||
                     pullTpSelectedCount === 0
                   }
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  {expertMode
-                    ? `Simpan ${pullTpSelectedCount} TP ke WanDrone`
-                    : `Langkah 4 · Simpan ${pullTpSelectedCount} TP ke WanDrone`}
+                  {activeBtnKey === "apply_pull" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "apply_pull"
+                      ? "Menyimpan TP..."
+                      : expertMode
+                      ? `Simpan ${pullTpSelectedCount} TP ke WanDrone`
+                      : `Langkah 4 · Simpan ${pullTpSelectedCount} TP ke WanDrone`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -5765,11 +5837,16 @@ export function EraporLiveSyncPage({
                     !preflight.canOperate ||
                     pullNilaiActionableCount === 0
                   }
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  {expertMode
-                    ? `Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`
-                    : `Langkah 4 · Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`}
+                  {activeBtnKey === "apply_pull" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "apply_pull"
+                      ? "Menyimpan Nilai..."
+                      : expertMode
+                      ? `Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`
+                      : `Langkah 4 · Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -5819,11 +5896,16 @@ export function EraporLiveSyncPage({
                     !preflight.canOperate ||
                     pullEkskulActionableCount === 0
                   }
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  {expertMode
-                    ? `Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`
-                    : `Langkah 4 · Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`}
+                  {activeBtnKey === "apply_pull" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "apply_pull"
+                      ? "Menyimpan Ekstrakurikuler..."
+                      : expertMode
+                      ? `Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`
+                      : `Langkah 4 · Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -5905,11 +5987,16 @@ export function EraporLiveSyncPage({
                     !preflight.canOperate ||
                     pullAbsensiActionableCount === 0
                   }
-                  className="h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  {expertMode
-                    ? `Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`
-                    : `Langkah 4 · Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`}
+                  {activeBtnKey === "apply_pull" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "apply_pull"
+                      ? "Menyimpan Kehadiran & Catatan..."
+                      : expertMode
+                      ? `Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`
+                      : `Langkah 4 · Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -6148,10 +6235,18 @@ export function EraporLiveSyncPage({
                   }
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  <ArrowUpFromLine className="w-4 h-4" />
-                  {expertMode
-                    ? "Kirim Nilai ke Tab e-Rapor"
-                    : "Langkah 4 · Kirim Nilai ke Tab e-Rapor"}
+                  {activeBtnKey === "exec_push" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowUpFromLine className="w-4 h-4" />
+                  )}
+                  <span>
+                    {activeBtnKey === "exec_push"
+                      ? "Mengirim Nilai..."
+                      : expertMode
+                      ? "Kirim Nilai ke Tab e-Rapor"
+                      : "Langkah 4 · Kirim Nilai ke Tab e-Rapor"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -6250,10 +6345,18 @@ export function EraporLiveSyncPage({
                   }
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  <ArrowUpFromLine className="w-4 h-4" />
-                  {expertMode
-                    ? `Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`
-                    : `Langkah 4 · Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`}
+                  {activeBtnKey === "exec_push" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowUpFromLine className="w-4 h-4" />
+                  )}
+                  <span>
+                    {activeBtnKey === "exec_push"
+                      ? "Mengirim TP..."
+                      : expertMode
+                      ? `Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`
+                      : `Langkah 4 · Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -6320,10 +6423,18 @@ export function EraporLiveSyncPage({
                   }
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  <ArrowUpFromLine className="w-4 h-4" />
-                  {expertMode
-                    ? "Kirim Ekstrakurikuler ke Tab e-Rapor"
-                    : "Langkah 4 · Kirim Ekstrakurikuler ke Tab e-Rapor"}
+                  {activeBtnKey === "exec_push" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowUpFromLine className="w-4 h-4" />
+                  )}
+                  <span>
+                    {activeBtnKey === "exec_push"
+                      ? "Mengirim Ekstrakurikuler..."
+                      : expertMode
+                      ? "Kirim Ekstrakurikuler ke Tab e-Rapor"
+                      : "Langkah 4 · Kirim Ekstrakurikuler ke Tab e-Rapor"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -6436,10 +6547,18 @@ export function EraporLiveSyncPage({
                   }
                   className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
                 >
-                  <ArrowUpFromLine className="w-4 h-4" />
-                  {expertMode
-                    ? "Kirim Kehadiran & Catatan ke Tab e-Rapor"
-                    : "Langkah 4 · Kirim Kehadiran & Catatan ke Tab e-Rapor"}
+                  {activeBtnKey === "exec_push" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowUpFromLine className="w-4 h-4" />
+                  )}
+                  <span>
+                    {activeBtnKey === "exec_push"
+                      ? "Mengirim Kehadiran & Catatan..."
+                      : expertMode
+                      ? "Kirim Kehadiran & Catatan ke Tab e-Rapor"
+                      : "Langkah 4 · Kirim Kehadiran & Catatan ke Tab e-Rapor"}
+                  </span>
                 </button>
               </div>
             </div>
