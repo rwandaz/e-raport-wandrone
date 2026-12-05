@@ -399,3 +399,32 @@ export interface AdminUserRecord {
   last_login_at?: string | null;
   created_at: string;
 }
+
+export type CpTpTabMode = "LIST" | "COMPOSE" | "CATALOG";
+export type LiveSyncViewMode = "pull" | "push" | "audit" | "history";
+export type ExportSectionMode = "tp" | "nilai" | "ekskul" | "absensi";
+export type StudentsFilterMode = "ALL" | "INCOMPLETE";
+export type KehadiranFilterMode = "ALL" | "EMPTY";
+
+export interface SidebarWorkspaceSummary {
+  subjects: Subject[];
+  tpCountBySubject: Record<string, number>;
+  gradeProgressBySubject: Record<string, number>;
+  studentTotal: number;
+  studentIncompleteCount: number;
+  p5Projects: P5Project[];
+  ekskulCount: number;
+  attendanceFilledCount: number;
+  dashboardStats: DashboardStats | null;
+}
+
+export interface SidebarSubSelection {
+  cpTpSubjectId: string;
+  cpTpTab: CpTpTabMode;
+  inputNilaiSubjectId: string;
+  studentsFilter: StudentsFilterMode;
+  kokurikulerProjectId: string;
+  kehadiranFilter: KehadiranFilterMode;
+  liveSyncMode: LiveSyncViewMode;
+  exportSection: ExportSectionMode;
+}

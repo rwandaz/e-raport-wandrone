@@ -1218,3 +1218,30 @@ export function analyzePushAttendanceAndNotes(params: {
 
 // Re-export evaluateEraporValidation so UI uses consistent validation
 export { evaluateEraporValidation };
+
+export interface SyncAuditDiffItem {
+  id: string;
+  label: string;
+  wandroneValue: string;
+  eraporValue: string;
+  note: string;
+  fixKind?: "pull_siswa" | "push_tp" | "push_nilai" | "pull_nilai" | "push_ekskul" | "pull_ekskul" | "push_absensi" | "pull_absensi";
+  subjectId?: string;
+}
+
+export interface SyncAuditSection {
+  key: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
+  title: string;
+  status: "synced" | "diff" | "unscanned";
+  matchedCount: number;
+  diffCount: number;
+  note: string;
+  diffs: SyncAuditDiffItem[];
+}
+
+export interface SyncAuditReport {
+  checkedAt: string;
+  overallSynced: boolean;
+  totalDiffs: number;
+  sections: SyncAuditSection[];
+}

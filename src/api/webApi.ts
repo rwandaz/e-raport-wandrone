@@ -1643,7 +1643,7 @@ export const webApi = {
 
     ws.mergeCells("A1:M1");
     ws.getCell("A1").value = studentsToPrefill?.length
-      ? "DATA PESERTA DIDIK SD (1:1 DAPODIK) — E-RAPORT BY WANDRONE APP"
+      ? "DATA PESERTA DIDIK SD — E-RAPORT WANDRONE"
       : "TEMPLATE IMPORT PESERTA DIDIK SD — E-RAPORT BY WANDRONE APP";
     ws.getCell("A1").font = { bold: true, size: 13, color: { argb: "FFFFFFFF" } };
     ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };

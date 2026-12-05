@@ -10,6 +10,7 @@ import type {
   ClassGroup,
   ExcelImportResult,
   Extracurricular,
+  KehadiranFilterMode,
   P5AssessmentRow,
   P5Dimension,
   P5Project,
@@ -25,6 +26,8 @@ export function InputNilaiPage({
   academicYearId,
   activeClass,
   activeYear,
+  selectedSubjectId: controlledSubjectId,
+  onOpenSidebar,
   onNavigate,
   onRefresh,
   onDirtyChange,
@@ -32,19 +35,22 @@ export function InputNilaiPage({
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
+  selectedSubjectId?: string;
+  onOpenSidebar?: () => void;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [subjectId, setSubjectId] = useState("");
+  const [internalSubjectId, setInternalSubjectId] = useState("");
+  const subjectId = controlledSubjectId || internalSubjectId;
+  const setSubjectId = setInternalSubjectId;
   const [subjectProgress, setSubjectProgress] = useState<Record<string, number>>({});
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
   const [isDirty, setIsDirty] = useState(false);
-  const [pendingSubjectId, setPendingSubjectId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -158,15 +164,6 @@ export function InputNilaiPage({
     }
   }
 
-  function handleSelectSubject(nextId: string) {
-    if (nextId === subjectId) return;
-    if (isDirty && !isLocked) {
-      setPendingSubjectId(nextId);
-      return;
-    }
-    setSubjectId(nextId);
-  }
-
   async function handleSave() {
     if (!subjectId) return;
     setSaving(true);
@@ -274,29 +271,32 @@ export function InputNilaiPage({
 
   return (
     <div className="space-y-3 w-full">
-      {/* Toolbar */}
+      {/* Toolbar Konteks Mapel Aktif (Pemilihan Mapel ada di Bilah Samping) */}
       <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            value={subjectId}
-            onChange={(e) => handleSelectSubject(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[260px]"
-          >
-            {subjects.map((s) => {
-              const filledForSub = subjectProgress[s.id] ?? 0;
-              const totalStu = rows.length;
-              const statusTag =
-                totalStu > 0
-                  ? ` (${filledForSub}/${totalStu}${filledForSub >= totalStu ? " ✓" : ""})`
-                  : "";
-              return (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                  {statusTag}
-                </option>
-              );
-            })}
-          </select>
+          {(() => {
+            const curSub = subjects.find((s) => s.id === subjectId);
+            const filledForSub = subjectProgress[subjectId] ?? gradedCount;
+            return (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-lg bg-[#0A0E16] text-[#2DD4BF] px-3 py-1.5 text-xs font-bold">
+                  {curSub?.name || "Pilih Mapel"}
+                </span>
+                <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E]/40 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E]">
+                  Terisi {filledForSub}/{rows.length} siswa
+                </span>
+                {onOpenSidebar && (
+                  <button
+                    type="button"
+                    onClick={onOpenSidebar}
+                    className="lg:hidden h-8 rounded-lg border border-wan-line bg-wan-mist px-2.5 text-xs font-bold text-wan-ink"
+                  >
+                    Ganti Mapel
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           {otherSemTpCount > 0 && (
             <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
               <input
@@ -745,34 +745,6 @@ export function InputNilaiPage({
       )}
 
       <ConfirmDialog
-        open={Boolean(pendingSubjectId)}
-        title="Perubahan Nilai Belum Disimpan"
-        message="Anda telah mengubah nilai pada mata pelajaran saat ini tetapi belum menyimpannya. Pilih tindakan sebelum berpindah mata pelajaran:"
-        details={[
-          "Simpan & Pindah: menyimpan seluruh nilai saat ini lalu membuka mata pelajaran tujuan.",
-          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah.",
-        ]}
-        confirmLabel="Simpan & Pindah"
-        altLabel="Buang Perubahan"
-        altTone="danger"
-        tone="warning"
-        busy={saving}
-        onConfirm={async () => {
-          const nextId = pendingSubjectId;
-          await handleSave();
-          setPendingSubjectId(null);
-          if (nextId) setSubjectId(nextId);
-        }}
-        onAlt={() => {
-          const nextId = pendingSubjectId;
-          setIsDirty(false);
-          setPendingSubjectId(null);
-          if (nextId) setSubjectId(nextId);
-        }}
-        onCancel={() => setPendingSubjectId(null)}
-      />
-
-      <ConfirmDialog
         open={confirmImport}
         title="Import Nilai dari Excel (.xlsx)"
         message={`Unggah nilai dari file Excel untuk mata pelajaran ${subjects.find((s) => s.id === subjectId)?.name ?? "terpilih"}?`}
@@ -813,6 +785,8 @@ export function KokurikulerPage({
   academicYearId,
   activeClass,
   activeYear,
+  selectedProjectId: controlledProjectId,
+  onOpenSidebar,
   onNavigate,
   onRefresh,
   onDirtyChange,
@@ -820,6 +794,8 @@ export function KokurikulerPage({
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
+  selectedProjectId?: string;
+  onOpenSidebar?: () => void;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -827,7 +803,9 @@ export function KokurikulerPage({
   const isLocked = Boolean(activeYear?.is_final_locked);
   const [dims, setDims] = useState<P5Dimension[]>([]);
   const [projects, setProjects] = useState<P5Project[]>([]);
-  const [selectedProj, setSelectedProj] = useState("");
+  const [internalProj, setInternalProj] = useState("");
+  const selectedProj = controlledProjectId || internalProj;
+  const setSelectedProj = setInternalProj;
   const [rows, setRows] = useState<P5AssessmentRow[]>([]);
 
   const [activityForm, setActivityForm] = useState(KOKURIKULER_FORMS[0]);
@@ -1112,17 +1090,20 @@ export function KokurikulerPage({
         <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <select
-                value={selectedProj}
-                onChange={(e) => setSelectedProj(e.target.value)}
-                className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[260px]"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.project_title} · {p.theme_name}
-                  </option>
-                ))}
-              </select>
+              {activeProject && (
+                <span className="h-9 inline-flex items-center rounded-lg bg-[#0A0E16] text-[#2DD4BF] px-3 text-xs font-bold">
+                  {activeProject.project_title} · {activeProject.theme_name}
+                </span>
+              )}
+              {onOpenSidebar && projects.length > 1 && (
+                <button
+                  type="button"
+                  onClick={onOpenSidebar}
+                  className="lg:hidden h-9 rounded-lg border border-wan-line bg-wan-mist px-3 text-xs font-bold text-wan-ink"
+                >
+                  Pilih Kegiatan
+                </button>
+              )}
               {activeProject && (
                 <button
                   type="button"
@@ -1684,6 +1665,7 @@ export function KehadiranNotesPage({
   academicYearId,
   activeClass,
   activeYear,
+  filterMode = "ALL",
   onNavigate,
   onRefresh,
   onDirtyChange,
@@ -1691,6 +1673,7 @@ export function KehadiranNotesPage({
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
+  filterMode?: KehadiranFilterMode;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -1825,7 +1808,8 @@ export function KehadiranNotesPage({
         <>
           {/* Tampilan Kartu Mobile Kehadiran & Catatan */}
           <div className="md:hidden space-y-3">
-            {rows.map((r, i) => (
+            {rows.map((r, i) =>
+              filterMode === "EMPTY" && (r.teacher_note ?? "").trim() ? null : (
               <div
                 key={`mk-${r.student_enrollment_id}`}
                 className="bg-white rounded-lg border border-wan-line p-3.5 space-y-3 text-xs"
@@ -1917,7 +1901,8 @@ export function KehadiranNotesPage({
                   </select>
                 </div>
               </div>
-            ))}
+              )
+            )}
           </div>
 
           {/* Tampilan Tabel Desktop Kehadiran & Catatan */}
@@ -1934,7 +1919,8 @@ export function KehadiranNotesPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
-              {rows.map((r, i) => (
+              {rows.map((r, i) =>
+                filterMode === "EMPTY" && (r.teacher_note ?? "").trim() ? null : (
                 <tr key={r.student_enrollment_id} className="hover:bg-wan-mist">
                   <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
                   {(["sick_days", "permission_days", "absent_days"] as const).map((field) => (

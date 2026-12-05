@@ -946,6 +946,8 @@ export interface MatchedEraporEkskulRow {
   ekskulName: string;
   predicate: string;
   description: string;
+  eraporPredicate?: string;
+  eraporDescription?: string;
   matched: boolean;
 }
 
@@ -953,6 +955,7 @@ export async function previewAndInjectEraporEkskul(params: {
   templateBuffer: ArrayBuffer;
   ekskulRows: StudentExtracurricularRow[];
   writeFile?: boolean;
+  overwriteMode?: "fill_empty" | "overwrite_all";
 }): Promise<{
   rows: MatchedEraporEkskulRow[];
   outputBuffer?: ArrayBuffer;
@@ -986,8 +989,16 @@ export async function previewAndInjectEraporEkskul(params: {
       return sameStu && sameEks;
     });
 
-    const pred = found?.predicate || cellText(ws.getCell(r, 12).value) || "";
-    const desc = found?.description || cellText(ws.getCell(r, 13).value) || "";
+    const eraporPred = cellText(ws.getCell(r, 12).value);
+    const eraporDesc = cellText(ws.getCell(r, 13).value);
+    const pred =
+      params.overwriteMode === "fill_empty" && eraporPred
+        ? eraporPred
+        : found?.predicate || eraporPred || "";
+    const desc =
+      params.overwriteMode === "fill_empty" && eraporDesc
+        ? eraporDesc
+        : found?.description || eraporDesc || "";
     if (params.writeFile && found) {
       ws.getCell(r, 12).value = pred;
       ws.getCell(r, 13).value = desc;
@@ -1001,6 +1012,8 @@ export async function previewAndInjectEraporEkskul(params: {
       ekskulName: eksName || found?.extracurricular_name || "-",
       predicate: pred,
       description: desc,
+      eraporPredicate: eraporPred,
+      eraporDescription: eraporDesc,
       matched: Boolean(found),
     });
   }
