@@ -49,26 +49,26 @@ export function ConfirmDialog({
 
   const detailBoxStyle =
     tone === "danger"
-      ? "bg-rose-50/70 border-rose-200 text-rose-900"
+      ? "bg-rose-100 border-rose-300 text-rose-950"
       : tone === "warning"
-      ? "bg-amber-50/70 border-amber-200 text-amber-900"
-      : "bg-sky-50/70 border-sky-200 text-sky-900";
+      ? "bg-amber-100 border-amber-300 text-amber-950"
+      : "bg-sky-100 border-sky-300 text-sky-950";
 
   const iconStyle =
     tone === "danger"
-      ? "bg-rose-50 text-rose-600 border-rose-200"
+      ? "bg-rose-100 text-rose-700 border-rose-300"
       : tone === "warning"
-      ? "bg-amber-50 text-amber-700 border-amber-200"
-      : "bg-sky-50 text-[#0072BC] border-sky-200";
+      ? "bg-amber-100 text-amber-700 border-amber-300"
+      : "bg-sky-100 text-[#0284C7] border-sky-300";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-wan-ink/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded bg-white border border-wan-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-5 py-4 border-b border-wan-line flex items-center justify-between bg-wan-mist/60">
+      <div className="w-full max-w-lg rounded-lg bg-white border-2 border-indigo-200 shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-indigo-200 flex items-center justify-between bg-indigo-50">
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded border flex items-center justify-center ${iconStyle}`}>
               <AlertTriangle className="w-4 h-4" />
@@ -100,12 +100,12 @@ export function ConfirmDialog({
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-wan-mist/40 border-t border-wan-line flex flex-wrap items-center justify-end gap-2">
+        <div className="px-5 py-3.5 bg-slate-100 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded border border-wan-line bg-white hover:bg-wan-mist px-4 py-2 text-xs font-semibold text-wan-slate transition-colors disabled:opacity-50"
+            className="rounded border border-slate-300 bg-white hover:bg-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors disabled:bg-slate-200 disabled:text-slate-500"
           >
             {cancelLabel}
           </button>
@@ -114,7 +114,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onAlt}
               disabled={busy}
-              className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${altStyle}`}
+              className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${altStyle}`}
             >
               {busy ? "Memproses..." : altLabel}
             </button>
@@ -123,7 +123,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${confirmStyle}`}
+            className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${confirmStyle}`}
           >
             {busy ? "Memproses..." : confirmLabel}
           </button>

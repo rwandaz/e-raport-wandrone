@@ -5,7 +5,7 @@ import type {
   SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
-import { condenseGrammarSafe } from "./tpGenerator";
+import { condenseGrammarSafe, stripTrailingIncompleteWords } from "./tpGenerator";
 
 export const DAPODIK_SD_SUBJECT_DEFAULTS: Record<string, string> = {
   PAI: "100011070",
@@ -125,11 +125,14 @@ export function sortSubjectsDapodikOrder<
 }
 
 export function condenseForEraporTp(desc: string): string {
-  const clean = desc.trim().replace(/\s+/g, " ");
+  const clean = stripTrailingIncompleteWords(desc.trim().replace(/\s+/g, " "));
   if (clean.length <= 100) return clean;
-  const shortened = condenseGrammarSafe(clean, 99);
+  const shortened = stripTrailingIncompleteWords(condenseGrammarSafe(clean, 100));
   if (shortened.length <= 100) return shortened;
-  return shortened.slice(0, 100).replace(/\s+\S*$/, "").trim();
+  const hardSlice = shortened.slice(0, 101);
+  const spaceBreak = hardSlice.lastIndexOf(" ");
+  const trimmed = spaceBreak > 20 ? hardSlice.slice(0, spaceBreak) : shortened.slice(0, 100);
+  return stripTrailingIncompleteWords(trimmed);
 }
 
 function cellText(val: unknown): string {

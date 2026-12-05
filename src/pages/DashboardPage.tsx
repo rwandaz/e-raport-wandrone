@@ -59,32 +59,40 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       label: "Penilaian Intrakurikuler",
       metric: stats.intrakurikuler,
       icon: ClipboardCheck,
-      accent: "text-[#0072BC] bg-sky-50 border-sky-200",
-      bar: "bg-[#0072BC]",
+      accent: "text-white bg-sky-600 border-sky-700",
+      cardBorder: "border-t-4 border-t-sky-500 border-sky-200 hover:border-sky-500",
+      bar: "bg-sky-600",
+      linkColor: "text-sky-700",
       target: "input_nilai" as PageId,
     },
     {
       label: "Kokurikuler SD (8 Dimensi)",
       metric: stats.kokurikuler,
       icon: Layers,
-      accent: "text-sky-700 bg-sky-50 border-sky-200",
-      bar: "bg-sky-600",
+      accent: "text-white bg-indigo-600 border-indigo-700",
+      cardBorder: "border-t-4 border-t-indigo-500 border-indigo-200 hover:border-indigo-500",
+      bar: "bg-indigo-600",
+      linkColor: "text-indigo-700",
       target: "kokurikuler" as PageId,
     },
     {
       label: "Nilai Ekstrakurikuler",
       metric: stats.ekstrakurikuler,
       icon: GraduationCap,
-      accent: "text-amber-700 bg-amber-50 border-amber-200",
+      accent: "text-white bg-amber-500 border-amber-600",
+      cardBorder: "border-t-4 border-t-amber-500 border-amber-200 hover:border-amber-500",
       bar: "bg-amber-500",
+      linkColor: "text-amber-700",
       target: "ekstrakurikuler" as PageId,
     },
     {
       label: "Kehadiran & Catatan Guru",
       metric: stats.kehadiran,
       icon: Users,
-      accent: "text-emerald-700 bg-emerald-50 border-emerald-200",
+      accent: "text-white bg-emerald-600 border-emerald-700",
+      cardBorder: "border-t-4 border-t-emerald-500 border-emerald-200 hover:border-emerald-500",
       bar: "bg-emerald-600",
+      linkColor: "text-emerald-700",
       target: "kehadiran" as PageId,
     },
   ];
@@ -114,35 +122,35 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
 
       {/* Ringkasan Kelas Individu */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-lg border border-wan-line p-3.5">
-          <div className="text-xs text-wan-slate">Kelas Aktif</div>
-          <div className="font-display font-bold text-xl text-wan-ink mt-1 truncate">
+        <div className="bg-sky-100 rounded-lg border-2 border-sky-300 p-3.5">
+          <div className="text-xs font-semibold text-sky-900">Kelas Aktif</div>
+          <div className="font-display font-bold text-xl text-sky-950 mt-1 truncate">
             {activeClass?.name ?? "-"}
           </div>
-          <div className="text-[11px] font-medium text-wan-tealDeep mt-0.5">
+          <div className="text-[11px] font-bold text-sky-700 mt-0.5">
             {activeClass?.grade_label ?? "SD"} · Fase {activeClass?.phase_code ?? "-"}
           </div>
         </div>
-        <div className="bg-white rounded border border-wan-line p-4">
-          <div className="text-xs text-wan-slate">Jumlah Peserta Didik</div>
-          <div className="font-display font-bold text-xl text-wan-ink mt-1">
+        <div className="bg-indigo-100 rounded-lg border-2 border-indigo-300 p-4">
+          <div className="text-xs font-semibold text-indigo-900">Jumlah Peserta Didik</div>
+          <div className="font-display font-bold text-xl text-indigo-950 mt-1">
             {stats.student_count} Siswa
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Terdaftar di semester aktif</div>
+          <div className="text-[11px] font-medium text-indigo-700 mt-0.5">Terdaftar di semester aktif</div>
         </div>
-        <div className="bg-white rounded border border-wan-line p-4">
-          <div className="text-xs text-wan-slate">Mata Pelajaran Aktif</div>
-          <div className="font-display font-bold text-xl text-wan-ink mt-1">
+        <div className="bg-emerald-100 rounded-lg border-2 border-emerald-300 p-4">
+          <div className="text-xs font-semibold text-emerald-900">Mata Pelajaran Aktif</div>
+          <div className="font-display font-bold text-xl text-emerald-950 mt-1">
             {stats.subject_count} Mapel
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Kurikulum Merdeka SD</div>
+          <div className="text-[11px] font-medium text-emerald-700 mt-0.5">Kurikulum Merdeka SD</div>
         </div>
-        <div className="bg-white rounded border border-wan-line p-4">
-          <div className="text-xs text-wan-slate">Tujuan Pembelajaran (TP)</div>
-          <div className="font-display font-bold text-xl text-wan-ink mt-1">
+        <div className="bg-amber-100 rounded-lg border-2 border-amber-300 p-4">
+          <div className="text-xs font-semibold text-amber-900">Tujuan Pembelajaran (TP)</div>
+          <div className="font-display font-bold text-xl text-amber-950 mt-1">
             {stats.tp_count} TP
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Siap untuk deskripsi rapor</div>
+          <div className="text-[11px] font-medium text-amber-800 mt-0.5">Siap untuk deskripsi rapor</div>
         </div>
       </div>
 
@@ -155,7 +163,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
               key={c.label}
               type="button"
               onClick={() => onNavigate(c.target)}
-              className="text-left bg-white rounded-lg border border-wan-line p-4 hover:border-[#0072BC] transition-colors flex flex-col justify-between"
+              className={`text-left bg-white rounded-lg border p-4 transition-colors flex flex-col justify-between ${c.cardBorder}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -164,12 +172,12 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                     {c.metric.percent}%
                   </div>
                 </div>
-                <div className={`w-10 h-10 rounded border flex items-center justify-center shrink-0 ${c.accent}`}>
+                <div className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${c.accent}`}>
                   <Icon className="w-5 h-5" />
                 </div>
               </div>
               <div className="mt-4">
-                <div className="h-2 w-full rounded-full bg-wan-mist overflow-hidden">
+                <div className="h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-colors ${c.bar}`}
                     style={{ width: `${c.metric.percent}%` }}
@@ -179,7 +187,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                   <span>
                     Terisi {c.metric.filled} / {c.metric.total}
                   </span>
-                  <span className="font-semibold text-wan-tealDeep">Buka →</span>
+                  <span className={`font-semibold ${c.linkColor}`}>Buka →</span>
                 </div>
               </div>
             </button>
@@ -189,8 +197,8 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
 
       {/* Alur Pengerjaan Rapor & Cadangan Data */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
-        <div className="lg:col-span-2 bg-white rounded-lg border border-wan-line p-4 space-y-3">
-          <div className="flex items-center justify-between border-b border-wan-line pb-2.5">
+        <div className="lg:col-span-2 bg-white rounded-lg border border-indigo-200 p-4 space-y-3">
+          <div className="flex items-center justify-between border-b border-indigo-100 pb-2.5">
             <div>
               <h3 className="font-display font-bold text-base text-wan-ink">
                 Panduan Alur Penyusunan Rapor SD
@@ -205,7 +213,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             {stats.workflow_steps.map((step, i) => (
               <div
                 key={step.key}
-                className="flex items-center justify-between gap-3 rounded border border-wan-line px-4 py-3 hover:bg-wan-mist/40 transition-colors"
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 hover:bg-sky-50 transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   {step.completed ? (

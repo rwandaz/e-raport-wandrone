@@ -127,7 +127,7 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan E-Raport SD Dapodik (Ekspor Siap Upload)",
     summary: "Unduh file Excel TP, Nilai, dan Ekstrakurikuler yang sudah kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",
     steps: [
-      "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maks. 100 karakter, siap unggah ke /tujuan_pembelajaran).",
+      "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",
       "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai e-Rapor SD, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
       "Bagian 3 (Ekskul) & Bagian 4 (Absensi/Catatan): Gunakan pola yang sama untuk ekskul serta tombol Salin 1-klik untuk absensi/catatan walas.",
     ],
@@ -156,12 +156,12 @@ export function HelpGuideModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-lg rounded-lg bg-white border border-wan-line overflow-hidden shadow-lg">
-        <div className="px-5 py-3.5 border-b border-wan-line bg-sky-50/80 flex items-center justify-between gap-3">
+      <div className="w-full max-w-lg rounded-lg bg-white border-2 border-sky-300 overflow-hidden shadow-lg">
+        <div className="px-5 py-3.5 border-b border-sky-200 bg-sky-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded bg-[#0072BC] text-white flex items-center justify-center shrink-0">
               <HelpCircle className="w-4 h-4" />

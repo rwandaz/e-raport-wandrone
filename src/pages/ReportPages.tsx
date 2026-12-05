@@ -136,7 +136,7 @@ export function RaporViewPage({
             type="button"
             disabled={!card || finalizing}
             onClick={() => setShowConfirmFinalize(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <FileCheck className="w-3.5 h-3.5" />
             {card?.is_finalized ? "Perbarui Arsip Rapor" : "Finalisasi Rapor"}
@@ -145,7 +145,7 @@ export function RaporViewPage({
             type="button"
             disabled={!card}
             onClick={() => window.print()}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 text-xs font-bold shadow-xs disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
@@ -529,7 +529,7 @@ export function RekapNilaiPage({
             onClick={() =>
               api.exportClassRecapExcel(academicYearId, classId, activeClass.name)
             }
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3.5 text-xs font-bold disabled:opacity-50"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3.5 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5 text-blue-700" /> Unduh Excel Leger
           </button>
@@ -554,7 +554,7 @@ export function RekapNilaiPage({
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+            <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-3 py-3 text-left w-12">No</th>
                 <th className="px-3 py-3 text-left min-w-[180px]">Nama Siswa</th>
@@ -563,17 +563,17 @@ export function RekapNilaiPage({
                     {s.short_name || s.code}
                   </th>
                 ))}
-                <th className="px-3 py-3 text-center bg-sky-50 text-[#005A9C]">
+                <th className="px-3 py-3 text-center bg-sky-50 text-[#0369A1]">
                   Rata-rata
                 </th>
-                <th className="px-3 py-3 text-center bg-sky-50 text-[#005A9C]">
+                <th className="px-3 py-3 text-center bg-sky-50 text-[#0369A1]">
                   Peringkat
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-wan-line">
               {rows.map((r, i) => (
-                <tr key={r.student_enrollment_id} className="hover:bg-wan-mist/20">
+                <tr key={r.student_enrollment_id} className="hover:bg-sky-50">
                   <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? i + 1}</td>
                   <td className="px-3 py-2.5 font-semibold text-wan-ink">{r.student_name}</td>
                   {subjects.map((s) => (
@@ -696,7 +696,7 @@ export function BukuIndukPage({
 
           <div className="overflow-x-auto border border-wan-line rounded">
             <table className="w-full text-xs">
-              <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+              <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
                 <tr>
                   <th className="px-4 py-3 text-left">Tahun Ajaran</th>
                   <th className="px-4 py-3 text-left">Semester</th>

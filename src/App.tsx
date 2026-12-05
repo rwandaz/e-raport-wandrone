@@ -123,20 +123,20 @@ export function App() {
   // Pilihan Role Login Khusus Super Admin
   if (session.role === "super_admin" && adminMode === null) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-blue-50 flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-2xl bg-white rounded-lg border border-wan-line overflow-hidden">
-          <div className="bg-sky-50/90 px-6 py-4 border-b border-wan-line flex items-center justify-between gap-4">
+      <div className="min-h-screen bg-[#DBEAFE] flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-2xl bg-white rounded-lg border-2 border-sky-300 overflow-hidden shadow-md">
+          <div className="bg-sky-600 px-6 py-4 border-b-2 border-sky-700 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT"
-                className="w-10 h-10 rounded-lg object-cover shrink-0"
+                className="w-10 h-10 rounded-lg object-cover shrink-0 border-2 border-white"
               />
               <div>
-                <h1 className="font-display font-bold text-base sm:text-lg text-wan-ink">
+                <h1 className="font-display font-bold text-base sm:text-lg text-white">
                   Selamat Datang, {session.full_name}
                 </h1>
-                <p className="text-xs text-[#005A9C] font-semibold">
+                <p className="text-xs text-sky-100 font-semibold">
                   Akun Anda terdeteksi sebagai Administrator &amp; Guru. Pilih mode masuk:
                 </p>
               </div>
@@ -144,7 +144,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex items-center gap-1.5 rounded border border-wan-line bg-white px-3 py-1.5 text-xs text-slate-600 hover:text-rose-600"
+              className="inline-flex items-center gap-1.5 rounded border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-600 hover:text-white transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>
@@ -154,9 +154,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("teacher")}
-              className="group text-left rounded-lg border border-wan-line hover:border-[#0072BC] bg-white hover:bg-sky-50/40 p-5 transition-colors space-y-2.5"
+              className="group text-left rounded-lg border-2 border-sky-200 hover:border-sky-600 bg-sky-50 hover:bg-sky-100 p-5 transition-colors space-y-2.5"
             >
-              <div className="w-10 h-10 rounded-lg bg-sky-50 border border-sky-200 text-[#0072BC] flex items-center justify-center group-hover:bg-[#0072BC] group-hover:text-white transition-colors">
+              <div className="w-10 h-10 rounded-lg bg-sky-600 text-white flex items-center justify-center">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
@@ -168,7 +168,7 @@ export function App() {
                   Dapodik.
                 </p>
               </div>
-              <div className="text-xs font-bold text-[#0072BC] pt-1">
+              <div className="text-xs font-bold text-sky-700 pt-1">
                 Buka Workspace Guru →
               </div>
             </button>
@@ -176,9 +176,9 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectAdminMode("admin")}
-              className="group text-left rounded-lg border border-wan-line hover:border-sky-500 bg-white hover:bg-sky-50/40 p-5 transition-colors space-y-2.5"
+              className="group text-left rounded-lg border-2 border-violet-200 hover:border-violet-600 bg-violet-50 hover:bg-violet-100 p-5 transition-colors space-y-2.5"
             >
-              <div className="w-10 h-10 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors">
+              <div className="w-10 h-10 rounded-lg bg-violet-600 text-white flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
@@ -190,7 +190,7 @@ export function App() {
                   hapus akun.
                 </p>
               </div>
-              <div className="text-xs font-bold text-sky-700 pt-1">
+              <div className="text-xs font-bold text-violet-700 pt-1">
                 Buka Panel Admin →
               </div>
             </button>

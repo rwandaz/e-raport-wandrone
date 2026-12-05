@@ -20,17 +20,17 @@ export function EmptyStateBanner({
 }: EmptyStateBannerProps) {
   const boxClass =
     tone === "warning"
-      ? "bg-amber-50/90 border-amber-300 text-amber-950"
-      : "bg-sky-50/90 border-sky-300 text-sky-950";
-  const iconClass = tone === "warning" ? "text-amber-600" : "text-[#0072BC]";
+      ? "bg-amber-100 border-amber-400 text-amber-950"
+      : "bg-sky-100 border-sky-400 text-sky-950";
+  const iconClass = tone === "warning" ? "text-amber-700" : "text-[#0284C7]";
 
   return (
-    <div className={`w-full rounded-lg border px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${boxClass}`}>
+    <div className={`w-full rounded-lg border-2 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${boxClass}`}>
       <div className="flex items-start gap-2.5">
         <AlertCircle className={`w-5 h-5 mt-0.5 shrink-0 ${iconClass}`} />
         <div>
           <h4 className="font-display font-bold text-sm">{title}</h4>
-          <p className="text-xs opacity-85 mt-0.5 leading-relaxed">{description}</p>
+          <p className={`text-xs mt-0.5 leading-relaxed ${tone === "warning" ? "text-amber-900" : "text-sky-900"}`}>{description}</p>
         </div>
       </div>
       {actionLabel && targetPage && onNavigate && (

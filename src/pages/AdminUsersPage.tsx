@@ -231,7 +231,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           </div>
           <input
             type="password"
-            placeholder="Sandi baru (min 6 kar)"
+            placeholder="Sandi baru (minimal 6 karakter)"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             className="h-9 rounded border border-amber-300 bg-white px-3 text-xs w-52 focus:outline-none"
@@ -328,7 +328,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                   const canDeleteTarget = !rowIsPrimary && !isSelf;
 
                   return (
-                    <tr key={u.id} className="even:bg-slate-50/70 hover:bg-sky-50/50">
+                    <tr key={u.id} className="even:bg-slate-50 hover:bg-sky-100">
                       <td className="px-3.5 py-2.5">
                         <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>{u.full_name}</span>

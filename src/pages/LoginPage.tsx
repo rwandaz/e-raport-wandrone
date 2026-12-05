@@ -61,16 +61,16 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-sky-100 via-white to-blue-50 p-3 sm:p-5">
-      <div className="w-full max-w-4xl bg-white rounded-lg border border-wan-line overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-sm">
-        {/* Left Tut Wuri Handayani Blue Info Panel (Desktop) */}
-        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-[#0072BC] text-white">
+    <div className="min-h-screen flex items-center justify-center bg-[#DBEAFE] p-3 sm:p-5">
+      <div className="w-full max-w-4xl bg-white rounded-lg border-2 border-sky-300 overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-md">
+        {/* Left Solid Colorful Info Panel (Desktop) */}
+        <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-7 bg-[#0284C7] text-white">
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <img
                 src="/favicon.png"
                 alt="Logo E-RAPORT WanDrone"
-                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm"
+                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm border-2 border-white"
               />
               <div>
                 <h1 className="font-display font-bold text-xl tracking-tight text-white leading-tight">
@@ -89,12 +89,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             </p>
           </div>
 
-          <div className="space-y-2 text-[11px] text-sky-50 bg-white/15 border border-white/25 rounded-md p-4">
-            <div className="font-semibold text-white flex items-center gap-1.5">
+          <div className="space-y-2 text-[11px] text-white bg-[#0369A1] border-2 border-sky-400 rounded-md p-4">
+            <div className="font-semibold text-amber-300 flex items-center gap-1.5">
               <BookOpenCheck className="w-4 h-4" />
               <span>Terpadu &amp; Praktis dalam Satu Alur</span>
             </div>
-            <ul className="space-y-1.5 list-disc list-inside opacity-95">
+            <ul className="space-y-1.5 list-disc list-inside text-sky-50">
               <li>Kelas 1–6 dan Fase A–C otomatis menyesuaikan rombel Anda</li>
               <li>Penyusunan TP dari katalog CP resmi dengan kalimat rapi</li>
               <li>Ekspor Excel &amp; ZIP siap unggah ke E-Raport SD Dapodik</li>
@@ -326,7 +326,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-10 rounded bg-[#0072BC] hover:bg-[#005A9C] text-white font-semibold text-xs transition-colors disabled:opacity-60"
+              className="w-full h-10 rounded bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold text-xs transition-colors disabled:bg-slate-400 disabled:text-white"
             >
               {loading
                 ? "Memproses..."

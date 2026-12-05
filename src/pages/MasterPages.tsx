@@ -148,7 +148,7 @@ export function SchoolAndClassPage({
               Nilai, Kokurikuler, dan Cetak Rapor.
             </p>
           </div>
-          <span className="inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 py-1 text-xs font-semibold text-[#005A9C]">
+          <span className="inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 py-1 text-xs font-semibold text-[#0369A1]">
             Jenjang: SD · {selectedGrade ? `${selectedGrade.label} (Fase ${selectedGrade.phase_code})` : "Memuat..."}
           </span>
         </div>
@@ -161,7 +161,7 @@ export function SchoolAndClassPage({
             <input
               value={teacherName}
               onChange={(e) => setTeacherName(e.target.value)}
-              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherName.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherName.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -173,7 +173,7 @@ export function SchoolAndClassPage({
               value={teacherNip}
               onChange={(e) => setTeacherNip(e.target.value)}
               placeholder="NIP 18 digit"
-              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherNip.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherNip.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -207,7 +207,7 @@ export function SchoolAndClassPage({
               value={className}
               onChange={(e) => setClassName(e.target.value)}
               placeholder="Mis: 4A atau Kelas 4"
-              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!className.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!className.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -255,7 +255,7 @@ export function SchoolAndClassPage({
             <input
               value={school.npsn ?? ""}
               onChange={(e) => setSchool({ ...school, npsn: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.npsn ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.npsn ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -263,7 +263,7 @@ export function SchoolAndClassPage({
             <input
               value={school.nss ?? ""}
               onChange={(e) => setSchool({ ...school, nss: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.nss ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.nss ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -271,7 +271,7 @@ export function SchoolAndClassPage({
             <input
               value={school.email ?? ""}
               onChange={(e) => setSchool({ ...school, email: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.email ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.email ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div className="md:col-span-3">
@@ -279,7 +279,7 @@ export function SchoolAndClassPage({
             <input
               value={school.address}
               onChange={(e) => setSchool({ ...school, address: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!school.address.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!school.address.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -288,7 +288,7 @@ export function SchoolAndClassPage({
             <input
               value={school.village ?? ""}
               onChange={(e) => setSchool({ ...school, village: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.village ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.village ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -296,7 +296,7 @@ export function SchoolAndClassPage({
             <input
               value={school.district ?? ""}
               onChange={(e) => setSchool({ ...school, district: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.district ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.district ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -304,7 +304,7 @@ export function SchoolAndClassPage({
             <input
               value={school.city}
               onChange={(e) => setSchool({ ...school, city: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!school.city.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!school.city.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -313,7 +313,7 @@ export function SchoolAndClassPage({
             <input
               value={school.province}
               onChange={(e) => setSchool({ ...school, province: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!school.province.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!school.province.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
               required
             />
           </div>
@@ -322,7 +322,7 @@ export function SchoolAndClassPage({
             <input
               value={school.principal_name ?? ""}
               onChange={(e) => setSchool({ ...school, principal_name: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_name ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_name ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
           <div>
@@ -330,7 +330,7 @@ export function SchoolAndClassPage({
             <input
               value={school.principal_nip ?? ""}
               onChange={(e) => setSchool({ ...school, principal_nip: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_nip ?? "").trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_nip ?? "").trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             />
           </div>
         </div>
@@ -339,7 +339,7 @@ export function SchoolAndClassPage({
           <button
             type="submit"
             disabled={saving}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-5 text-xs font-bold transition-colors disabled:opacity-60"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-5 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? "Menyimpan..." : "Simpan Profil Guru & Sekolah"}</span>
@@ -519,7 +519,7 @@ export function AcademicYearsPage({
               Data peserta didik &amp; daftar Tujuan Pembelajaran otomatis tersinkron dalam 1 paket Tahun Ajaran yang sama.
             </p>
           </div>
-          <span className="text-[11px] font-semibold text-[#005A9C] bg-sky-50 border border-sky-200 px-2.5 py-1 rounded">
+          <span className="text-[11px] font-semibold text-[#0369A1] bg-sky-50 border border-sky-200 px-2.5 py-1 rounded">
             1 Tahun Ajaran = Sem 1 + Sem 2
           </span>
         </div>
@@ -573,7 +573,7 @@ export function AcademicYearsPage({
           <button
             type="submit"
             disabled={creatingPkg}
-            className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors disabled:opacity-60"
+            className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />{" "}
             <span>{creatingPkg ? "Membuat..." : "Buat Paket 1 Tahun"}</span>
@@ -584,9 +584,9 @@ export function AcademicYearsPage({
       <div className="space-y-3">
         {groupedYears.map((pkg) => (
           <div key={pkg.label} className="bg-white rounded-lg border border-wan-line overflow-hidden">
-            <div className="px-4 py-2.5 bg-wan-mist/70 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-2.5 bg-sky-100 border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#0072BC]" />
+                <Calendar className="w-4 h-4 text-[#0284C7]" />
                 <span className="font-display font-bold text-sm text-wan-ink">
                   Tahun Ajaran {pkg.label}
                 </span>
@@ -610,7 +610,7 @@ export function AcademicYearsPage({
                       setMsg(`Semester 1 ditambahkan ke paket ${pkg.label}.`);
                       await load();
                     }}
-                    className="rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-2.5 py-1 text-[11px] font-semibold"
+                    className="rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-[#0369A1] px-2.5 py-1 text-[11px] font-semibold"
                   >
                     + Lengkapi Sem 1
                   </button>
@@ -628,7 +628,7 @@ export function AcademicYearsPage({
                       setMsg(`Semester 2 ditambahkan ke paket ${pkg.label}.`);
                       await load();
                     }}
-                    className="rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-2.5 py-1 text-[11px] font-semibold"
+                    className="rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-[#0369A1] px-2.5 py-1 text-[11px] font-semibold"
                   >
                     + Lengkapi Sem 2
                   </button>
@@ -662,7 +662,7 @@ export function AcademicYearsPage({
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs sm:text-sm min-w-[680px]">
-                <thead className="bg-slate-50/70 text-wan-slate text-xs border-b border-wan-line">
+                <thead className="bg-slate-100 text-wan-slate text-xs border-b border-wan-line">
                   <tr>
                     <th className="text-left px-4 py-2.5 w-44">Semester</th>
                     <th className="text-left px-4 py-2.5">Tanggal Pembagian Rapor</th>
@@ -675,7 +675,7 @@ export function AcademicYearsPage({
                   {pkg.items.map((y) => {
                     const isEditingDate = editingDateId === y.id;
                     return (
-                      <tr key={y.id} className="hover:bg-wan-mist/30">
+                      <tr key={y.id} className="hover:bg-sky-50">
                         <td className="px-4 py-3 font-semibold text-wan-ink">
                           Semester {y.semester} ({y.semester === 1 ? "Ganjil" : "Genap"})
                         </td>
@@ -687,13 +687,13 @@ export function AcademicYearsPage({
                                   type="date"
                                   value={editDateVal}
                                   onChange={(e) => setEditDateVal(e.target.value)}
-                                  className="h-8 rounded border border-[#0072BC] px-2 text-xs font-mono bg-white"
+                                  className="h-8 rounded border border-[#0284C7] px-2 text-xs font-mono bg-white"
                                 />
                                 <button
                                   type="button"
                                   disabled={savingDate}
                                   onClick={() => handleSaveReportDate(y)}
-                                  className="h-8 rounded bg-[#0072BC] hover:bg-[#005A9C] text-white px-2.5 text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+                                  className="h-8 rounded bg-[#0284C7] hover:bg-[#0369A1] text-white px-2.5 text-[11px] font-semibold inline-flex items-center gap-1 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                                 >
                                   <Check className="w-3.5 h-3.5" /> Simpan
                                 </button>
@@ -813,7 +813,7 @@ export function AcademicYearsPage({
                                     },
                                   })
                                 }
-                                className="rounded bg-sky-50 hover:bg-sky-100 text-[#005A9C] px-3 py-1.5 text-xs font-semibold"
+                                className="rounded bg-sky-50 hover:bg-sky-100 text-[#0369A1] px-3 py-1.5 text-xs font-semibold"
                               >
                                 Aktifkan
                               </button>
@@ -1104,7 +1104,7 @@ export function StudentsPage({
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("erapor")}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 text-xs font-bold text-indigo-900 disabled:opacity-60"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 px-3.5 text-xs font-bold text-indigo-900 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>Impor dari File e-Rapor SD</span>
@@ -1121,7 +1121,7 @@ export function StudentsPage({
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("excel")}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 text-xs font-bold shadow-xs disabled:opacity-60"
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>{importing ? "Mengimpor..." : "Import Excel (.xlsx)"}</span>
@@ -1224,25 +1224,25 @@ export function StudentsPage({
             placeholder="No Absen"
             type="number"
             min={1}
-            className={`md:col-span-1 h-9 rounded-lg border px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuAbsen.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+            className={`md:col-span-1 h-9 rounded-lg border px-2.5 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuAbsen.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
           />
           <input
             value={stuNis}
             onChange={(e) => setStuNis(e.target.value)}
             placeholder="NIS"
-            className={`md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNis.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+            className={`md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNis.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
           />
           <input
             value={stuNisn}
             onChange={(e) => setStuNisn(e.target.value)}
             placeholder="NISN"
-            className={`col-span-2 md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNisn.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+            className={`col-span-2 md:col-span-2 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuNisn.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
           />
           <input
             value={stuName}
             onChange={(e) => setStuName(e.target.value)}
             placeholder="Nama Lengkap Siswa"
-            className={`col-span-2 md:col-span-4 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuName.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+            className={`col-span-2 md:col-span-4 h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!stuName.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
             required
           />
           <select
@@ -1256,7 +1256,7 @@ export function StudentsPage({
           <button
             type="submit"
             disabled={isLocked}
-            className="md:col-span-2 h-9 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
+            className="md:col-span-2 h-9 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             {editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}
           </button>
@@ -1271,7 +1271,7 @@ export function StudentsPage({
         />
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-hidden">
-          <div className="px-5 py-3 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-5 py-3 border-b border-wan-line bg-sky-100 flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-wan-ink inline-flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-wan-tealDeep" />
               Total Siswa Terdaftar: {students.length}
@@ -1289,7 +1289,7 @@ export function StudentsPage({
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+              <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
                 <tr>
                   <th className="px-4 py-3 text-left w-16">No</th>
                   <th className="px-4 py-3 text-left w-44">NIS / NISN</th>
@@ -1300,11 +1300,11 @@ export function StudentsPage({
               </thead>
               <tbody className="divide-y divide-wan-line">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="even:bg-slate-50/60 hover:bg-wan-mist/30">
-                    <td className={`px-4 py-2.5 font-mono ${s.attendance_number ? "" : "bg-rose-50/80 text-rose-700 font-semibold"}`}>
+                  <tr key={s.id} className="even:bg-slate-50 hover:bg-sky-50">
+                    <td className={`px-4 py-2.5 font-mono ${s.attendance_number ? "" : "bg-rose-100 text-rose-700 font-semibold"}`}>
                       {s.attendance_number ?? "Kosong"}
                     </td>
-                    <td className={`px-4 py-2.5 font-mono ${!s.nis?.trim() || !s.nisn?.trim() ? "bg-rose-50/75" : "text-slate-600"}`}>
+                    <td className={`px-4 py-2.5 font-mono ${!s.nis?.trim() || !s.nisn?.trim() ? "bg-rose-100" : "text-slate-600"}`}>
                       <span className={!s.nis?.trim() ? "text-rose-700 font-semibold" : ""}>
                         {s.nis || "Belum diisi"}
                       </span>
@@ -1320,7 +1320,7 @@ export function StudentsPage({
                         type="button"
                         disabled={isLocked}
                         onClick={() => startEdit(s)}
-                        className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:opacity-40"
+                        className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                         title="Edit siswa"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -1329,7 +1329,7 @@ export function StudentsPage({
                         type="button"
                         disabled={isLocked}
                         onClick={() => setConfirmDelete(s)}
-                        className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
+                        className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                         title="Hapus siswa"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1651,7 +1651,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
           className={`${
             availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
           } bg-white rounded-lg border ${
-            editingSubject ? "border-[#0072BC] ring-1 ring-[#0072BC]/20" : "border-slate-300"
+            editingSubject ? "border-[#0284C7] ring-1 ring-2 ring-[#0284C7]" : "border-slate-300"
           } shadow-xs p-3.5 sm:p-4 space-y-3 text-sm`}
         >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
@@ -1673,7 +1673,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
             )}
           </div>
           {editingSubject && (
-            <div className="rounded border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px] text-sky-900 leading-relaxed">
+            <div className="rounded border border-sky-200 bg-sky-100 px-3 py-2 text-[11px] text-sky-900 leading-relaxed">
               Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor e-Rapor SD) tanpa menghapus nilai yang sudah tersimpan.
             </div>
           )}
@@ -1684,7 +1684,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="Mis: B.SUNDA / MULOK"
-                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
                 required
               />
             </div>
@@ -1694,7 +1694,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 value={dapodikCode}
                 onChange={(e) => setDapodikCode(e.target.value)}
                 placeholder="Mis: 200040000"
-                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none ${!dapodikCode.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none ${!dapodikCode.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
               />
             </div>
             <div className="sm:col-span-2">
@@ -1705,7 +1705,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
-                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-50/70" : "border-wan-line bg-white"}`}
+                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
                 required
               />
             </div>
@@ -1725,7 +1725,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-4 text-xs font-bold transition-colors"
+                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-4 text-xs font-bold transition-colors"
               >
                 {editingSubject ? (
                   <>
@@ -1742,13 +1742,13 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         </form>
 
         {availableTemplates.length > 0 && (
-          <div className="lg:col-span-6 bg-sky-50/55 rounded-lg border border-sky-300 shadow-xs p-3.5 sm:p-4 space-y-2.5">
+          <div className="lg:col-span-6 bg-sky-100 rounded-lg border border-sky-300 shadow-xs p-3.5 sm:p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-sky-200">
               <div>
                 <h3 className="font-display font-bold text-sm text-sky-950">
                   Template Cepat Mapel SD (Klik +)
                 </h3>
-                <p className="text-[11px] text-sky-900/80">
+                <p className="text-[11px] text-sky-900">
                   Mapel yang sudah ada di tabel otomatis disembunyikan dari daftar ini.
                 </p>
               </div>
@@ -1763,7 +1763,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   type="button"
                   disabled={addingTplCode === tpl.code}
                   onClick={() => handleAddTemplate(tpl)}
-                  className="text-left rounded-lg border border-sky-200 bg-white hover:bg-sky-100/70 hover:border-sky-400 px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:opacity-50 shadow-2xs"
+                  className="text-left rounded-lg border border-sky-200 bg-white hover:bg-sky-100 hover:border-sky-400 px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-2xs"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -1799,7 +1799,7 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
           <div className="overflow-x-auto">
           <table className="w-full text-xs min-w-[580px]">
-            <thead className="bg-wan-mist/70 text-wan-slate border-b border-wan-line">
+            <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
               <tr>
                 <th className="px-4 py-3 text-left w-14">No</th>
                 <th className="px-4 py-3 text-left w-24">Kode</th>
@@ -1815,13 +1815,13 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
                   key={s.id}
                   className={`${
                     editingSubject?.id === s.id
-                      ? "bg-sky-50/90"
-                      : "even:bg-slate-50/60 hover:bg-wan-mist/30"
+                      ? "bg-sky-100"
+                      : "even:bg-slate-50 hover:bg-sky-50"
                   }`}
                 >
                   <td className="px-4 py-3 font-mono font-semibold text-slate-700">{idx + 1}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-wan-tealDeep">{s.code}</td>
-                  <td className={`px-4 py-3 font-mono ${!s.dapodik_code?.trim() ? "bg-rose-50/75 text-rose-700 font-semibold" : "text-slate-600"}`}>
+                  <td className={`px-4 py-3 font-mono ${!s.dapodik_code?.trim() ? "bg-rose-100 text-rose-700 font-semibold" : "text-slate-600"}`}>
                     {s.dapodik_code || "Belum diisi"}
                   </td>
                   <td className="px-4 py-3 font-semibold text-wan-ink">{s.name}</td>
@@ -2020,7 +2020,7 @@ export function CpTpPage({
       });
       setMsg(
         `Format TP e-Rapor SD diunduh: ${res.fileName} (${res.exportedCount} TP${
-          res.truncatedCount > 0 ? `, ${res.truncatedCount} dipadatkan ≤100 kar` : ""
+          res.truncatedCount > 0 ? `, ${res.truncatedCount} dipadatkan ≤100 karakter` : ""
         }).`
       );
     } catch (e) {
@@ -2215,7 +2215,7 @@ export function CpTpPage({
             </select>
           </div>
 
-          <span className="h-8 inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 text-xs font-semibold text-[#005A9C]">
+          <span className="h-8 inline-flex items-center rounded-md bg-sky-50 border border-sky-300 px-2.5 text-xs font-semibold text-[#0369A1]">
             Otomatis: {activeClass?.name ?? activeGrade.label} ({activeGrade.label} · Fase{" "}
             {activeGrade.phase_code}) · Paket TA {activeYear?.year_label ?? ""}
           </span>
@@ -2228,14 +2228,14 @@ export function CpTpPage({
             onClick={() => setActiveTab("LIST")}
             className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "LIST"
-                ? "bg-[#0072BC] text-white"
-                : "bg-slate-100 text-wan-slate hover:text-wan-ink"
+                ? "bg-sky-600 text-white"
+                : "bg-sky-100 text-sky-900 hover:bg-sky-200"
             }`}
           >
             <span>Daftar TP Tersimpan</span>
             <span
               className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
-                activeTab === "LIST" ? "bg-white/20 text-white" : "bg-white text-wan-ink"
+                activeTab === "LIST" ? "bg-amber-400 text-slate-950 font-bold" : "bg-white text-sky-950"
               }`}
             >
               {currentSubjectTps.length}
@@ -2247,8 +2247,8 @@ export function CpTpPage({
             onClick={() => setActiveTab("COMPOSE")}
             className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "COMPOSE"
-                ? "bg-[#0072BC] text-white"
-                : "bg-slate-100 text-wan-slate hover:text-wan-ink"
+                ? "bg-indigo-600 text-white"
+                : "bg-indigo-100 text-indigo-900 hover:bg-indigo-200"
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -2260,8 +2260,8 @@ export function CpTpPage({
             onClick={() => setActiveTab("CATALOG")}
             className={`h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg font-semibold transition-colors ${
               activeTab === "CATALOG"
-                ? "bg-[#0072BC] text-white"
-                : "bg-slate-100 text-wan-slate hover:text-wan-ink"
+                ? "bg-emerald-600 text-white"
+                : "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
             }`}
           >
             <BookOpenText className="w-3.5 h-3.5" />
@@ -2295,7 +2295,7 @@ export function CpTpPage({
       {activeTab === "LIST" && (
         <div className="space-y-4">
           <div className="bg-white rounded border border-wan-line overflow-hidden">
-            <div className="px-4 py-3 border-b border-wan-line bg-wan-mist/50 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-3 border-b border-wan-line bg-sky-100 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="text-xs font-bold text-wan-ink">
                   TP Aktif — {activeSubject.name} ({currentSubjectTps.length} TP)
@@ -2314,7 +2314,7 @@ export function CpTpPage({
                       onClick={() => setSemFilter(opt.val)}
                       className={`px-2 py-0.5 rounded font-semibold transition-colors ${
                         semFilter === opt.val
-                          ? "bg-[#0072BC] text-white"
+                          ? "bg-[#0284C7] text-white"
                           : "text-wan-slate hover:text-wan-ink"
                       }`}
                     >
@@ -2328,14 +2328,14 @@ export function CpTpPage({
                   type="button"
                   disabled={isLocked}
                   onClick={() => setShowManualForm((v) => !v)}
-                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:opacity-50"
+                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("COMPOSE")}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white px-3 font-bold shadow-2xs"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white px-3 font-bold shadow-2xs"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
                 </button>
@@ -2343,7 +2343,7 @@ export function CpTpPage({
                   type="button"
                   disabled={currentSubjectTps.length === 0}
                   onClick={handleDownloadEraporTp}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3 font-bold disabled:opacity-50"
+                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Download className="w-3.5 h-3.5" /> Unduh Format TP e-Rapor SD
                 </button>
@@ -2361,7 +2361,7 @@ export function CpTpPage({
             {showManualForm && (
               <form
                 onSubmit={handleAddManualTp}
-                className="p-4 border-b border-wan-line bg-wan-mist/30 space-y-2.5 text-xs"
+                className="p-4 border-b border-wan-line bg-sky-50 space-y-2.5 text-xs"
               >
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   <select
@@ -2401,11 +2401,11 @@ export function CpTpPage({
                     required
                   />
                   <span className="h-9 inline-flex items-center font-mono text-[11px] text-wan-slate px-2">
-                    {desc.length}/100 kar
+                    {desc.length}/100 karakter
                   </span>
                   <button
                     type="submit"
-                    className="h-9 rounded bg-wan-teal hover:bg-wan-tealHover text-wan-ink px-4 font-bold"
+                    className="h-9 rounded bg-wan-teal hover:bg-wan-tealHover text-white px-4 font-bold"
                   >
                     Simpan
                   </button>
@@ -2425,7 +2425,7 @@ export function CpTpPage({
               <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-wan-line">
                 <div className="lg:col-span-7 overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-wan-mist/50 text-wan-slate border-b border-wan-line">
+                    <thead className="bg-sky-100 text-wan-slate border-b border-wan-line">
                       <tr>
                         <th className="px-3.5 py-2.5 text-left w-32">Kode &amp; Sem</th>
                         <th className="px-3 py-2.5 text-left">Rumusan TP</th>
@@ -2445,7 +2445,7 @@ export function CpTpPage({
                               if (!isEditing) setSelectedTp(tp);
                             }}
                             className={`cursor-pointer transition-colors align-top ${
-                              isSelected ? "bg-sky-50/80" : "hover:bg-wan-mist/40"
+                              isSelected ? "bg-sky-100" : "hover:bg-sky-100"
                             }`}
                           >
                             <td className="px-3.5 py-3 space-y-1">
@@ -2495,14 +2495,14 @@ export function CpTpPage({
                                       len <= 100 ? "text-emerald-700" : "text-amber-700"
                                     }`}
                                   >
-                                    {len}/100 kar {len <= 100 ? "· Siap e-Rapor SD" : "· >100 kar"}
+                                    {len}/100 karakter {len <= 100 ? "· Siap e-Rapor SD" : "· >100 karakter"}
                                   </div>
                                 </>
                               )}
                             </td>
                             <td className="px-3 py-3">
                               {tp.cp_code ? (
-                                <span className="inline-block font-mono text-[10px] font-semibold text-[#005A9C] bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
+                                <span className="inline-block font-mono text-[10px] font-semibold text-[#0369A1] bg-sky-50 border border-sky-200 px-2 py-0.5 rounded">
                                   {tp.cp_code}
                                 </span>
                               ) : (
@@ -2519,7 +2519,7 @@ export function CpTpPage({
                                     type="button"
                                     disabled={savingEdit}
                                     onClick={() => saveEditTp(tp)}
-                                    className="p-1.5 rounded bg-wan-teal text-wan-ink"
+                                    className="p-1.5 rounded bg-wan-teal text-white"
                                     title="Simpan"
                                   >
                                     <Check className="w-3.5 h-3.5" />
@@ -2539,7 +2539,7 @@ export function CpTpPage({
                                     type="button"
                                     disabled={isLocked}
                                     onClick={() => startEditTp(tp)}
-                                    className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600 disabled:opacity-40"
+                                    className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                                     title="Edit kalimat TP"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
@@ -2548,7 +2548,7 @@ export function CpTpPage({
                                     type="button"
                                     disabled={isLocked}
                                     onClick={() => setConfirmDeleteTp(tp)}
-                                    className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-40"
+                                    className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                                     title="Hapus TP"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -2564,16 +2564,16 @@ export function CpTpPage({
                 </div>
 
                 {/* Panel Kanan Detail Klik: TP Lengkap + CP Asal */}
-                <div className="lg:col-span-5 bg-wan-mist/30 p-5 space-y-4">
+                <div className="lg:col-span-5 bg-sky-50 p-5 space-y-4">
                   {selectedTp ? (
                     <>
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold bg-sky-50 text-[#005A9C] border border-sky-200 px-2.5 py-1 rounded">
+                          <span className="font-mono text-xs font-bold bg-sky-50 text-[#0369A1] border border-sky-200 px-2.5 py-1 rounded">
                             {selectedTp.tp_code}
                           </span>
                           <span className="text-[11px] font-semibold text-wan-slate">
-                            Semester {selectedTp.target_semester} · {selectedTp.description.length} kar
+                            Semester {selectedTp.target_semester} · {selectedTp.description.length} karakter
                           </span>
                         </div>
                         <div className="text-[11px] font-bold uppercase tracking-wider text-wan-slate pt-1">
@@ -2589,7 +2589,7 @@ export function CpTpPage({
                           Dasar Capaian Pembelajaran (CP Asal):
                         </div>
                         {selectedTp.cp_code || inspectedSourceCp ? (
-                          <div className="rounded border border-sky-200 bg-sky-50/70 p-3.5 space-y-1.5 text-xs">
+                          <div className="rounded border border-sky-200 bg-sky-100 p-3.5 space-y-1.5 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-mono font-bold text-wan-ink">
                                 {selectedTp.cp_code || inspectedSourceCp?.cp_code}
@@ -2598,7 +2598,7 @@ export function CpTpPage({
                                 Elemen: {selectedTp.cp_element || inspectedSourceCp?.element_name}
                               </span>
                             </div>
-                            <p className="text-wan-ink/90 leading-relaxed">
+                            <p className="text-wan-ink leading-relaxed">
                               {selectedTp.cp_description || inspectedSourceCp?.description}
                             </p>
                           </div>
@@ -2658,7 +2658,7 @@ export function CpTpPage({
                   onClick={() => setCatPhaseFilter(ph.val)}
                   className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
                     catPhaseFilter === ph.val
-                      ? "bg-[#0072BC] text-white"
+                      ? "bg-[#0284C7] text-white"
                       : "text-wan-slate hover:text-wan-ink"
                   }`}
                 >
@@ -2691,7 +2691,7 @@ export function CpTpPage({
                       onClick={() => setSelectedCatCp(cp)}
                       className={`w-full text-left p-3.5 transition-colors block ${
                         active
-                          ? "bg-sky-50/80 border-l-4 border-l-[#0072BC]"
+                          ? "bg-sky-100 border-l-4 border-l-[#0284C7]"
                           : "hover:bg-slate-50"
                       }`}
                     >
@@ -2726,7 +2726,7 @@ export function CpTpPage({
                 <>
                   <div className="border-b border-wan-line pb-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold bg-sky-50 text-[#005A9C] border border-sky-200 px-2.5 py-1 rounded">
+                      <span className="font-mono text-xs font-bold bg-sky-50 text-[#0369A1] border border-sky-200 px-2.5 py-1 rounded">
                         {selectedCatCp.cp_code}
                       </span>
                       <span className="text-[11px] font-mono text-wan-slate">
@@ -2753,13 +2753,13 @@ export function CpTpPage({
                       </div>
                     </div>
                   )}
-                  <div className="rounded-lg border border-wan-line bg-slate-50/70 p-3 text-xs text-wan-ink leading-relaxed">
+                  <div className="rounded-lg border border-wan-line bg-slate-100 p-3 text-xs text-wan-ink leading-relaxed">
                     {selectedCatCp.description}
                   </div>
                   <button
                     type="button"
                     onClick={() => handleUseCatalogCp(selectedCatCp)}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0072BC] hover:bg-[#005A9C] text-white text-xs font-bold transition-colors"
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold transition-colors"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Gunakan CP Ini ke Susun TP →</span>
