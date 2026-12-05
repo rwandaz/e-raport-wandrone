@@ -189,13 +189,13 @@ FOR EACH ROW EXECUTE FUNCTION private.cleanup_deleted_tp_from_summaries();
 UPDATE public.student_subject_summaries s
 SET
     optimal_tp_ids = COALESCE(
-        (SELECT array_agg(id) FROM unnest(s.optimal_tp_ids) AS id
-         WHERE EXISTS (SELECT 1 FROM public.tujuan_pembelajaran tp WHERE tp.id = id)),
+        (SELECT array_agg(u.tp_uid) FROM unnest(s.optimal_tp_ids) AS u(tp_uid)
+         WHERE EXISTS (SELECT 1 FROM public.tujuan_pembelajaran tp WHERE tp.id = u.tp_uid)),
         '{}'::UUID[]
     ),
     improvement_tp_ids = COALESCE(
-        (SELECT array_agg(id) FROM unnest(s.improvement_tp_ids) AS id
-         WHERE EXISTS (SELECT 1 FROM public.tujuan_pembelajaran tp WHERE tp.id = id)),
+        (SELECT array_agg(u.tp_uid) FROM unnest(s.improvement_tp_ids) AS u(tp_uid)
+         WHERE EXISTS (SELECT 1 FROM public.tujuan_pembelajaran tp WHERE tp.id = u.tp_uid)),
         '{}'::UUID[]
     )
 WHERE COALESCE(array_length(s.optimal_tp_ids, 1), 0) > 0
