@@ -369,7 +369,14 @@ export interface ClassRecapRow {
   rank: number;
 }
 
+export interface BukuIndukSubjectScore {
+  subject_code: string;
+  subject_name: string;
+  final_score?: number | null;
+}
+
 export interface BukuIndukRecord {
+  school?: School | null;
   student: Student;
   history: {
     year_label: string;
@@ -385,6 +392,7 @@ export interface BukuIndukRecord {
     absent_days: number;
     promotion_status?: string | null;
     next_grade_label?: string | null;
+    subjects?: BukuIndukSubjectScore[];
   }[];
 }
 

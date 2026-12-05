@@ -506,6 +506,8 @@ export function App() {
               <RekapNilaiPage
                 academicYearId={activeYearId}
                 activeClass={syncedActiveClass}
+                activeYear={activeAcademicYear}
+                session={session}
                 onNavigate={requestNavigate}
               />
             )}

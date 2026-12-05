@@ -66,6 +66,51 @@ export function SchoolAndClassPage({
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  function handleLogoUpload(file: File) {
+    if (!school) return;
+    if (!file.type.startsWith("image/")) {
+      setErr("File logo harus berupa gambar (PNG, JPG, WebP, atau SVG).");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setErr("Ukuran file logo maksimal 3 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const srcUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!srcUrl) {
+        setErr("Gagal membaca file logo sekolah.");
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 220;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const targetW = Math.max(1, Math.round((img.width || maxDim) * scale));
+        const targetH = Math.max(1, Math.round((img.height || maxDim) * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          setErr("Browser tidak mendukung pemrosesan gambar logo.");
+          return;
+        }
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const dataUrl = canvas.toDataURL("image/png");
+        setSchool((prev) => (prev ? { ...prev, logo_url: dataUrl } : prev));
+        setErr(null);
+      };
+      img.onerror = () => setErr("Gambar logo tidak valid atau rusak.");
+      img.src = srcUrl;
+    };
+    reader.onerror = () => setErr("Gagal membaca file logo sekolah.");
+    reader.readAsDataURL(file);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -415,6 +460,61 @@ export function SchoolAndClassPage({
               onChange={(e) => setSchool({ ...school, principal_nip: e.target.value })}
               className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-dashed border-wan-line bg-wan-mist/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-14 h-14 rounded-lg border border-wan-line bg-white flex items-center justify-center overflow-hidden shrink-0">
+                {school.logo_url ? (
+                  <img
+                    src={school.logo_url}
+                    alt="Logo Dokumen Sekolah"
+                    className="w-12 h-12 object-contain"
+                  />
+                ) : (
+                  <span className="text-[10px] font-semibold text-slate-400 text-center px-1 leading-tight">
+                    Tanpa Logo
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-wan-ink">
+                  Logo Sekolah untuk Kop Dokumen (Opsional)
+                </div>
+                <p className="text-[11px] text-wan-slate leading-snug">
+                  Hanya ditampilkan di kop cetak A4 (Rapor Semester, Leger Nilai, dan Buku Induk). Format PNG/JPG/WebP otomatis diperkecil agar tajam dan ringan saat cetak PDF.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleLogoUpload(file);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 text-xs font-bold"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                {school.logo_url ? "Ganti Logo" : "Unggah Logo"}
+              </button>
+              {school.logo_url && (
+                <button
+                  type="button"
+                  onClick={() => setSchool({ ...school, logo_url: null })}
+                  className="h-9 inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

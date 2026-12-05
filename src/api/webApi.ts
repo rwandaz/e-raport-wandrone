@@ -1010,6 +1010,7 @@ export const webApi = {
         city: payload.city?.trim() || "-",
         province: payload.province?.trim() || "-",
         postal_code: payload.postal_code || null,
+        logo_url: payload.logo_url || null,
         principal_name: payload.principal_name || null,
         principal_nip: payload.principal_nip || null,
         updated_at: new Date().toISOString(),
@@ -3832,7 +3833,7 @@ export const webApi = {
   async getBukuInduk(studentId: string): Promise<BukuIndukRecord> {
     const session = await requireWebSession();
     const sb = getSupabase();
-    const [{ data: student, error }, { data: enrs }] = await Promise.all([
+    const [{ data: student, error }, { data: enrs }, school, allSubjects] = await Promise.all([
       sb
         .from("students")
         .select("*")
@@ -3842,12 +3843,16 @@ export const webApi = {
       sb
         .from("student_enrollments")
         .select(
-          "id, enrollment_status, academic_years(year_label, semester), class_groups(name, grade_levels(label)), report_card_snapshots(is_finalized, finalized_at, report_type, scores_snapshot, attendance_snapshot), student_subject_summaries(final_score, period_type), student_attendance(sick_days, permission_days, absent_days, period_type), homeroom_notes(promotion_status, next_grade_label, period_type)"
+          "id, enrollment_status, academic_years(year_label, semester), class_groups(name, grade_levels(label)), report_card_snapshots(is_finalized, finalized_at, report_type, scores_snapshot, attendance_snapshot), student_subject_summaries(subject_id, final_score, period_type), student_attendance(sick_days, permission_days, absent_days, period_type), homeroom_notes(promotion_status, next_grade_label, period_type)"
         )
         .eq("student_id", studentId)
         .eq("school_id", session.school_id),
+      webApi.getSchoolProfile().catch(() => null),
+      webApi.listSubjects().catch(() => []),
     ]);
     if (error || !student) throw new Error("Data siswa tidak ditemukan.");
+
+    const subjectById = new Map(allSubjects.map((s) => [s.id, s]));
 
     const history = (enrs ?? [])
       .map((e) => {
@@ -3861,7 +3866,11 @@ export const webApi = {
             is_finalized: boolean;
             finalized_at?: string;
             report_type: string;
-            scores_snapshot?: { final_score?: number | null }[];
+            scores_snapshot?: {
+              subject_code?: string;
+              subject_name?: string;
+              final_score?: number | null;
+            }[];
             attendance_snapshot?: {
               sick_days?: number;
               permission_days?: number;
@@ -3872,24 +3881,68 @@ export const webApi = {
           }[]) ?? [];
         const finSnap = snaps.find((s) => s.report_type === "AKHIR_SEMESTER") ?? snaps[0];
 
-        let scores: number[] = [];
+        let subjectScores: {
+          subject_code: string;
+          subject_name: string;
+          final_score?: number | null;
+        }[] = [];
+
         if (finSnap?.is_finalized && Array.isArray(finSnap.scores_snapshot)) {
-          scores = finSnap.scores_snapshot
-            .map((s) => (s.final_score !== null && s.final_score !== undefined ? Number(s.final_score) : NaN))
-            .filter((n) => Number.isFinite(n));
+          subjectScores = finSnap.scores_snapshot
+            .filter((s) => Boolean(s.subject_code || s.subject_name))
+            .map((s) => ({
+              subject_code: s.subject_code || s.subject_name || "-",
+              subject_name: s.subject_name || s.subject_code || "-",
+              final_score:
+                s.final_score !== null && s.final_score !== undefined
+                  ? Number(s.final_score)
+                  : null,
+            }));
         } else {
           const allSums =
             (e.student_subject_summaries as {
+              subject_id?: string;
               final_score: number | null;
               period_type?: string;
             }[]) ?? [];
           const semSums = allSums.filter(
             (s) => !s.period_type || s.period_type === "AKHIR_SEMESTER"
           );
-          scores = semSums
-            .map((s) => (s.final_score !== null && s.final_score !== undefined ? Number(s.final_score) : NaN))
-            .filter((n) => Number.isFinite(n));
+          const sumMap = new Map<string, number | null>();
+          for (const sm of semSums) {
+            if (!sm.subject_id) continue;
+            sumMap.set(
+              sm.subject_id,
+              sm.final_score !== null && sm.final_score !== undefined
+                ? Number(sm.final_score)
+                : null
+            );
+          }
+          const applicable = allSubjects.filter(
+            (sub) => subjectMatchesStudentReligion(sub, student.religion) || sumMap.has(sub.id)
+          );
+          subjectScores = applicable.map((sub) => ({
+            subject_code: sub.code,
+            subject_name: sub.name,
+            final_score: sumMap.get(sub.id) ?? null,
+          }));
+          for (const [subId, val] of sumMap.entries()) {
+            if (!applicable.some((s) => s.id === subId)) {
+              const found = subjectById.get(subId);
+              if (found) {
+                subjectScores.push({
+                  subject_code: found.code,
+                  subject_name: found.name,
+                  final_score: val,
+                });
+              }
+            }
+          }
         }
+
+        const scores = subjectScores
+          .map((s) => (s.final_score !== null && s.final_score !== undefined ? Number(s.final_score) : NaN))
+          .filter((n) => Number.isFinite(n));
         const avg =
           scores.length > 0
             ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
@@ -3927,11 +3980,13 @@ export const webApi = {
           absent_days: snapAtt?.absent_days ?? finAtt?.absent_days ?? 0,
           promotion_status: snapAtt?.promotion_status ?? finNote?.promotion_status ?? null,
           next_grade_label: snapAtt?.next_grade_label ?? finNote?.next_grade_label ?? null,
+          subjects: subjectScores,
         };
       })
       .sort((a, b) => a.year_label.localeCompare(b.year_label) || a.semester - b.semester);
 
     return {
+      school,
       student,
       history,
     };
