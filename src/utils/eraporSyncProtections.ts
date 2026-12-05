@@ -1,5 +1,6 @@
 import type {
   AcademicYear,
+  AttendanceAndNoteRow,
   ClassGroup,
   School,
   Student,
@@ -936,6 +937,164 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
     uploadForm: bestForm,
     matchNote: bestTemplateLabel,
   };
+}
+
+// ============================================================================
+// ATTENDANCE & HOMEROOM NOTES DIFF ANALYSIS
+// ============================================================================
+
+export interface PushAttendanceDiffRow {
+  rowKey: string;
+  studentName: string;
+  nisn: string;
+  studentEnrollmentId: string;
+  eraporSick: number | null;
+  eraporPermission: number | null;
+  eraporAbsent: number | null;
+  eraporNote: string | null;
+  wandroneSick: number;
+  wandronePermission: number;
+  wandroneAbsent: number;
+  wandroneNote: string;
+  wandronePromotion: string;
+  category: PushRowCategory;
+  reason: string;
+  choice: PushConflictChoice;
+}
+
+export function analyzePushAttendanceAndNotes(params: {
+  eraporHeaders: string[];
+  eraporRows: string[][];
+  wandroneRows: AttendanceAndNoteRow[];
+  students: Student[];
+}): PushAttendanceDiffRow[] {
+  const lower = params.eraporHeaders.map((h) => h.toLowerCase());
+  const nameCol = lower.findIndex((h) => h.includes("nama"));
+  const nisnCol = lower.findIndex((h) => h.includes("nisn"));
+  const sakitCol = lower.findIndex((h) => h.includes("sakit"));
+  const izinCol = lower.findIndex((h) => h.includes("izin"));
+  const alpaCol = lower.findIndex((h) => h.includes("alpa") || h.includes("tanpa"));
+  const noteCol = lower.findIndex((h) => h.includes("catatan"));
+
+  const studentByName = new Map<string, Student>();
+  for (const s of params.students) {
+    studentByName.set(normalizeText(s.full_name), s);
+  }
+
+  return params.wandroneRows.map((wr, idx) => {
+    const stu = studentByName.get(normalizeText(wr.student_name));
+    const nisn = stu?.nisn?.trim() || "";
+    const resolvedNameCol = nameCol >= 0 ? nameCol : 1;
+
+    const eRow = params.eraporRows.find((r) => {
+      if (nisn && nisnCol >= 0 && (r[nisnCol] || "").includes(nisn)) return true;
+      const rName = normalizeText(r[resolvedNameCol]);
+      return Boolean(rName && rName === normalizeText(wr.student_name));
+    });
+
+    const parseNum = (v: string | undefined): number | null => {
+      if (v === undefined || v === "") return null;
+      const n = Number(v.replace(/[^0-9-]/g, ""));
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const eSick = eRow && sakitCol >= 0 ? parseNum(eRow[sakitCol]) : null;
+    const eIzin = eRow && izinCol >= 0 ? parseNum(eRow[izinCol]) : null;
+    const eAlpa = eRow && alpaCol >= 0 ? parseNum(eRow[alpaCol]) : null;
+    const eNote = eRow && noteCol >= 0 ? (eRow[noteCol] || "").trim() || null : null;
+
+    const wNote = (wr.teacher_note || "").trim();
+    const wPromo = (wr.promotion_status || "").trim();
+
+    if (params.eraporRows.length > 0 && !eRow) {
+      return {
+        rowKey: `att_${idx}`,
+        studentName: wr.student_name,
+        nisn,
+        studentEnrollmentId: wr.student_enrollment_id,
+        eraporSick: null,
+        eraporPermission: null,
+        eraporAbsent: null,
+        eraporNote: null,
+        wandroneSick: wr.sick_days,
+        wandronePermission: wr.permission_days,
+        wandroneAbsent: wr.absent_days,
+        wandroneNote: wNote,
+        wandronePromotion: wPromo,
+        category: "BLOCKED",
+        reason: "Siswa tidak ditemukan pada tabel absensi Tab e-Rapor.",
+        choice: "keep_erapor",
+      };
+    }
+
+    const eraporHasAny =
+      eSick !== null || eIzin !== null || eAlpa !== null || Boolean(eNote);
+    if (!eraporHasAny) {
+      return {
+        rowKey: `att_${idx}`,
+        studentName: wr.student_name,
+        nisn,
+        studentEnrollmentId: wr.student_enrollment_id,
+        eraporSick: eSick,
+        eraporPermission: eIzin,
+        eraporAbsent: eAlpa,
+        eraporNote: eNote,
+        wandroneSick: wr.sick_days,
+        wandronePermission: wr.permission_days,
+        wandroneAbsent: wr.absent_days,
+        wandroneNote: wNote,
+        wandronePromotion: wPromo,
+        category: "READY_NEW",
+        reason: "Data absensi/catatan e-Rapor masih kosong — siap diisi.",
+        choice: "overwrite_erapor",
+      };
+    }
+
+    const sameCounts =
+      (eSick ?? 0) === wr.sick_days &&
+      (eIzin ?? 0) === wr.permission_days &&
+      (eAlpa ?? 0) === wr.absent_days;
+    const sameNote = !noteCol || normalizeText(eNote) === normalizeText(wNote);
+    if (sameCounts && sameNote) {
+      return {
+        rowKey: `att_${idx}`,
+        studentName: wr.student_name,
+        nisn,
+        studentEnrollmentId: wr.student_enrollment_id,
+        eraporSick: eSick,
+        eraporPermission: eIzin,
+        eraporAbsent: eAlpa,
+        eraporNote: eNote,
+        wandroneSick: wr.sick_days,
+        wandronePermission: wr.permission_days,
+        wandroneAbsent: wr.absent_days,
+        wandroneNote: wNote,
+        wandronePromotion: wPromo,
+        category: "SAME",
+        reason: "Absensi & catatan sudah sama persis.",
+        choice: "keep_erapor",
+      };
+    }
+
+    return {
+      rowKey: `att_${idx}`,
+      studentName: wr.student_name,
+      nisn,
+      studentEnrollmentId: wr.student_enrollment_id,
+      eraporSick: eSick,
+      eraporPermission: eIzin,
+      eraporAbsent: eAlpa,
+      eraporNote: eNote,
+      wandroneSick: wr.sick_days,
+      wandronePermission: wr.permission_days,
+      wandroneAbsent: wr.absent_days,
+      wandroneNote: wNote,
+      wandronePromotion: wPromo,
+      category: "CONFLICT",
+      reason: `Berbeda (e-Rapor S/I/A: ${eSick ?? 0}/${eIzin ?? 0}/${eAlpa ?? 0} vs WanDrone: ${wr.sick_days}/${wr.permission_days}/${wr.absent_days}).`,
+      choice: "keep_erapor",
+    };
+  });
 }
 
 // Re-export evaluateEraporValidation so UI uses consistent validation

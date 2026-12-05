@@ -1,5 +1,5 @@
 export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
-export const REQUIRED_EXTENSION_VERSION = "1.0.2";
+export const REQUIRED_EXTENSION_VERSION = "1.0.3";
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
 /**
@@ -151,6 +151,7 @@ export interface EraporSiteMap {
     tp: string | null;
     nilai: string | null;
     ekskul: string | null;
+    absensi: string | null;
   };
   pages: {
     active?: EraporDiscoveredPage;
@@ -158,6 +159,7 @@ export interface EraporSiteMap {
     tp?: EraporDiscoveredPage;
     nilai?: EraporDiscoveredPage;
     ekskul?: EraporDiscoveredPage;
+    absensi?: EraporDiscoveredPage;
   };
 }
 
@@ -296,6 +298,37 @@ export function fillActivePageInputs(
 
 export function discoverEraporSiteMap(tabId: number): Promise<EraporSiteMap> {
   return sendBridgeRequest<EraporSiteMap>("DISCOVER_ERAPOR_MAP", { tabId }, 30000);
+}
+
+export interface AttendanceSyncRowPayload {
+  nisn?: string;
+  name: string;
+  sick: number;
+  permission: number;
+  absent: number;
+  note?: string;
+  promotion?: string;
+}
+
+export function fillAttendancePage(
+  tabId: number,
+  rows: AttendanceSyncRowPayload[]
+): Promise<{ ok: boolean; filledCount: number; error?: string }> {
+  return sendBridgeRequest("FILL_ATTENDANCE_PAGE", { tabId, rows }, 15000);
+}
+
+export function submitAttendanceForm(
+  tabId: number,
+  pageUrl: string,
+  rows: AttendanceSyncRowPayload[]
+): Promise<{
+  ok: boolean;
+  filledCount?: number;
+  needsActiveTabFill?: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+}> {
+  return sendBridgeRequest("SUBMIT_ATTENDANCE_FORM", { tabId, pageUrl, rows }, 25000);
 }
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {

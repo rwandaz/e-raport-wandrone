@@ -32,6 +32,17 @@ export interface GradeRestoreSnapshot {
   is_manual_override: boolean;
 }
 
+export interface AttendanceRestoreSnapshot {
+  student_enrollment_id: string;
+  student_name: string;
+  sick_days: number;
+  permission_days: number;
+  absent_days: number;
+  teacher_note: string | null;
+  promotion_status: string | null;
+  next_grade_label: string | null;
+}
+
 export interface RestoreDiffItem {
   label: string;
   sublabel?: string;
@@ -44,7 +55,7 @@ export interface RestorePointRecord {
   stepNumber: number;
   createdAt: string;
   direction: "pull" | "push" | "rollback";
-  dataType: "siswa" | "tp" | "nilai" | "ekskul";
+  dataType: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
   title: string;
   summary: string;
   classId: string;
@@ -63,6 +74,7 @@ export interface RestorePointRecord {
     updatedStudents?: StudentRestoreSnapshot[];
     addedTpIds?: string[];
     previousGrades?: GradeRestoreSnapshot[];
+    previousAttendance?: AttendanceRestoreSnapshot[];
   };
   eraporRollback?: {
     originalTemplateBase64: string;

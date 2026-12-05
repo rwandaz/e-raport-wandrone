@@ -580,6 +580,7 @@ function discoverEraporSiteMapScript() {
       tp: findMenuUrl(/tujuan_pembelajaran|tujuan.?pembelajaran|\btp\b/i),
       nilai: findMenuUrl(/import_nilai|nilai_akhir|input_nilai|nilai.?rapor|penilaian/i),
       ekskul: findMenuUrl(/ekskul|ekstrakurikuler/i),
+      absensi: findMenuUrl(/absen|kehadiran|catatan.?walas|catatan.?guru|kenaikan/i),
     };
 
     const pages = { active: activePage };
@@ -650,6 +651,147 @@ function discoverEraporSiteMapScript() {
       scannedAt: new Date().toISOString(),
       routeUrls,
       pages,
+    };
+  })();
+}
+
+function fillAttendanceInDoc(doc, rows) {
+  const tables = Array.from(doc.querySelectorAll("table"));
+  let best = null;
+  let bestScore = -1;
+  for (const t of tables) {
+    const trs = t.querySelectorAll("tbody tr");
+    const inputs = t.querySelectorAll("input, textarea, select").length;
+    const score = trs.length * 2 + inputs;
+    if (score > bestScore && trs.length > 0) {
+      best = t;
+      bestScore = score;
+    }
+  }
+  if (!best) return { matchedCount: 0, form: null };
+
+  const normalize = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/[.,'`]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const trs = Array.from(best.querySelectorAll("tbody tr"));
+  let matchedCount = 0;
+
+  for (const item of rows) {
+    const targetNisn = String(item.nisn || "").trim();
+    const targetName = normalize(item.name);
+    const tr = trs.find((r) => {
+      const txt = r.textContent || "";
+      if (targetNisn && txt.includes(targetNisn)) return true;
+      if (targetName && normalize(txt).includes(targetName)) return true;
+      return false;
+    });
+    if (!tr) continue;
+
+    const numOrTextInputs = Array.from(
+      tr.querySelectorAll('input[type="number"], input[type="text"]:not([readonly]):not([disabled])')
+    );
+    const sakitInp =
+      tr.querySelector('input[name*="sakit" i]') || numOrTextInputs[0] || null;
+    const izinInp =
+      tr.querySelector('input[name*="izin" i]') || numOrTextInputs[1] || null;
+    const alpaInp =
+      tr.querySelector('input[name*="alpa" i], input[name*="tanpa" i]') ||
+      numOrTextInputs[2] ||
+      null;
+    const noteEl =
+      tr.querySelector('textarea, input[name*="catatan" i]') ||
+      numOrTextInputs[3] ||
+      null;
+    const promoSel = tr.querySelector("select");
+
+    const setVal = (el, val) => {
+      if (!el || val === undefined || val === null) return;
+      el.value = String(val);
+      el.setAttribute("value", String(val));
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    setVal(sakitInp, item.sick ?? 0);
+    setVal(izinInp, item.permission ?? 0);
+    setVal(alpaInp, item.absent ?? 0);
+    if (noteEl && item.note !== undefined && item.note !== null) {
+      setVal(noteEl, item.note);
+    }
+    if (promoSel && item.promotion) {
+      const normPromo = normalize(item.promotion);
+      const opt = Array.from(promoSel.options).find((o) =>
+        normalize(o.textContent).includes(normPromo) || normalize(o.value).includes(normPromo)
+      );
+      if (opt) setVal(promoSel, opt.value);
+    }
+    matchedCount++;
+  }
+
+  return { matchedCount, form: best.closest("form") || doc.querySelector("form") };
+}
+
+function fillAttendancePageScript(rows) {
+  const res = fillAttendanceInDoc(document, rows);
+  return {
+    ok: res.matchedCount > 0,
+    filledCount: res.matchedCount,
+    error:
+      res.matchedCount === 0
+        ? "Tidak ditemukan tabel input absensi/catatan yang cocok pada halaman Tab e-Rapor."
+        : undefined,
+  };
+}
+
+function submitAttendanceFormScript(params) {
+  return (async () => {
+    const { pageUrl, rows } = params;
+    const started = Date.now();
+    const res = await fetch(pageUrl, { credentials: "include", redirect: "follow" });
+    const finalUrl = res.url || pageUrl;
+    if (!res.ok) {
+      return { ok: false, error: `Gagal membuka halaman absensi (${res.status}).` };
+    }
+    if (finalUrl.toLowerCase().includes("/login") && !pageUrl.toLowerCase().includes("/login")) {
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di Tab e-Rapor sudah habis." };
+    }
+
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const { matchedCount, form } = fillAttendanceInDoc(doc, rows);
+    if (!form || matchedCount === 0) {
+      return {
+        ok: false,
+        needsActiveTabFill: true,
+        error: "Halaman absensi memakai form dinamis; buka Tab e-Rapor menu Kehadiran lalu klik Isi Langsung.",
+      };
+    }
+
+    const rawAction = form.getAttribute("action") || finalUrl;
+    const absAction = new URL(rawAction, finalUrl).href;
+    const method = (form.getAttribute("method") || "POST").toUpperCase();
+    const fd = new FormData(form);
+
+    const postRes = await fetch(absAction, {
+      method,
+      body: fd,
+      credentials: "include",
+      redirect: "follow",
+    });
+    const postUrl = postRes.url || absAction;
+    if (postUrl.toLowerCase().includes("/login")) {
+      return { ok: false, sessionExpired: true, error: "Sesi login guru habis saat menyimpan absensi." };
+    }
+
+    return {
+      ok: postRes.ok,
+      filledCount: matchedCount,
+      latencyMs: Date.now() - started,
+      error: postRes.ok ? undefined : `Server e-Rapor menolak simpan absensi (HTTP ${postRes.status}).`,
     };
   })();
 }
@@ -743,6 +885,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: discoverEraporSiteMapScript,
+      });
+      const out = res[0]?.result;
+      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+    }
+
+    if (action === "FILL_ATTENDANCE_PAGE") {
+      const res = await chrome.scripting.executeScript({
+        target: { tabId: payload.tabId },
+        func: fillAttendancePageScript,
+        args: [payload.rows || []],
+      });
+      const out = res[0]?.result;
+      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+    }
+
+    if (action === "SUBMIT_ATTENDANCE_FORM") {
+      const res = await chrome.scripting.executeScript({
+        target: { tabId: payload.tabId },
+        func: submitAttendanceFormScript,
+        args: [payload],
       });
       const out = res[0]?.result;
       return { ok: Boolean(out?.ok), data: out, error: out?.error };
