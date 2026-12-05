@@ -14,8 +14,10 @@ import {
 import {
   EXTENSION_DOWNLOAD_URL,
   reloadReturningToPage,
+  REQUIRED_EXTENSION_VERSION,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
+import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
 
 interface ExtensionSetupModalProps {
   open: boolean;
@@ -228,16 +230,26 @@ export function ExtensionSetupModal({
               <li>
                 Buka <strong>e-Rapor Dapodik</strong> (<code>localhost</code> atau IP{" "}
                 <strong>Radmin VPN</strong>) di <strong>Tab Sebelah</strong> lalu{" "}
-                <strong>Login sebagai Guru</strong>.
+                <strong>Login sebagai Guru</strong>. Setelah login, biarkan saja tab tersebut—tidak
+                perlu bolak-balik pindah tab lagi.
               </li>
               <li>
                 Kembali ke tab <strong>e-Rapor WanDrone</strong>, pastikan semua{" "}
                 <strong>5 Lampu Indikator Kesiapan</strong> berwarna hijau.
               </li>
               <li>
-                Klik <strong>Tarik Data</strong> atau <strong>Periksa &amp; Kirim ke e-Rapor</strong>.
+                Klik <strong>Ambil Data</strong> atau <strong>Kirim TP → Nilai → Ekskul</strong>{" "}
+                langsung dari sini.
               </li>
             </ol>
+            {extStatus.installed &&
+              isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
+                <div className="mt-2 rounded bg-amber-100 border border-amber-300 px-2.5 py-1.5 text-[11px] text-amber-950 font-semibold">
+                  Versi ekstensi Anda (v{extStatus.version}) lebih lama dari v
+                  {REQUIRED_EXTENSION_VERSION}. Unduh ulang .zip di atas, timpa folder lama, lalu
+                  klik Refresh (↻) di halaman ekstensi browser.
+                </div>
+              )}
           </div>
         </div>
 

@@ -124,14 +124,14 @@ export const PAGE_HELP_GUIDES: Record<
     ],
   },
   erapor_live_sync: {
-    title: "Panduan Sinkronisasi Live 2-Tab (Ekstensi)",
-    summary: "Tarik dan kirim data langsung antara e-Rapor WanDrone dan Tab e-Rapor Dapodik (localhost atau Radmin VPN) dengan proteksi konflik.",
+    title: "Panduan Sinkronisasi Live 2-Tab (Tanpa Bolak-Balik Tab)",
+    summary: "Tarik dan kirim data langsung antara e-Rapor WanDrone dan Tab e-Rapor Dapodik (localhost atau Radmin VPN) dengan proteksi konflik & rollback 20 langkah.",
     steps: [
-      "Pasang Ekstensi WanDrone (.zip) 1 kali melalui tombol Panduan Pasang.",
-      "Buka e-Rapor Dapodik di Tab Sebelah dan login sebagai Guru, lalu pastikan 5 Lampu Indikator Kesiapan berwarna hijau.",
-      "Selalu klik Periksa / Pratinjau terlebih dahulu untuk melihat deteksi konflik sebelum menarik atau mengirim data.",
+      "Pasang Ekstensi WanDrone (.zip) 1 kali melalui tombol Panduan Pasang lalu klik Refresh.",
+      "Buka e-Rapor Dapodik di Tab Sebelah dan login sebagai Guru 1 kali saja; selanjutnya cukup kerjakan semuanya langsung di WanDrone (ekstensi memetakan menu di latar belakang).",
+      "Ikuti urutan Push: 1. Kirim TP Dulu → 2. Kirim Nilai & T/R → 3. Kirim Ekskul, selalu periksa pratinjau konflik sebelum mengirim.",
     ],
-    tip: "Jika semester atau rombel berbeda, sistem otomatis menolak pengiriman agar tidak merusak data di e-Rapor Dapodik.",
+    tip: "Jika semester, rombel, atau mata pelajaran berbeda, sistem otomatis menolak pengiriman dan mencatat titik pemulihan di Konsol Riwayat (20 Langkah).",
   },
   erapor_export: {
     title: "Panduan E-Raport SD Dapodik (Ekspor Siap Unggah)",

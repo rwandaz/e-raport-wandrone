@@ -454,6 +454,206 @@ function fillActivePageInputsScript(rowsToFill) {
   };
 }
 
+function discoverEraporSiteMapScript() {
+  return (async () => {
+    const origin = window.location.origin;
+    const activeUrl = window.location.href;
+
+    function resolveAbs(raw, base) {
+      try {
+        if (!raw || raw.startsWith("#") || raw.startsWith("javascript:")) return "";
+        return new URL(raw, base).href;
+      } catch {
+        return "";
+      }
+    }
+
+    function extractPageArtifacts(doc, pageUrl) {
+      const forms = Array.from(doc.querySelectorAll("form")).map((f, idx) => {
+        const rawAction = f.getAttribute("action") || pageUrl;
+        const absAction = resolveAbs(rawAction, pageUrl) || pageUrl;
+        const fileInput = f.querySelector('input[type="file"]');
+        const hiddenFields = {};
+        f.querySelectorAll('input[type="hidden"]').forEach((inp) => {
+          if (inp.name) hiddenFields[inp.name] = inp.value || "";
+        });
+        const formContext = (f.closest("tr, .card, .box, .panel, section")?.textContent || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 220);
+        return {
+          index: idx,
+          action: absAction,
+          method: (f.getAttribute("method") || "POST").toUpperCase(),
+          hasFileInput: Boolean(fileInput),
+          fileFieldName: fileInput?.getAttribute("name") || "file",
+          hiddenFields,
+          contextText: formContext,
+        };
+      });
+
+      const anchors = Array.from(doc.querySelectorAll("a[href]"))
+        .map((a) => {
+          const href = a.getAttribute("href") || "";
+          const absUrl = resolveAbs(href, pageUrl);
+          const text = (a.textContent || "").replace(/\s+/g, " ").trim();
+          const row = a.closest("tr, .card, .box, li");
+          const contextText = (row?.textContent || text).replace(/\s+/g, " ").trim().slice(0, 240);
+          return { text, href, absUrl, contextText };
+        })
+        .filter((l) => l.absUrl && l.absUrl.startsWith(origin));
+
+      const excelLinks = anchors
+        .filter((l) =>
+          /f_nilai|f_tp|f_ekskul|download|export|format|template|\.xlsx/i.test(
+            `${l.text} ${l.href}`
+          )
+        )
+        .slice(0, 60);
+
+      const subjectPageLinks = anchors
+        .filter(
+          (l) =>
+            !excelLinks.some((ex) => ex.absUrl === l.absUrl) &&
+            /nilai|tp|tujuan|ekskul|import|mapel|pembelajaran/i.test(`${l.text} ${l.href} ${l.contextText}`) &&
+            !/logout|keluar|login/i.test(l.href)
+        )
+        .slice(0, 30);
+
+      const tables = Array.from(doc.querySelectorAll("table"));
+      let bestTable = null;
+      let bestCount = -1;
+      for (const t of tables) {
+        const cnt = t.querySelectorAll("tbody tr").length || t.querySelectorAll("tr").length;
+        if (cnt > bestCount) {
+          bestTable = t;
+          bestCount = cnt;
+        }
+      }
+
+      let tableHeaders = [];
+      let tableRows = [];
+      if (bestTable) {
+        tableHeaders = Array.from(
+          bestTable.querySelectorAll("thead tr:last-child th, thead tr:last-child td")
+        ).map((c) => (c.textContent || "").replace(/\s+/g, " ").trim());
+        const trList = Array.from(bestTable.querySelectorAll("tbody tr"));
+        const rowsSrc = trList.length > 0 ? trList : Array.from(bestTable.querySelectorAll("tr")).slice(1);
+        tableRows = rowsSrc
+          .slice(0, 120)
+          .map((tr) =>
+            Array.from(tr.querySelectorAll("td, th")).map((c) =>
+              (c.textContent || "").replace(/\s+/g, " ").trim()
+            )
+          )
+          .filter((r) => r.length > 0 && r.some((v) => v !== ""));
+      }
+
+      return {
+        url: pageUrl,
+        title: doc.title || "",
+        forms,
+        excelLinks,
+        subjectPageLinks,
+        tableHeaders,
+        tableRows,
+      };
+    }
+
+    const activePage = extractPageArtifacts(document, activeUrl);
+
+    const allNavLinks = Array.from(document.querySelectorAll("a[href]"))
+      .map((a) => ({
+        text: (a.textContent || "").replace(/\s+/g, " ").trim(),
+        href: a.getAttribute("href") || "",
+        absUrl: resolveAbs(a.getAttribute("href") || "", activeUrl),
+      }))
+      .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar/i.test(l.href));
+
+    const findMenuUrl = (regex) => {
+      const hit = allNavLinks.find((l) => regex.test(`${l.text} ${l.href}`));
+      return hit ? hit.absUrl : null;
+    };
+
+    const routeUrls = {
+      siswa: findMenuUrl(/data_siswa|siswa_walas|peserta.?didik|data siswa/i),
+      tp: findMenuUrl(/tujuan_pembelajaran|tujuan.?pembelajaran|\btp\b/i),
+      nilai: findMenuUrl(/import_nilai|nilai_akhir|input_nilai|nilai.?rapor|penilaian/i),
+      ekskul: findMenuUrl(/ekskul|ekstrakurikuler/i),
+    };
+
+    const pages = { active: activePage };
+    const fetchedCache = new Map();
+    fetchedCache.set(activeUrl, activePage);
+
+    async function fetchAndParse(url) {
+      if (!url) return null;
+      if (fetchedCache.has(url)) return fetchedCache.get(url);
+      try {
+        const res = await fetch(url, { credentials: "include", redirect: "follow" });
+        const finalUrl = res.url || url;
+        if (!res.ok) return null;
+        if (finalUrl.toLowerCase().includes("/login") && !url.toLowerCase().includes("/login")) {
+          return { sessionExpired: true };
+        }
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const parsed = extractPageArtifacts(doc, finalUrl);
+        fetchedCache.set(url, parsed);
+        fetchedCache.set(finalUrl, parsed);
+        return parsed;
+      } catch {
+        return null;
+      }
+    }
+
+    for (const [key, url] of Object.entries(routeUrls)) {
+      if (!url) continue;
+      const parsed = await fetchAndParse(url);
+      if (parsed && parsed.sessionExpired) {
+        return { ok: false, sessionExpired: true, error: "Sesi login guru habis saat memindai menu e-Rapor." };
+      }
+      if (parsed) {
+        pages[key] = parsed;
+      }
+    }
+
+    // If nilai page links to sub-pages (e.g. import_nilai per subject/class) and has no direct .xlsx yet, crawl up to 10 sub-links
+    if (pages.nilai && pages.nilai.excelLinks.length === 0 && pages.nilai.subjectPageLinks.length > 0) {
+      const subLinks = pages.nilai.subjectPageLinks.slice(0, 10);
+      for (const sub of subLinks) {
+        const subParsed = await fetchAndParse(sub.absUrl);
+        if (subParsed && !subParsed.sessionExpired) {
+          if (subParsed.excelLinks.length > 0) {
+            pages.nilai.excelLinks.push(
+              ...subParsed.excelLinks.map((ex) => ({
+                ...ex,
+                contextText: `${sub.contextText} · ${ex.contextText}`.slice(0, 260),
+              }))
+            );
+          }
+          if (subParsed.forms.some((f) => f.hasFileInput)) {
+            pages.nilai.forms.push(
+              ...subParsed.forms.filter((f) => f.hasFileInput).map((f) => ({
+                ...f,
+                contextText: `${sub.contextText} · ${f.contextText}`.slice(0, 260),
+              }))
+            );
+          }
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      origin,
+      scannedAt: new Date().toISOString(),
+      routeUrls,
+      pages,
+    };
+  })();
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     const tabs = await chrome.tabs.query({});
@@ -534,6 +734,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         target: { tabId: payload.tabId },
         func: fillActivePageInputsScript,
         args: [payload.rows || []],
+      });
+      const out = res[0]?.result;
+      return { ok: Boolean(out?.ok), data: out, error: out?.error };
+    }
+
+    if (action === "DISCOVER_ERAPOR_MAP") {
+      const res = await chrome.scripting.executeScript({
+        target: { tabId: payload.tabId },
+        func: discoverEraporSiteMapScript,
       });
       const out = res[0]?.result;
       return { ok: Boolean(out?.ok), data: out, error: out?.error };

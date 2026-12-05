@@ -39,6 +39,7 @@ import type {
 import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
+  discoverEraporSiteMap,
   EXTENSION_DOWNLOAD_URL,
   fetchTabResource,
   fillActivePageInputs,
@@ -49,8 +50,11 @@ import {
   pingExtension,
   readActiveTable,
   reloadReturningToPage,
+  REQUIRED_EXTENSION_VERSION,
   scanEraporTabs,
   submitFormUpload,
+  type EraporFormInfo,
+  type EraporSiteMap,
   type EraporTabInfo,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
@@ -80,7 +84,9 @@ import {
   analyzePushTps,
   checkTemplateSubjectMatch,
   evaluatePreflightChecks,
+  isExtensionVersionOlder,
   mapEraporTpFlagsToWandroneIds,
+  resolveSubjectArtifactsFromSiteMap,
   type IncomingEraporStudent,
   type IndicatorTone,
   type PullStudentAnalysisRow,
@@ -194,6 +200,9 @@ export function EraporLiveSyncPage({
   const [tabs, setTabs] = useState<EraporTabInfo[]>([]);
   const [selectedTabId, setSelectedTabId] = useState<number | null>(null);
   const [scanningTabs, setScanningTabs] = useState(false);
+  const [siteMap, setSiteMap] = useState<EraporSiteMap | null>(null);
+  const [scanningSiteMap, setScanningSiteMap] = useState(false);
+  const [resolvedUploadForm, setResolvedUploadForm] = useState<EraporFormInfo | null>(null);
 
   const [school, setSchool] = useState<School | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -375,6 +384,19 @@ export function EraporLiveSyncPage({
       .catch(() => setGradeRows([]));
   }, [academicYearId, activeClass, selectedSubjectId]);
 
+  const runSiteMapDiscovery = useCallback(async (tabId: number) => {
+    setScanningSiteMap(true);
+    try {
+      const map = await discoverEraporSiteMap(tabId);
+      setSiteMap(map);
+    } catch {
+      // Fallback safely when older extension version or page doesn't support site map
+      setSiteMap(null);
+    } finally {
+      setScanningSiteMap(false);
+    }
+  }, []);
+
   const refreshExtensionAndTabs = useCallback(async () => {
     setCheckingExt(true);
     try {
@@ -385,12 +407,20 @@ export function EraporLiveSyncPage({
         const found = await scanEraporTabs();
         setTabs(found);
         if (found.length > 0) {
-          setSelectedTabId((prev) =>
-            prev && found.some((t) => t.tabId === prev) ? prev : found[0].tabId
-          );
+          setSelectedTabId((prev) => {
+            const nextId = prev && found.some((t) => t.tabId === prev) ? prev : found[0].tabId;
+            const chosen = found.find((t) => t.tabId === nextId);
+            if (chosen?.loggedIn) {
+              runSiteMapDiscovery(chosen.tabId);
+            }
+            return nextId;
+          });
+        } else {
+          setSiteMap(null);
         }
       } else {
         setTabs([]);
+        setSiteMap(null);
       }
     } catch {
       // Keep graceful state
@@ -398,7 +428,7 @@ export function EraporLiveSyncPage({
       setCheckingExt(false);
       setScanningTabs(false);
     }
-  }, []);
+  }, [runSiteMapDiscovery]);
 
   useEffect(() => {
     refreshExtensionAndTabs();
@@ -462,15 +492,30 @@ export function EraporLiveSyncPage({
 
       if (kind === "siswa") {
         let incoming: IncomingEraporStudent[] = [];
-        const xlsxLink = freshTab.excelLinks.find((l) => /f_nilai|siswa/i.test(`${l.text} ${l.href}`));
+        if (siteMap?.pages.siswa && siteMap.pages.siswa.tableRows.length > 0) {
+          incoming = parseStudentsFromHtmlTable(
+            siteMap.pages.siswa.tableHeaders,
+            siteMap.pages.siswa.tableRows
+          );
+        }
 
-        if (freshTab.primaryTableRows > 0) {
+        const siswaArtifacts = resolveSubjectArtifactsFromSiteMap({
+          siteMap,
+          subject: null,
+          kind: "nilai",
+          activeClass,
+        });
+        const xlsxLink =
+          freshTab.excelLinks.find((l) => /f_nilai|siswa/i.test(`${l.text} ${l.href}`))?.absUrl ||
+          siswaArtifacts.templateUrl;
+
+        if (incoming.length === 0 && freshTab.primaryTableRows > 0) {
           const tbl = await readActiveTable(freshTab.tabId);
           incoming = parseStudentsFromHtmlTable(tbl.headers, tbl.rows);
         }
 
         if (incoming.length === 0 && xlsxLink) {
-          const fetched = await fetchTabResource(freshTab.tabId, xlsxLink.absUrl, "base64");
+          const fetched = await fetchTabResource(freshTab.tabId, xlsxLink, "base64");
           if (fetched.sessionExpired) throw new Error(fetched.error);
           if (fetched.ok && fetched.base64) {
             incoming = await parseStudentsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
@@ -500,7 +545,7 @@ export function EraporLiveSyncPage({
 
         if (incoming.length === 0) {
           throw new Error(
-            "Tidak menemukan tabel daftar siswa di Tab e-Rapor. Buka halaman Data Siswa / Import Nilai di Tab e-Rapor lalu klik Ambil Daftar Siswa lagi."
+            "Tidak menemukan tabel daftar siswa di e-Rapor. Pastikan Tab e-Rapor sudah login, atau buka menu Data Siswa di Tab e-Rapor lalu klik Pindai Ulang."
           );
         }
 
@@ -512,8 +557,14 @@ export function EraporLiveSyncPage({
           `Langkah 3 siap: Terbaca ${incoming.length} siswa dari e-Rapor. Periksa kecocokan di bawah sebelum disimpan.`
         );
       } else if (kind === "tp") {
-        const tbl = await readActiveTable(freshTab.tabId);
-        let tps = parseTpsFromHtmlTable(tbl.headers, tbl.rows);
+        let tps =
+          siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0
+            ? parseTpsFromHtmlTable(siteMap.pages.tp.tableHeaders, siteMap.pages.tp.tableRows)
+            : [];
+        if (tps.length === 0) {
+          const tbl = await readActiveTable(freshTab.tabId);
+          tps = parseTpsFromHtmlTable(tbl.headers, tbl.rows);
+        }
         if (tps.length === 0 && freshTab.detectedRoutes.tp) {
           const fetched = await fetchTabResource(
             freshTab.tabId,
@@ -534,19 +585,26 @@ export function EraporLiveSyncPage({
         }
         if (tps.length === 0) {
           throw new Error(
-            "Belum ada tabel Tujuan Pembelajaran (TP) yang terbaca. Buka menu Tujuan Pembelajaran di Tab e-Rapor lalu coba lagi."
+            "Belum ada tabel Tujuan Pembelajaran (TP) yang terbaca di e-Rapor."
           );
         }
         setPullTpItems(tps.map((t) => ({ ...t, selected: true })));
         setPullAnalyzedKind("tp");
         setBannerMsg(`Langkah 3 siap: Terbaca ${tps.length} TP dari e-Rapor.`);
       } else {
+        const bgNilai = resolveSubjectArtifactsFromSiteMap({
+          siteMap,
+          subject: selectedSubject,
+          kind: "nilai",
+          activeClass,
+        });
         const targetUrl =
           customTemplateUrl.trim() ||
+          bgNilai.templateUrl ||
           freshTab.excelLinks.find((l) => /f_nilai|nilai/i.test(`${l.text} ${l.href}`))?.absUrl;
         if (!targetUrl) {
           throw new Error(
-            "Link template f_nilai_*.xlsx tidak ditemukan di halaman Tab e-Rapor saat ini. Buka menu Import Nilai mapel tersebut di Tab e-Rapor terlebih dahulu."
+            "Link template f_nilai_*.xlsx untuk mapel ini belum ditemukan di peta menu e-Rapor. Buka halaman Import Nilai mapel terkait di Tab e-Rapor atau masukkan link di Pengaturan Lanjutan."
           );
         }
         const fetched = await fetchTabResource(freshTab.tabId, targetUrl, "base64");
@@ -905,13 +963,22 @@ export function EraporLiveSyncPage({
       setGradeRows(freshGrades);
 
       if (targetKind === "nilai") {
+        const bgNilai = resolveSubjectArtifactsFromSiteMap({
+          siteMap,
+          subject: targetSubj,
+          kind: "nilai",
+          activeClass,
+        });
+        setResolvedUploadForm(bgNilai.uploadForm);
+
         const targetUrl =
           customTemplateUrl.trim() ||
+          bgNilai.templateUrl ||
           freshTab.excelLinks.find((l) => /f_nilai|nilai/i.test(`${l.text} ${l.href}`))?.absUrl;
 
         if (!targetUrl) {
           throw new Error(
-            "Link template f_nilai_*.xlsx belum ditemukan di Tab e-Rapor saat ini. Buka halaman Import Nilai mapel terkait di Tab e-Rapor terlebih dahulu."
+            "Link template f_nilai_*.xlsx untuk mapel ini belum ditemukan di peta menu e-Rapor. Buka halaman Import Nilai mapel terkait di Tab e-Rapor lalu klik Pindai Ulang."
           );
         }
 
@@ -964,8 +1031,24 @@ export function EraporLiveSyncPage({
           );
         }
       } else if (targetKind === "tp") {
-        const tbl = await readActiveTable(freshTab.tabId);
-        let existingTps = parseTpsFromHtmlTable(tbl.headers, tbl.rows).map((t) => t.text);
+        const bgTp = resolveSubjectArtifactsFromSiteMap({
+          siteMap,
+          subject: targetSubj,
+          kind: "tp",
+          activeClass,
+        });
+        setResolvedUploadForm(bgTp.uploadForm);
+
+        let existingTps =
+          siteMap?.pages.tp && siteMap.pages.tp.tableRows.length > 0
+            ? parseTpsFromHtmlTable(siteMap.pages.tp.tableHeaders, siteMap.pages.tp.tableRows).map(
+                (t) => t.text
+              )
+            : [];
+        if (existingTps.length === 0) {
+          const tbl = await readActiveTable(freshTab.tabId);
+          existingTps = parseTpsFromHtmlTable(tbl.headers, tbl.rows).map((t) => t.text);
+        }
         if (existingTps.length === 0 && freshTab.detectedRoutes.tp) {
           const fetched = await fetchTabResource(
             freshTab.tabId,
@@ -1002,8 +1085,17 @@ export function EraporLiveSyncPage({
         );
       } else {
         // Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx)
+        const bgEks = resolveSubjectArtifactsFromSiteMap({
+          siteMap,
+          subject: null,
+          kind: "ekskul",
+          activeClass,
+        });
+        setResolvedUploadForm(bgEks.uploadForm);
+
         const targetUrl =
           customTemplateUrl.trim() ||
+          bgEks.templateUrl ||
           freshTab.excelLinks.find((l) => /ekskul/i.test(`${l.text} ${l.href}`))?.absUrl;
         if (!targetUrl) {
           throw new Error(
@@ -1225,7 +1317,6 @@ export function EraporLiveSyncPage({
       });
 
       const uploadForm =
-        freshTab.forms.find((f) => f.hasFileInput) ||
         (customUploadAction.trim()
           ? {
               action: customUploadAction.trim(),
@@ -1233,7 +1324,10 @@ export function EraporLiveSyncPage({
               fileFieldName: "file",
               hiddenFields: {},
             }
-          : null);
+          : null) ||
+        resolvedUploadForm ||
+        freshTab.forms.find((f) => f.hasFileInput) ||
+        null;
 
       const originalTemplateBase64 = arrayBufferToBase64(loadedTemplateBuffer);
 
@@ -1377,7 +1471,6 @@ export function EraporLiveSyncPage({
       });
 
       const uploadForm =
-        freshTab.forms.find((f) => f.hasFileInput) ||
         (customUploadAction.trim()
           ? {
               action: customUploadAction.trim(),
@@ -1385,7 +1478,10 @@ export function EraporLiveSyncPage({
               fileFieldName: "file",
               hiddenFields: {},
             }
-          : null);
+          : null) ||
+        resolvedUploadForm ||
+        freshTab.forms.find((f) => f.hasFileInput) ||
+        null;
 
       if (!uploadForm) {
         triggerExcelDownload(built.buffer, built.fileName);
@@ -1472,7 +1568,6 @@ export function EraporLiveSyncPage({
 
       const fileName = `f_nilai_ekskulwalas_wandrone_sync.xlsx`;
       const uploadForm =
-        freshTab.forms.find((f) => f.hasFileInput) ||
         (customUploadAction.trim()
           ? {
               action: customUploadAction.trim(),
@@ -1480,7 +1575,10 @@ export function EraporLiveSyncPage({
               fileFieldName: "file",
               hiddenFields: {},
             }
-          : null);
+          : null) ||
+        resolvedUploadForm ||
+        freshTab.forms.find((f) => f.hasFileInput) ||
+        null;
 
       if (!uploadForm) {
         triggerExcelDownload(injected.outputBuffer, fileName);
@@ -1882,7 +1980,12 @@ export function EraporLiveSyncPage({
                   <select
                     value={selectedTab?.tabId ?? ""}
                     disabled={busyAction}
-                    onChange={(e) => setSelectedTabId(Number(e.target.value))}
+                    onChange={(e) => {
+                      const nextId = Number(e.target.value);
+                      setSelectedTabId(nextId);
+                      const chosen = tabs.find((t) => t.tabId === nextId);
+                      if (chosen?.loggedIn) runSiteMapDiscovery(chosen.tabId);
+                    }}
                     className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold text-wan-ink disabled:opacity-60"
                   >
                     {tabs.map((t) => (
@@ -1949,6 +2052,50 @@ export function EraporLiveSyncPage({
               <span>🟡 <strong>Perlu Cek Manual</strong> (periksa ulang)</span>
               <span>🔴 <strong>Diblokir</strong> (wajib dibenahi dulu)</span>
             </div>
+
+            {isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
+              <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Pembaruan Ekstensi Tersedia (v{REQUIRED_EXTENSION_VERSION}):</strong>{" "}
+                  Versi Anda saat ini v{extStatus.version}. Perbarui ekstensi agar mendukung mode{" "}
+                  <strong>Tanpa Bolak-Balik Tab</strong> secara penuh.
+                </span>
+                <a
+                  href={EXTENSION_DOWNLOAD_URL}
+                  download="wandrone-erapor-bridge.zip"
+                  className="rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 font-bold"
+                >
+                  Download v{REQUIRED_EXTENSION_VERSION} (.zip)
+                </a>
+              </div>
+            )}
+
+            {selectedTab?.loggedIn && (
+              <div className="rounded-lg bg-[#CCFBF1]/40 border border-[#2DD4BF] px-3 py-2 text-[11px] text-wan-ink flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-[#0F766E]">
+                    Mode Tanpa Bolak-Balik Tab:
+                  </span>
+                  {scanningSiteMap ? (
+                    <span className="text-wan-slate">Memetakan menu e-Rapor di latar belakang...</span>
+                  ) : siteMap ? (
+                    <>
+                      <span>Siswa {siteMap.pages.siswa ? "✓" : "—"}</span>
+                      <span>· TP {siteMap.pages.tp ? "✓" : "—"}</span>
+                      <span>· Nilai {siteMap.pages.nilai ? "✓" : "—"}</span>
+                      <span>· Ekskul {siteMap.pages.ekskul ? "✓" : "—"}</span>
+                      <span className="text-wan-slate">
+                        (Cukup login 1x di Tab sebelah, semua aksi bisa langsung dari sini)
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-wan-slate">
+                      Klik Pindai Ulang untuk memetakan semua menu e-Rapor secara otomatis.
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {preflight.hardBlocks.length > 0 && (
               <div className="rounded-lg bg-rose-50 border border-rose-300 p-3 text-xs text-rose-900 space-y-1">

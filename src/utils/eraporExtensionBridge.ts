@@ -1,5 +1,5 @@
 export const EXTENSION_DOWNLOAD_URL = "/extensions/wandrone-erapor-bridge.zip";
-export const REQUIRED_EXTENSION_VERSION = "1.0.1";
+export const REQUIRED_EXTENSION_VERSION = "1.0.2";
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
 /**
@@ -119,6 +119,46 @@ export interface FillInputsResult {
   filledCount: number;
   unmatched: string[];
   error?: string;
+}
+
+export interface EraporDiscoveredLink {
+  text: string;
+  href: string;
+  absUrl: string;
+  contextText: string;
+}
+
+export interface EraporDiscoveredForm extends EraporFormInfo {
+  contextText?: string;
+}
+
+export interface EraporDiscoveredPage {
+  url: string;
+  title: string;
+  forms: EraporDiscoveredForm[];
+  excelLinks: EraporDiscoveredLink[];
+  subjectPageLinks: EraporDiscoveredLink[];
+  tableHeaders: string[];
+  tableRows: string[][];
+}
+
+export interface EraporSiteMap {
+  ok: boolean;
+  origin: string;
+  scannedAt: string;
+  routeUrls: {
+    siswa: string | null;
+    tp: string | null;
+    nilai: string | null;
+    ekskul: string | null;
+  };
+  pages: {
+    active?: EraporDiscoveredPage;
+    siswa?: EraporDiscoveredPage;
+    tp?: EraporDiscoveredPage;
+    nilai?: EraporDiscoveredPage;
+    ekskul?: EraporDiscoveredPage;
+  };
 }
 
 let reqSeq = 0;
@@ -252,6 +292,10 @@ export function fillActivePageInputs(
     { tabId, rows },
     15000
   );
+}
+
+export function discoverEraporSiteMap(tabId: number): Promise<EraporSiteMap> {
+  return sendBridgeRequest<EraporSiteMap>("DISCOVER_ERAPOR_MAP", { tabId }, 30000);
 }
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {

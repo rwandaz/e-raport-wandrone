@@ -7,7 +7,13 @@ import type {
   SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
-import type { EraporTabInfo, ExtensionStatus } from "./eraporExtensionBridge";
+import type {
+  EraporDiscoveredForm,
+  EraporDiscoveredPage,
+  EraporSiteMap,
+  EraporTabInfo,
+  ExtensionStatus,
+} from "./eraporExtensionBridge";
 import {
   condenseForEraporTp,
   evaluateEraporValidation,
@@ -807,6 +813,129 @@ export function mapEraporTpFlagsToWandroneIds(
   }
 
   return { optimalTpIds, improvementTpIds };
+}
+
+// ============================================================================
+// ZERO TAB-SWITCHING: RESOLVE TEMPLATE & FORM FROM BACKGROUND SITE MAP
+// ============================================================================
+
+export function isExtensionVersionOlder(
+  installedVersion: string | undefined,
+  requiredVersion: string
+): boolean {
+  if (!installedVersion) return false;
+  const a = installedVersion.split(".").map((n) => Number(n) || 0);
+  const b = requiredVersion.split(".").map((n) => Number(n) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const va = a[i] ?? 0;
+    const vb = b[i] ?? 0;
+    if (va < vb) return true;
+    if (va > vb) return false;
+  }
+  return false;
+}
+
+function scoreContextMatchForSubject(
+  haystack: string,
+  subject: Subject,
+  activeClass: ClassGroup | null
+): number {
+  const h = haystack.toLowerCase();
+  let score = 0;
+  const dapCode = inferDapodikSubjectCode(subject);
+  if (dapCode && h.includes(dapCode.toLowerCase())) score += 100;
+  if (subject.name && h.includes(subject.name.toLowerCase())) score += 60;
+  if (subject.code && subject.code.length >= 2 && h.includes(subject.code.toLowerCase())) {
+    score += 30;
+  }
+
+  const core = CORE_SUBJECT_KEYWORDS.find((c) =>
+    c.regex.test(`${subject.name} ${subject.code}`)
+  );
+  if (core && core.regex.test(h)) score += 45;
+
+  if (activeClass?.name && h.includes(activeClass.name.toLowerCase())) score += 15;
+  return score;
+}
+
+export function resolveSubjectArtifactsFromSiteMap(params: {
+  siteMap: EraporSiteMap | null;
+  subject: Subject | null;
+  kind: "tp" | "nilai" | "ekskul";
+  activeClass: ClassGroup | null;
+}): {
+  page: EraporDiscoveredPage | null;
+  templateUrl: string | null;
+  uploadForm: EraporDiscoveredForm | null;
+  matchNote: string;
+} {
+  const { siteMap, subject, kind, activeClass } = params;
+  if (!siteMap) {
+    return { page: null, templateUrl: null, uploadForm: null, matchNote: "" };
+  }
+
+  const primaryPage = siteMap.pages[kind] ?? siteMap.pages.active ?? null;
+  const candidatePages = [
+    siteMap.pages[kind],
+    siteMap.pages.active,
+    ...Object.values(siteMap.pages),
+  ].filter((p, idx, arr): p is EraporDiscoveredPage => Boolean(p) && arr.indexOf(p) === idx);
+
+  let bestTemplateUrl: string | null = null;
+  let bestTemplateScore = -1;
+  let bestTemplateLabel = "";
+
+  for (const page of candidatePages) {
+    for (const link of page.excelLinks) {
+      const hay = `${link.contextText} ${link.text} ${link.href}`;
+      if (kind === "ekskul" && !/ekskul/i.test(hay)) continue;
+      if (kind === "nilai" && !/f_nilai|nilai/i.test(hay)) continue;
+      if (kind === "nilai" && /ekskul/i.test(hay)) continue;
+      if (kind === "tp" && !/f_tp|tujuan|tp/i.test(hay)) continue;
+
+      const s =
+        (page === siteMap.pages[kind] ? 20 : 0) +
+        (kind === "ekskul"
+          ? /ekskul/i.test(hay)
+            ? 80
+            : 0
+          : subject
+          ? scoreContextMatchForSubject(hay, subject, activeClass)
+          : 10);
+
+      if (s > bestTemplateScore) {
+        bestTemplateScore = s;
+        bestTemplateUrl = link.absUrl;
+        bestTemplateLabel = link.contextText || link.text || link.href;
+      }
+    }
+  }
+
+  let bestForm: EraporDiscoveredForm | null = null;
+  let bestFormScore = -1;
+  for (const page of candidatePages) {
+    for (const f of page.forms) {
+      if (!f.hasFileInput) continue;
+      const hay = `${f.action} ${f.contextText || ""} ${page.url} ${page.title}`;
+      const s =
+        (page === siteMap.pages[kind] ? 30 : 0) +
+        (kind === "ekskul" && /ekskul/i.test(hay) ? 70 : 0) +
+        (kind === "tp" && /tp|tujuan/i.test(hay) ? 70 : 0) +
+        (kind === "nilai" && /nilai/i.test(hay) && !/ekskul/i.test(hay) ? 70 : 0) +
+        (subject && kind !== "ekskul" ? scoreContextMatchForSubject(hay, subject, activeClass) : 0);
+      if (s > bestFormScore) {
+        bestFormScore = s;
+        bestForm = f;
+      }
+    }
+  }
+
+  return {
+    page: primaryPage,
+    templateUrl: bestTemplateUrl,
+    uploadForm: bestForm,
+    matchNote: bestTemplateLabel,
+  };
 }
 
 // Re-export evaluateEraporValidation so UI uses consistent validation
