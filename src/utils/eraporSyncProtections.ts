@@ -321,11 +321,67 @@ export function evaluatePreflightChecks(params: {
 export interface IncomingEraporStudent {
   nisn?: string;
   nis?: string;
+  nik?: string;
   full_name: string;
   gender?: "L" | "P";
   attendance_number?: number;
   birth_place?: string;
+  birth_date?: string;
   religion?: string;
+  address?: string;
+  father_name?: string;
+  mother_name?: string;
+  guardian_phone?: string;
+}
+
+function collectStudentDiffs(
+  stu: Student,
+  inc: IncomingEraporStudent
+): { diffFields: string[]; onlyFillsEmpty: boolean } {
+  const diffFields: string[] = [];
+  let onlyFillsEmpty = true;
+
+  if (normalizeText(stu.full_name) !== normalizeText(inc.full_name)) {
+    diffFields.push(`Nama: "${stu.full_name}" → "${inc.full_name}"`);
+    onlyFillsEmpty = false;
+  }
+  const checkStrField = (label: string, oldVal: string | null | undefined, newVal: string | undefined, normalizeCase = false) => {
+    const o = (oldVal || "").trim();
+    const n = (newVal || "").trim();
+    if (!n) return;
+    if (!o) {
+      diffFields.push(`Lengkapi ${label}: ${n}`);
+    } else if ((normalizeCase ? o.toLowerCase() !== n.toLowerCase() : o !== n)) {
+      diffFields.push(`${label}: ${o} → ${n}`);
+      onlyFillsEmpty = false;
+    }
+  };
+
+  checkStrField("NIS", stu.nis, inc.nis);
+  checkStrField("NIK", stu.nik, inc.nik);
+  if (inc.gender && inc.gender !== stu.gender) {
+    diffFields.push(`L/P: ${stu.gender} → ${inc.gender}`);
+    onlyFillsEmpty = false;
+  }
+  if (
+    inc.attendance_number &&
+    stu.attendance_number &&
+    inc.attendance_number !== stu.attendance_number
+  ) {
+    diffFields.push(`No Absen: ${stu.attendance_number} → ${inc.attendance_number}`);
+    onlyFillsEmpty = false;
+  } else if (inc.attendance_number && !stu.attendance_number) {
+    diffFields.push(`Lengkapi No Absen: ${inc.attendance_number}`);
+  }
+  checkStrField("Tempat Lahir", stu.birth_place, inc.birth_place, true);
+  checkStrField("Tgl Lahir", stu.birth_date?.slice(0, 10), inc.birth_date?.slice(0, 10));
+  checkStrField("Agama", stu.religion, inc.religion, true);
+  checkStrField("Alamat", stu.address, inc.address, true);
+  checkStrField("Nama Ayah", stu.father_name, inc.father_name, true);
+  checkStrField("Nama Ibu", stu.mother_name, inc.mother_name, true);
+  checkStrField("No HP Wali", stu.guardian_phone, inc.guardian_phone);
+
+  return { diffFields, onlyFillsEmpty };
 }
 
 export type PullStudentMatchKind =
@@ -371,13 +427,7 @@ export function analyzePullStudents(
     if (nisn && byNisn.has(nisn)) {
       const stu = byNisn.get(nisn)!;
       matchedExistingIds.add(stu.id);
-      const diffFields: string[] = [];
-      if (normalizeText(stu.full_name) !== normName) {
-        diffFields.push(`Nama: "${stu.full_name}" → "${inc.full_name}"`);
-      }
-      if (inc.nis && stu.nis && inc.nis.trim() !== stu.nis.trim()) {
-        diffFields.push(`NIS: ${stu.nis} → ${inc.nis}`);
-      }
+      const { diffFields, onlyFillsEmpty } = collectStudentDiffs(stu, inc);
       const hasConflictDiff = diffFields.length > 0;
       return {
         rowKey: `pull_stu_${idx}`,
@@ -387,7 +437,7 @@ export function analyzePullStudents(
         ambiguousCandidates: [],
         hasConflictDiff,
         conflictNote: diffFields.join("; "),
-        decision: hasConflictDiff ? "skip" : "skip",
+        decision: hasConflictDiff && onlyFillsEmpty ? "update_existing" : "skip",
       };
     }
 
@@ -408,16 +458,19 @@ export function analyzePullStudents(
         };
       }
       matchedExistingIds.add(stu.id);
+      const { diffFields, onlyFillsEmpty } = collectStudentDiffs(stu, inc);
       const needsNisnFill = Boolean(nisn && !stuNisn);
+      if (needsNisnFill) diffFields.unshift(`Lengkapi NISN: ${nisn}`);
+      const hasDiff = diffFields.length > 0;
       return {
         rowKey: `pull_stu_${idx}`,
         incoming: inc,
         matchKind: "MATCH_NAME",
         matchedStudent: stu,
         ambiguousCandidates: [],
-        hasConflictDiff: needsNisnFill,
-        conflictNote: needsNisnFill ? `Akan melengkapi NISN kosong menjadi ${nisn}.` : "",
-        decision: needsNisnFill ? "update_existing" : "skip",
+        hasConflictDiff: hasDiff,
+        conflictNote: diffFields.join("; "),
+        decision: hasDiff && onlyFillsEmpty ? "update_existing" : "skip",
       };
     }
 

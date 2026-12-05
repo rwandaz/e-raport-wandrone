@@ -288,6 +288,7 @@ export interface StudentExtracurricularRow {
   student_enrollment_id: string;
   student_name: string;
   nis?: string | null;
+  nisn?: string | null;
   extracurricular_id: string;
   extracurricular_name: string;
   predicate: string;

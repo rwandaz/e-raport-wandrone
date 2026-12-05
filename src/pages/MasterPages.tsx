@@ -935,7 +935,25 @@ export function StudentsPage({
   const [stuGender, setStuGender] = useState<"L" | "P">("L");
   const [stuAbsen, setStuAbsen] = useState<string>("");
 
+  // Modal Form Identitas Lengkap 1:1 e-Rapor Dapodik (saat Edit atau Tambah Lengkap)
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [modalAbsen, setModalAbsen] = useState("");
+  const [modalNis, setModalNis] = useState("");
+  const [modalNisn, setModalNisn] = useState("");
+  const [modalNik, setModalNik] = useState("");
+  const [modalName, setModalName] = useState("");
+  const [modalGender, setModalGender] = useState<"L" | "P">("L");
+  const [modalBirthPlace, setModalBirthPlace] = useState("");
+  const [modalBirthDate, setModalBirthDate] = useState("");
+  const [modalReligion, setModalReligion] = useState("Islam");
+  const [modalAddress, setModalAddress] = useState("");
+  const [modalFather, setModalFather] = useState("");
+  const [modalMother, setModalMother] = useState("");
+  const [modalPhone, setModalPhone] = useState("");
+  const [modalStatus, setModalStatus] = useState("AKTIF");
+  const [savingModal, setSavingModal] = useState(false);
+
   const [importing, setImporting] = useState(false);
   const [confirmImportMode, setConfirmImportMode] = useState<"excel" | "erapor" | null>(null);
   const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
@@ -966,7 +984,6 @@ export function StudentsPage({
     setMsg(null);
     try {
       await api.upsertStudent({
-        id: editingStudent?.id,
         academic_year_id: academicYearId,
         class_group_id: classGroupId,
         attendance_number: stuAbsen ? Number(stuAbsen) : undefined,
@@ -975,12 +992,7 @@ export function StudentsPage({
         full_name: stuName,
         gender: stuGender,
       });
-      setMsg(
-        editingStudent
-          ? `Data siswa "${stuName}" berhasil diperbarui.`
-          : `Siswa "${stuName}" berhasil ditambahkan ke ${activeClass?.name ?? "kelas aktif"}.`
-      );
-      setEditingStudent(null);
+      setMsg(`Siswa "${stuName}" berhasil ditambahkan ke ${activeClass?.name ?? "kelas aktif"}.`);
       setStuName("");
       setStuNis("");
       setStuNisn("");
@@ -992,24 +1004,67 @@ export function StudentsPage({
     }
   }
 
-  function startEdit(s: Student) {
+  function openStudentDetailModal(s: Student | null) {
     setEditingStudent(s);
-    setStuAbsen(s.attendance_number ? String(s.attendance_number) : "");
-    setStuNis(s.nis ?? "");
-    setStuNisn(s.nisn ?? "");
-    setStuName(s.full_name);
-    setStuGender(s.gender);
+    setModalAbsen(s?.attendance_number ? String(s.attendance_number) : "");
+    setModalNis(s?.nis ?? "");
+    setModalNisn(s?.nisn ?? "");
+    setModalNik(s?.nik ?? "");
+    setModalName(s?.full_name ?? "");
+    setModalGender(s?.gender ?? "L");
+    setModalBirthPlace(s?.birth_place ?? "");
+    setModalBirthDate(s?.birth_date ? s.birth_date.slice(0, 10) : "");
+    setModalReligion(s?.religion ?? "Islam");
+    setModalAddress(s?.address ?? "");
+    setModalFather(s?.father_name ?? "");
+    setModalMother(s?.mother_name ?? "");
+    setModalPhone(s?.guardian_phone ?? "");
+    setModalStatus(s?.status || "AKTIF");
     setMsg(null);
     setErr(null);
+    setStudentModalOpen(true);
   }
 
-  function cancelEdit() {
-    setEditingStudent(null);
-    setStuAbsen("");
-    setStuNis("");
-    setStuNisn("");
-    setStuName("");
-    setStuGender("L");
+  async function handleSaveStudentModal(e: FormEvent) {
+    e.preventDefault();
+    if (!modalName.trim() || !classGroupId) return;
+    setSavingModal(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      await api.upsertStudent({
+        id: editingStudent?.id,
+        academic_year_id: academicYearId,
+        class_group_id: classGroupId,
+        attendance_number: modalAbsen ? Number(modalAbsen) : undefined,
+        nis: modalNis || undefined,
+        nisn: modalNisn || undefined,
+        nik: modalNik || undefined,
+        full_name: modalName,
+        gender: modalGender,
+        birth_place: modalBirthPlace || undefined,
+        birth_date: modalBirthDate || undefined,
+        religion: modalReligion || undefined,
+        address: modalAddress || undefined,
+        father_name: modalFather || undefined,
+        mother_name: modalMother || undefined,
+        guardian_phone: modalPhone || undefined,
+        status: modalStatus || "AKTIF",
+      });
+      setMsg(
+        editingStudent
+          ? `Data lengkap siswa "${modalName}" berhasil diperbarui.`
+          : `Siswa "${modalName}" berhasil ditambahkan lengkap ke ${activeClass?.name ?? "kelas aktif"}.`
+      );
+      setStudentModalOpen(false);
+      setEditingStudent(null);
+      await loadAll();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingModal(false);
+    }
   }
 
   async function handleDownloadTemplate() {
@@ -1017,6 +1072,21 @@ export function StudentsPage({
     try {
       const file = await api.exportStudentsTemplateExcel();
       setMsg(`Template Excel siswa berhasil diunduh (${file}).`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleExportStudentsData() {
+    if (!classGroupId || !activeClass) return;
+    setErr(null);
+    try {
+      const file = await api.exportStudentsDataExcel(
+        academicYearId,
+        classGroupId,
+        activeClass.name
+      );
+      setMsg(`Data lengkap siswa berhasil diekspor (${file}).`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -1155,11 +1225,20 @@ export function StudentsPage({
           </button>
           <button
             type="button"
+            disabled={students.length === 0}
+            onClick={handleExportStudentsData}
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-100 disabled:text-slate-400"
+          >
+            <Download className="w-3.5 h-3.5 text-[#0F766E]" />
+            <span>Ekspor Siswa (.xlsx)</span>
+          </button>
+          <button
+            type="button"
             onClick={handleDownloadTemplate}
             className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16]"
           >
-            <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span>Template Excel</span>
+            <Download className="w-3.5 h-3.5 text-slate-600" />
+            <span>Template Kosong</span>
           </button>
           <button
             type="button"
@@ -1232,26 +1311,23 @@ export function StudentsPage({
         </div>
       )}
 
-      {/* Form Tambah / Edit Siswa */}
+      {/* Form Tambah Cepat Siswa */}
       <form
         onSubmit={handleSaveStudent}
         className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-display font-bold text-sm text-wan-ink">
-            {editingStudent
-              ? `Ubah Data Siswa: ${editingStudent.full_name}`
-              : "Tambah 1 Peserta Didik Secara Langsung"}
+            Tambah 1 Peserta Didik Cepat
           </h4>
-          {editingStudent && (
-            <button
-              type="button"
-              onClick={cancelEdit}
-              className="text-xs text-slate-500 hover:text-wan-ink inline-flex items-center gap-1"
-            >
-              <X className="w-3.5 h-3.5" /> Batal Edit
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={isLocked}
+            onClick={() => openStudentDetailModal(null)}
+            className="text-xs font-bold text-[#0F766E] hover:underline disabled:opacity-50"
+          >
+            + Tambah dengan Formulir Lengkap 1:1 e-Rapor
+          </button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-12 gap-2.5 text-sm items-center">
           <input
@@ -1294,7 +1370,7 @@ export function StudentsPage({
             disabled={isLocked}
             className="md:col-span-2 h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            {editingStudent ? "Simpan Perubahan" : "Tambah Siswa"}
+            Tambah Siswa
           </button>
         </div>
       </form>
@@ -1361,10 +1437,10 @@ export function StudentsPage({
                   <button
                     type="button"
                     disabled={isLocked}
-                    onClick={() => startEdit(s)}
+                    onClick={() => openStudentDetailModal(s)}
                     className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist text-xs font-semibold text-slate-700 disabled:bg-slate-200 disabled:text-slate-500"
                   >
-                    <Edit3 className="w-3.5 h-3.5" /> Edit
+                    <Edit3 className="w-3.5 h-3.5" /> Edit Lengkap
                   </button>
                   <button
                     type="button"
@@ -1383,52 +1459,81 @@ export function StudentsPage({
             <table className="w-full text-xs">
               <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                 <tr>
-                  <th className="px-4 py-3 text-left w-16">No</th>
+                  <th className="px-4 py-3 text-left w-14">No</th>
                   <th className="px-4 py-3 text-left w-44">NIS / NISN</th>
                   <th className="px-4 py-3 text-left">Nama Lengkap</th>
-                  <th className="px-4 py-3 text-center w-20">L/P</th>
+                  <th className="px-4 py-3 text-center w-16">L/P</th>
+                  <th className="px-4 py-3 text-left">TTL &amp; Agama (Ringkasan)</th>
                   <th className="px-4 py-3 text-right w-28">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-wan-line">
-                {filtered.map((s) => (
-                  <tr key={s.id} className="even:bg-slate-50 hover:bg-wan-mist">
-                    <td className={`px-4 py-2.5 font-mono ${s.attendance_number ? "" : "bg-rose-100 text-rose-700 font-semibold"}`}>
-                      {s.attendance_number ?? "Kosong"}
-                    </td>
-                    <td className={`px-4 py-2.5 font-mono ${!s.nis?.trim() || !s.nisn?.trim() ? "bg-rose-100" : "text-slate-600"}`}>
-                      <span className={!s.nis?.trim() ? "text-rose-700 font-semibold" : ""}>
-                        {s.nis || "Belum diisi"}
-                      </span>
-                      {" / "}
-                      <span className={!s.nisn?.trim() ? "text-rose-700 font-semibold" : ""}>
-                        {s.nisn || "Belum diisi"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-semibold text-wan-ink">{s.full_name}</td>
-                    <td className="px-4 py-2.5 text-center">{s.gender}</td>
-                    <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={isLocked}
-                        onClick={() => startEdit(s)}
-                        className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                        title="Edit siswa"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isLocked}
-                        onClick={() => setConfirmDelete(s)}
-                        className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                        title="Hapus siswa"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((s) => {
+                  const ttlSummary =
+                    s.birth_place || s.birth_date
+                      ? `${s.birth_place || "-"}, ${s.birth_date ? s.birth_date.slice(0, 10) : "-"}`
+                      : "TTL belum diisi";
+                  const fullProfileComplete = Boolean(
+                    s.nis?.trim() &&
+                      s.nisn?.trim() &&
+                      s.birth_place?.trim() &&
+                      s.birth_date?.trim() &&
+                      s.religion?.trim()
+                  );
+                  return (
+                    <tr key={s.id} className="even:bg-slate-50 hover:bg-wan-mist">
+                      <td className={`px-4 py-2.5 font-mono ${s.attendance_number ? "" : "bg-rose-100 text-rose-700 font-semibold"}`}>
+                        {s.attendance_number ?? "Kosong"}
+                      </td>
+                      <td className={`px-4 py-2.5 font-mono ${!s.nis?.trim() || !s.nisn?.trim() ? "bg-rose-100" : "text-slate-600"}`}>
+                        <span className={!s.nis?.trim() ? "text-rose-700 font-semibold" : ""}>
+                          {s.nis || "Belum diisi"}
+                        </span>
+                        {" / "}
+                        <span className={!s.nisn?.trim() ? "text-rose-700 font-semibold" : ""}>
+                          {s.nisn || "Belum diisi"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-wan-ink">
+                        <div>{s.full_name}</div>
+                        {fullProfileComplete ? (
+                          <span className="inline-block mt-0.5 text-[10px] font-medium text-emerald-700">
+                            Profil e-Rapor lengkap
+                          </span>
+                        ) : (
+                          <span className="inline-block mt-0.5 text-[10px] font-medium text-amber-700">
+                            Klik Edit untuk melengkapi biodata e-Rapor
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-center">{s.gender}</td>
+                      <td className="px-4 py-2.5 text-slate-600">
+                        <div>{ttlSummary}</div>
+                        <div className="text-[11px] text-slate-500">{s.religion || "Agama belum diisi"}</div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => openStudentDetailModal(s)}
+                          className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                          title="Edit lengkap 1:1 e-Rapor"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => setConfirmDelete(s)}
+                          className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                          title="Hapus siswa"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1463,6 +1568,213 @@ export function StudentsPage({
         }}
         onCancel={() => setConfirmImportMode(null)}
       />
+
+      {studentModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-xl border border-wan-line shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="bg-[#0A0E16] text-white px-5 py-3.5 flex items-center justify-between">
+              <div>
+                <h4 className="font-display font-bold text-sm">
+                  {editingStudent
+                    ? `Detail Lengkap Siswa · ${editingStudent.full_name}`
+                    : `Tambah Peserta Didik Lengkap · ${activeClass?.name ?? ""}`}
+                </h4>
+                <p className="text-[11px] text-slate-300">
+                  Isian 1:1 sesuai data Peserta Didik e-Rapor Dapodik
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentModalOpen(false);
+                  setEditingStudent(null);
+                }}
+                className="text-slate-300 hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStudentModal} className="p-5 overflow-y-auto space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">No Absen / Urut</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={modalAbsen}
+                    onChange={(e) => setModalAbsen(e.target.value)}
+                    placeholder="Contoh: 1"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">NIS</label>
+                  <input
+                    value={modalNis}
+                    onChange={(e) => setModalNis(e.target.value)}
+                    placeholder="Nomor Induk Siswa"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">NISN</label>
+                  <input
+                    value={modalNisn}
+                    onChange={(e) => setModalNisn(e.target.value)}
+                    placeholder="10 digit NISN"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-6">
+                  <label className="block font-semibold text-wan-slate mb-1">Nama Lengkap Siswa *</label>
+                  <input
+                    required
+                    value={modalName}
+                    onChange={(e) => setModalName(e.target.value)}
+                    placeholder="Sesuai Dapodik / Akta Lahir"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 font-semibold"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block font-semibold text-wan-slate mb-1">Jenis Kelamin</label>
+                  <select
+                    value={modalGender}
+                    onChange={(e) => setModalGender(e.target.value as "L" | "P")}
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white"
+                  >
+                    <option value="L">Laki-laki (L)</option>
+                    <option value="P">Perempuan (P)</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block font-semibold text-wan-slate mb-1">Status Siswa</label>
+                  <select
+                    value={modalStatus}
+                    onChange={(e) => setModalStatus(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white"
+                  >
+                    <option value="AKTIF">AKTIF</option>
+                    <option value="PINDAH">PINDAH</option>
+                    <option value="KELUAR">KELUAR</option>
+                    <option value="LULUS">LULUS</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">NIK</label>
+                  <input
+                    value={modalNik}
+                    onChange={(e) => setModalNik(e.target.value)}
+                    placeholder="16 digit NIK"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">Tempat Lahir</label>
+                  <input
+                    value={modalBirthPlace}
+                    onChange={(e) => setModalBirthPlace(e.target.value)}
+                    placeholder="Kota/Kabupaten lahir"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">Tanggal Lahir</label>
+                  <input
+                    type="date"
+                    value={modalBirthDate}
+                    onChange={(e) => setModalBirthDate(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-wan-line px-3"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">Agama</label>
+                  <select
+                    value={modalReligion}
+                    onChange={(e) => setModalReligion(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white"
+                  >
+                    <option value="Islam">Islam</option>
+                    <option value="Kristen">Kristen</option>
+                    <option value="Katolik">Katolik</option>
+                    <option value="Hindu">Hindu</option>
+                    <option value="Buddha">Buddha</option>
+                    <option value="Konghucu">Konghucu</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-wan-slate mb-1">Alamat Peserta Didik</label>
+                  <input
+                    value={modalAddress}
+                    onChange={(e) => setModalAddress(e.target.value)}
+                    placeholder="Jalan / Dusun / RT-RW / Desa / Kecamatan"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-wan-line pt-3">
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">Nama Ayah</label>
+                  <input
+                    value={modalFather}
+                    onChange={(e) => setModalFather(e.target.value)}
+                    placeholder="Nama lengkap ayah"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">Nama Ibu</label>
+                  <input
+                    value={modalMother}
+                    onChange={(e) => setModalMother(e.target.value)}
+                    placeholder="Nama lengkap ibu"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">No. HP Orang Tua / Wali</label>
+                  <input
+                    value={modalPhone}
+                    onChange={(e) => setModalPhone(e.target.value)}
+                    placeholder="08xxxxxxxxxx"
+                    className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-wan-line pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudentModalOpen(false);
+                    setEditingStudent(null);
+                  }}
+                  className="h-9 rounded-lg border border-wan-line px-4 font-semibold text-slate-700 hover:bg-wan-mist"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingModal || isLocked}
+                  className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 font-bold disabled:opacity-50"
+                >
+                  {savingModal ? "Menyimpan..." : "Simpan Data Lengkap"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}
@@ -2164,6 +2476,26 @@ export function CpTpPage({
     }
   }
 
+  async function handleImportEraporTp() {
+    if (!activeSubject || !activeGrade) return;
+    setErr(null);
+    setMsg(null);
+    try {
+      const res = await api.importEraporTpExcel(academicYearId, activeSubject.id, activeGrade);
+      if (res) {
+        setMsg(
+          `Impor TP dari Excel selesai: ${res.importedCount} TP baru ditambahkan${
+            res.skippedDuplicates > 0 ? `, ${res.skippedDuplicates} duplikat dilewati` : ""
+          }.`
+        );
+        await load();
+        onRefresh();
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   function applyCatalogCp(cp: CapaianPembelajaran) {
     const codeUpper = cp.subject_code.toUpperCase();
     const matchedSub = subjects.find(
@@ -2484,6 +2816,14 @@ export function CpTpPage({
                   className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-2xs"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
+                </button>
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={handleImportEraporTp}
+                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" /> Impor TP (.xlsx e-Rapor)
                 </button>
                 <button
                   type="button"

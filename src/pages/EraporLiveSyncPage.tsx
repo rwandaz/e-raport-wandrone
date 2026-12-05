@@ -67,7 +67,9 @@ import {
   buildEraporTpExcel,
   injectEraporNilaiExcel,
   parseEraporNilaiTemplate,
+  parseFlexibleDateToIso,
   parseStudentsFromEraporExcel,
+  parseTtlField,
   previewAndInjectEraporEkskul,
   sortSubjectsDapodikOrder,
   type MatchedEraporEkskulRow,
@@ -158,11 +160,24 @@ function pushCategoryRank(cat: PushRowCategory): number {
 
 function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): IncomingEraporStudent[] {
   const lower = headers.map((h) => h.toLowerCase());
-  const nameIdx = lower.findIndex((h) => h.includes("nama"));
-  const nisnIdx = lower.findIndex((h) => h.includes("nisn"));
-  const nisIdx = lower.findIndex((h) => h === "nis" || h.includes("nis "));
-  const jkIdx = lower.findIndex((h) => h === "jk" || h.includes("kelamin"));
-  const noIdx = lower.findIndex((h) => h === "no" || h.includes("absen"));
+  const findCol = (pred: (h: string) => boolean) => lower.findIndex(pred);
+
+  const nameIdx = findCol(
+    (h) => h.includes("nama") && !h.includes("ayah") && !h.includes("ibu") && !h.includes("wali")
+  );
+  const nisnIdx = findCol((h) => h.includes("nisn"));
+  const nisIdx = findCol((h) => h === "nis" || (h.includes("nis") && !h.includes("nisn")));
+  const nikIdx = findCol((h) => h === "nik" || h.includes("nik "));
+  const jkIdx = findCol((h) => h === "jk" || h === "l/p" || h.includes("kelamin"));
+  const noIdx = findCol((h) => h === "no" || h === "no." || h.includes("absen") || h.includes("urut"));
+  const birthPlaceIdx = findCol((h) => h.includes("tempat lahir") || h === "tmp lahir");
+  const birthDateIdx = findCol((h) => h.includes("tanggal lahir") || h.includes("tgl lahir"));
+  const ttlIdx = findCol((h) => h === "ttl" || h.includes("tempat, tgl") || h.includes("tempat, tanggal"));
+  const religionIdx = findCol((h) => h.includes("agama"));
+  const addressIdx = findCol((h) => h.includes("alamat"));
+  const fatherIdx = findCol((h) => h.includes("ayah"));
+  const motherIdx = findCol((h) => h.includes("ibu"));
+  const phoneIdx = findCol((h) => h.includes("hp") || h.includes("telp") || h.includes("telepon"));
 
   const resolvedNameIdx = nameIdx >= 0 ? nameIdx : 1;
   const out: IncomingEraporStudent[] = [];
@@ -173,14 +188,38 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
     if (!name || /tidak ada data|no data|keterangan/i.test(name)) continue;
     const nisn = nisnIdx >= 0 ? (r[nisnIdx] || "").replace(/[^0-9]/g, "").trim() : "";
     const nis = nisIdx >= 0 ? (r[nisIdx] || "").trim() : "";
-    const jk = jkIdx >= 0 ? (r[jkIdx] || "").toUpperCase() : "";
+    const nik = nikIdx >= 0 ? (r[nikIdx] || "").replace(/[^0-9]/g, "").trim() : "";
+    const jkRaw = jkIdx >= 0 ? (r[jkIdx] || "").toUpperCase().trim() : "";
+    const gender: "L" | "P" | undefined =
+      jkRaw.startsWith("P") || jkRaw === "PEREMPUAN"
+        ? "P"
+        : jkRaw.startsWith("L") || jkRaw === "LAKI-LAKI" || jkRaw === "LAKI"
+        ? "L"
+        : undefined;
     const no = noIdx >= 0 ? Number(r[noIdx]) : i + 1;
+    const ttlParsed = ttlIdx >= 0 ? parseTtlField(r[ttlIdx]) : {};
+    const birthPlace =
+      (birthPlaceIdx >= 0 ? (r[birthPlaceIdx] || "").trim() : "") ||
+      ttlParsed.birth_place ||
+      undefined;
+    const birthDate =
+      (birthDateIdx >= 0 ? parseFlexibleDateToIso(r[birthDateIdx]) : undefined) ||
+      ttlParsed.birth_date;
+
     out.push({
       attendance_number: Number.isFinite(no) && no > 0 ? no : out.length + 1,
       nisn: nisn || undefined,
       nis: nis || undefined,
+      nik: nik || undefined,
       full_name: name,
-      gender: jk.startsWith("P") ? "P" : "L",
+      gender,
+      birth_place: birthPlace,
+      birth_date: birthDate,
+      religion: religionIdx >= 0 ? (r[religionIdx] || "").trim() || undefined : undefined,
+      address: addressIdx >= 0 ? (r[addressIdx] || "").trim() || undefined : undefined,
+      father_name: fatherIdx >= 0 ? (r[fatherIdx] || "").trim() || undefined : undefined,
+      mother_name: motherIdx >= 0 ? (r[motherIdx] || "").trim() || undefined : undefined,
+      guardian_phone: phoneIdx >= 0 ? (r[phoneIdx] || "").trim() || undefined : undefined,
     });
   }
   return out;
@@ -749,13 +788,19 @@ export function EraporLiveSyncPage({
             id: targetStudent?.id,
             academic_year_id: academicYearId,
             class_group_id: activeClass.id,
-            attendance_number: row.incoming.attendance_number,
-            nis: row.incoming.nis,
-            nisn: row.incoming.nisn,
+            attendance_number: row.incoming.attendance_number ?? targetStudent?.attendance_number ?? undefined,
+            nis: row.incoming.nis ?? targetStudent?.nis ?? undefined,
+            nisn: row.incoming.nisn ?? targetStudent?.nisn ?? undefined,
+            nik: row.incoming.nik ?? targetStudent?.nik ?? undefined,
             full_name: row.incoming.full_name,
-            gender: row.incoming.gender || "L",
-            birth_place: row.incoming.birth_place,
-            religion: row.incoming.religion,
+            gender: row.incoming.gender ?? targetStudent?.gender ?? "L",
+            birth_place: row.incoming.birth_place ?? targetStudent?.birth_place ?? undefined,
+            birth_date: row.incoming.birth_date ?? targetStudent?.birth_date ?? undefined,
+            religion: row.incoming.religion ?? targetStudent?.religion ?? undefined,
+            address: row.incoming.address ?? targetStudent?.address ?? undefined,
+            father_name: row.incoming.father_name ?? targetStudent?.father_name ?? undefined,
+            mother_name: row.incoming.mother_name ?? targetStudent?.mother_name ?? undefined,
+            guardian_phone: row.incoming.guardian_phone ?? targetStudent?.guardian_phone ?? undefined,
           });
           if (!targetStudent) {
             addedStudentIds.push(saved.id);
@@ -2686,52 +2731,90 @@ export function EraporLiveSyncPage({
             </div>
           )}
 
-          {/* LANGKAH 2: PILIH MAU NGAPAIN (2 KARTU BESAR ANTI-BINGUNG) */}
-          <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
-                2
-              </span>
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 2 · Pilih Mau Ambil Data atau Kirim Data
-              </h3>
+          {/* PEMILIH TAB ALUR TERPISAH: AMBIL DATA vs KIRIM DATA */}
+          <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0A0E16] text-[#2DD4BF] text-xs font-bold">
+                  2
+                </span>
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  {direction === "pull"
+                    ? "Alur Ambil Data (e-Rapor → WanDrone) · Pilih Data yang Diambil"
+                    : "Alur Kirim Data (WanDrone → e-Rapor) · Pilih Tahap Pengiriman"}
+                </h3>
+              </div>
+
+              <div className="inline-flex rounded-xl bg-[#F3F5F8] border border-[#D6DCE5] p-1 text-xs">
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => {
+                    setDirection("pull");
+                    setBannerErr(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-bold transition-colors ${
+                    direction === "pull"
+                      ? "bg-[#0F766E] text-white shadow-xs"
+                      : "text-wan-slate hover:text-wan-ink"
+                  }`}
+                >
+                  <ArrowDownToLine className="w-3.5 h-3.5" />
+                  <span>Tab Ambil Data (Pull)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => {
+                    setDirection("push");
+                    setBannerErr(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 font-bold transition-colors ${
+                    direction === "push"
+                      ? "bg-[#0A0E16] text-[#2DD4BF] shadow-xs"
+                      : "text-wan-slate hover:text-wan-ink"
+                  }`}
+                >
+                  <ArrowUpFromLine className="w-3.5 h-3.5" />
+                  <span>Tab Kirim Data (Push)</span>
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* KARTU KIRI: AMBIL DATA (PULL) */}
-              <div
-                className={`rounded-xl border p-4 space-y-3 transition-colors ${
-                  direction === "pull"
-                    ? "border-[#0F766E] bg-[#CCFBF1]/25"
-                    : "border-[#D6DCE5] bg-[#F3F5F8]/60"
-                }`}
-              >
+            {direction === "pull" ? (
+              /* TAB AMBIL DATA (PULL) — ALUR MANDIRI */
+              <div className="rounded-xl border border-[#0F766E] bg-[#CCFBF1]/20 p-4 space-y-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
                     <ArrowDownToLine className="w-4 h-4 text-[#0F766E]" />
-                    Ambil Data dari e-Rapor Dapodik (Pull)
+                    Langkah 2 · Pilih Data yang Mau Diambil dari e-Rapor Dapodik
                   </div>
                   <p className="text-xs text-wan-slate">
-                    Pakai di awal semester atau jika ada siswa pindahan baru di Dapodik.
+                    Urutan disarankan: <strong>1. Daftar Siswa</strong> (termasuk biodata 1:1) →{" "}
+                    <strong>2. Daftar TP</strong> → <strong>3. Nilai yang Sudah Ada</strong>.
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   <button
                     type="button"
                     disabled={busyAction || !preflight.canOperate}
                     onClick={() => handleInspectForPull("siswa")}
-                    className="w-full flex items-center justify-between rounded-lg border border-[#0F766E] bg-white hover:bg-[#CCFBF1] px-3.5 py-2.5 text-left transition-colors disabled:opacity-50"
+                    className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 ${
+                      pullKind === "siswa"
+                        ? "border-[#0F766E] bg-white ring-1 ring-[#0F766E]"
+                        : "border-[#D6DCE5] bg-white hover:bg-[#CCFBF1]/50"
+                    }`}
                   >
                     <div>
                       <div className="text-xs font-bold text-wan-ink">
                         1. Ambil Daftar Siswa
                       </div>
                       <div className="text-[11px] text-wan-slate">
-                        Disarankan pertama kali · Saat ini {students.length} siswa ({studentsWithNisnCount} ber-NISN)
+                        Saat ini {students.length} siswa ({studentsWithNisnCount} ber-NISN)
                       </div>
                     </div>
-                    <span className="rounded-full bg-[#0F766E] text-white px-2.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded-full bg-[#0F766E] text-white px-2.5 py-0.5 text-[10px] font-bold shrink-0">
                       Periksa
                     </span>
                   </button>
@@ -2740,17 +2823,21 @@ export function EraporLiveSyncPage({
                     type="button"
                     disabled={busyAction || !preflight.canOperate}
                     onClick={() => handleInspectForPull("tp")}
-                    className="w-full flex items-center justify-between rounded-lg border border-[#D6DCE5] bg-white hover:bg-slate-100 px-3.5 py-2.5 text-left transition-colors disabled:opacity-50"
+                    className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 ${
+                      pullKind === "tp"
+                        ? "border-[#0F766E] bg-white ring-1 ring-[#0F766E]"
+                        : "border-[#D6DCE5] bg-white hover:bg-slate-100"
+                    }`}
                   >
                     <div>
                       <div className="text-xs font-bold text-wan-ink">
                         2. Ambil Daftar TP ({selectedSubject?.code || "Mapel"})
                       </div>
                       <div className="text-[11px] text-wan-slate">
-                        Tarik Tujuan Pembelajaran yang sudah ada di Tab e-Rapor
+                        Tarik Tujuan Pembelajaran dari Tab e-Rapor
                       </div>
                     </div>
-                    <span className="rounded-full bg-slate-200 text-wan-ink px-2.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded-full bg-slate-200 text-wan-ink px-2.5 py-0.5 text-[10px] font-bold shrink-0">
                       Periksa
                     </span>
                   </button>
@@ -2759,39 +2846,37 @@ export function EraporLiveSyncPage({
                     type="button"
                     disabled={busyAction || !preflight.canOperate}
                     onClick={() => handleInspectForPull("nilai")}
-                    className="w-full flex items-center justify-between rounded-lg border border-[#D6DCE5] bg-white hover:bg-slate-100 px-3.5 py-2.5 text-left transition-colors disabled:opacity-50"
+                    className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 ${
+                      pullKind === "nilai"
+                        ? "border-[#0F766E] bg-white ring-1 ring-[#0F766E]"
+                        : "border-[#D6DCE5] bg-white hover:bg-slate-100"
+                    }`}
                   >
                     <div>
                       <div className="text-xs font-bold text-wan-ink">
-                        3. Ambil Nilai yang Sudah Ada di e-Rapor ({selectedSubject?.code || "Mapel"})
+                        3. Ambil Nilai ({selectedSubject?.code || "Mapel"})
                       </div>
                       <div className="text-[11px] text-wan-slate">
-                        Tarik nilai existing dari template e-Rapor ke WanDrone
+                        Tarik nilai existing dari template e-Rapor
                       </div>
                     </div>
-                    <span className="rounded-full bg-slate-200 text-wan-ink px-2.5 py-0.5 text-[10px] font-bold">
+                    <span className="rounded-full bg-slate-200 text-wan-ink px-2.5 py-0.5 text-[10px] font-bold shrink-0">
                       Periksa
                     </span>
                   </button>
                 </div>
               </div>
-
-              {/* KARTU KANAN: KIRIM DATA (PUSH) — TP DAHULU BARU NILAI */}
-              <div
-                className={`rounded-xl border p-4 space-y-3 transition-colors ${
-                  direction === "push"
-                    ? "border-[#0A0E16] bg-[#F3F5F8]"
-                    : "border-[#D6DCE5] bg-[#F3F5F8]/60"
-                }`}
-              >
+            ) : (
+              /* TAB KIRIM DATA (PUSH) — URUTAN MANDIRI: TP -> NILAI -> EKSKUL -> ABSENSI */
+              <div className="rounded-xl border border-[#0A0E16] bg-[#F3F5F8] p-4 space-y-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 font-display font-bold text-sm text-wan-ink">
                     <ArrowUpFromLine className="w-4 h-4 text-[#0A0E16]" />
-                    Kirim Data ke e-Rapor Dapodik (Push)
+                    Langkah 2 · Kirim Data ke e-Rapor Dapodik (Urutan A → D)
                   </div>
                   <p className="text-xs text-wan-slate">
                     Urutan wajib: <strong>1. Kirim TP Dulu</strong> agar kolom TP terbentuk di e-Rapor,
-                    baru <strong>2. Kirim Nilai &amp; T/R</strong>.
+                    baru <strong>2. Nilai &amp; T/R</strong>, lalu <strong>3. Ekskul</strong> dan <strong>4. Absensi</strong>.
                   </p>
                 </div>
 
@@ -3099,11 +3184,11 @@ export function EraporLiveSyncPage({
                   </button>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* LANGKAH 4 BANNER SUKSES + TOMBOL AJAKAN (TP -> NILAI MAPEL SAMA -> MAPEL BERIKUTNYA) */}
-          {lastCompletedStage && (
+          {/* LANGKAH 4 BANNER SUKSES + TOMBOL AJAKAN (KHUSUS TAB KIRIM DATA) */}
+          {direction === "push" && lastCompletedStage && (
             <div className="rounded-xl bg-emerald-50 border-2 border-emerald-400 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
@@ -3170,10 +3255,29 @@ export function EraporLiveSyncPage({
                 </h3>
               </div>
 
-              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                <span>🟢 <strong>Siswa Baru:</strong> Belum ada di WanDrone, siap ditambahkan.</span>
-                <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di WanDrone.</span>
-                <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                  <span>🟢 <strong>Siswa Baru:</strong> Belum ada di WanDrone, siap ditambahkan.</span>
+                  <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di WanDrone.</span>
+                  <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
+                </div>
+                {pullStudentRows.some((r) => r.matchedStudent && r.hasConflictDiff) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPullStudentRows((prev) =>
+                        prev.map((r) =>
+                          r.matchedStudent && r.hasConflictDiff
+                            ? { ...r, decision: "update_existing" }
+                            : r
+                        )
+                      )
+                    }
+                    className="h-8 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3 text-xs font-bold text-[#0F766E]"
+                  >
+                    Samakan Semua Biodata 1:1
+                  </button>
+                )}
               </div>
 
               {pullOnlyWandrone.length > 0 && (
@@ -3194,8 +3298,11 @@ export function EraporLiveSyncPage({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
                     <tr>
+                      <th className="px-3 py-2 w-12">No</th>
                       <th className="px-3 py-2">Nama di e-Rapor</th>
-                      <th className="px-3 py-2">NISN</th>
+                      <th className="px-3 py-2">NIS / NISN</th>
+                      <th className="px-3 py-2 text-center">L/P</th>
+                      <th className="px-3 py-2">TTL &amp; Agama</th>
                       <th className="px-3 py-2">Status Kecocokan</th>
                       <th className="px-3 py-2">Pilihan Aksi</th>
                     </tr>
@@ -3203,10 +3310,20 @@ export function EraporLiveSyncPage({
                   <tbody className="divide-y divide-[#D6DCE5]">
                     {pullStudentRows.map((row) => (
                       <tr key={row.rowKey} className="bg-white hover:bg-[#F3F5F8]">
+                        <td className="px-3 py-2 font-mono">{row.incoming.attendance_number ?? "-"}</td>
                         <td className="px-3 py-2 font-semibold text-wan-ink">
                           {row.incoming.full_name}
                         </td>
-                        <td className="px-3 py-2 font-mono">{row.incoming.nisn || "-"}</td>
+                        <td className="px-3 py-2 font-mono">
+                          {row.incoming.nis || "-"} / {row.incoming.nisn || "-"}
+                        </td>
+                        <td className="px-3 py-2 text-center">{row.incoming.gender || "-"}</td>
+                        <td className="px-3 py-2 text-slate-600">
+                          {row.incoming.birth_place || row.incoming.birth_date
+                            ? `${row.incoming.birth_place || "-"}, ${row.incoming.birth_date || "-"}`
+                            : "-"}
+                          {row.incoming.religion ? ` · ${row.incoming.religion}` : ""}
+                        </td>
                         <td className="px-3 py-2">
                           {row.matchKind === "NEW_IN_ERAPOR" && (
                             <span className="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">

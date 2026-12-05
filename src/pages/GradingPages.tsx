@@ -221,7 +221,12 @@ export function InputNilaiPage({
     setErr(null);
     setMsg(null);
     try {
-      const res = await api.importGradesExcel(academicYearId, subjectId, "AKHIR_SEMESTER");
+      const res = await api.importGradesExcel(
+        academicYearId,
+        subjectId,
+        "AKHIR_SEMESTER",
+        activeClass?.id
+      );
       if (res) {
         setImportRes(res);
         setMsg(`Import selesai: ${res.success_rows} berhasil, ${res.failed_rows} gagal.`);
