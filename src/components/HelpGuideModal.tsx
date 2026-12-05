@@ -151,6 +151,14 @@ export const PAGE_HELP_GUIDES: Record<
       "Anda dapat mereset sandi, menonaktifkan/mengaktifkan, mengubah peran, atau menghapus akun pengguna termasuk akun Super Admin lain (kecuali akun Super Admin utama dan akun Anda sendiri).",
     ],
   },
+  admin_features: {
+    title: "Panduan Manajemen Rilis Fitur",
+    summary: "Atur fitur uji coba (seperti Sinkronisasi Live) agar dirilis atau disembunyikan untuk Super Admin maupun Pengguna.",
+    steps: [
+      "Semua fitur uji coba otomatis disembunyikan untuk seluruh akun (termasuk Super Admin) hingga Anda aktifkan di halaman ini.",
+      "Pilih fitur yang dikelola, lalu tambahkan/sembunyikan sekaligus berdasarkan kelompok peran (Super Admin, Pengguna/Guru, atau Semua Akun) maupun per individu di daftar bawah.",
+    ],
+  },
 };
 
 export function HelpGuideModal({

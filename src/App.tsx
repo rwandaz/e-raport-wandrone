@@ -7,6 +7,7 @@ import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
 import { hasFeatureAccess } from "./utils/featureFlags";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
+import { AdminFeaturesPage } from "./pages/AdminFeaturesPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EraporExportPage } from "./pages/EraporExportPage";
@@ -161,6 +162,12 @@ export function App() {
     if (
       nextPage === "erapor_live_sync" &&
       !hasFeatureAccess(session, "erapor_live_sync")
+    ) {
+      return;
+    }
+    if (
+      (nextPage === "admin_users" || nextPage === "admin_features") &&
+      session?.role !== "super_admin"
     ) {
       return;
     }
@@ -359,7 +366,11 @@ export function App() {
           </div>
         )}
         {currentMode === "admin" && session.role === "super_admin" ? (
-          <AdminUsersPage session={session} onSessionRefresh={refreshSession} />
+          activePage === "admin_features" ? (
+            <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
+          ) : (
+            <AdminUsersPage session={session} />
+          )
         ) : (
           <>
             {activePage === "dashboard" && (

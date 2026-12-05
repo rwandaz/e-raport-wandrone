@@ -21,6 +21,7 @@ import {
   RefreshCw,
   School,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Users,
   X,
@@ -164,6 +165,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   erapor_live_sync: "Sinkronisasi Live e-Rapor SD Dapodik (2-Tab)",
   erapor_export: "e-Rapor SD Dapodik (Ekspor Excel)",
   admin_users: "Manajemen Akun Pengguna Web",
+  admin_features: "Manajemen Rilis Fitur Aplikasi",
 };
 
 export function Layout({
@@ -243,21 +245,37 @@ export function Layout({
 
       <nav className="flex-1 overflow-y-auto sidebar-scroll px-2.5 py-3 space-y-4 bg-[#0A0E16]">
         {isAdminPanel ? (
-          <div>
-            <div className="px-2.5 mb-1 text-[10px] font-bold tracking-wider text-[#9FB0C4]">
+          <div className="space-y-1">
+            <div className="px-2.5 mb-1.5 text-[10px] font-bold tracking-wider text-[#9FB0C4]">
               ADMINISTRATOR WEB
             </div>
-            <button
-              type="button"
-              onClick={() => handleSelectPage("admin_users")}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold bg-[#2DD4BF] text-[#0A0E16] shadow-sm"
-            >
-              <span className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#0A0E16]" />
-                <span>Manajemen Akun</span>
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16]" />
-            </button>
+            {(
+              [
+                { id: "admin_users" as const, label: "Manajemen Akun", icon: ShieldCheck },
+                { id: "admin_features" as const, label: "Manajemen Fitur", icon: SlidersHorizontal },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = activePage === item.id || (activePage !== "admin_features" && item.id === "admin_users");
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectPage(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors ${
+                    active
+                      ? "bg-[#2DD4BF] text-[#0A0E16] font-bold shadow-sm"
+                      : "text-[#CBD5E1] hover:bg-[#161F2E] hover:text-white font-medium"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#0A0E16]" : "text-[#2DD4BF]"}`} />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {active && <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16] shrink-0" />}
+                </button>
+              );
+            })}
           </div>
         ) : (
           TEACHER_MENU_GROUPS.map((grp) => {

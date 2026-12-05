@@ -14,7 +14,8 @@ export type PageId =
   | "rekap_nilai"
   | "erapor_live_sync"
   | "erapor_export"
-  | "admin_users";
+  | "admin_users"
+  | "admin_features";
 
 export type PeriodType = "AKHIR_SEMESTER";
 

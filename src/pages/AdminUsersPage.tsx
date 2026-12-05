@@ -1,40 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Eye,
-  EyeOff,
-  KeyRound,
-  Loader2,
-  Power,
-  Search,
-  Shield,
-  ShieldCheck,
-  SlidersHorizontal,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { KeyRound, Loader2, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ActionLoadingBar } from "../components/LoadingScreen";
-import type { AdminUserRecord, FeatureKey, UserSession } from "../types";
+import type { AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
-import { CONTROLLED_FEATURES, hasFeatureAccess } from "../utils/featureFlags";
 
-export function AdminUsersPage({
-  session,
-  onSessionRefresh,
-}: {
-  session: UserSession;
-  onSessionRefresh?: () => Promise<void>;
-}) {
+export function AdminUsersPage({ session }: { session: UserSession }) {
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"ALL" | "user" | "super_admin">("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
-  const [featureFilter, setFeatureFilter] = useState<"ALL" | "ENABLED" | "HIDDEN">("ALL");
-  const [selectedFeatureKey, setSelectedFeatureKey] = useState<FeatureKey>("erapor_live_sync");
-  const [bulkTargetRole, setBulkTargetRole] = useState<"super_admin" | "user" | "all">("super_admin");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -174,98 +152,6 @@ export function AdminUsersPage({
     });
   }
 
-  const activeFeatureMeta =
-    CONTROLLED_FEATURES.find((f) => f.key === selectedFeatureKey) ?? CONTROLLED_FEATURES[0];
-
-  function askToggleUserFeature(u: AdminUserRecord) {
-    const currentlyEnabled = hasFeatureAccess(u, activeFeatureMeta.key);
-    const nextEnabled = !currentlyEnabled;
-    setConfirmState({
-      open: true,
-      title: nextEnabled
-        ? `Rilis ${activeFeatureMeta.shortLabel} untuk Akun Ini`
-        : `Sembunyikan ${activeFeatureMeta.shortLabel} dari Akun Ini`,
-      message: nextEnabled
-        ? `Aktifkan fitur "${activeFeatureMeta.label}" untuk "${u.full_name}" (${u.username || u.email})?`
-        : `Sembunyikan fitur "${activeFeatureMeta.label}" dari "${u.full_name}" (${u.username || u.email})?`,
-      details: nextEnabled
-        ? [
-            `Menu "${activeFeatureMeta.label}" akan langsung muncul di sidebar akun ini.`,
-            "Anda dapat menyembunyikannya kembali kapan saja tanpa menghapus data rapor.",
-          ]
-        : [
-            `Menu "${activeFeatureMeta.label}" akan disembunyikan dan diblokir aksesnya untuk akun ini.`,
-            "Seluruh data sekolah, siswa, TP, nilai, dan Ekspor Excel tetap berjalan normal.",
-          ],
-      confirmLabel: nextEnabled ? "Ya, Rilis Fitur" : "Ya, Sembunyikan",
-      tone: nextEnabled ? "primary" : "warning",
-      onConfirm: async () => {
-        await api.adminUpdateUser({
-          user_id: u.id,
-          enabled_features: { [activeFeatureMeta.key]: nextEnabled },
-        });
-        setMsg(
-          nextEnabled
-            ? `Fitur ${activeFeatureMeta.label} berhasil dirilis untuk ${u.full_name}.`
-            : `Fitur ${activeFeatureMeta.label} disembunyikan dari ${u.full_name}.`
-        );
-        await loadUsers();
-        if (u.id === session.user_id && onSessionRefresh) {
-          await onSessionRefresh();
-        }
-      },
-    });
-  }
-
-  function askBulkToggleFeature(nextEnabled: boolean) {
-    const groupLabel =
-      bulkTargetRole === "super_admin"
-        ? "Semua Super Admin"
-        : bulkTargetRole === "user"
-        ? "Semua Pengguna (Guru)"
-        : "Semua Akun (Super Admin & Pengguna)";
-    const affectedCount = users.filter(
-      (u) => bulkTargetRole === "all" || u.role === bulkTargetRole
-    ).length;
-
-    setConfirmState({
-      open: true,
-      title: nextEnabled
-        ? `Rilis Massal: ${activeFeatureMeta.shortLabel}`
-        : `Sembunyikan Massal: ${activeFeatureMeta.shortLabel}`,
-      message: nextEnabled
-        ? `Rilis fitur "${activeFeatureMeta.label}" ke kelompok ${groupLabel} (${affectedCount} akun)?`
-        : `Sembunyikan fitur "${activeFeatureMeta.label}" dari kelompok ${groupLabel} (${affectedCount} akun)?`,
-      details: nextEnabled
-        ? [
-            `Seluruh akun pada kelompok "${groupLabel}" akan melihat menu ${activeFeatureMeta.label}.`,
-            "Anda tetap bisa menyembunyikan atau merilis ulang secara satuan per akun di tabel bawah.",
-          ]
-        : [
-            `Menu ${activeFeatureMeta.label} akan disembunyikan dari seluruh akun pada kelompok "${groupLabel}".`,
-            "Data nilai, siswa, dan fitur Ekspor Excel tidak terdampak.",
-          ],
-      confirmLabel: nextEnabled ? "Ya, Rilis ke Kelompok" : "Ya, Sembunyikan Kelompok",
-      tone: nextEnabled ? "primary" : "warning",
-      onConfirm: async () => {
-        const res = await api.adminBulkToggleFeature({
-          feature_key: activeFeatureMeta.key,
-          enabled: nextEnabled,
-          target_role: bulkTargetRole,
-        });
-        setMsg(
-          nextEnabled
-            ? `Fitur ${activeFeatureMeta.label} dirilis ke ${res.updated_count} akun (${groupLabel}).`
-            : `Fitur ${activeFeatureMeta.label} disembunyikan dari ${res.updated_count} akun (${groupLabel}).`
-        );
-        await loadUsers();
-        if (onSessionRefresh) {
-          await onSessionRefresh();
-        }
-      },
-    });
-  }
-
   async function runConfirmedAction() {
     if (!confirmState) return;
     setConfirmBusy(true);
@@ -286,9 +172,6 @@ export function AdminUsersPage({
     if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
     if (statusFilter === "ACTIVE" && !u.is_active) return false;
     if (statusFilter === "INACTIVE" && u.is_active) return false;
-    const hasSelectedFeature = hasFeatureAccess(u, activeFeatureMeta.key);
-    if (featureFilter === "ENABLED" && !hasSelectedFeature) return false;
-    if (featureFilter === "HIDDEN" && hasSelectedFeature) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -302,13 +185,6 @@ export function AdminUsersPage({
 
   const activeCount = users.filter((u) => u.is_active).length;
   const adminCount = users.filter((u) => u.role === "super_admin").length;
-  const featureEnabledCount = users.filter((u) => hasFeatureAccess(u, activeFeatureMeta.key)).length;
-  const featureEnabledAdminCount = users.filter(
-    (u) => u.role === "super_admin" && hasFeatureAccess(u, activeFeatureMeta.key)
-  ).length;
-  const featureEnabledUserCount = users.filter(
-    (u) => u.role === "user" && hasFeatureAccess(u, activeFeatureMeta.key)
-  ).length;
 
   return (
     <div className="space-y-3 w-full">
@@ -346,96 +222,6 @@ export function AdminUsersPage({
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
-
-      {/* Panel Kontrol Rilis Fitur (Uji Coba) */}
-      <div className="bg-white rounded border border-wan-line p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <div className="w-8 h-8 rounded bg-[#CCFBF1] border border-[#0F766E] flex items-center justify-center shrink-0 mt-0.5">
-              <SlidersHorizontal className="w-4 h-4 text-[#0F766E]" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h4 className="font-display font-bold text-xs sm:text-sm text-wan-ink">
-                  Kontrol Rilis Fitur (Uji Coba)
-                </h4>
-                <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                  {activeFeatureMeta.badge}
-                </span>
-              </div>
-              <p className="text-[11px] text-wan-slate mt-0.5">
-                Default semua akun (termasuk Super Admin) <strong>disembunyikan</strong> sampai dirilis di sini atau langsung di baris akun di bawah.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="rounded bg-emerald-50 border border-emerald-300 px-2.5 py-1 font-semibold text-emerald-900">
-              Dirilis: <strong>{featureEnabledCount}</strong> / {users.length}
-            </span>
-            <span className="rounded bg-slate-100 border border-slate-300 px-2 py-1 text-slate-700">
-              Super Admin: <strong>{featureEnabledAdminCount}</strong>
-            </span>
-            <span className="rounded bg-slate-100 border border-slate-300 px-2 py-1 text-slate-700">
-              Pengguna: <strong>{featureEnabledUserCount}</strong>
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-wan-mist border border-wan-line rounded-lg p-3">
-          <div className="md:col-span-4 space-y-1">
-            <label className="block text-[11px] font-semibold text-slate-700">
-              Fitur yang Dikontrol
-            </label>
-            <select
-              value={selectedFeatureKey}
-              onChange={(e) => setSelectedFeatureKey(e.target.value as FeatureKey)}
-              className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-slate-900"
-            >
-              {CONTROLLED_FEATURES.map((feat) => (
-                <option key={feat.key} value={feat.key}>
-                  {feat.label} ({feat.badge})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="md:col-span-4 space-y-1">
-            <label className="block text-[11px] font-semibold text-slate-700">
-              Target Kelompok Akun
-            </label>
-            <select
-              value={bulkTargetRole}
-              onChange={(e) =>
-                setBulkTargetRole(e.target.value as "super_admin" | "user" | "all")
-              }
-              className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-medium text-slate-900"
-            >
-              <option value="super_admin">Super Admin saja ({adminCount} akun)</option>
-              <option value="user">Pengguna / Guru saja ({users.length - adminCount} akun)</option>
-              <option value="all">Semua Akun ({users.length} akun)</option>
-            </select>
-          </div>
-
-          <div className="md:col-span-4 flex items-center gap-2">
-            <button
-              type="button"
-              disabled={loading || confirmBusy || users.length === 0}
-              onClick={() => askBulkToggleFeature(true)}
-              className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white px-3 text-xs font-semibold"
-            >
-              <Eye className="w-3.5 h-3.5" /> Rilis Fitur
-            </button>
-            <button
-              type="button"
-              disabled={loading || confirmBusy || users.length === 0}
-              onClick={() => askBulkToggleFeature(false)}
-              className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 px-3 text-xs font-semibold"
-            >
-              <EyeOff className="w-3.5 h-3.5" /> Sembunyikan
-            </button>
-          </div>
-        </div>
-      </div>
 
       {resetUser && (
         <div
@@ -500,16 +286,6 @@ export function AdminUsersPage({
               <option value="ACTIVE">Aktif</option>
               <option value="INACTIVE">Non-aktif</option>
             </select>
-
-            <select
-              value={featureFilter}
-              onChange={(e) => setFeatureFilter(e.target.value as "ALL" | "ENABLED" | "HIDDEN")}
-              className="col-span-2 sm:col-span-1 h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-medium w-full sm:w-auto"
-            >
-              <option value="ALL">Semua Akses {activeFeatureMeta.shortLabel}</option>
-              <option value="ENABLED">{activeFeatureMeta.shortLabel}: Dirilis</option>
-              <option value="HIDDEN">{activeFeatureMeta.shortLabel}: Tersembunyi</option>
-            </select>
           </div>
 
           <div className="relative w-full sm:w-64">
@@ -538,7 +314,6 @@ export function AdminUsersPage({
           ) : (
             filtered.map((u) => {
               const isSelf = u.id === session.user_id;
-              const featureOn = hasFeatureAccess(u, activeFeatureMeta.key);
 
               return (
                 <div key={`mu-${u.id}`} className="p-3.5 space-y-2.5 text-xs">
@@ -579,37 +354,9 @@ export function AdminUsersPage({
                       >
                         {u.is_active ? "Aktif" : "Non-aktif"}
                       </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          featureOn
-                            ? "bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E]"
-                            : "bg-slate-100 text-slate-600 border border-slate-300"
-                        }`}
-                      >
-                        {activeFeatureMeta.shortLabel}: {featureOn ? "Dirilis" : "Tersembunyi"}
-                      </span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => askToggleUserFeature(u)}
-                      className={`h-9 inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 font-semibold ${
-                        featureOn
-                          ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                          : "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
-                      }`}
-                    >
-                      {featureOn ? (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5" /> Sembunyikan
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3.5 h-3.5" /> Rilis {activeFeatureMeta.shortLabel}
-                        </>
-                      )}
-                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -668,14 +415,13 @@ export function AdminUsersPage({
                 <th className="px-3.5 py-2.5 text-left">Sekolah</th>
                 <th className="px-3.5 py-2.5 text-left">Peran</th>
                 <th className="px-3.5 py-2.5 text-left">Status</th>
-                <th className="px-3.5 py-2.5 text-left">Fitur ({activeFeatureMeta.shortLabel})</th>
                 <th className="px-3.5 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center">
+                  <td colSpan={6} className="px-4 py-8 text-center">
                     <div className="inline-flex items-center gap-2 text-xs font-semibold text-wan-slate">
                       <Loader2 className="w-4 h-4 text-[#0F766E] animate-spin" />
                       <span>Memuat daftar akun pengguna...</span>
@@ -684,14 +430,13 @@ export function AdminUsersPage({
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                     Tidak ada akun yang cocok dengan filter saat ini.
                   </td>
                 </tr>
               ) : (
                 filtered.map((u) => {
                   const isSelf = u.id === session.user_id;
-                  const featureOn = hasFeatureAccess(u, activeFeatureMeta.key);
 
                   return (
                     <tr key={u.id} className="even:bg-slate-50 hover:bg-wan-mist">
@@ -744,32 +489,6 @@ export function AdminUsersPage({
                         >
                           {u.is_active ? "Aktif" : "Non-aktif"}
                         </span>
-                      </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => askToggleUserFeature(u)}
-                          title={
-                            featureOn
-                              ? `Klik untuk menyembunyikan ${activeFeatureMeta.label}`
-                              : `Klik untuk merilis ${activeFeatureMeta.label}`
-                          }
-                          className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-bold border transition-colors ${
-                            featureOn
-                              ? "bg-[#CCFBF1] text-[#0F766E] border-[#0F766E] hover:bg-amber-50 hover:text-amber-900 hover:border-amber-300"
-                              : "bg-slate-100 text-slate-600 border-slate-300 hover:bg-[#CCFBF1] hover:text-[#0F766E] hover:border-[#0F766E]"
-                          }`}
-                        >
-                          {featureOn ? (
-                            <>
-                              <Eye className="w-3 h-3" /> Dirilis
-                            </>
-                          ) : (
-                            <>
-                              <EyeOff className="w-3 h-3" /> Tersembunyi
-                            </>
-                          )}
-                        </button>
                       </td>
                       <td className="px-3.5 py-2.5 text-right space-x-1 whitespace-nowrap">
                         <button
