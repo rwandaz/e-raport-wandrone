@@ -82,6 +82,19 @@
   background: #0f766e;
 }
 
+@keyframes wanBarSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.wan-loading-bar-fill {
+  animation: wanBarSlide 1.15s ease-in-out infinite;
+}
+
 @media print {
   @page {
     size: A4 portrait;

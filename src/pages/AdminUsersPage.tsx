@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { KeyRound, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { KeyRound, Loader2, Power, Search, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -303,8 +303,11 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
             <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    Memuat daftar pengguna...
+                  <td colSpan={6} className="px-4 py-8 text-center">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-wan-slate">
+                      <Loader2 className="w-4 h-4 text-[#0F766E] animate-spin" />
+                      <span>Memuat daftar akun pengguna...</span>
+                    </div>
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (

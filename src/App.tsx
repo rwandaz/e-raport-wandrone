@@ -3,6 +3,7 @@ import { GraduationCap, LogOut, ShieldCheck } from "lucide-react";
 import { api } from "./api/webApi";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { Layout } from "./components/Layout";
+import { LoadingScreen } from "./components/LoadingScreen";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EraporExportPage } from "./pages/EraporExportPage";
@@ -159,9 +160,7 @@ export function App() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-wan-mist text-wan-slate text-sm">
-        Memuat ruang kerja E-RAPORT...
-      </div>
+      <LoadingScreen subtitle="Memeriksa sesi akun dan menyiapkan ruang kerja E-RAPORT..." />
     );
   }
 

@@ -23,6 +23,7 @@ import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { PageLoadingCard } from "../components/LoadingScreen";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
 import type {
   AcademicYear,
@@ -159,9 +160,10 @@ export function SchoolAndClassPage({
 
   if (!school) {
     return (
-      <div className="bg-white rounded border border-wan-line p-8 text-center text-sm text-slate-500">
-        Memuat profil guru &amp; satuan pendidikan...
-      </div>
+      <PageLoadingCard
+        title="Memuat Profil Guru & Satuan Pendidikan"
+        subtitle="Menyiapkan data sekolah, wali kelas, dan rombongan belajar aktif..."
+      />
     );
   }
 
@@ -2188,9 +2190,10 @@ export function CpTpPage({
 
   if (!activeGrade || !activeSubject) {
     return (
-      <div className="bg-white rounded border border-wan-line p-8 text-center text-xs text-slate-500">
-        Memuat kelas aktif &amp; katalog Capaian Pembelajaran...
-      </div>
+      <PageLoadingCard
+        title="Memuat Katalog Capaian Pembelajaran"
+        subtitle="Menyesuaikan kelas aktif, fase, dan daftar mata pelajaran Anda..."
+      />
     );
   }
 
