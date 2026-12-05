@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   Award,
@@ -26,6 +26,13 @@ import {
   X,
 } from "lucide-react";
 import type { AcademicYear, ClassGroup, PageId, UserSession } from "../types";
+import {
+  onExtensionReady,
+  pingExtension,
+  REQUIRED_EXTENSION_VERSION,
+  type ExtensionStatus,
+} from "../utils/eraporExtensionBridge";
+import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
 import { HelpGuideModal } from "./HelpGuideModal";
 
 interface LayoutProps {
@@ -174,6 +181,26 @@ export function Layout({
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [extStatus, setExtStatus] = useState<ExtensionStatus>({ installed: false });
+
+  useEffect(() => {
+    let active = true;
+    const checkExt = () => {
+      pingExtension(900).then((st) => {
+        if (active) setExtStatus(st);
+      });
+    };
+    checkExt();
+    const unsub = onExtensionReady((st) => {
+      if (active) setExtStatus(st);
+    });
+    window.addEventListener("focus", checkExt);
+    return () => {
+      active = false;
+      unsub();
+      window.removeEventListener("focus", checkExt);
+    };
+  }, []);
 
   const isAdminPanel = session.role === "super_admin" && adminMode === "admin";
 
@@ -243,6 +270,25 @@ export function Layout({
                 {grp.items.map((item) => {
                   const Icon = item.icon;
                   const active = activePage === item.id;
+                  const isLiveSyncItem = item.id === "erapor_live_sync";
+                  const liveBadge = isLiveSyncItem
+                    ? !extStatus.installed
+                      ? "PASANG"
+                      : isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)
+                      ? "UPDATE"
+                      : "AKTIF"
+                    : item.badge;
+                  const liveBadgeTone = isLiveSyncItem
+                    ? active
+                      ? "bg-[#0A0E16] text-[#2DD4BF]"
+                      : !extStatus.installed
+                      ? "bg-rose-950 text-rose-300 border border-rose-500/40"
+                      : isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)
+                      ? "bg-amber-950 text-amber-300 border border-amber-500/40"
+                      : "bg-emerald-950 text-emerald-300 border border-emerald-500/40"
+                    : active
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
+                    : grp.tone.badgeIdle;
                   return (
                     <button
                       key={item.id}
@@ -260,13 +306,11 @@ export function Layout({
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
-                      {item.badge ? (
+                      {liveBadge ? (
                         <span
-                          className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${
-                            active ? "bg-[#0A0E16] text-[#2DD4BF]" : grp.tone.badgeIdle
-                          }`}
+                          className={`ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${liveBadgeTone}`}
                         >
-                          {item.badge}
+                          {liveBadge}
                         </span>
                       ) : (
                         active && <ChevronRight className="w-3.5 h-3.5 text-[#0A0E16] shrink-0" />

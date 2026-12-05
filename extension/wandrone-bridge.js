@@ -9,9 +9,18 @@
   }
   window.__WANDRONE_BRIDGE_LOADED__ = true;
 
-  const manifest = chrome.runtime.getManifest();
+  function getManifestSafe() {
+    try {
+      if (!chrome?.runtime?.id) return null;
+      return chrome.runtime.getManifest();
+    } catch {
+      return null;
+    }
+  }
 
   function postReady() {
+    const manifest = getManifestSafe();
+    if (!manifest) return;
     window.postMessage(
       {
         source: "WANDRONE_EXT",
@@ -27,6 +36,12 @@
     if (event.source !== window) return;
     const msg = event.data;
     if (!msg || msg.source !== "WANDRONE_APP") return;
+
+    const manifest = getManifestSafe();
+    if (!manifest) {
+      // Old invalidated content script after extension reload/update: ignore silently so new script responds
+      return;
+    }
 
     if (msg.action === "EXT_PING") {
       window.postMessage(
@@ -45,36 +60,42 @@
       return;
     }
 
-    chrome.runtime.sendMessage(
-      {
-        action: msg.action,
-        payload: msg.payload || {},
-      },
-      (response) => {
-        if (chrome.runtime.lastError) {
+    try {
+      chrome.runtime.sendMessage(
+        {
+          action: msg.action,
+          payload: msg.payload || {},
+        },
+        (response) => {
+          if (chrome.runtime.lastError) {
+            const errMsg = chrome.runtime.lastError.message || "Ekstensi tidak merespons.";
+            if (errMsg.toLowerCase().includes("context invalidated")) return;
+            window.postMessage(
+              {
+                source: "WANDRONE_EXT",
+                requestId: msg.requestId,
+                ok: false,
+                error: errMsg,
+              },
+              "*"
+            );
+            return;
+          }
           window.postMessage(
             {
               source: "WANDRONE_EXT",
               requestId: msg.requestId,
-              ok: false,
-              error: chrome.runtime.lastError.message || "Ekstensi tidak merespons.",
+              ok: Boolean(response && response.ok),
+              data: response ? response.data : null,
+              error: response && !response.ok ? response.error : undefined,
             },
             "*"
           );
-          return;
         }
-        window.postMessage(
-          {
-            source: "WANDRONE_EXT",
-            requestId: msg.requestId,
-            ok: Boolean(response && response.ok),
-            data: response ? response.data : null,
-            error: response && !response.ok ? response.error : undefined,
-          },
-          "*"
-        );
-      }
-    );
+      );
+    } catch {
+      // Ignore invalidated context errors
+    }
   });
 
   postReady();

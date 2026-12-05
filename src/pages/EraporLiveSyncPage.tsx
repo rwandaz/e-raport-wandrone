@@ -436,8 +436,39 @@ export function EraporLiveSyncPage({
       setExtStatus(status);
       refreshExtensionAndTabs();
     });
-    return unsub;
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        refreshExtensionAndTabs();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      unsub();
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
   }, [refreshExtensionAndTabs]);
+
+  // Interactive heartbeat when extension isn't installed yet or needs update
+  useEffect(() => {
+    const needsInstallOrUpdate =
+      !extStatus.installed ||
+      isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION);
+    if (!needsInstallOrUpdate) return;
+
+    const timer = window.setInterval(async () => {
+      const st = await pingExtension(700);
+      if (st.installed && (!extStatus.installed || st.version !== extStatus.version)) {
+        setExtStatus(st);
+        refreshExtensionAndTabs();
+      }
+    }, 2500);
+
+    return () => window.clearInterval(timer);
+  }, [extStatus.installed, extStatus.version, refreshExtensionAndTabs]);
 
   const preflight = useMemo(
     () =>
@@ -2060,13 +2091,22 @@ export function EraporLiveSyncPage({
                   Versi Anda saat ini v{extStatus.version}. Perbarui ekstensi agar mendukung mode{" "}
                   <strong>Tanpa Bolak-Balik Tab</strong> secara penuh.
                 </span>
-                <a
-                  href={EXTENSION_DOWNLOAD_URL}
-                  download="wandrone-erapor-bridge.zip"
-                  className="rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 font-bold"
-                >
-                  Download v{REQUIRED_EXTENSION_VERSION} (.zip)
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSetupModalOpen(true)}
+                    className="rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 font-bold"
+                  >
+                    Panduan Update ke v{REQUIRED_EXTENSION_VERSION}
+                  </button>
+                  <a
+                    href={EXTENSION_DOWNLOAD_URL}
+                    download="wandrone-erapor-bridge.zip"
+                    className="rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 px-3 py-1.5 font-bold"
+                  >
+                    Download (.zip)
+                  </a>
+                </div>
               </div>
             )}
 
@@ -3121,6 +3161,12 @@ export function EraporLiveSyncPage({
         extStatus={extStatus}
         checking={checkingExt}
         onRecheck={refreshExtensionAndTabs}
+        onDetected={(st) => {
+          if (!extStatus.installed || st.version !== extStatus.version) {
+            setExtStatus(st);
+            refreshExtensionAndTabs();
+          }
+        }}
         onClose={() => setSetupModalOpen(false)}
       />
 
