@@ -121,36 +121,36 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       )}
 
       {/* Ringkasan Kelas Individu */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-[#0A0E16] rounded-lg border border-[#232B38] p-3.5">
-          <div className="text-xs font-semibold text-[#9FB0C4]">Kelas Aktif</div>
-          <div className="font-display font-bold text-xl text-[#E8EEF4] mt-1 truncate">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="bg-[#0A0E16] rounded-lg border border-[#232B38] p-3 sm:p-4">
+          <div className="text-[11px] sm:text-xs font-semibold text-[#9FB0C4]">Kelas Aktif</div>
+          <div className="font-display font-bold text-lg sm:text-xl text-[#E8EEF4] mt-1 truncate">
             {activeClass?.name ?? "-"}
           </div>
-          <div className="text-[11px] font-bold text-[#2DD4BF] mt-0.5">
+          <div className="text-[11px] font-bold text-[#2DD4BF] mt-0.5 truncate">
             {activeClass?.grade_label ?? "SD"} · Fase {activeClass?.phase_code ?? "-"}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-4">
-          <div className="text-xs font-semibold text-[#3A4657]">Jumlah Peserta Didik</div>
-          <div className="font-display font-bold text-xl text-[#0A0E16] mt-1">
+        <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-3 sm:p-4">
+          <div className="text-[11px] sm:text-xs font-semibold text-[#3A4657]">Peserta Didik</div>
+          <div className="font-display font-bold text-lg sm:text-xl text-[#0A0E16] mt-1">
             {stats.student_count} Siswa
           </div>
-          <div className="text-[11px] font-medium text-[#0F766E] mt-0.5">Terdaftar di semester aktif</div>
+          <div className="text-[11px] font-medium text-[#0F766E] mt-0.5">Terdaftar semester aktif</div>
         </div>
-        <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-4">
-          <div className="text-xs font-semibold text-[#3A4657]">Mata Pelajaran Aktif</div>
-          <div className="font-display font-bold text-xl text-[#0A0E16] mt-1">
-            {stats.subject_count} Mata Pelajaran
+        <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-3 sm:p-4">
+          <div className="text-[11px] sm:text-xs font-semibold text-[#3A4657]">Mata Pelajaran</div>
+          <div className="font-display font-bold text-lg sm:text-xl text-[#0A0E16] mt-1">
+            {stats.subject_count} Pelajaran
           </div>
           <div className="text-[11px] font-medium text-[#0F766E] mt-0.5">Kurikulum Merdeka SD</div>
         </div>
-        <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-4">
-          <div className="text-xs font-semibold text-[#3A4657]">Tujuan Pembelajaran (TP)</div>
-          <div className="font-display font-bold text-xl text-[#0A0E16] mt-1">
+        <div className="bg-white rounded-lg border border-[#D6DCE5] hover:border-[#0F766E] transition-colors p-3 sm:p-4">
+          <div className="text-[11px] sm:text-xs font-semibold text-[#3A4657]">Tujuan Pembelajaran</div>
+          <div className="font-display font-bold text-lg sm:text-xl text-[#0A0E16] mt-1">
             {stats.tp_count} TP
           </div>
-          <div className="text-[11px] font-medium text-[#0F766E] mt-0.5">Siap untuk deskripsi rapor</div>
+          <div className="text-[11px] font-medium text-[#0F766E] mt-0.5">Siap untuk deskripsi</div>
         </div>
       </div>
 
@@ -213,7 +213,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
             {stats.workflow_steps.map((step, i) => (
               <div
                 key={step.key}
-                className="flex items-center justify-between gap-3 rounded-lg border border-[#D6DCE5] bg-wan-mist px-4 py-3 hover:border-[#0F766E] transition-colors"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 rounded-lg border border-[#D6DCE5] bg-wan-mist px-3.5 sm:px-4 py-3 hover:border-[#0F766E] transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   {step.completed ? (
@@ -225,13 +225,13 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
                     <div className="text-xs font-bold text-wan-ink">
                       {i + 1}. {step.title}
                     </div>
-                    <div className="text-[11px] text-wan-slate mt-0.5">{step.description}</div>
+                    <div className="text-[11px] text-wan-slate mt-0.5 leading-relaxed">{step.description}</div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate(step.target_page)}
-                  className="shrink-0 h-8 rounded-md border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3 text-xs font-bold transition-colors"
+                  className="shrink-0 w-full sm:w-auto h-9 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors"
                 >
                   Kerjakan
                 </button>

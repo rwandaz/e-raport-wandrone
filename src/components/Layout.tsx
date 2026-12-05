@@ -195,7 +195,7 @@ export function Layout({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1 rounded bg-[#161F2E] text-[#E8EEF4] hover:bg-[#232B38]"
+          className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg bg-[#161F2E] text-[#E8EEF4] hover:bg-[#232B38] shrink-0"
           aria-label="Tutup menu"
         >
           <X className="w-4 h-4" />
@@ -335,14 +335,14 @@ export function Layout({
       {/* Main Content Area (Scroll Independen) */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <div className="no-print h-1 w-full bg-[#2DD4BF] shrink-0" />
-        <header className="no-print min-h-[60px] bg-white border-b border-[#D6DCE5] px-3.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="no-print min-h-[60px] bg-white border-b border-[#D6DCE5] px-3 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
             {/* Desktop Toggle */}
             <button
               type="button"
               onClick={() => setDesktopSidebarOpen((v) => !v)}
               title={desktopSidebarOpen ? "Sembunyikan panel samping" : "Tampilkan panel samping"}
-              className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded border border-wan-line bg-white hover:bg-slate-50 text-slate-600 shrink-0"
+              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded border border-wan-line bg-white hover:bg-slate-50 text-slate-600 shrink-0"
             >
               {desktopSidebarOpen ? (
                 <PanelLeftClose className="w-4 h-4" />
@@ -356,12 +356,12 @@ export function Layout({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               title="Buka menu navigasi"
-              className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded border border-wan-line bg-white hover:bg-slate-50 text-slate-700 shrink-0"
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-slate-800 shrink-0"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-5 h-5" />
             </button>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h2 className="font-display font-bold text-sm sm:text-base text-wan-ink leading-tight truncate">
                   {PAGE_TITLES[activePage]}
@@ -370,13 +370,13 @@ export function Layout({
                   type="button"
                   onClick={() => setHelpOpen(true)}
                   title="Petunjuk penggunaan menu ini"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-amber-300 bg-amber-100 hover:bg-amber-200 text-amber-900 shrink-0 shadow-xs"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-amber-300 bg-amber-100 hover:bg-amber-200 text-amber-900 shrink-0 shadow-xs"
                 >
-                  <HelpCircle className="w-3.5 h-3.5" />
+                  <HelpCircle className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#3A4657] font-medium truncate">
-                <span className="truncate max-w-[160px] sm:max-w-none">{session.school_name}</span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#3A4657] font-medium mt-0.5">
+                <span className="truncate max-w-[180px] sm:max-w-none">{session.school_name}</span>
                 <span>•</span>
                 <span className="font-bold text-[#0F766E]">SD</span>
                 {activeClass && !isAdminPanel && (
@@ -391,13 +391,13 @@ export function Layout({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 ml-auto">
-            {!isAdminPanel && (
+          {!isAdminPanel && (
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto sm:ml-auto">
               <select
                 value={activeYearId}
                 onChange={(e) => onYearChange(e.target.value)}
                 aria-label="Pilih Tahun Ajaran"
-                className="h-8 rounded border border-wan-line bg-white px-2.5 text-xs font-medium text-wan-ink focus:outline-none focus:border-teal-600"
+                className="h-9 w-full sm:w-auto rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink focus:outline-none focus:border-teal-600"
               >
                 {academicYears.map((y) => (
                   <option key={y.id} value={y.id}>
@@ -406,11 +406,11 @@ export function Layout({
                   </option>
                 ))}
               </select>
-            )}
-          </div>
+            </div>
+          )}
         </header>
 
-        <main className="flex-1 overflow-y-auto main-scroll bg-[#F3F5F8] p-3 sm:p-4 print-root-unlock">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden main-scroll bg-[#F3F5F8] p-2.5 sm:p-4 print-root-unlock">
           <div className="w-full">{children}</div>
         </main>
       </div>

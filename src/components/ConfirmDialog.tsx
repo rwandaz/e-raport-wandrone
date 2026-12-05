@@ -100,12 +100,12 @@ export function ConfirmDialog({
           )}
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-100 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3.5 bg-slate-100 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded border border-slate-300 bg-white hover:bg-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors disabled:bg-slate-200 disabled:text-slate-500"
+            className="h-10 sm:h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-200 px-4 text-xs font-semibold text-slate-700 transition-colors disabled:bg-slate-200 disabled:text-slate-500"
           >
             {cancelLabel}
           </button>
@@ -114,7 +114,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onAlt}
               disabled={busy}
-              className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${altStyle}`}
+              className={`h-10 sm:h-9 rounded-lg px-4 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${altStyle}`}
             >
               {busy ? "Memproses..." : altLabel}
             </button>
@@ -123,7 +123,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className={`rounded px-4 py-2 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${confirmStyle}`}
+            className={`h-10 sm:h-9 rounded-lg px-4 text-xs font-semibold transition-colors disabled:bg-slate-300 disabled:text-slate-600 ${confirmStyle}`}
           >
             {busy ? "Memproses..." : confirmLabel}
           </button>

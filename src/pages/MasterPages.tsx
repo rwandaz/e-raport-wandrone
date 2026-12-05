@@ -172,7 +172,7 @@ export function SchoolAndClassPage({
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
       {isDirty && (
-        <div className="sticky top-0 z-20 rounded-lg border-2 border-amber-400 bg-amber-100 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="sticky top-0 z-20 rounded-lg border-2 border-amber-400 bg-amber-100 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs shadow-sm">
           <span className="font-bold text-amber-950 flex items-center gap-1.5">
             <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             Ada perubahan pada profil guru/sekolah yang belum disimpan.
@@ -180,7 +180,7 @@ export function SchoolAndClassPage({
           <button
             type="submit"
             disabled={saving}
-            className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500"
+            className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
@@ -1143,12 +1143,12 @@ export function StudentsPage({
             Tambahkan siswa satu per satu atau unggah massal melalui file Excel (.xlsx).
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
           <button
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("erapor")}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3.5 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3.5 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
             <span>Impor dari File e-Rapor SD</span>
@@ -1156,7 +1156,7 @@ export function StudentsPage({
           <button
             type="button"
             onClick={handleDownloadTemplate}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16]"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16]"
           >
             <Download className="w-3.5 h-3.5 text-[#0F766E]" />
             <span>Template Excel</span>
@@ -1165,7 +1165,7 @@ export function StudentsPage({
             type="button"
             disabled={isLocked || importing}
             onClick={() => setConfirmImportMode("excel")}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Upload className="w-3.5 h-3.5 text-[#2DD4BF]" />
             <span>{importing ? "Mengimpor..." : "Impor Excel (.xlsx)"}</span>
@@ -1323,7 +1323,63 @@ export function StudentsPage({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-wan-line">
+            {filtered.map((s) => (
+              <div key={s.id} className="p-3.5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-wan-ink leading-snug">
+                      {s.attendance_number ? `${s.attendance_number}. ` : ""}
+                      {s.full_name}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                      <span className="rounded bg-wan-mist border border-wan-line px-1.5 py-0.5 text-wan-ink">
+                        {s.gender === "L" ? "Laki-laki" : "Perempuan"}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 ${
+                          !s.nis?.trim()
+                            ? "bg-rose-100 border-rose-300 text-rose-800 font-semibold"
+                            : "bg-slate-50 border-wan-line text-slate-700"
+                        }`}
+                      >
+                        NIS: {s.nis || "Kosong"}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 ${
+                          !s.nisn?.trim()
+                            ? "bg-rose-100 border-rose-300 text-rose-800 font-semibold"
+                            : "bg-slate-50 border-wan-line text-slate-700"
+                        }`}
+                      >
+                        NISN: {s.nisn || "Kosong"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => startEdit(s)}
+                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist text-xs font-semibold text-slate-700 disabled:bg-slate-200 disabled:text-slate-500"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => setConfirmDelete(s)}
+                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 disabled:bg-slate-200 disabled:text-slate-500"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Hapus
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                 <tr>
@@ -1825,7 +1881,57 @@ export function SubjectsPage({ onRefresh }: { onRefresh: () => void }) {
         />
       ) : (
         <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-wan-line">
+            {subjects.map((s, idx) => (
+              <div
+                key={s.id}
+                className={`p-3.5 space-y-2 ${editingSubject?.id === s.id ? "bg-[#CCFBF1]" : ""}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-wan-ink">
+                      {idx + 1}. {s.name}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-mono font-bold text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 rounded">
+                        {s.code}
+                      </span>
+                      <span
+                        className={`font-mono px-2 py-0.5 rounded border ${
+                          !s.dapodik_code?.trim()
+                            ? "bg-rose-100 border-rose-300 text-rose-800 font-semibold"
+                            : "bg-wan-mist border-wan-line text-slate-700"
+                        }`}
+                      >
+                        Dapodik: {s.dapodik_code || "Belum diisi"}
+                      </span>
+                      <span className="rounded bg-slate-100 border border-wan-line px-2 py-0.5 text-wan-slate font-medium">
+                        {s.subject_group}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => startEditSubject(s)}
+                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(s)}
+                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Hapus
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs min-w-[580px]">
             <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
               <tr>
@@ -2243,10 +2349,12 @@ export function CpTpPage({
 
       {/* Bar Kontrol Tunggal: Dropdown Mata Pelajaran + 3 Tombol Tab Sejajar 1 Baris */}
       <div className="bg-white rounded-lg border border-wan-line shadow-xs p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
-            <label className="text-xs font-bold text-wan-ink shrink-0">Mata Pelajaran:</label>
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-wan-tealDeep shrink-0" />
+              <label className="text-xs font-bold text-wan-ink shrink-0">Mata Pelajaran:</label>
+            </div>
             <select
               value={activeSubject.id}
               onChange={(e) => {
@@ -2255,7 +2363,7 @@ export function CpTpPage({
                 setEditingId(null);
                 setCpId("");
               }}
-              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[230px]"
+              className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[230px]"
             >
               {subjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
@@ -2265,11 +2373,11 @@ export function CpTpPage({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-1.5 text-xs">
             <button
               type="button"
               onClick={() => setActiveTab("LIST")}
-              className={`h-9 inline-flex items-center gap-2 px-3 rounded-lg font-bold transition-colors ${
+              className={`h-10 sm:h-9 inline-flex items-center justify-between sm:justify-start gap-2 px-3 rounded-lg font-bold transition-colors ${
                 activeTab === "LIST"
                   ? "bg-[#0A0E16] text-[#2DD4BF]"
                   : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
@@ -2290,7 +2398,7 @@ export function CpTpPage({
             <button
               type="button"
               onClick={() => setActiveTab("COMPOSE")}
-              className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg font-bold transition-colors ${
+              className={`h-10 sm:h-9 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 rounded-lg font-bold transition-colors ${
                 activeTab === "COMPOSE"
                   ? "bg-[#0A0E16] text-[#2DD4BF]"
                   : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
@@ -2303,7 +2411,7 @@ export function CpTpPage({
             <button
               type="button"
               onClick={() => setActiveTab("CATALOG")}
-              className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-lg font-bold transition-colors ${
+              className={`h-10 sm:h-9 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 rounded-lg font-bold transition-colors ${
                 activeTab === "CATALOG"
                   ? "bg-[#0A0E16] text-[#2DD4BF]"
                   : "bg-wan-mist text-wan-slate border border-wan-line hover:border-[#0F766E] hover:text-wan-ink"
@@ -2361,19 +2469,19 @@ export function CpTpPage({
                   ))}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
                 <button
                   type="button"
                   disabled={isLocked}
                   onClick={() => setShowManualForm((v) => !v)}
-                  className="h-8 inline-flex items-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("COMPOSE")}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-2xs"
+                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-2xs"
                 >
                   <Sparkles className="w-3.5 h-3.5" /> Susun TP dari CP
                 </button>
@@ -2381,7 +2489,7 @@ export function CpTpPage({
                   type="button"
                   disabled={currentSubjectTps.length === 0}
                   onClick={handleDownloadEraporTp}
-                  className="h-8 inline-flex items-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Download className="w-3.5 h-3.5 text-[#0F766E]" /> Unduh Format TP e-Rapor SD
                 </button>
@@ -2453,7 +2561,122 @@ export function CpTpPage({
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-wan-line">
-                <div className="lg:col-span-7 overflow-x-auto">
+                <div className="lg:col-span-7">
+                  {/* Tampilan Kartu Mobile (HP) */}
+                  <div className="md:hidden divide-y divide-wan-line">
+                    {currentSubjectTps.map((tp) => {
+                      const isSelected = selectedTp?.id === tp.id;
+                      const isEditing = editingId === tp.id;
+                      const len = isEditing ? editDesc.length : tp.description.length;
+                      return (
+                        <div
+                          key={tp.id}
+                          onClick={() => {
+                            if (!isEditing) setSelectedTp(tp);
+                          }}
+                          className={`p-3.5 space-y-2.5 text-xs ${
+                            isSelected ? "bg-[#CCFBF1]" : "bg-white"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-bold text-wan-ink bg-white border border-wan-line px-2 py-0.5 rounded">
+                                {tp.tp_code}
+                              </span>
+                              <span className="rounded bg-wan-mist border border-wan-line px-2 py-0.5 text-[10px] font-mono">
+                                Semester {tp.target_semester}
+                              </span>
+                            </div>
+                            {tp.cp_code ? (
+                              <span className="font-mono text-[10px] font-semibold text-[#0F766E] bg-white border border-[#2DD4BF] px-2 py-0.5 rounded">
+                                {tp.cp_code}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">Mandiri</span>
+                            )}
+                          </div>
+
+                          {isEditing ? (
+                            <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  value={editCode}
+                                  onChange={(e) => setEditCode(e.target.value)}
+                                  className="h-9 rounded border border-wan-tealDeep px-2.5 font-mono text-xs bg-white"
+                                />
+                                <select
+                                  value={editSemester}
+                                  onChange={(e) => setEditSemester(Number(e.target.value))}
+                                  className="h-9 rounded border border-wan-tealDeep px-2 text-xs bg-white"
+                                >
+                                  <option value={1}>Semester 1</option>
+                                  <option value={2}>Semester 2</option>
+                                </select>
+                              </div>
+                              <textarea
+                                value={editDesc}
+                                onChange={(e) => setEditDesc(e.target.value)}
+                                rows={3}
+                                className="w-full rounded border border-wan-tealDeep px-2.5 py-2 text-xs bg-white"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  disabled={savingEdit}
+                                  onClick={() => saveEditTp(tp)}
+                                  className="h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-[#0A0E16] text-[#2DD4BF] font-bold"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Simpan
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingId(null)}
+                                  className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-wan-line bg-white text-slate-700 font-semibold"
+                                >
+                                  <X className="w-3.5 h-3.5" /> Batal
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <p className="text-wan-ink leading-relaxed">{tp.description}</p>
+                              <div
+                                className={`text-[10px] font-mono ${
+                                  len <= 100 ? "text-emerald-700" : "text-amber-700"
+                                }`}
+                              >
+                                {len}/100 karakter {len <= 100 ? "· Siap e-Rapor SD" : "· >100 karakter"}
+                              </div>
+                              <div
+                                className="grid grid-cols-2 gap-2 pt-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={isLocked}
+                                  onClick={() => startEditTp(tp)}
+                                  className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist text-slate-700 font-semibold disabled:bg-slate-200 disabled:text-slate-500"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLocked}
+                                  onClick={() => setConfirmDeleteTp(tp)}
+                                  className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold disabled:bg-slate-200 disabled:text-slate-500"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tampilan Tabel Desktop */}
+                  <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                       <tr>
@@ -2591,6 +2814,7 @@ export function CpTpPage({
                       })}
                     </tbody>
                   </table>
+                  </div>
                 </div>
 
                 {/* Panel Kanan Detail Klik: TP Lengkap + CP Asal */}

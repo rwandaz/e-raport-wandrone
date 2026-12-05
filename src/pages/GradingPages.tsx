@@ -112,6 +112,52 @@ export function InputNilaiPage({
     setIsDirty(true);
   }
 
+  function getRowTpFlags(r: SubjectGradeRow) {
+    const scoreNum = r.final_score ?? null;
+    const is100 = scoreNum === 100;
+    const optIds = r.optimal_tp_ids ?? [];
+    const impIds = is100 ? [] : r.improvement_tp_ids ?? [];
+    const isValidErapor =
+      scoreNum === null
+        ? null
+        : displayedTps.length === 0
+        ? true
+        : is100
+        ? optIds.length > 0 && impIds.length === 0
+        : impIds.length > 0 && (displayedTps.length < 2 || optIds.length > 0);
+    return { scoreNum, is100, optIds, impIds, isValidErapor };
+  }
+
+  function toggleRowTpFlag(idx: number, row: SubjectGradeRow, tpId: string, mode: "T" | "R") {
+    if (isLocked) return;
+    const { is100, optIds, impIds } = getRowTpFlags(row);
+    if (mode === "T") {
+      const nextOpt = optIds.includes(tpId)
+        ? optIds.filter((id) => id !== tpId)
+        : [...optIds, tpId];
+      const nextImp = impIds.filter((id) => id !== tpId);
+      updateRow(idx, {
+        optimal_tp_ids: nextOpt,
+        improvement_tp_ids: nextImp,
+        highest_tp_id: nextOpt[0] ?? null,
+        lowest_tp_id: nextImp[0] ?? null,
+        is_manual_override: false,
+      });
+    } else if (!is100) {
+      const nextImp = impIds.includes(tpId)
+        ? impIds.filter((id) => id !== tpId)
+        : [...impIds, tpId];
+      const nextOpt = optIds.filter((id) => id !== tpId);
+      updateRow(idx, {
+        optimal_tp_ids: nextOpt,
+        improvement_tp_ids: nextImp,
+        highest_tp_id: nextOpt[0] ?? null,
+        lowest_tp_id: nextImp[0] ?? null,
+        is_manual_override: false,
+      });
+    }
+  }
+
   function handleSelectSubject(nextId: string) {
     if (nextId === subjectId) return;
     if (isDirty && !isLocked) {
@@ -259,12 +305,12 @@ export function InputNilaiPage({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             disabled={rows.length === 0}
             onClick={handleExportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" /> Template Excel
           </button>
@@ -272,15 +318,15 @@ export function InputNilaiPage({
             type="button"
             disabled={isLocked || rows.length === 0}
             onClick={() => setConfirmImport(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
-            <Upload className="w-3.5 h-3.5" /> Import Excel
+            <Upload className="w-3.5 h-3.5" /> Impor Excel
           </button>
           <button
             type="button"
             disabled={isLocked || saving || rows.length === 0}
             onClick={handleSave}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
           </button>
@@ -355,7 +401,169 @@ export function InputNilaiPage({
           onNavigate={onNavigate}
         />
       ) : (
-        <div className="bg-white rounded-lg border border-slate-300 shadow-xs overflow-x-auto">
+        <>
+          {/* Tampilan Kartu Mobile (HP) Input Nilai */}
+          <div className="md:hidden space-y-3">
+            {rows.map((r, idx) => {
+              const { scoreNum, is100, optIds, impIds, isValidErapor } = getRowTpFlags(r);
+              return (
+                <div
+                  key={r.student_enrollment_id}
+                  className="bg-white rounded-lg border border-slate-300 shadow-xs p-3.5 space-y-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-wan-line">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-wan-ink">
+                        {r.attendance_number ?? idx + 1}. {r.student_name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                        NISN: {r.nisn || "-"} · NIS: {r.nis || "-"}
+                      </div>
+                    </div>
+                    {isValidErapor !== null && (
+                      <span
+                        className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-bold border ${
+                          isValidErapor
+                            ? "bg-emerald-100 border-emerald-300 text-emerald-900"
+                            : "bg-amber-100 border-amber-300 text-amber-950"
+                        }`}
+                      >
+                        {isValidErapor ? "Valid" : is100 ? "Pilih ≥1 T" : "Pilih ≥1 T & R"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="font-bold text-wan-ink">Nilai Rapor (0–100)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      disabled={isLocked}
+                      value={r.final_score ?? ""}
+                      onChange={(e) => {
+                        const val = e.target.value === "" ? null : Number(e.target.value);
+                        updateRow(idx, {
+                          final_score: val,
+                          improvement_tp_ids: val === 100 ? [] : impIds,
+                          lowest_tp_id: val === 100 ? null : r.lowest_tp_id,
+                        });
+                      }}
+                      className={`w-24 h-10 rounded-lg border px-3 text-center font-mono font-bold text-sm focus:border-wan-tealDeep focus:outline-none ${
+                        scoreNum === null
+                          ? "border-rose-400 bg-rose-100 text-rose-900"
+                          : "border-slate-300 bg-white"
+                      }`}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="font-bold text-emerald-950">TP Tercapai Optimal (T)</div>
+                    {displayedTps.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">Belum ada TP</div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto main-scroll pr-1">
+                        {displayedTps.map((tp) => {
+                          const checked = optIds.includes(tp.id);
+                          return (
+                            <label
+                              key={`mT-${tp.id}`}
+                              className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 cursor-pointer text-[11px] ${
+                                checked
+                                  ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold"
+                                  : "bg-white border-wan-line text-wan-slate"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={isLocked}
+                                checked={checked}
+                                onChange={() => toggleRowTpFlag(idx, r, tp.id, "T")}
+                                className="mt-0.5 rounded border-slate-300"
+                              />
+                              <span className="leading-snug">
+                                <strong className="font-mono">{tp.tp_code}</strong>{" "}
+                                {tp.description}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="font-bold text-amber-950">TP Perlu Peningkatan (R)</div>
+                    {displayedTps.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">Belum ada TP</div>
+                    ) : is100 ? (
+                      <div className="rounded-lg border border-wan-line bg-wan-mist px-3 py-2 text-[11px] text-slate-600">
+                        Nilai 100 tidak memerlukan TP perlu peningkatan (R).
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto main-scroll pr-1">
+                        {displayedTps.map((tp) => {
+                          const checked = impIds.includes(tp.id);
+                          return (
+                            <label
+                              key={`mR-${tp.id}`}
+                              className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 cursor-pointer text-[11px] ${
+                                checked
+                                  ? "bg-amber-50 border-amber-500 text-amber-950 font-medium"
+                                  : "bg-white border-wan-line text-wan-slate"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={isLocked}
+                                checked={checked}
+                                onChange={() => toggleRowTpFlag(idx, r, tp.id, "R")}
+                                className="mt-0.5 rounded border-slate-300"
+                              />
+                              <span className="leading-snug">
+                                <strong className="font-mono">{tp.tp_code}</strong>{" "}
+                                {tp.description}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-bold text-wan-ink">Deskripsi Rapor</label>
+                      {r.is_manual_override && (
+                        <button
+                          type="button"
+                          onClick={() => updateRow(idx, { is_manual_override: false })}
+                          className="text-[11px] font-semibold text-wan-tealDeep hover:underline"
+                        >
+                          Reset Otomatis
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={r.final_description ?? ""}
+                      placeholder="Otomatis terisi saat disimpan, atau ubah manual..."
+                      onChange={(e) =>
+                        updateRow(idx, {
+                          final_description: e.target.value,
+                          is_manual_override: true,
+                        })
+                      }
+                      className="w-full rounded-lg border border-wan-line px-2.5 py-2 text-xs focus:border-wan-tealDeep focus:outline-none"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Tampilan Tabel Desktop Input Nilai */}
+          <div className="hidden md:block bg-white rounded-lg border border-slate-300 shadow-xs overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-100 text-slate-900 border-b-2 border-slate-300">
               <tr>
@@ -369,48 +577,7 @@ export function InputNilaiPage({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {rows.map((r, idx) => {
-                const scoreNum = r.final_score ?? null;
-                const is100 = scoreNum === 100;
-                const optIds = r.optimal_tp_ids ?? [];
-                const impIds = is100 ? [] : r.improvement_tp_ids ?? [];
-                const isValidErapor =
-                  scoreNum === null
-                    ? null
-                    : displayedTps.length === 0
-                    ? true
-                    : is100
-                    ? optIds.length > 0 && impIds.length === 0
-                    : impIds.length > 0 && (displayedTps.length < 2 || optIds.length > 0);
-
-                function toggleTpFlag(tpId: string, mode: "T" | "R") {
-                  if (isLocked) return;
-                  if (mode === "T") {
-                    const nextOpt = optIds.includes(tpId)
-                      ? optIds.filter((id) => id !== tpId)
-                      : [...optIds, tpId];
-                    const nextImp = impIds.filter((id) => id !== tpId);
-                    updateRow(idx, {
-                      optimal_tp_ids: nextOpt,
-                      improvement_tp_ids: nextImp,
-                      highest_tp_id: nextOpt[0] ?? null,
-                      lowest_tp_id: nextImp[0] ?? null,
-                      is_manual_override: false,
-                    });
-                  } else {
-                    if (is100) return;
-                    const nextImp = impIds.includes(tpId)
-                      ? impIds.filter((id) => id !== tpId)
-                      : [...impIds, tpId];
-                    const nextOpt = optIds.filter((id) => id !== tpId);
-                    updateRow(idx, {
-                      optimal_tp_ids: nextOpt,
-                      improvement_tp_ids: nextImp,
-                      highest_tp_id: nextOpt[0] ?? null,
-                      lowest_tp_id: nextImp[0] ?? null,
-                      is_manual_override: false,
-                    });
-                  }
-                }
+                const { scoreNum, is100, optIds, impIds, isValidErapor } = getRowTpFlags(r);
 
                 return (
                   <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist">
@@ -472,7 +639,7 @@ export function InputNilaiPage({
                                   type="checkbox"
                                   disabled={isLocked}
                                   checked={checked}
-                                  onChange={() => toggleTpFlag(tp.id, "T")}
+                                  onChange={() => toggleRowTpFlag(idx, r, tp.id, "T")}
                                   className="mt-0.5 rounded border-slate-300"
                                 />
                                 <span className="leading-tight">
@@ -509,7 +676,7 @@ export function InputNilaiPage({
                                   type="checkbox"
                                   disabled={isLocked}
                                   checked={checked}
-                                  onChange={() => toggleTpFlag(tp.id, "R")}
+                                  onChange={() => toggleRowTpFlag(idx, r, tp.id, "R")}
                                   className="mt-0.5 rounded border-slate-300"
                                 />
                                 <span className="leading-tight">
@@ -550,11 +717,12 @@ export function InputNilaiPage({
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {isDirty && !isLocked && rows.length > 0 && (
-        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-4 py-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-3.5 sm:px-4 py-2.5 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
           <span className="font-bold flex items-center gap-2 text-amber-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             Ada perubahan nilai yang belum disimpan.
@@ -563,7 +731,7 @@ export function InputNilaiPage({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? "Menyimpan..." : "Simpan Semua Nilai"}</span>
@@ -937,12 +1105,12 @@ export function KokurikulerPage({
         />
       ) : (
         <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <select
                 value={selectedProj}
                 onChange={(e) => setSelectedProj(e.target.value)}
-                className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[260px]"
+                className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[260px]"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -971,7 +1139,7 @@ export function KokurikulerPage({
               type="button"
               disabled={isLocked || saving || rows.length === 0}
               onClick={handleSaveScores}
-              className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto h-10 sm:h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               {saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}
             </button>
@@ -1001,7 +1169,68 @@ export function KokurikulerPage({
               onNavigate={onNavigate}
             />
           ) : (
-            <div className="overflow-x-auto border border-wan-line rounded">
+            <>
+              {/* Tampilan Kartu Mobile Kokurikuler */}
+              <div className="md:hidden divide-y divide-wan-line border border-wan-line rounded-lg overflow-hidden">
+                {rows.map((r, i) => (
+                  <div
+                    key={`m-${r.student_enrollment_id}-${r.p5_dimension_id}`}
+                    className="p-3.5 space-y-2.5 text-xs bg-white"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="font-bold text-sm text-wan-ink">{r.student_name}</span>
+                      <span className="rounded bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                        {r.dimension_name}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-wan-slate mb-1">Capaian Rubrik</label>
+                      <select
+                        value={r.achievement_level}
+                        onChange={(e) => {
+                          const val = e.target.value as P5AssessmentRow["achievement_level"];
+                          setRows((prev) =>
+                            prev.map((x, idx) =>
+                              idx === i ? { ...x, achievement_level: val } : x
+                            )
+                          );
+                          setIsDirty(true);
+                        }}
+                        className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium"
+                      >
+                        <option value="MB">MB · Mulai Berkembang</option>
+                        <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
+                        <option value="SB">SB · Sangat Berkembang</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-wan-slate mb-1">
+                        Catatan / Deskripsi Perkembangan
+                      </label>
+                      <input
+                        value={r.process_note ?? ""}
+                        placeholder="Deskripsi perkembangan yang terlihat..."
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setRows((prev) =>
+                            prev.map((x, idx) =>
+                              idx === i ? { ...x, process_note: e.target.value } : x
+                            )
+                          );
+                        }}
+                        className={`w-full h-10 rounded-lg border px-2.5 ${
+                          !(r.process_note ?? "").trim()
+                            ? "border-rose-400 bg-rose-100"
+                            : "border-slate-300 bg-white"
+                        }`}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tampilan Tabel Desktop Kokurikuler */}
+              <div className="hidden md:block overflow-x-auto border border-wan-line rounded">
               <table className="w-full text-xs">
                 <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                   <tr>
@@ -1058,13 +1287,14 @@ export function KokurikulerPage({
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
 
       {isDirty && !isLocked && rows.length > 0 && (
-        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-4 py-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-3.5 sm:px-4 py-2.5 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
           <span className="font-bold flex items-center gap-2 text-amber-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             Ada perubahan asesmen kokurikuler yang belum disimpan.
@@ -1073,7 +1303,7 @@ export function KokurikulerPage({
             type="button"
             disabled={saving}
             onClick={handleSaveScores}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}</span>
@@ -1333,7 +1563,7 @@ export function EkstrakurikulerPage({
                 <button
                   type="submit"
                   disabled={isLocked}
-                  className="h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-10 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   Simpan Nilai Ekstrakurikuler
                 </button>
@@ -1351,8 +1581,39 @@ export function EkstrakurikulerPage({
                 />
               </div>
             ) : (
-              <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[540px]">
+              <>
+                <div className="md:hidden divide-y divide-wan-line">
+                  {rows.map((r) => (
+                    <div
+                      key={`me-${r.id ?? `${r.student_enrollment_id}-${r.extracurricular_id}`}`}
+                      className="p-3.5 space-y-2 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-wan-ink">{r.student_name}</div>
+                          <div className="text-wan-slate mt-0.5">{r.extracurricular_name}</div>
+                        </div>
+                        <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] font-bold">
+                          {r.predicate}
+                        </span>
+                      </div>
+                      <p className="text-wan-slate leading-relaxed">{r.description || "-"}</p>
+                      {r.id && (
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => setConfirmDelete(r)}
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold disabled:bg-slate-200 disabled:text-slate-500"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Hapus Nilai Ekstrakurikuler
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-xs min-w-[540px]">
                 <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
                   <tr>
                     <th className="px-4 py-3 text-left">Siswa</th>
@@ -1391,6 +1652,7 @@ export function EkstrakurikulerPage({
                 </tbody>
               </table>
               </div>
+              </>
             )}
           </div>
         </>
@@ -1518,7 +1780,7 @@ export function KehadiranNotesPage({
           type="button"
           disabled={isLocked || saving || rows.length === 0}
           onClick={handleSave}
-          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
         >
           <Save className="w-3.5 h-3.5" /> {saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}
         </button>
@@ -1555,7 +1817,106 @@ export function KehadiranNotesPage({
           onNavigate={onNavigate}
         />
       ) : (
-        <div className="bg-white rounded border border-wan-line overflow-x-auto">
+        <>
+          {/* Tampilan Kartu Mobile Kehadiran & Catatan */}
+          <div className="md:hidden space-y-3">
+            {rows.map((r, i) => (
+              <div
+                key={`mk-${r.student_enrollment_id}`}
+                className="bg-white rounded-lg border border-wan-line p-3.5 space-y-3 text-xs"
+              >
+                <div className="font-bold text-sm text-wan-ink pb-2 border-b border-wan-line">
+                  {i + 1}. {r.student_name}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { field: "sick_days", label: "Sakit" },
+                      { field: "permission_days", label: "Izin" },
+                      { field: "absent_days", label: "Alpa" },
+                    ] as const
+                  ).map((item) => (
+                    <div key={item.field}>
+                      <label className="block font-semibold text-wan-slate mb-1 text-center">
+                        {item.label}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={r[item.field]}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setRows((prev) =>
+                            prev.map((x, idx) =>
+                              idx === i
+                                ? { ...x, [item.field]: Math.max(0, Number(e.target.value)) }
+                                : x
+                            )
+                          );
+                        }}
+                        className="w-full h-10 rounded-lg border border-wan-line px-2 text-center font-mono font-bold"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">
+                    Catatan Wali Kelas
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={r.teacher_note ?? ""}
+                    placeholder="Pertahankan semangat belajarnya..."
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      setRows((prev) =>
+                        prev.map((x, idx) =>
+                          idx === i ? { ...x, teacher_note: e.target.value } : x
+                        )
+                      );
+                    }}
+                    className={`w-full rounded-lg border px-2.5 py-2 ${
+                      !(r.teacher_note ?? "").trim()
+                        ? "border-rose-400 bg-rose-100"
+                        : "border-slate-300 bg-white"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-wan-slate mb-1">
+                    Status Kenaikan / Kelulusan
+                  </label>
+                  <select
+                    value={r.promotion_status ?? ""}
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      setRows((prev) =>
+                        prev.map((x, idx) =>
+                          idx === i
+                            ? { ...x, promotion_status: e.target.value || null }
+                            : x
+                        )
+                      );
+                    }}
+                    className={`w-full h-10 rounded-lg border px-2.5 ${
+                      !(r.promotion_status ?? "").trim()
+                        ? "border-rose-400 bg-rose-100"
+                        : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    <option value="">-- Semester 1 / Belum --</option>
+                    <option value="NAIK_KELAS">Naik Kelas</option>
+                    <option value="TINGGAL_KELAS">Tinggal Kelas</option>
+                    <option value="LULUS">Lulus (Kelas 6)</option>
+                    <option value="TIDAK_LULUS">Belum Lulus</option>
+                  </select>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tampilan Tabel Desktop Kehadiran & Catatan */}
+          <div className="hidden md:block bg-white rounded border border-wan-line overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
               <tr>
@@ -1632,11 +1993,12 @@ export function KehadiranNotesPage({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {isDirty && !isLocked && rows.length > 0 && (
-        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-4 py-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-3.5 sm:px-4 py-2.5 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
           <span className="font-bold flex items-center gap-2 text-amber-300">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             Ada perubahan kehadiran/catatan wali kelas yang belum disimpan.
@@ -1645,7 +2007,7 @@ export function KehadiranNotesPage({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}</span>

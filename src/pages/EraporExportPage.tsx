@@ -699,12 +699,12 @@ export function EraporExportPage({
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
             <button
               type="button"
               disabled={zipBusy !== null}
               onClick={handleDownloadFullBundleZip}
-              className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-xs disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>{zipBusy === "all" ? "Membuat ZIP..." : "Unduh Semua (.zip)"}</span>
@@ -712,14 +712,14 @@ export function EraporExportPage({
             <button
               type="button"
               onClick={() => setAllSections(true)}
-              className="h-9 inline-flex items-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-2.5 font-semibold text-[#0A0E16]"
+              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-2.5 font-semibold text-[#0A0E16]"
             >
               <Eye className="w-3.5 h-3.5 text-[#0F766E]" /> Tampilkan Semua
             </button>
             <button
               type="button"
               onClick={() => setAllSections(false)}
-              className="h-9 inline-flex items-center gap-1 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-2.5 font-semibold text-wan-ink"
+              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-2.5 font-semibold text-wan-ink"
             >
               <EyeOff className="w-3.5 h-3.5" /> Sembunyikan Semua
             </button>
@@ -727,11 +727,11 @@ export function EraporExportPage({
         </div>
 
         {/* Ringkasan Alur 4 Langkah Interaktif */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-2.5 border-t border-wan-line text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2.5 border-t border-wan-line text-xs">
           <button
             type="button"
             onClick={() => jumpToSection("tp")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
           >
             <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
               <span>1. Unggah TP</span>
@@ -739,14 +739,14 @@ export function EraporExportPage({
                 {readyTpSubjectsCount}/{subjects.length}
               </span>
             </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
               Unduh &amp; unggah f_tp_*.xlsx dulu
             </div>
           </button>
           <button
             type="button"
             onClick={() => jumpToSection("nilai")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
           >
             <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
               <span>2. Nilai Intrakurikuler</span>
@@ -754,14 +754,14 @@ export function EraporExportPage({
                 {nilaiTemplates.length} template
               </span>
             </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
               Isi template f_nilai_*.xlsx dari e-Rapor
             </div>
           </button>
           <button
             type="button"
             onClick={() => jumpToSection("ekskul")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
           >
             <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
               <span>3. Ekstrakurikuler</span>
@@ -769,14 +769,14 @@ export function EraporExportPage({
                 {ekskulRows.length} data
               </span>
             </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
               Isi template nilai ekstrakurikuler
             </div>
           </button>
           <button
             type="button"
             onClick={() => jumpToSection("absensi")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2 transition-colors"
+            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
           >
             <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
               <span>4. Absensi &amp; Catatan</span>
@@ -784,7 +784,7 @@ export function EraporExportPage({
                 {filledAttCount}/{attRows.length}
               </span>
             </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 truncate">
+            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
               Salin cepat atau unduh Excel/ZIP
             </div>
           </button>
@@ -897,7 +897,109 @@ export function EraporExportPage({
                 onNavigate={onNavigate}
               />
             ) : (
-              <div className="overflow-x-auto border border-slate-300 rounded-lg">
+              <>
+                <div className="md:hidden space-y-2.5">
+                  {subjects.map((sub, idx) => {
+                    const subTps = tpsBySubject.get(sub.id) ?? [];
+                    const isPreview = previewTpSubjectId === sub.id;
+                    const dapCode = inferDapodikSubjectCode(sub);
+                    return (
+                      <div
+                        key={`mtp-${sub.id}`}
+                        className={`rounded-lg border p-3 space-y-2.5 text-xs ${
+                          isPreview
+                            ? "border-[#0F766E] bg-[#CCFBF1]"
+                            : "border-slate-300 bg-white"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-slate-900">
+                              {idx + 1}. {sub.name}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                              <span className="rounded bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-slate-700">
+                                {sub.code}
+                              </span>
+                              <span className="rounded bg-wan-mist border border-wan-line px-1.5 py-0.5 font-semibold text-[#0F766E]">
+                                Dapodik: {dapCode || "-"}
+                              </span>
+                            </div>
+                          </div>
+                          {subTps.length > 0 ? (
+                            <span className="shrink-0 inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-bold text-[11px]">
+                              <CheckCircle2 className="w-3 h-3" /> {subTps.length} TP
+                            </span>
+                          ) : (
+                            <span className="shrink-0 inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-950 px-2 py-0.5 font-bold text-[11px]">
+                              0 TP
+                            </span>
+                          )}
+                        </div>
+
+                        {subTps.length > 0 ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewTpSubjectId(isPreview ? null : sub.id)
+                              }
+                              className={`h-9 inline-flex items-center justify-center rounded-lg border px-2.5 font-semibold ${
+                                isPreview
+                                  ? "border-[#0F766E] bg-white text-[#0A0E16]"
+                                  : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {isPreview ? "Tutup Pratinjau" : "Pratinjau"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadTpForSubject(sub)}
+                              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Unduh .xlsx</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate("cp_tp")}
+                            className="w-full h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-950 px-3 font-bold"
+                          >
+                            Isi TP di CP &amp; TP →
+                          </button>
+                        )}
+
+                        {isPreview && subTps.length > 0 && (
+                          <div className="rounded-lg border border-wan-line bg-white overflow-hidden">
+                            <div className="px-3 py-2 bg-wan-mist border-b border-wan-line font-bold text-[#0A0E16]">
+                              Pratinjau Teks Ekspor TP ({subTps.length} TP)
+                            </div>
+                            <div className="divide-y divide-slate-200">
+                              {subTps.map((t) => {
+                                const outText = condenseForEraporTp(t.description);
+                                return (
+                                  <div key={t.id} className="p-2.5 space-y-1 text-[11px]">
+                                    <div className="flex items-center justify-between font-mono text-slate-600">
+                                      <span>Semester {t.target_semester}</span>
+                                      <span className="font-bold text-emerald-700">
+                                        {outText.length}/100 karakter
+                                      </span>
+                                    </div>
+                                    <div className="text-slate-900">{outText}</div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto border border-slate-300 rounded-lg">
                 <table className="w-full text-xs min-w-[620px]">
                   <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
                     <tr>
@@ -1034,13 +1136,14 @@ export function EraporExportPage({
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         )}
       </section>
 
-      {/* BAGIAN 2: SUNTIK FORMAT NILAI RAPOR (SINGLE / MULTI FILE -> ZIP) */}
+      {/* BAGIAN 2: SUNTIK FORMAT NILAI RAPOR */}
       <section
         id="erapor-sec-nilai"
         className="bg-white rounded-lg border border-wan-line shadow-xs overflow-hidden"
@@ -1521,7 +1624,46 @@ export function EraporExportPage({
                 onNavigate={onNavigate}
               />
             ) : (
-              <div className="overflow-x-auto border border-slate-300 rounded-lg">
+              <>
+                <div className="md:hidden divide-y divide-slate-200 border border-slate-300 rounded-lg overflow-hidden">
+                  {attRows.map((r, i) => {
+                    const noteText =
+                      r.teacher_note || "Pertahankan semangat belajar dan kedisiplinan.";
+                    const isCopied = copiedId === r.student_enrollment_id;
+                    return (
+                      <div key={`ma-${r.student_enrollment_id}`} className="p-3.5 space-y-2 text-xs bg-white">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-bold text-sm text-slate-900">
+                            {r.attendance_number ?? i + 1}. {r.student_name}
+                          </div>
+                          <div className="shrink-0 font-mono text-[10px] rounded bg-wan-mist border border-wan-line px-2 py-0.5 text-slate-700">
+                            S:{r.sick_days} · I:{r.permission_days} · A:{r.absent_days}
+                          </div>
+                        </div>
+                        <p className="text-slate-700 leading-relaxed">{noteText}</p>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(r.student_enrollment_id, noteText)}
+                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-wan-mist hover:bg-slate-200 px-3 font-semibold text-slate-800"
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span className="text-emerald-700">Catatan Tersalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Salin Catatan Wali Kelas</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto border border-slate-300 rounded-lg">
                 <table className="w-full text-xs min-w-[600px]">
                   <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
                     <tr>
@@ -1573,7 +1715,8 @@ export function EraporExportPage({
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         )}

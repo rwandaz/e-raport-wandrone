@@ -736,7 +736,7 @@ export function TpGeneratorPanel({
 
             {/* Footer Tetap Kolom Kiri (khusus mode Buat CP Mandiri) */}
             {cpMode === "CUSTOM" && (
-              <div className="shrink-0 p-3 border-t border-wan-line bg-wan-mist flex items-center justify-between gap-2">
+              <div className="shrink-0 p-3 border-t border-wan-line bg-wan-mist flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-[11px] text-wan-slate">
                   Simpan agar bisa dipakai ulang &amp; dihapus kapan saja.
                 </span>
@@ -744,7 +744,7 @@ export function TpGeneratorPanel({
                   type="button"
                   disabled={savingCustomCp || customCpText.trim().length < 15}
                   onClick={handleSaveCustomCp}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 text-xs font-bold transition-colors shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 text-xs font-bold transition-colors shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{savingCustomCp ? "Menyimpan..." : "Simpan CP Mandiri"}</span>
@@ -1054,7 +1054,7 @@ export function TpGeneratorPanel({
                   2
                 </span>
                 <h4 className="font-display font-bold text-sm text-wan-ink truncate">
-                  Hasil Generate TP ({selectedCount}/{drafts.length} Dipilih)
+                  Hasil Susunan TP ({selectedCount}/{drafts.length} Dipilih)
                 </h4>
               </div>
               <div className="flex items-center gap-3 text-xs shrink-0">
@@ -1181,7 +1181,7 @@ export function TpGeneratorPanel({
                 </strong>
                 .
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1189,7 +1189,7 @@ export function TpGeneratorPanel({
                     setSourceInfo(null);
                     setStepPage(1);
                   }}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-slate-200 px-3.5 text-xs font-semibold text-wan-ink transition-colors"
+                  className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-slate-200 px-3.5 text-xs font-semibold text-wan-ink transition-colors"
                 >
                   Reset Draf
                 </button>
@@ -1197,7 +1197,7 @@ export function TpGeneratorPanel({
                   type="button"
                   disabled={locked || saving || selectedCount === 0 || duplicateCodeKeys.size > 0}
                   onClick={handleSaveSelected}
-                  className="h-9 inline-flex items-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-2 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] active:bg-[#1FA896] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>
