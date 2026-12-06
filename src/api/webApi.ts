@@ -4693,6 +4693,20 @@ export const webApi = {
     const session = await requireWebSession();
     const sb = getSupabase();
 
+    const formatGbError = (raw: string): string => {
+      const lower = raw.toLowerCase();
+      if (
+        lower.includes("grade_weight_configs") ||
+        lower.includes("assessments") ||
+        lower.includes("assessment_scores") ||
+        lower.includes("schema cache") ||
+        lower.includes("does not exist")
+      ) {
+        return "Tabel Pengolahan Nilai (migrasi 013_grade_processing_assessments.sql) belum dijalankan di database Supabase Anda. Jalankan file migrasi tersebut di Supabase SQL Editor lalu muat ulang halaman ini.";
+      }
+      return raw;
+    };
+
     const [{ data: enrollments, error: eErr }, { data: configRow, error: cErr }, { data: asmRows, error: aErr }, tps] =
       await Promise.all([
         sb
@@ -4723,8 +4737,8 @@ export const webApi = {
       ]);
 
     if (eErr) throw new Error(eErr.message);
-    if (cErr) throw new Error(cErr.message);
-    if (aErr) throw new Error(aErr.message);
+    if (cErr) throw new Error(formatGbError(cErr.message));
+    if (aErr) throw new Error(formatGbError(aErr.message));
 
     const assessments: AssessmentColumn[] = (asmRows ?? []).map((row) => {
       const tp = unwrapOne(

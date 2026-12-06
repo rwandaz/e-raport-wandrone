@@ -2082,20 +2082,20 @@ const SD_SUBJECT_TEMPLATES: Array<{
     keywords: ["jasmani", "pjok", "penjas"],
   },
   {
-    code: "SBD_MUSIK",
-    dapodik_code: "843020100",
-    name: "Seni Musik",
-    short_name: "Seni Musik",
-    subject_group: "UMUM",
-    keywords: ["seni musik", "sbd_musik"],
-  },
-  {
     code: "SBD_RUPA",
-    dapodik_code: "843020200",
+    dapodik_code: "843020100",
     name: "Seni Rupa",
     short_name: "Seni Rupa",
     subject_group: "UMUM",
     keywords: ["seni rupa", "sbd_rupa"],
+  },
+  {
+    code: "SBD_MUSIK",
+    dapodik_code: "843020200",
+    name: "Seni Musik",
+    short_name: "Seni Musik",
+    subject_group: "UMUM",
+    keywords: ["seni musik", "sbd_musik"],
   },
   {
     code: "SBD_TARI",
@@ -2116,7 +2116,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "SBD",
     dapodik_code: "843020100",
-    name: "Seni dan Budaya (Umum)",
+    name: "Seni dan Budaya",
     short_name: "Seni",
     subject_group: "UMUM",
     keywords: ["seni dan budaya", "seni budaya", "sbd", "sbdp"],
@@ -2140,7 +2140,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "MULOK",
     dapodik_code: "",
-    name: "Muatan Lokal / Bahasa Daerah",
+    name: "Muatan Lokal",
     short_name: "Mulok",
     subject_group: "MUATAN_LOKAL",
     keywords: ["muatan lokal", "mulok", "bahasa daerah"],
@@ -2148,7 +2148,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "PBP",
     dapodik_code: "200040000",
-    name: "Pembelajaran Berbasis Projek (Opsional / Legacy)",
+    name: "Pembelajaran Berbasis Projek",
     short_name: "Projek",
     subject_group: "PILIHAN",
     keywords: ["berbasis projek", "pbp"],

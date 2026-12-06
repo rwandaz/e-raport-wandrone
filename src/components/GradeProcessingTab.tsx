@@ -10,12 +10,16 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronDown,
   Download,
+  FileSpreadsheet,
   Loader2,
   Lock,
   Plus,
   Printer,
+  RefreshCw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -134,6 +138,26 @@ export const GradeProcessingTab = forwardRef<
   // Confirmation dialog state
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     onDirtyChange(isDirty);
@@ -162,6 +186,7 @@ export const GradeProcessingTab = forwardRef<
 
   const loadGradebook = useCallback(async () => {
     const seq = ++loadSeqRef.current;
+    setErr(null);
     if (!classId || !subjectId) {
       setAssessments([]);
       setRows([]);
@@ -509,9 +534,9 @@ export const GradeProcessingTab = forwardRef<
 
   return (
     <div className="space-y-3 w-full">
-      {/* Toolbar */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Toolbar Ringkas */}
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           <select
             value={subjectId}
             onChange={(e) => onSelectSubject(e.target.value)}
@@ -546,15 +571,6 @@ export const GradeProcessingTab = forwardRef<
             <Plus className="w-3.5 h-3.5 text-[#0F766E]" /> Tambah Penilaian
           </button>
 
-          <button
-            type="button"
-            disabled={isLocked || loading || displayedTps.length === 0}
-            onClick={requestGenerateFromTps}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Buat Kolom dari TP
-          </button>
-
           {otherSemTpCount > 0 && (
             <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
               <input
@@ -563,36 +579,80 @@ export const GradeProcessingTab = forwardRef<
                 onChange={(e) => setShowAllSemTps(e.target.checked)}
                 className="rounded border-slate-300"
               />
-              <span>Tampilkan {otherSemTpCount} TP Semester lain</span>
+              <span>+{otherSemTpCount} TP Sem. lain</span>
             </label>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={rows.length === 0 || busyExcel}
-            onClick={handleExportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" /> Unduh Excel
-          </button>
-          <button
-            type="button"
-            disabled={isLocked || rows.length === 0 || assessments.length === 0 || busyExcel}
-            onClick={requestImportExcel}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-3 text-xs font-bold text-wan-ink disabled:opacity-50"
-          >
-            <Upload className="w-3.5 h-3.5" /> Impor Excel
-          </button>
-          <button
-            type="button"
-            disabled={rows.length === 0 || assessments.length === 0}
-            onClick={() => setShowPrint(true)}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500"
-          >
-            <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak Daftar Nilai A4
-          </button>
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+          {/* Dropdown Menu Sekunder: Buat Kolom TP, Excel, & Cetak A4 */}
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
+              <span>Excel &amp; Cetak</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-wan-line bg-white shadow-xl py-1.5 z-30 text-xs">
+                <button
+                  type="button"
+                  disabled={isLocked || loading || displayedTps.length === 0}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    requestGenerateFromTps();
+                  }}
+                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>Buat Kolom Otomatis dari TP</span>
+                </button>
+                <div className="my-1 border-t border-wan-line" />
+                <button
+                  type="button"
+                  disabled={rows.length === 0 || busyExcel}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void handleExportExcel();
+                  }}
+                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Unduh Excel Buku Nilai</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isLocked || rows.length === 0 || assessments.length === 0 || busyExcel}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    requestImportExcel();
+                  }}
+                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>Impor Excel Buku Nilai</span>
+                </button>
+                <div className="my-1 border-t border-wan-line" />
+                <button
+                  type="button"
+                  disabled={rows.length === 0 || assessments.length === 0}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setShowPrint(true);
+                  }}
+                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-bold text-[#0A0E16] hover:bg-[#CCFBF1]/50 disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>Cetak Daftar Nilai A4</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             disabled={isLocked || saving || rows.length === 0}
@@ -602,13 +662,14 @@ export const GradeProcessingTab = forwardRef<
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             Simpan Buku Nilai
           </button>
+
           <button
             type="button"
             disabled={isLocked || saving || rows.length === 0 || assessments.length === 0}
             onClick={requestApplyToFinal}
             className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
           >
-            <span>Terapkan ke Nilai Akhir Rapor</span>
+            <span>Terapkan ke Nilai Akhir</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -623,112 +684,130 @@ export const GradeProcessingTab = forwardRef<
         </div>
       )}
 
-      {/* Konfigurasi Rumus & Acuan Interval KKTP */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-        <div className="space-y-1">
-          <label className="font-bold text-wan-ink block">
-            Rumus Nilai Akhir (PPA Kemendikdasmen)
-          </label>
-          <select
-            disabled={isLocked}
-            value={config.calculation_mode}
-            onChange={(e) =>
-              updateConfigPatch({ calculation_mode: e.target.value as CalculationMode })
-            }
-            className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold disabled:bg-slate-100"
-          >
-            <option value="AVERAGE_SUMATIF">Rata-rata Sumatif (SLM per TP + STS + SAS)</option>
-            <option value="WEIGHTED_COMPONENTS">Pembobotan Komponen (SLM / STS / SAS)</option>
-          </select>
-          <p className="text-[11px] text-slate-500">
-            Asesmen Formatif hanya pantauan belajar dan tidak dicampur ke nilai angka rapor.
-          </p>
-        </div>
-
-        <div
-          className={`space-y-1 ${
-            config.calculation_mode !== "WEIGHTED_COMPONENTS" ? "opacity-50" : ""
-          }`}
-        >
-          <div className="flex items-center justify-between font-bold text-wan-ink">
-            <span>Bobot Komponen (%)</span>
-            <span
-              className={`font-mono px-1.5 py-0.5 rounded text-[11px] ${
-                weightSum === 100
-                  ? "bg-emerald-100 text-emerald-900"
-                  : "bg-amber-100 text-amber-900"
-              }`}
+      {/* Pengaturan Rumus & Acuan Interval KKTP (Ringkas & Dapat Dibuka/Tutup) */}
+      <details className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 text-xs">
+        <summary className="cursor-pointer select-none flex flex-wrap items-center justify-between gap-2 font-bold text-wan-ink">
+          <span className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F766E]" />
+            <span>Pengaturan Rumus &amp; Interval KKTP</span>
+          </span>
+          <span className="text-[11px] font-semibold text-wan-slate">
+            Rumus:{" "}
+            <strong className="text-[#0F766E]">
+              {config.calculation_mode === "WEIGHTED_COMPONENTS"
+                ? `Bobot ${config.weight_slm}/${config.weight_sts}/${config.weight_sas}%`
+                : "Rata-rata Sumatif"}
+            </strong>{" "}
+            · Acuan KKTP: <strong className="font-mono text-[#0F766E]">{config.kktp_threshold}</strong>{" "}
+            <span className="text-slate-400">(Klik untuk ubah)</span>
+          </span>
+        </summary>
+        <div className="mt-3 pt-3 border-t border-wan-line grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="space-y-1">
+            <label className="font-bold text-wan-ink block">
+              Rumus Nilai Akhir (PPA Kemendikdasmen)
+            </label>
+            <select
+              disabled={isLocked}
+              value={config.calculation_mode}
+              onChange={(e) =>
+                updateConfigPatch({ calculation_mode: e.target.value as CalculationMode })
+              }
+              className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold disabled:bg-slate-100"
             >
-              Total: {weightSum}%
-            </span>
+              <option value="AVERAGE_SUMATIF">Rata-rata Sumatif (SLM per TP + STS + SAS)</option>
+              <option value="WEIGHTED_COMPONENTS">Pembobotan Komponen (SLM / STS / SAS)</option>
+            </select>
+            <p className="text-[11px] text-slate-500">
+              Asesmen Formatif hanya pantauan belajar dan tidak dicampur ke nilai angka rapor.
+            </p>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <label className="block">
-              <span className="text-[11px] text-slate-500">SLM %</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                disabled={isLocked || config.calculation_mode !== "WEIGHTED_COMPONENTS"}
-                value={config.weight_slm}
-                onChange={(e) =>
-                  updateConfigPatch({ weight_slm: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
-                }
-                className="w-full h-8 rounded border border-wan-line px-2 text-center font-mono font-bold text-xs disabled:bg-slate-100"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-500">STS %</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                disabled={isLocked || config.calculation_mode !== "WEIGHTED_COMPONENTS"}
-                value={config.weight_sts}
-                onChange={(e) =>
-                  updateConfigPatch({ weight_sts: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
-                }
-                className="w-full h-8 rounded border border-wan-line px-2 text-center font-mono font-bold text-xs disabled:bg-slate-100"
-              />
-            </label>
-            <label className="block">
-              <span className="text-[11px] text-slate-500">SAS %</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                disabled={isLocked || config.calculation_mode !== "WEIGHTED_COMPONENTS"}
-                value={config.weight_sas}
-                onChange={(e) =>
-                  updateConfigPatch({ weight_sas: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
-                }
-                className="w-full h-8 rounded border border-wan-line px-2 text-center font-mono font-bold text-xs disabled:bg-slate-100"
-              />
-            </label>
-          </div>
-        </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between font-bold text-wan-ink">
-            <span>Acuan Interval KKTP (Penentu T &amp; R)</span>
-            <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#CCFBF1] text-[#0F766E]">
-              {config.kktp_threshold}
-            </span>
+          <div
+            className={`space-y-1 ${
+              config.calculation_mode !== "WEIGHTED_COMPONENTS" ? "opacity-50" : ""
+            }`}
+          >
+            <div className="flex items-center justify-between font-bold text-wan-ink">
+              <span>Bobot Komponen (%)</span>
+              <span
+                className={`font-mono px-1.5 py-0.5 rounded text-[11px] ${
+                  weightSum === 100
+                    ? "bg-emerald-100 text-emerald-900"
+                    : "bg-amber-100 text-amber-900"
+                }`}
+              >
+                Total: {weightSum}%
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="block">
+                <span className="text-[11px] text-slate-500">SLM %</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={isLocked || config.calculation_mode !== "WEIGHTED_COMPONENTS"}
+                  value={config.weight_slm}
+                  onChange={(e) =>
+                    updateConfigPatch({ weight_slm: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
+                  }
+                  className="w-full h-8 rounded border border-wan-line px-2 text-center font-mono font-bold text-xs disabled:bg-slate-100"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-slate-500">STS %</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={isLocked || config.calculation_mode !== "WEIGHTED_COMPONENTS"}
+                  value={config.weight_sts}
+                  onChange={(e) =>
+                    updateConfigPatch({ weight_sts: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
+                  }
+                  className="w-full h-8 rounded border border-wan-line px-2 text-center font-mono font-bold text-xs disabled:bg-slate-100"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-slate-500">SAS %</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={isLocked || config.calculation_mode !== "WEIGHTED_COMPONENTS"}
+                  value={config.weight_sas}
+                  onChange={(e) =>
+                    updateConfigPatch({ weight_sas: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
+                  }
+                  className="w-full h-8 rounded border border-wan-line px-2 text-center font-mono font-bold text-xs disabled:bg-slate-100"
+                />
+              </label>
+            </div>
           </div>
-          <input
-            type="range"
-            min={50}
-            max={95}
-            disabled={isLocked}
-            value={config.kktp_threshold}
-            onChange={(e) => updateConfigPatch({ kktp_threshold: Number(e.target.value) })}
-            className="w-full accent-[#0F766E]"
-          />
-          <p className="text-[11px] text-slate-500">
-            Bukan KKM kaku; digunakan sebagai acuan rekomendasi TP Optimal (T) dan Perlu Peningkatan (R).
-          </p>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between font-bold text-wan-ink">
+              <span>Acuan Interval KKTP (Penentu T &amp; R)</span>
+              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#CCFBF1] text-[#0F766E]">
+                {config.kktp_threshold}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={50}
+              max={95}
+              disabled={isLocked}
+              value={config.kktp_threshold}
+              onChange={(e) => updateConfigPatch({ kktp_threshold: Number(e.target.value) })}
+              className="w-full accent-[#0F766E]"
+            />
+            <p className="text-[11px] text-slate-500">
+              Bukan KKM kaku; digunakan sebagai acuan rekomendasi TP Optimal (T) dan Perlu Peningkatan (R).
+            </p>
+          </div>
         </div>
-      </div>
+      </details>
 
       <ActionLoadingBar
         active={loading || saving || busyExcel}
@@ -752,7 +831,20 @@ export const GradeProcessingTab = forwardRef<
         </div>
       )}
 
-      {rows.length === 0 ? (
+      {err && rows.length === 0 ? (
+        <div className="bg-white rounded-lg border border-rose-200 p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="text-wan-slate">
+            Buku nilai tidak dapat dimuat karena error di atas. Pastikan migrasi database sudah dijalankan, lalu coba muat ulang.
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadGradebook()}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 font-bold"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Muat Ulang Buku Nilai
+          </button>
+        </div>
+      ) : !loading && rows.length === 0 ? (
         <EmptyStateBanner
           title="Daftar Siswa pada Kelas Aktif Masih Kosong"
           description={`Tambahkan peserta didik ke ${activeClass.name} terlebih dahulu sebelum mengisi buku nilai.`}

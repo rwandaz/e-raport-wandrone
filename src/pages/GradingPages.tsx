@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Calculator, ClipboardCheck, Download, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Calculator, ChevronDown, ClipboardCheck, Download, FileSpreadsheet, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -62,12 +62,32 @@ export function InputNilaiPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [importRes, setImportRes] = useState<ExcelImportResult | null>(null);
+  const [excelMenuOpen, setExcelMenuOpen] = useState(false);
 
   const classId = activeClass?.id ?? "";
   const isLocked = Boolean(activeYear?.is_final_locked);
   const loadSeqRef = useRef(0);
   const processTabRef = useRef<GradeProcessingTabHandle | null>(null);
+  const excelMenuRef = useRef<HTMLDivElement | null>(null);
   const currentTabDirty = activeTab === "final" ? isDirty : processDirty;
+
+  useEffect(() => {
+    if (!excelMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (excelMenuRef.current && !excelMenuRef.current.contains(e.target as Node)) {
+        setExcelMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExcelMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [excelMenuOpen]);
 
   function parseScoreInput(raw: string): number | null {
     const trimmed = raw.trim();
@@ -251,7 +271,7 @@ export function InputNilaiPage({
     setIsDirty(true);
     setActiveTab("final");
     setMsg(
-      "Hasil Olah Nilai Sumatif berhasil diterapkan ke Tab Nilai Akhir Rapor. Silakan tinjau angka & centang T/R, lalu klik Simpan Semua Nilai."
+      "Hasil Olah Nilai Sumatif berhasil diterapkan. Tinjau nilai & centang T/R lalu klik Simpan Semua Nilai agar siap cetak rapor & sinkron ke E-Daport Dapodik."
     );
   }
 
@@ -467,38 +487,58 @@ export function InputNilaiPage({
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            disabled={rows.length === 0 || importingExcel}
-            onClick={handleExportExcel}
-            className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {importingExcel ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}{" "}
-            Template Excel
-          </button>
-          <button
-            type="button"
-            disabled={isLocked || rows.length === 0 || importingExcel}
-            onClick={() => setConfirmImport(true)}
-            className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {importingExcel ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Upload className="w-3.5 h-3.5" />
-            )}{" "}
-            {importingExcel ? "Memproses..." : "Impor Excel"}
-          </button>
+        <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
+          <div ref={excelMenuRef} className="relative">
+            <button
+              type="button"
+              disabled={rows.length === 0 || importingExcel}
+              onClick={() => setExcelMenuOpen((v) => !v)}
+              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            >
+              {importingExcel ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
+              )}
+              <span>{importingExcel ? "Memproses Excel..." : "Excel Nilai"}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+            </button>
+
+            {excelMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-wan-line bg-white shadow-xl py-1.5 z-30 text-xs">
+                <button
+                  type="button"
+                  disabled={rows.length === 0 || importingExcel}
+                  onClick={() => {
+                    setExcelMenuOpen(false);
+                    void handleExportExcel();
+                  }}
+                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Unduh Template Excel</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isLocked || rows.length === 0 || importingExcel}
+                  onClick={() => {
+                    setExcelMenuOpen(false);
+                    setConfirmImport(true);
+                  }}
+                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>Impor Nilai dari Excel</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             disabled={isLocked || saving || rows.length === 0}
             onClick={handleSave}
-            className="col-span-2 sm:col-span-1 h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
           >
             {saving ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />

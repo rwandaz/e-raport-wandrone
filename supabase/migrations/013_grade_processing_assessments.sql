@@ -122,3 +122,7 @@ GRANT ALL PRIVILEGES ON
     public.assessments,
     public.assessment_scores
 TO service_role;
+
+-- Segarkan schema cache PostgREST agar tabel langsung terbaca oleh API
+NOTIFY pgrst, 'reload schema';
+
