@@ -444,13 +444,13 @@ export function InputNilaiPage({
       ) : (
         <>
       {/* 1 Bar Kontrol Utama Input Nilai */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {tabSwitcher}
           <select
             value={subjectId}
             onChange={(e) => handleSelectSubject(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[220px]"
+            className="h-8 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[165px] sm:max-w-[220px]"
           >
             {subjects.map((s) => {
               const filledForSub = subjectProgress[s.id] ?? 0;
@@ -494,6 +494,7 @@ export function InputNilaiPage({
         <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
           <ActionDropdown
             label={importingExcel ? "Memproses..." : "Excel"}
+            size="sm"
             icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
             busy={importingExcel}
             disabled={rows.length === 0 || importingExcel}
@@ -519,6 +520,7 @@ export function InputNilaiPage({
 
           <ActionButton
             variant="primary"
+            size="sm"
             disabled={isLocked || rows.length === 0}
             loading={saving}
             loadingText="Menyimpan..."
@@ -2403,101 +2405,53 @@ export function EkstrakurikulerPage({
         />
       ) : (
         <>
-          {/* Master Jenis Ekstrakurikuler */}
-          <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
-                  Jenis Ekstrakurikuler
-                </h3>
-                <span
-                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
-                    uniqueEkskulStudents >= students.length
-                      ? "bg-emerald-100 border-emerald-300 text-emerald-950"
-                      : "bg-amber-100 border-amber-300 text-amber-950"
-                  }`}
-                >
-                  Terisi {uniqueEkskulStudents}/{students.length} Siswa · {rows.length} entri
-                </span>
-              </div>
-              <ActionButton
-                variant="primary"
-                disabled={isLocked || saving || deletingEkskul}
-                icon={<Plus className="w-3.5 h-3.5" />}
-                onClick={() => {
+          {ekskuls.length === 0 ? (
+            <>
+              <PageHeaderCard
+                title="Jenis Ekstrakurikuler"
+                icon={<Layers className="w-4 h-4 text-[#2DD4BF]" />}
+                badges={
+                  <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+                    0 Ekskul
+                  </span>
+                }
+                actions={
+                  <ActionButton
+                    variant="primary"
+                    disabled={isLocked || saving || deletingEkskul}
+                    icon={<Plus className="w-3.5 h-3.5" />}
+                    onClick={() => {
+                      setAddMasterModalErr(null);
+                      setAddMasterModalOpen(true);
+                    }}
+                    className="w-full sm:w-auto"
+                  >
+                    Tambah Ekskul
+                  </ActionButton>
+                }
+              />
+              <EmptyStateBanner
+                tone="info"
+                title="Belum Ada Jenis Ekstrakurikuler Terdaftar"
+                description="Klik Tambah Ekskul untuk menambahkan jenis kegiatan ekstrakurikuler sekolah (misalnya Pramuka, Drumband, atau Pencak Silat)."
+                actionLabel="+ Tambah Ekskul"
+                onAction={() => {
                   setAddMasterModalErr(null);
                   setAddMasterModalOpen(true);
                 }}
-                className="w-full sm:w-auto"
-              >
-                Tambah Ekskul
-              </ActionButton>
-            </div>
-
-            {ekskuls.length === 0 ? (
-              <div className="text-xs text-wan-slate bg-slate-50 border border-dashed border-wan-line rounded-lg px-3 py-2.5">
-                Belum ada jenis ekstrakurikuler terdaftar. Klik tombol <strong>Tambah Jenis Ekskul</strong> untuk menambahkan.
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2 pt-0.5">
-                {ekskuls.map((ex) => {
-                  const selected = ex.id === eksId;
-                  const classCount = countByEkskul.get(ex.id) ?? 0;
-                  return (
-                    <div
-                      key={ex.id}
-                      className={`inline-flex items-center rounded-full border text-xs font-medium transition-colors ${
-                        selected
-                          ? "bg-[#CCFBF1] border-[#0F766E] text-[#0A0E16]"
-                          : "bg-slate-50 border-wan-line text-wan-ink hover:bg-slate-100"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleSelectEkskul(ex.id)}
-                        className="pl-3 pr-2 py-1 inline-flex items-center gap-1.5 text-left"
-                      >
-                        <span className={selected ? "font-bold" : "font-medium"}>{ex.name}</span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                            selected
-                              ? "bg-[#0F766E] text-white"
-                              : "bg-slate-200 text-slate-700"
-                          }`}
-                        >
-                          {classCount}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isLocked || saving || deleting || deletingEkskul}
-                        onClick={() => setConfirmDeleteEkskul(ex)}
-                        className="mr-1 p-1 rounded-full text-rose-600 hover:bg-rose-100 hover:text-rose-700 disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed"
-                        title={`Hapus jenis ekstrakurikuler ${ex.name}`}
-                        aria-label={`Hapus jenis ekstrakurikuler ${ex.name}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Input Nilai Massal per Ekstrakurikuler */}
-          {ekskuls.length > 0 && (
-            <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display font-bold text-sm text-wan-ink">
-                    Input Nilai Massal · {activeClass.name}
-                  </h3>
+                actionDisabled={isLocked || saving || deletingEkskul}
+              />
+            </>
+          ) : (
+            <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-3">
+              {/* 1 Bar Tunggal Seragam seperti Kokurikuler */}
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <select
                     disabled={saving || deletingEkskul}
                     value={eksId}
                     onChange={(e) => handleSelectEkskul(e.target.value)}
-                    className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold min-w-[200px]"
+                    className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[220px]"
                   >
                     {ekskuls.map((ex) => (
                       <option key={ex.id} value={ex.id}>
@@ -2505,32 +2459,68 @@ export function EkstrakurikulerPage({
                       </option>
                     ))}
                   </select>
-                  {activeEkskul && (
-                    <span className="h-8 inline-flex items-center rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-[11px] font-semibold text-[#0A0E16]">
-                      Terisi: {filledInDraftCount}/{draftRows.length} siswa
-                    </span>
-                  )}
+                  <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+                    {ekskuls.length} Ekskul
+                  </span>
+                  <span
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                      uniqueEkskulStudents >= students.length
+                        ? "bg-emerald-100 border-emerald-300 text-emerald-950"
+                        : "bg-amber-100 border-amber-300 text-amber-950"
+                    }`}
+                  >
+                    Terisi {uniqueEkskulStudents}/{students.length} Siswa · {rows.length} entri
+                  </span>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={isLocked || saving || !eksId || draftRows.length === 0}
-                  onClick={handleSaveBatch}
-                  className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                >
-                  {saving && savingTarget === "score" ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Save className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {saving && savingTarget === "score"
-                      ? "Menyimpan..."
-                      : changedDraftRows.length > 0
-                      ? `Simpan Perubahan (${changedDraftRows.length})`
-                      : "Simpan Nilai Ekstrakurikuler"}
-                  </span>
-                </button>
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <ActionDropdown
+                    label="Ekskul"
+                    icon={<Layers className="w-3.5 h-3.5 text-[#0F766E]" />}
+                    disabled={isLocked || saving || deletingEkskul}
+                    menuWidthClass="w-56"
+                    items={[
+                      {
+                        key: "add-ekskul",
+                        label: "Tambah Jenis Ekskul",
+                        icon: <Plus className="w-3.5 h-3.5 text-[#0F766E]" />,
+                        disabled: isLocked || saving || deletingEkskul,
+                        tone: "accent",
+                        onClick: () => {
+                          setAddMasterModalErr(null);
+                          setAddMasterModalOpen(true);
+                        },
+                      },
+                      ...(activeEkskul
+                        ? [
+                            { type: "divider" as const },
+                            {
+                              key: "delete-ekskul",
+                              label: `Hapus "${activeEkskul.name}"`,
+                              icon: <Trash2 className="w-3.5 h-3.5 text-rose-600" />,
+                              disabled: isLocked || saving || deleting || deletingEkskul,
+                              tone: "danger" as const,
+                              onClick: () => setConfirmDeleteEkskul(activeEkskul),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+
+                  <ActionButton
+                    variant="primary"
+                    disabled={isLocked || !eksId || draftRows.length === 0}
+                    loading={saving && savingTarget === "score"}
+                    loadingText="Menyimpan..."
+                    icon={<Save className="w-3.5 h-3.5" />}
+                    onClick={handleSaveBatch}
+                    className="flex-1 sm:flex-none"
+                  >
+                    {changedDraftRows.length > 0
+                      ? `Simpan (${changedDraftRows.length})`
+                      : "Simpan"}
+                  </ActionButton>
+                </div>
               </div>
 
               {/* Toolbar Isi Cepat Massal & Filter */}
@@ -3234,6 +3224,7 @@ export function KehadiranNotesPage({
         actions={
           <ActionButton
             variant="primary"
+            size="sm"
             disabled={isLocked || rows.length === 0}
             loading={saving}
             loadingText="Menyimpan..."

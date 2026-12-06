@@ -606,13 +606,13 @@ export const GradeProcessingTab = forwardRef<
   return (
     <div className="space-y-3 w-full">
       {/* Toolbar Ringkas */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto min-w-0">
           {tabSwitcher}
           <select
             value={subjectId}
             onChange={(e) => onSelectSubject(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[210px]"
+            className="h-8 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[155px] sm:max-w-[205px]"
           >
             {subjects.map((s) => {
               const filled = subjectProgress[s.id] ?? 0;
@@ -631,7 +631,9 @@ export const GradeProcessingTab = forwardRef<
 
           <ActionButton
             variant="secondary-white"
+            size="sm"
             disabled={isLocked || loading}
+            title="Tambah kolom penilaian baru"
             icon={<Plus className="w-3.5 h-3.5 text-[#0F766E]" />}
             onClick={() => {
               setNewCategory("SUMATIF_TP");
@@ -640,25 +642,29 @@ export const GradeProcessingTab = forwardRef<
               setShowAddModal(true);
             }}
           >
-            Tambah Penilaian
+            Penilaian
           </ActionButton>
 
           {otherSemTpCount > 0 && (
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
+            <label
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2 h-8 whitespace-nowrap"
+              title={`Tampilkan ${otherSemTpCount} TP dari semester lain`}
+            >
               <input
                 type="checkbox"
                 checked={showAllSemTps}
                 onChange={(e) => setShowAllSemTps(e.target.checked)}
                 className="rounded border-slate-300"
               />
-              <span>+{otherSemTpCount} TP Sem. lain</span>
+              <span>+{otherSemTpCount} TP</span>
             </label>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+        <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto justify-end shrink-0">
           <ActionDropdown
-            label={busyExcel ? "Memproses Excel..." : "Excel & Cetak"}
+            label={busyExcel ? "Memproses..." : "Excel & Cetak"}
+            size="sm"
             icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
             busy={busyExcel}
             menuWidthClass="w-60"
@@ -699,18 +705,22 @@ export const GradeProcessingTab = forwardRef<
 
           <ActionButton
             variant="soft"
+            size="sm"
             disabled={isLocked || rows.length === 0}
             loading={saving}
             loadingText="Menyimpan..."
+            title="Simpan Buku Nilai"
             icon={<Save className="w-3.5 h-3.5 text-[#0F766E]" />}
             onClick={() => void saveAll()}
           >
-            Simpan Buku Nilai
+            Simpan
           </ActionButton>
 
           <ActionButton
             variant="primary"
+            size="sm"
             disabled={isLocked || saving || rows.length === 0 || assessments.length === 0}
+            title="Terapkan nilai olahan dan rekomendasi T/R ke tab Nilai Akhir Rapor"
             onClick={requestApplyToFinal}
           >
             <span>Terapkan ke Nilai Akhir</span>
