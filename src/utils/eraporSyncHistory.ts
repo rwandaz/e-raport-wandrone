@@ -7,15 +7,43 @@ const IDB_STORE = "restore_points";
 const FALLBACK_LS_PREFIX = "wandrone_erapor_restore_points_v2:";
 
 let activeHistoryScope = "default";
+const scopeListeners = new Set<() => void>();
+
+export function buildSyncHistoryScopeKey(
+  schoolId?: string | null,
+  userId?: string | null
+): string {
+  const s = (schoolId || "").trim();
+  const u = (userId || "").trim();
+  return s || u ? `${s || "noschool"}:${u || "nouser"}` : "default";
+}
 
 /**
  * Mengatur ruang lingkup penyimpanan riwayat per sekolah & akun guru
  * agar komputer bersama tidak membocorkan data antar akun/sekolah.
  */
 export function setSyncHistoryScope(schoolId?: string | null, userId?: string | null): void {
-  const s = (schoolId || "").trim();
-  const u = (userId || "").trim();
-  activeHistoryScope = s || u ? `${s || "noschool"}:${u || "nouser"}` : "default";
+  const next = buildSyncHistoryScopeKey(schoolId, userId);
+  if (next === activeHistoryScope) return;
+  activeHistoryScope = next;
+  for (const listener of scopeListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function getSyncHistoryScope(): string {
+  return activeHistoryScope || "default";
+}
+
+export function subscribeSyncHistoryScope(listener: () => void): () => void {
+  scopeListeners.add(listener);
+  return () => {
+    scopeListeners.delete(listener);
+  };
 }
 
 function getScopeKey(overrideScope?: string): string {
@@ -136,12 +164,57 @@ function openHistoryDb(): Promise<IDBDatabase> {
   });
 }
 
+function readFromLocalStorage(key: string): RestorePointRecord[] {
+  try {
+    const raw = window.localStorage.getItem(`${FALLBACK_LS_PREFIX}${key}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RestorePointRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeToLocalStorage(records: RestorePointRecord[], key: string): void {
+  // Strip binary buffer saat fallback ke localStorage 5MB dan nonaktifkan auto-rollback push agar tidak no-op
+  const slim = records.map((r) => ({
+    ...r,
+    canAutoRollback: r.direction === "push" ? false : r.canAutoRollback,
+    rollbackLimitNote:
+      r.direction === "push"
+        ? "Cadangan Excel biner dipangkas karena keterbatasan penyimpanan lokal browser."
+        : r.rollbackLimitNote,
+    eraporRollback: r.eraporRollback
+      ? { ...r.eraporRollback, originalTemplateBase64: "" }
+      : undefined,
+  }));
+
+  const candidates: RestorePointRecord[][] = [
+    slim,
+    slim.slice(0, 10),
+    slim.slice(0, 5).map((r) => ({ ...r, diffItems: r.diffItems.slice(0, 50) })),
+    slim.slice(0, 2).map((r) => ({ ...r, diffItems: [] })),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (candidate.length === 0) {
+        window.localStorage.removeItem(`${FALLBACK_LS_PREFIX}${key}`);
+      } else {
+        window.localStorage.setItem(`${FALLBACK_LS_PREFIX}${key}`, JSON.stringify(candidate));
+      }
+      return;
+    } catch {
+      // Coba kandidat lebih ringkas jika kuota localStorage penuh
+    }
+  }
+}
+
 async function readAllFromStorage(scopeKey?: string): Promise<RestorePointRecord[]> {
   const key = getScopeKey(scopeKey);
   try {
     const db = await openHistoryDb();
     try {
-      return await new Promise((resolve, reject) => {
+      const idbRecords = await new Promise<RestorePointRecord[]>((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, "readonly");
         const store = tx.objectStore(IDB_STORE);
         const req = store.get(key);
@@ -151,19 +224,14 @@ async function readAllFromStorage(scopeKey?: string): Promise<RestorePointRecord
         };
         req.onerror = () => reject(req.error);
       });
+      if (idbRecords.length > 0) return idbRecords;
     } finally {
       db.close();
     }
   } catch {
-    try {
-      const raw = window.localStorage.getItem(`${FALLBACK_LS_PREFIX}${key}`);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as RestorePointRecord[]) : [];
-    } catch {
-      return [];
-    }
+    // Fallback ke localStorage di bawah
   }
+  return readFromLocalStorage(key);
 }
 
 async function writeAllToStorage(records: RestorePointRecord[], scopeKey?: string): Promise<void> {
@@ -179,27 +247,18 @@ async function writeAllToStorage(records: RestorePointRecord[], scopeKey?: strin
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+      // Hapus salinan fallback lama agar penghapusan riwayat tidak membangkitkan data lama
+      try {
+        window.localStorage.removeItem(`${FALLBACK_LS_PREFIX}${key}`);
+      } catch {
+        // Ignore storage error
+      }
+      return;
     } finally {
       db.close();
     }
   } catch {
-    try {
-      // Strip binary buffer saat fallback ke localStorage 5MB dan nonaktifkan auto-rollback push agar tidak no-op
-      const slim = capped.map((r) => ({
-        ...r,
-        canAutoRollback: r.direction === "push" ? false : r.canAutoRollback,
-        rollbackLimitNote:
-          r.direction === "push"
-            ? "Cadangan Excel biner dipangkas karena keterbatasan penyimpanan lokal browser."
-            : r.rollbackLimitNote,
-        eraporRollback: r.eraporRollback
-          ? { ...r.eraporRollback, originalTemplateBase64: "" }
-          : undefined,
-      }));
-      window.localStorage.setItem(`${FALLBACK_LS_PREFIX}${key}`, JSON.stringify(slim));
-    } catch {
-      // Ignore quota failures
-    }
+    writeToLocalStorage(capped, key);
   }
 }
 

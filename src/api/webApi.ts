@@ -574,7 +574,9 @@ export const webApi = {
         .maybeSingle();
 
       if (profErr || !profile || !profile.is_active) {
-        setSyncHistoryScope(null, null);
+        if (!profErr) {
+          setSyncHistoryScope(null, null);
+        }
         cachedSession = { value: null, expiresAt: Date.now() + 3000 };
         return null;
       }

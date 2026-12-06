@@ -95,12 +95,15 @@ import {
 } from "../utils/eraporSdBridge";
 import {
   appendRestorePoint,
+  buildSyncHistoryScopeKey,
   clearRestoreHistory,
   listRestorePoints,
   markRestorePointRolledBack,
+  setSyncHistoryScope,
   snapshotGradeForRestore,
   snapshotStudentForRestore,
   snapshotTpForRestore,
+  subscribeSyncHistoryScope,
   type RestorePointRecord,
 } from "../utils/eraporSyncHistory";
 import {
@@ -565,6 +568,8 @@ export function EraporLiveSyncPage({
   activeClass,
   activeYear,
   teacherFullName,
+  schoolId,
+  userId,
   onNavigate,
   onRefresh,
 }: {
@@ -572,6 +577,8 @@ export function EraporLiveSyncPage({
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   teacherFullName?: string;
+  schoolId?: string;
+  userId?: string;
   onNavigate: (page: PageId) => void;
   onRefresh?: () => void;
 }) {
@@ -795,9 +802,34 @@ export function EraporLiveSyncPage({
     [students]
   );
 
+  const effectiveSchoolId = schoolId || school?.id || null;
+  const historyScopeKey = useMemo(() => {
+    if (!effectiveSchoolId && !userId) return undefined;
+    return buildSyncHistoryScopeKey(effectiveSchoolId, userId);
+  }, [effectiveSchoolId, userId]);
+
   useEffect(() => {
-    listRestorePoints().then(setRestorePoints).catch(() => {});
-  }, []);
+    if (effectiveSchoolId || userId) {
+      setSyncHistoryScope(effectiveSchoolId, userId);
+    }
+  }, [effectiveSchoolId, userId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refreshHistory = () => {
+      listRestorePoints(historyScopeKey)
+        .then((pts) => {
+          if (!cancelled) setRestorePoints(pts);
+        })
+        .catch(() => {});
+    };
+    refreshHistory();
+    const unsub = subscribeSyncHistoryScope(refreshHistory);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [historyScopeKey, activeMode]);
 
   // Hydrate checklist status [TP | Nilai] from persisted 20-step restorePoints so state survives refresh.
   // Reset maps cleanly whenever academicYearId / activeClass.id changes so status never leaks across classes.
@@ -4470,28 +4502,31 @@ export function EraporLiveSyncPage({
           );
         }
 
-        await markRestorePointRolledBack(record.id);
-        const nextPoints = await appendRestorePoint({
-          direction: "rollback",
-          dataType: record.dataType,
-          title: `Rollback dari Langkah #${record.stepNumber}`,
-          summary: `Mengembalikan data E-Raport WanDrone ke kondisi sebelum "${record.title}".`,
-          classId: record.classId,
-          className: record.className,
-          academicYearId: record.academicYearId,
-          academicYearLabel: record.academicYearLabel,
-          subjectId: record.subjectId,
-          subjectName: record.subjectName,
-          eraporOrigin: record.eraporOrigin,
-          canAutoRollback: false,
-          rollbackLimitNote: "Titik ini adalah hasil rollback.",
-          diffItems: record.diffItems.map((d) => ({
-            label: d.label,
-            sublabel: d.sublabel,
-            beforeText: d.afterText,
-            afterText: d.beforeText,
-          })),
-        });
+        await markRestorePointRolledBack(record.id, historyScopeKey);
+        const nextPoints = await appendRestorePoint(
+          {
+            direction: "rollback",
+            dataType: record.dataType,
+            title: `Rollback dari Langkah #${record.stepNumber}`,
+            summary: `Mengembalikan data E-Raport WanDrone ke kondisi sebelum "${record.title}".`,
+            classId: record.classId,
+            className: record.className,
+            academicYearId: record.academicYearId,
+            academicYearLabel: record.academicYearLabel,
+            subjectId: record.subjectId,
+            subjectName: record.subjectName,
+            eraporOrigin: record.eraporOrigin,
+            canAutoRollback: false,
+            rollbackLimitNote: "Titik ini adalah hasil rollback.",
+            diffItems: record.diffItems.map((d) => ({
+              label: d.label,
+              sublabel: d.sublabel,
+              beforeText: d.afterText,
+              afterText: d.beforeText,
+            })),
+          },
+          historyScopeKey
+        );
         setRestorePoints(nextPoints);
         await loadWorkspaceData();
         onRefresh?.();
@@ -4536,30 +4571,33 @@ export function EraporLiveSyncPage({
           throw new Error(res.error || "Gagal mengirim file pemulihan ke Tab E-Daport Dapodik.");
         }
 
-        await markRestorePointRolledBack(record.id);
-        const nextPoints = await appendRestorePoint({
-          direction: "rollback",
-          dataType: record.dataType,
-          title: `Restore ${targetKindLabel} E-Daport Dapodik dari Langkah #${record.stepNumber}`,
-          summary: `Mengembalikan data ${targetKindLabel.toLowerCase()} lama di Tab E-Daport Dapodik${
-            record.subjectName ? ` untuk ${record.subjectName}` : ""
-          }.`,
-          classId: record.classId,
-          className: record.className,
-          academicYearId: record.academicYearId,
-          academicYearLabel: record.academicYearLabel,
-          subjectId: record.subjectId,
-          subjectName: record.subjectName,
-          eraporOrigin: freshTab.origin,
-          canAutoRollback: false,
-          rollbackLimitNote: `Titik ini adalah hasil restore ${targetKindLabel.toLowerCase()} lama ke E-Daport Dapodik.`,
-          diffItems: record.diffItems.map((d) => ({
-            label: d.label,
-            sublabel: d.sublabel,
-            beforeText: d.afterText,
-            afterText: d.beforeText,
-          })),
-        });
+        await markRestorePointRolledBack(record.id, historyScopeKey);
+        const nextPoints = await appendRestorePoint(
+          {
+            direction: "rollback",
+            dataType: record.dataType,
+            title: `Restore ${targetKindLabel} E-Daport Dapodik dari Langkah #${record.stepNumber}`,
+            summary: `Mengembalikan data ${targetKindLabel.toLowerCase()} lama di Tab E-Daport Dapodik${
+              record.subjectName ? ` untuk ${record.subjectName}` : ""
+            }.`,
+            classId: record.classId,
+            className: record.className,
+            academicYearId: record.academicYearId,
+            academicYearLabel: record.academicYearLabel,
+            subjectId: record.subjectId,
+            subjectName: record.subjectName,
+            eraporOrigin: freshTab.origin,
+            canAutoRollback: false,
+            rollbackLimitNote: `Titik ini adalah hasil restore ${targetKindLabel.toLowerCase()} lama ke E-Daport Dapodik.`,
+            diffItems: record.diffItems.map((d) => ({
+              label: d.label,
+              sublabel: d.sublabel,
+              beforeText: d.afterText,
+              afterText: d.beforeText,
+            })),
+          },
+          historyScopeKey
+        );
         setRestorePoints(nextPoints);
         setBannerMsg(
           `Berhasil memulihkan ${targetKindLabel.toLowerCase()} lama ke Tab E-Daport Dapodik dari Langkah #${record.stepNumber}!`
@@ -4578,7 +4616,7 @@ export function EraporLiveSyncPage({
 
 
   async function handleClearHistory() {
-    const empty = await clearRestoreHistory();
+    const empty = await clearRestoreHistory(historyScopeKey);
     setRestorePoints(empty);
     setBannerMsg("Riwayat titik pemulihan telah dibersihkan.");
   }
@@ -4617,12 +4655,12 @@ export function EraporLiveSyncPage({
               </span>
             )}
           </div>
-          <h2 className="font-display font-bold text-base sm:text-lg">
+          <h2 className="font-display font-bold text-base sm:text-lg text-[#E8EEF4]">
             E-Raport WanDrone ↔ E-Daport Dapodik ({activeClass.name})
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 lg:justify-end">
           <button
             type="button"
             disabled={controlsLocked}

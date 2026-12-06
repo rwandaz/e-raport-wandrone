@@ -443,6 +443,8 @@ export function App() {
                   activeClass={syncedActiveClass}
                   activeYear={activeAcademicYear}
                   teacherFullName={session.full_name}
+                  schoolId={session.school_id}
+                  userId={session.user_id}
                   onNavigate={requestNavigate}
                   onRefresh={refresh}
                 />
