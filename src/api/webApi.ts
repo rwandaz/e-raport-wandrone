@@ -4721,20 +4721,45 @@ export const webApi = {
         };
       });
 
+    let resolvedCfgRow = configRow;
+    if (!resolvedCfgRow) {
+      const ctx = await getSiblingYearContext(session.school_id, academicYearId);
+      const otherYearIds = ctx.siblingIds.filter((id) => id !== academicYearId);
+      if (otherYearIds.length > 0) {
+        const { data: sibCfg } = await sb
+          .from("grade_weight_configs")
+          .select("*")
+          .eq("school_id", session.school_id)
+          .in("academic_year_id", otherYearIds)
+          .eq("subject_id", subjectId)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (sibCfg) {
+          resolvedCfgRow = {
+            ...sibCfg,
+            id: null,
+            academic_year_id: academicYearId,
+            class_group_id: classGroupId,
+          };
+        }
+      }
+    }
+
     const defCfg = createDefaultGradeWeightConfig(academicYearId, classGroupId, subjectId);
-    const config: GradeWeightConfig = configRow
+    const config: GradeWeightConfig = resolvedCfgRow
       ? {
-          id: configRow.id,
-          school_id: configRow.school_id,
-          academic_year_id: configRow.academic_year_id,
-          class_group_id: configRow.class_group_id,
-          subject_id: configRow.subject_id,
-          calculation_mode: configRow.calculation_mode,
-          weight_slm: Number(configRow.weight_slm ?? 60),
-          weight_sts: Number(configRow.weight_sts ?? 20),
-          weight_sas: Number(configRow.weight_sas ?? 20),
-          kktp_threshold: Number(configRow.kktp_threshold ?? 75),
-          rounding_mode: configRow.rounding_mode ?? "ROUND",
+          id: resolvedCfgRow.id ?? null,
+          school_id: resolvedCfgRow.school_id,
+          academic_year_id: academicYearId,
+          class_group_id: classGroupId,
+          subject_id: subjectId,
+          calculation_mode: resolvedCfgRow.calculation_mode,
+          weight_slm: Number(resolvedCfgRow.weight_slm ?? 60),
+          weight_sts: Number(resolvedCfgRow.weight_sts ?? 20),
+          weight_sas: Number(resolvedCfgRow.weight_sas ?? 20),
+          kktp_threshold: Number(resolvedCfgRow.kktp_threshold ?? 75),
+          rounding_mode: resolvedCfgRow.rounding_mode ?? "ROUND",
         }
       : defCfg;
 

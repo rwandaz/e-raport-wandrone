@@ -773,32 +773,46 @@ export function InputNilaiPage({
           </div>
 
           {/* Tampilan Tabel Desktop Input Nilai */}
-          <div className="hidden md:block bg-white rounded-lg border border-slate-300 shadow-sm overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="bg-slate-100 text-slate-900 border-b-2 border-slate-300">
+          <div className="hidden md:block bg-white rounded-lg border border-slate-300 shadow-sm overflow-x-auto main-scroll">
+          <table className="w-full text-xs border-separate border-spacing-0">
+            <thead className="bg-slate-100 text-slate-900">
               <tr>
-                <th className="px-3 py-3 text-left w-10">No</th>
-                <th className="px-3 py-3 text-left min-w-[170px]">Nama Siswa</th>
-                <th className="px-3 py-3 text-left w-28 bg-[#CCFBF1] text-[#0A0E16]">Nilai (0–100)</th>
-                <th className="px-3 py-3 text-left min-w-[230px] bg-emerald-100 text-emerald-950">TP Tercapai Optimal (T)</th>
-                <th className="px-3 py-3 text-left min-w-[230px] bg-amber-100 text-amber-950">TP Perlu Peningkatan (R)</th>
-                <th className="px-3 py-3 text-left min-w-[250px] bg-wan-mist text-[#0A0E16]">Deskripsi Rapor</th>
+                <th className="sticky left-0 z-20 bg-slate-100 border-b-2 border-slate-300 px-2 py-3 text-center w-10 min-w-[40px] max-w-[40px]">
+                  No
+                </th>
+                <th className="sticky left-[40px] z-20 bg-slate-100 border-b-2 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] px-3 py-3 text-left w-[175px] min-w-[175px] max-w-[195px]">
+                  Nama Siswa
+                </th>
+                <th className="border-b-2 border-slate-300 px-2 py-3 text-center w-[88px] min-w-[88px] bg-[#CCFBF1] text-[#0A0E16]">
+                  Nilai (0–100)
+                </th>
+                <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[225px] bg-emerald-100 text-emerald-950">
+                  TP Tercapai Optimal (T)
+                </th>
+                <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[225px] bg-amber-100 text-amber-950">
+                  TP Perlu Peningkatan (R)
+                </th>
+                <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[250px] bg-wan-mist text-[#0A0E16]">
+                  Deskripsi Rapor
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody>
               {rows.map((r, idx) => {
                 const { scoreNum, is100, optIds, impIds, isValidErapor, tpStatusHint } = getRowTpFlags(r);
 
                 return (
-                  <tr key={r.student_enrollment_id} className="align-top hover:bg-wan-mist">
-                    <td className="px-3 py-2.5 font-mono">{r.attendance_number ?? idx + 1}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="font-semibold text-wan-ink">{r.student_name}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">
+                  <tr key={r.student_enrollment_id} className="group align-top hover:bg-wan-mist">
+                    <td className="sticky left-0 z-10 bg-white group-hover:bg-wan-mist border-b border-slate-200 px-2 py-2.5 text-center font-mono">
+                      {r.attendance_number ?? idx + 1}
+                    </td>
+                    <td className="sticky left-[40px] z-10 bg-white group-hover:bg-wan-mist border-b border-slate-200 border-r border-r-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] px-3 py-2.5">
+                      <div className="font-semibold text-wan-ink leading-tight">{r.student_name}</div>
+                      <div className="text-[10.5px] text-slate-400 font-mono">
                         NISN: {r.nisn || "-"} · NIS: {r.nis || "-"}
                       </div>
                     </td>
-                    <td className={`px-3 py-2.5 space-y-1 ${scoreNum === null ? "bg-rose-100" : ""}`}>
+                    <td className={`border-b border-slate-200 px-2 py-2.5 text-center space-y-1 ${scoreNum === null ? "bg-rose-100" : ""}`}>
                       <input
                         type="number"
                         min={0}
@@ -817,7 +831,7 @@ export function InputNilaiPage({
                               : {}),
                           });
                         }}
-                        className={`w-20 h-9 rounded border px-2.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
+                        className={`w-16 h-9 rounded border px-1.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
                       />
                       {isValidErapor !== null && (
                         <div
@@ -825,11 +839,11 @@ export function InputNilaiPage({
                             isValidErapor ? "text-emerald-700" : "text-amber-700"
                           }`}
                         >
-                          {isValidErapor ? "Valid E-Daport Dapodik" : tpStatusHint}
+                          {isValidErapor ? "Valid E-Daport" : tpStatusHint}
                         </div>
                       )}
                     </td>
-                    <td className={`px-3 py-2.5 ${displayedTps.length > 0 && optIds.length === 0 ? "bg-rose-100" : ""}`}>
+                    <td className={`border-b border-slate-200 px-2.5 py-2.5 ${displayedTps.length > 0 && optIds.length === 0 ? "bg-rose-100" : ""}`}>
                       {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : (
@@ -870,7 +884,7 @@ export function InputNilaiPage({
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="border-b border-slate-200 px-2.5 py-2.5">
                       {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : is100 ? (
@@ -915,7 +929,7 @@ export function InputNilaiPage({
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 space-y-1.5">
+                    <td className="border-b border-slate-200 px-3 py-2.5 space-y-1.5">
                       <textarea
                         rows={3}
                         disabled={isLocked}
