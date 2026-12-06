@@ -27,7 +27,7 @@ export function PageHeaderCard({
 
   return (
     <div
-      className={`rounded-lg border shadow-sm p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 ${
+      className={`rounded-lg border shadow-sm px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2.5 ${
         isDark
           ? "bg-[#0A0E16] border-[#232B38] text-[#E8EEF4]"
           : "bg-white border-wan-line text-wan-ink"

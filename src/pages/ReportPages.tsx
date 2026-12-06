@@ -32,7 +32,12 @@ import type {
 } from "../types";
 import { formatDateId, formatDateShortId } from "../utils/dateFormat";
 import { formatPromotionLabel } from "../utils/eraporSdBridge";
-import { formatGenderTitleCase, formatSubjectShortLabel, toTitleCase } from "../utils/textFormat";
+import {
+  formatClassPhaseLabel,
+  formatGenderTitleCase,
+  formatSubjectShortLabel,
+  toTitleCase,
+} from "../utils/textFormat";
 
 const KOKURIKULER_LABEL: Record<string, string> = {
   MB: "Mulai Berkembang",
@@ -40,21 +45,6 @@ const KOKURIKULER_LABEL: Record<string, string> = {
   BSH: "Berkembang Sesuai Harapan",
   SAB: "Sangat Berkembang",
 };
-
-function formatClassPhaseLabel(
-  className: string | null | undefined,
-  gradeLabel: string | null | undefined,
-  phaseCode: string | null | undefined
-): string {
-  const cls = toTitleCase(className, "");
-  const grade = toTitleCase(gradeLabel, "");
-  const phase = (phaseCode ?? "").trim().toUpperCase();
-  const base =
-    !grade || cls.toLowerCase() === grade.toLowerCase()
-      ? cls || grade || "-"
-      : `${cls} (${grade})`;
-  return phase ? `${base} · Fase ${phase}` : base;
-}
 
 function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
   const promotionText =
@@ -981,11 +971,17 @@ export function RekapNilaiPage({
   const colPct = (px: number) => `${((px / totalTablePx) * 100).toFixed(3)}%`;
 
   return (
-    <div className="space-y-4 w-full print:space-y-0">
+    <div className="space-y-3 w-full print:space-y-0">
       <PageHeaderCard
         className="no-print"
-        title={`Leger & Rekapitulasi Nilai · ${activeClass.name} (${activeClass.grade_label})`}
-        subtitle="Menampilkan seluruh nilai akhir per mata pelajaran, rata-rata kelas, nilai tertinggi/terendah, dan peringkat siswa."
+        title="Rekap Leger"
+        badges={
+          rows.length > 0 ? (
+            <span className="rounded-md bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 text-[11px] font-bold text-[#0F766E]">
+              {rows.length} Siswa · {subjects.length} Mapel
+            </span>
+          ) : undefined
+        }
         actions={
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <ActionButton
@@ -997,7 +993,7 @@ export function RekapNilaiPage({
               onClick={handleExportExcel}
               className="flex-1 sm:flex-none"
             >
-              Unduh Excel Leger
+              Unduh Excel
             </ActionButton>
             <ActionButton
               variant="dark"
@@ -1006,7 +1002,7 @@ export function RekapNilaiPage({
               onClick={() => window.print()}
               className="flex-1 sm:flex-none"
             >
-              Cetak Leger A4
+              Cetak A4
             </ActionButton>
           </div>
         }
@@ -1391,42 +1387,51 @@ export function BukuIndukPage({
     return { subjects, chunks };
   }, [record]);
 
+  const selectedStudent = students.find((s) => s.id === studentId) ?? null;
+
   return (
-    <div className="space-y-4 w-full print:space-y-0">
-      <PageHeaderCard
-        className="no-print"
-        title="Buku Induk & Riwayat Rapor Peserta Didik"
-        subtitle="Rekam jejak biodata, nilai per mata pelajaran lintas semester, keputusan kenaikan/kelulusan, dan ketidakhadiran (termasuk alumni/mutasi)."
-        actions={
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <select
-              value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              disabled={students.length === 0}
-              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[260px]"
+    <div className="space-y-3 w-full print:space-y-0">
+      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+          <select
+            value={studentId}
+            onChange={(e) => setStudentId(e.target.value)}
+            disabled={students.length === 0}
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[260px]"
+          >
+            {students.length === 0 ? (
+              <option value="">-- Belum Ada Siswa --</option>
+            ) : (
+              students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
+                  {s.status && s.status !== "AKTIF" ? ` · ${s.status}` : ""}
+                </option>
+              ))
+            )}
+          </select>
+          {selectedStudent && (
+            <span
+              className={`rounded-md border px-2 py-0.5 text-[11px] font-bold shrink-0 ${
+                !selectedStudent.status || selectedStudent.status === "AKTIF"
+                  ? "bg-emerald-100 border-emerald-300 text-emerald-950"
+                  : "bg-amber-100 border-amber-300 text-amber-950"
+              }`}
             >
-              {students.length === 0 ? (
-                <option value="">-- Belum Ada Siswa --</option>
-              ) : (
-                students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
-                    {s.status && s.status !== "AKTIF" ? ` · ${s.status}` : ""}
-                  </option>
-                ))
-              )}
-            </select>
-            <ActionButton
-              variant="dark"
-              disabled={!record}
-              icon={<Printer className="w-3.5 h-3.5" />}
-              onClick={() => window.print()}
-            >
-              Cetak Buku Induk A4
-            </ActionButton>
-          </div>
-        }
-      />
+              {selectedStudent.status || "AKTIF"}
+            </span>
+          )}
+        </div>
+        <ActionButton
+          variant="dark"
+          disabled={!record}
+          icon={<Printer className="w-3.5 h-3.5" />}
+          onClick={() => window.print()}
+          className="w-full sm:w-auto"
+        >
+          Cetak A4
+        </ActionButton>
+      </div>
 
       <div className="no-print">
         <ActionLoadingBar

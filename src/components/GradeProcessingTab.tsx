@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import {
   AlertTriangle,
@@ -87,6 +88,7 @@ export const GradeProcessingTab = forwardRef<
     onApplyToFinal: (items: AppliedFinalGradePayload[]) => void;
     onDirtyChange: (dirty: boolean) => void;
     onNavigate: (page: PageId) => void;
+    tabSwitcher?: ReactNode;
   }
 >(function GradeProcessingTab(
   {
@@ -101,6 +103,7 @@ export const GradeProcessingTab = forwardRef<
     onApplyToFinal,
     onDirtyChange,
     onNavigate,
+    tabSwitcher,
   },
   ref
 ) {
@@ -603,12 +606,13 @@ export const GradeProcessingTab = forwardRef<
   return (
     <div className="space-y-3 w-full">
       {/* Toolbar Ringkas */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          {tabSwitcher}
           <select
             value={subjectId}
             onChange={(e) => onSelectSubject(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[240px]"
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[210px]"
           >
             {subjects.map((s) => {
               const filled = subjectProgress[s.id] ?? 0;

@@ -394,43 +394,37 @@ export function InputNilaiPage({
   const ungradedCount = Math.max(0, rows.length - gradedCount);
   const incompleteTrCount = rows.filter((r) => getRowTpFlags(r).isValidErapor === false).length;
 
+  const tabSwitcher = (
+    <div className="no-print inline-flex items-center gap-1 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={() => handleSelectTab("final")}
+        className={`h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition-colors ${
+          activeTab === "final"
+            ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+            : "text-wan-slate hover:text-wan-ink"
+        }`}
+      >
+        <ClipboardCheck className="w-3.5 h-3.5" />
+        <span>Nilai Akhir</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => handleSelectTab("process")}
+        className={`h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition-colors ${
+          activeTab === "process"
+            ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+            : "text-wan-slate hover:text-wan-ink"
+        }`}
+      >
+        <Calculator className="w-3.5 h-3.5" />
+        <span>Olah Sumatif</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-3 w-full">
-      {/* Switcher 2 Tab: Nilai Akhir Rapor & Olah Nilai Sumatif */}
-      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-2.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-wan-mist border border-wan-line p-1">
-          <button
-            type="button"
-            onClick={() => handleSelectTab("final")}
-            className={`h-8 inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-bold transition-colors ${
-              activeTab === "final"
-                ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
-                : "text-wan-slate hover:text-wan-ink"
-            }`}
-          >
-            <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>Nilai Akhir Rapor</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectTab("process")}
-            className={`h-8 inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-bold transition-colors ${
-              activeTab === "process"
-                ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
-                : "text-wan-slate hover:text-wan-ink"
-            }`}
-          >
-            <Calculator className="w-3.5 h-3.5" />
-            <span>Olah Nilai Sumatif (Opsional)</span>
-          </button>
-        </div>
-        <span className="text-[11px] text-slate-500 px-1">
-          {activeTab === "final"
-            ? "Isi langsung nilai akhir rapor atau gunakan hasil olahan dari tab Olah Nilai Sumatif."
-            : "Hitung nilai akhir dari SLM per TP, STS, & SAS lalu terapkan ke Nilai Akhir Rapor."}
-        </span>
-      </div>
-
       {activeTab === "process" ? (
         <GradeProcessingTab
           ref={processTabRef}
@@ -445,16 +439,18 @@ export function InputNilaiPage({
           onApplyToFinal={handleApplyFromGradebook}
           onDirtyChange={setProcessDirty}
           onNavigate={onNavigate}
+          tabSwitcher={tabSwitcher}
         />
       ) : (
         <>
-      {/* Toolbar */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
+      {/* 1 Bar Kontrol Utama Input Nilai */}
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {tabSwitcher}
           <select
             value={subjectId}
             onChange={(e) => handleSelectSubject(e.target.value)}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[260px]"
+            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold text-wan-ink w-full sm:w-auto sm:min-w-[220px]"
           >
             {subjects.map((s) => {
               const filledForSub = subjectProgress[s.id] ?? 0;
@@ -471,6 +467,17 @@ export function InputNilaiPage({
               );
             })}
           </select>
+          {rows.length > 0 && (
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+                ungradedCount === 0
+                  ? "text-emerald-950 bg-emerald-100 border-emerald-300"
+                  : "text-amber-950 bg-amber-100 border-amber-300"
+              }`}
+            >
+              Dinilai {gradedCount}/{rows.length} {ungradedCount === 0 ? "✓" : ""}
+            </span>
+          )}
           {otherSemTpCount > 0 && (
             <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
               <input
@@ -479,14 +486,14 @@ export function InputNilaiPage({
                 onChange={(e) => setShowAllSemTps(e.target.checked)}
                 className="rounded border-slate-300"
               />
-              <span>Tampilkan juga {otherSemTpCount} TP Semester lain</span>
+              <span>+{otherSemTpCount} TP Sem. lain</span>
             </label>
           )}
         </div>
 
         <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
           <ActionDropdown
-            label={importingExcel ? "Memproses Excel..." : "Excel Nilai"}
+            label={importingExcel ? "Memproses..." : "Excel"}
             icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
             busy={importingExcel}
             disabled={rows.length === 0 || importingExcel}
@@ -519,7 +526,7 @@ export function InputNilaiPage({
             onClick={handleSave}
             className="flex-1 sm:flex-none"
           >
-            Simpan Semua Nilai
+            Simpan
           </ActionButton>
         </div>
       </div>
@@ -531,27 +538,13 @@ export function InputNilaiPage({
         />
       )}
 
-      {/* Indikator Progres Nilai */}
-      {rows.length > 0 && (
-        <div className="rounded-lg border border-wan-line bg-white shadow-sm px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-md">
-            Sudah Dinilai: {gradedCount}/{rows.length} Siswa
+      {rows.length > 0 && incompleteTrCount > 0 && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-amber-950">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          <span>
+            {incompleteTrCount} siswa perlu melengkapi centang TP{" "}
+            {displayedTps.length === 1 ? "Optimal (T)" : "(T & R)"}.
           </span>
-          {ungradedCount > 0 ? (
-            <span className="font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-md">
-              Belum Dinilai: {ungradedCount} Siswa
-            </span>
-          ) : (
-            <span className="font-bold text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-0.5 rounded-md">
-              Seluruh nilai angka sudah terisi
-            </span>
-          )}
-          {incompleteTrCount > 0 && (
-            <span className="font-semibold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-md">
-              {incompleteTrCount} siswa perlu melengkapi centang TP{" "}
-              {displayedTps.length === 1 ? "Optimal (T)" : "(T & R)"}
-            </span>
-          )}
         </div>
       )}
 
@@ -1444,45 +1437,45 @@ export function KokurikulerPage({
         />
       )}
 
-      <PageHeaderCard
-        title={`Kegiatan Kokurikuler (${activeClass.name} · ${activeClass.grade_label})`}
-        icon={<Layers className="w-4 h-4 text-[#2DD4BF]" />}
-        badges={
-          <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
-            {projects.length} Kegiatan
-          </span>
-        }
-        actions={
-          <ActionButton
-            variant="primary"
-            disabled={isLocked}
-            icon={<Plus className="w-3.5 h-3.5" />}
-            onClick={openCreateModal}
-            className="w-full sm:w-auto"
-          >
-            Tambah Kegiatan Kokurikuler
-          </ActionButton>
-        }
-      />
-
-      {/* Asesmen Siswa */}
       {projects.length === 0 ? (
-        <EmptyStateBanner
-          tone="info"
-          title="Belum Ada Kegiatan Kokurikuler Terdaftar"
-          description="Klik tombol Tambah Kegiatan Kokurikuler untuk membuat minimal 1 kegiatan (misalnya Kebun Sekolah, Pemilahan Sampah, atau 7 Kebiasaan Anak Indonesia Hebat) dan menilai dimensi profil lulusan siswa."
-          actionLabel="+ Tambah Kegiatan Kokurikuler"
-          onAction={openCreateModal}
-          actionDisabled={isLocked}
-        />
+        <>
+          <PageHeaderCard
+            title="Kegiatan Kokurikuler"
+            icon={<Layers className="w-4 h-4 text-[#2DD4BF]" />}
+            badges={
+              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+                0 Kegiatan
+              </span>
+            }
+            actions={
+              <ActionButton
+                variant="primary"
+                disabled={isLocked}
+                icon={<Plus className="w-3.5 h-3.5" />}
+                onClick={openCreateModal}
+                className="w-full sm:w-auto"
+              >
+                Tambah Kegiatan
+              </ActionButton>
+            }
+          />
+          <EmptyStateBanner
+            tone="info"
+            title="Belum Ada Kegiatan Kokurikuler Terdaftar"
+            description="Klik Tambah Kegiatan untuk membuat minimal 1 kegiatan (misalnya Kebun Sekolah, Pemilahan Sampah, atau 7 Kebiasaan Anak Indonesia Hebat) dan menilai dimensi profil lulusan siswa."
+            actionLabel="+ Tambah Kegiatan"
+            onAction={openCreateModal}
+            actionDisabled={isLocked}
+          />
+        </>
       ) : (
-        <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
+        <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <select
                 value={selectedProj}
                 onChange={(e) => handleSelectProject(e.target.value)}
-                className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[260px]"
+                className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[240px]"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1490,32 +1483,66 @@ export function KokurikulerPage({
                   </option>
                 ))}
               </select>
-              {activeProject && (
-                <button
-                  type="button"
-                  disabled={isLocked}
-                  onClick={() => setConfirmDeleteProj(activeProject)}
-                  className="h-9 inline-flex items-center gap-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 text-xs font-semibold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Hapus Kegiatan
-                </button>
-              )}
+              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+                {projects.length} Kegiatan
+              </span>
               {rows.length > 0 && (
-                <span className="h-9 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-xs font-semibold text-[#0A0E16]">
-                  Terisi catatan: {filledKokurikulerNotes}/{rows.length}
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                    filledKokurikulerNotes === rows.length
+                      ? "bg-emerald-100 border-emerald-300 text-emerald-950"
+                      : "bg-amber-100 border-amber-300 text-amber-950"
+                  }`}
+                >
+                  Catatan {filledKokurikulerNotes}/{rows.length}{" "}
+                  {filledKokurikulerNotes === rows.length ? "✓" : ""}
                 </span>
               )}
             </div>
 
-            <button
-              type="button"
-              disabled={isLocked || saving || rows.length === 0}
-              onClick={handleSaveScores}
-              className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              <span>{saving ? "Menyimpan..." : "Simpan Asesmen Kokurikuler"}</span>
-            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <ActionDropdown
+                label="Kegiatan"
+                icon={<Layers className="w-3.5 h-3.5 text-[#0F766E]" />}
+                disabled={isLocked}
+                menuWidthClass="w-56"
+                items={[
+                  {
+                    key: "add-proj",
+                    label: "Tambah Kegiatan Baru",
+                    icon: <Plus className="w-3.5 h-3.5 text-[#0F766E]" />,
+                    disabled: isLocked,
+                    tone: "accent",
+                    onClick: openCreateModal,
+                  },
+                  ...(activeProject
+                    ? [
+                        { type: "divider" as const },
+                        {
+                          key: "delete-proj",
+                          label: "Hapus Kegiatan Ini",
+                          icon: <Trash2 className="w-3.5 h-3.5 text-rose-600" />,
+                          disabled: isLocked,
+                          tone: "danger" as const,
+                          onClick: () => setConfirmDeleteProj(activeProject),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+
+              <ActionButton
+                variant="primary"
+                disabled={isLocked || rows.length === 0}
+                loading={saving}
+                loadingText="Menyimpan..."
+                icon={<Save className="w-3.5 h-3.5" />}
+                onClick={handleSaveScores}
+                className="flex-1 sm:flex-none"
+              >
+                Simpan
+              </ActionButton>
+            </div>
           </div>
 
           {activeProject && (
@@ -2366,19 +2393,6 @@ export function EkstrakurikulerPage({
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-      {students.length > 0 && (
-        <div className="rounded-lg border border-wan-line bg-white px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-0.5 rounded-md">
-            Sudah Memiliki Nilai Ekstrakurikuler: {uniqueEkskulStudents}/{students.length} Siswa ({rows.length} entri)
-          </span>
-          {students.length > uniqueEkskulStudents && (
-            <span className="font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-md">
-              Belum diisi ekstrakurikuler: {students.length - uniqueEkskulStudents} siswa
-            </span>
-          )}
-        </div>
-      )}
-
       {students.length === 0 ? (
         <EmptyStateBanner
           title="Belum Ada Siswa di Kelas Aktif"
@@ -2390,28 +2404,34 @@ export function EkstrakurikulerPage({
       ) : (
         <>
           {/* Master Jenis Ekstrakurikuler */}
-          <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5">
+          <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Master Jenis Ekstrakurikuler
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
+                  Jenis Ekstrakurikuler
                 </h3>
-                <p className="text-[11px] text-wan-slate">
-                  Klik nama ekstrakurikuler untuk menginput nilai kelas, atau ikon tempat sampah untuk menghapus jenis yang tidak dipakai.
-                </p>
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                    uniqueEkskulStudents >= students.length
+                      ? "bg-emerald-100 border-emerald-300 text-emerald-950"
+                      : "bg-amber-100 border-amber-300 text-amber-950"
+                  }`}
+                >
+                  Terisi {uniqueEkskulStudents}/{students.length} Siswa · {rows.length} entri
+                </span>
               </div>
-              <button
-                type="button"
+              <ActionButton
+                variant="primary"
                 disabled={isLocked || saving || deletingEkskul}
+                icon={<Plus className="w-3.5 h-3.5" />}
                 onClick={() => {
                   setAddMasterModalErr(null);
                   setAddMasterModalOpen(true);
                 }}
-                className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                className="w-full sm:w-auto"
               >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Jenis Ekskul</span>
-              </button>
+                Tambah Ekskul
+              </ActionButton>
             </div>
 
             {ekskuls.length === 0 ? (
@@ -3197,12 +3217,17 @@ export function KehadiranNotesPage({
   return (
     <div className="space-y-3 w-full">
       <PageHeaderCard
-        title={`Kehadiran & Catatan Wali Kelas · ${activeClass.name}`}
-        subtitle="Isi rekap Sakit, Izin, Tanpa Keterangan (Alpa), Catatan Wali Kelas, serta Status Kenaikan Kelas / Kelulusan."
+        title="Kehadiran & Catatan"
         badges={
           rows.length > 0 ? (
-            <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-semibold text-[#0A0E16]">
-              Terisi Catatan: {filledNotesCount}/{rows.length}
+            <span
+              className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                filledNotesCount >= rows.length
+                  ? "bg-emerald-100 border-emerald-300 text-emerald-950"
+                  : "bg-amber-100 border-amber-300 text-amber-950"
+              }`}
+            >
+              Catatan {filledNotesCount}/{rows.length} {filledNotesCount >= rows.length ? "✓" : ""}
             </span>
           ) : undefined
         }
@@ -3216,7 +3241,7 @@ export function KehadiranNotesPage({
             onClick={handleSave}
             className="w-full sm:w-auto"
           >
-            Simpan Kehadiran &amp; Catatan
+            Simpan
           </ActionButton>
         }
       />

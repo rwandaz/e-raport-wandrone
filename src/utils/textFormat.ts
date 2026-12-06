@@ -125,3 +125,22 @@ export function formatSubjectShortLabel(subject: {
   if (code && code.length <= 6) return toTitleCase(code);
   return toTitleCase(short || code);
 }
+
+/**
+ * Menggabungkan nama kelas, tingkat, dan fase tanpa mengulang teks yang sama
+ * (mis. "Kelas 5" bukan "Kelas 5 (Kelas 5)").
+ */
+export function formatClassPhaseLabel(
+  className: string | null | undefined,
+  gradeLabel: string | null | undefined,
+  phaseCode?: string | null | undefined
+): string {
+  const cls = toTitleCase(className, "");
+  const grade = toTitleCase(gradeLabel, "");
+  const phase = (phaseCode ?? "").trim().toUpperCase();
+  const base =
+    !grade || cls.toLowerCase() === grade.toLowerCase()
+      ? cls || grade || "-"
+      : `${cls} (${grade})`;
+  return phase ? `${base} · Fase ${phase}` : base;
+}
