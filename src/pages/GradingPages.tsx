@@ -715,7 +715,7 @@ export function InputNilaiPage({
                             isValidErapor ? "text-emerald-700" : "text-amber-700"
                           }`}
                         >
-                          {isValidErapor ? "Valid e-Rapor" : tpStatusHint}
+                          {isValidErapor ? "Valid E-Daport Dapodik" : tpStatusHint}
                         </div>
                       )}
                     </td>
@@ -2885,7 +2885,7 @@ export function EkstrakurikulerPage({
         title="Hapus Nilai Ekstrakurikuler"
         message={`Hapus catatan ekstrakurikuler "${confirmDelete?.extracurricular_name ?? ""}" milik ${confirmDelete?.student_name ?? ""}?`}
         details={[
-          "Data predikat dan keterangan ekstrakurikuler tersebut akan dihapus dari Rapor PDF & lampiran Ekspor e-Rapor SD semester ini.",
+          "Data predikat dan keterangan ekstrakurikuler tersebut akan dihapus dari Rapor PDF & lampiran Ekspor E-Daport Dapodik semester ini.",
         ]}
         confirmLabel="Ya, Hapus"
         tone="danger"

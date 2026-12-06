@@ -163,8 +163,8 @@ const PAGE_TITLES: Record<PageId, string> = {
   rapor_semester: "Rapor Akhir Semester (SAS)",
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
-  erapor_live_sync: "Sinkronisasi Live e-Rapor SD Dapodik (2-Tab)",
-  erapor_export: "e-Rapor SD Dapodik (Ekspor Excel)",
+  erapor_live_sync: "Sinkronisasi Live E-Daport Dapodik (2-Tab)",
+  erapor_export: "E-Daport Dapodik (Ekspor Excel)",
   admin_users: "Manajemen Akun Pengguna Web",
   admin_features: "Manajemen Rilis Fitur Aplikasi",
   admin_maintenance: "Pemeliharaan & Diagnostik Sistem",
@@ -232,7 +232,7 @@ export function Layout({
               E-RAPORT
             </h1>
             <p className="text-[10px] font-bold text-[#2DD4BF] tracking-wide truncate">
-              WanDrone APP · {levelCode}
+              WanDrone APP
             </p>
           </div>
         </div>

@@ -4,7 +4,7 @@ document.getElementById("ext-version").textContent = `Versi ${manifest.version} 
 function scan() {
   const summary = document.getElementById("tab-summary");
   const list = document.getElementById("tab-list");
-  summary.textContent = "Memindai tab e-Rapor...";
+  summary.textContent = "Memindai tab E-Daport Dapodik...";
   list.textContent = "";
 
   chrome.runtime.sendMessage({ action: "SCAN_ERAPOR_TABS" }, (res) => {
@@ -15,17 +15,17 @@ function scan() {
     const tabs = res.data || [];
     if (tabs.length === 0) {
       summary.textContent =
-        "Belum ada tab e-Rapor Dapodik (localhost / Radmin VPN / HTTPS) yang terbuka.";
+        "Belum ada tab E-Daport Dapodik (localhost / Radmin VPN / HTTPS) yang terbuka.";
       return;
     }
-    summary.textContent = `Terdeteksi ${tabs.length} tab kandidat e-Rapor:`;
+    summary.textContent = `Terdeteksi ${tabs.length} tab kandidat E-Daport Dapodik:`;
     for (const t of tabs) {
       const li = document.createElement("li");
 
       const titleDiv = document.createElement("div");
       titleDiv.style.fontWeight = "600";
       titleDiv.style.color = "#e8eef4";
-      titleDiv.textContent = String(t.title || t.origin || "Tab e-Rapor");
+      titleDiv.textContent = String(t.title || t.origin || "Tab E-Daport Dapodik");
 
       const metaDiv = document.createElement("div");
       metaDiv.style.color = "#9fb0c4";

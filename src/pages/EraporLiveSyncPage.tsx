@@ -208,7 +208,7 @@ function buildParsedTemplateFromWebRows(params: {
       colIndex: 8 + i,
       colLetter: `TP${i + 1}`,
       tpUuid: matchedTp?.id || `web_tp_${i + 1}`,
-      tpText: matchedTp?.description || `TP ${i + 1} (Input Web e-Rapor)`,
+      tpText: matchedTp?.description || `TP ${i + 1} (Input Web E-Daport Dapodik)`,
       tpCode: matchedTp?.tp_code || `TP${i + 1}`,
     };
   });
@@ -346,8 +346,8 @@ function toneIcon(tone: IndicatorTone) {
 }
 
 function preflightPurposeHint(key: PreflightIndicatorKey): string {
-  if (key === "extension") return "Fungsi: penghubung aman WanDrone ↔ Tab e-Rapor (termasuk Tab Bayangan).";
-  if (key === "tab") return "Fungsi: memastikan tab sebelah benar-benar e-Rapor SD Dapodik.";
+  if (key === "extension") return "Fungsi: penghubung aman E-Raport WanDrone ↔ Tab E-Daport Dapodik (termasuk Tab Bayangan).";
+  if (key === "tab") return "Fungsi: memastikan tab sebelah benar-benar E-Daport Dapodik.";
   if (key === "session") return "Fungsi: memastikan akun Guru/Wali Kelas sedang login aktif.";
   if (key === "school_match") return "Fungsi: cegah salah tarik/kirim data antar sekolah berbeda.";
   if (key === "semester") return "Fungsi: cegah salah kirim nilai ke semester/tahun ajaran lain.";
@@ -1139,13 +1139,13 @@ export function EraporLiveSyncPage({
 
   function getPullLockReason(kind: PullDataKind, subjectIdArg?: string): string | null {
     if (isWandroneLocked) {
-      return "Semester berstatus terkunci — pengambilan data ke WanDrone dinonaktifkan.";
+      return "Semester berstatus terkunci — pengambilan data ke E-Raport WanDrone dinonaktifkan.";
     }
     if (!preflight.canOperate) {
-      return preflight.hardBlocks[0] || "Prasyarat koneksi Tab e-Rapor belum terpenuhi.";
+      return preflight.hardBlocks[0] || "Prasyarat koneksi Tab E-Daport Dapodik belum terpenuhi.";
     }
     if ((kind === "nilai" || kind === "ekskul" || kind === "absensi") && students.length === 0) {
-      return "Daftar siswa WanDrone masih kosong. Ambil atau tambahkan Daftar Siswa terlebih dahulu.";
+      return "Daftar siswa E-Raport WanDrone masih kosong. Ambil atau tambahkan Daftar Siswa terlebih dahulu.";
     }
     const effectiveSubjId = subjectIdArg ?? pullSubjectId;
     if ((kind === "tp" || kind === "nilai") && !effectiveSubjId) {
@@ -1160,7 +1160,7 @@ export function EraporLiveSyncPage({
     skipStaleGradeCountCheck = false
   ): string | null {
     if (!preflight.canOperate) {
-      return preflight.hardBlocks[0] || "Prasyarat koneksi Tab e-Rapor belum terpenuhi.";
+      return preflight.hardBlocks[0] || "Prasyarat koneksi Tab E-Daport Dapodik belum terpenuhi.";
     }
     const subj = subjectOverride ?? selectedSubject;
     if (kind === "tp") {
@@ -1175,25 +1175,25 @@ export function EraporLiveSyncPage({
                 : t.target_semester === pushTpSemFilter)
           )
         : subjectTps;
-      if (subjTps.length === 0) return `Belum ada TP untuk ${subj.name} di WanDrone.`;
+      if (subjTps.length === 0) return `Belum ada TP untuk ${subj.name} di E-Raport WanDrone.`;
     } else if (kind === "nilai") {
       if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
       if (!subj) return "Pilih mata pelajaran terlebih dahulu.";
       if (!skipStaleGradeCountCheck && filledPushGradeCount === 0) {
-        return `Belum ada nilai terisi pada ${subj.name} di WanDrone.`;
+        return `Belum ada nilai terisi pada ${subj.name} di E-Raport WanDrone.`;
       }
     } else if (kind === "ekskul") {
       if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
       if (ekskulRows.length === 0) return "Belum ada data ekstrakurikuler di kelas ini.";
     } else if (kind === "absensi") {
       if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
-      if (attRows.length === 0) return "Belum ada data kehadiran & catatan wali kelas di WanDrone.";
+      if (attRows.length === 0) return "Belum ada data kehadiran & catatan wali kelas di E-Raport WanDrone.";
     }
     return null;
   }
 
   /**
-   * Memuat TP dari e-Rapor secara akurat sesuai mata pelajaran target (sub-link, dropdown <select>,
+   * Memuat TP dari E-Daport Dapodik secara akurat sesuai mata pelajaran target (sub-link, dropdown <select>,
    * atau file Excel f_tp_*), dan memblokir jika halaman/tabel yang terbaca milik mapel lain.
    */
   async function loadEraporTpsForSubject(params: {
@@ -1245,7 +1245,7 @@ export function EraporLiveSyncPage({
         className: activeClass?.name,
       });
       if (liveFetch?.sessionExpired) {
-        throw new Error(liveFetch.error || "Sesi login guru di Tab e-Rapor habis.");
+        throw new Error(liveFetch.error || "Sesi login guru di Tab E-Daport Dapodik habis.");
       }
       if (liveFetch?.forms?.length) {
         const matchedForm = liveFetch.forms.find((f) => f.hasFileInput) || null;
@@ -1336,13 +1336,13 @@ export function EraporLiveSyncPage({
       }
     }
 
-    // 2B. Jalankan Tab Bayangan (active: false) jika fetch statis kosong — mengeksekusi JS/AJAX/dropdown e-Rapor tanpa mengganggu Tab utama!
+    // 2B. Jalankan Tab Bayangan (active: false) jika fetch statis kosong — mengeksekusi JS/AJAX/dropdown E-Daport Dapodik tanpa mengganggu Tab utama!
     const tpCandidates = collectCandidateRouteUrls("tp", tab, siteMap);
     const tpRouteUrl = tpCandidates[0];
     if (tpRouteUrl) {
       try {
         setProgressText(
-          `Membuka halaman TP ${targetSubj.name} di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          `Membuka halaman TP ${targetSubj.name} di ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
         );
         const shadowRes = await shadowSyncExtract({
           tabId: tab.tabId,
@@ -1605,7 +1605,7 @@ export function EraporLiveSyncPage({
       const fetched = await fetchTabResource(tab.tabId, targetUrl, "base64");
       if (fetched.sessionExpired) throw new Error(fetched.error);
       if (!fetched.ok || !fetched.base64) {
-        throw new Error(fetched.error || "Gagal mengambil file ekstrakurikuler dari Tab e-Rapor.");
+        throw new Error(fetched.error || "Gagal mengambil file ekstrakurikuler dari Tab E-Daport Dapodik.");
       }
       const buf = base64ToArrayBuffer(fetched.base64);
       const preview = await previewAndInjectEraporEkskul({
@@ -1698,13 +1698,13 @@ export function EraporLiveSyncPage({
       throw new Error("Ekstensi belum terdeteksi. Pasang ekstensi terlebih dahulu.");
     }
     if (!selectedTab) {
-      throw new Error("Belum ada Tab e-Rapor Dapodik yang terpilih.");
+      throw new Error("Belum ada Tab E-Daport Dapodik yang terpilih.");
     }
     const fresh = await inspectEraporTab(selectedTab.tabId);
     setTabs((prev) => prev.map((t) => (t.tabId === fresh.tabId ? fresh : t)));
     if (!fresh.loggedIn) {
       throw new Error(
-        "Sesi login guru di Tab e-Rapor sudah habis atau masih di halaman login. Login ulang di Tab sebelah terlebih dahulu."
+        "Sesi login guru di Tab E-Daport Dapodik sudah habis atau masih di halaman login. Login ulang di Tab sebelah terlebih dahulu."
       );
     }
     return fresh;
@@ -1736,7 +1736,7 @@ export function EraporLiveSyncPage({
 
     setBusyAction(true);
     setActiveBtnKey("inspect_pull");
-    setProgressText("Membaca data dari Tab e-Rapor Dapodik (mode baca aman)...");
+    setProgressText("Membaca data dari Tab E-Daport Dapodik (mode baca aman)...");
     try {
       const freshTab = await assertTabSessionFresh();
 
@@ -1795,7 +1795,7 @@ export function EraporLiveSyncPage({
         if (incoming.length === 0 && siswaCandidates.length > 0) {
           const siswaUrl = siswaCandidates[0];
           setProgressText(
-            `Membaca daftar siswa melalui ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+            `Membaca daftar siswa melalui ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
           );
           const shadowRes = await shadowSyncExtract({
             tabId: freshTab.tabId,
@@ -1833,7 +1833,7 @@ export function EraporLiveSyncPage({
 
         if (incoming.length === 0) {
           throw new Error(
-            "Tidak menemukan tabel daftar siswa yang valid di e-Rapor (tab aktif kemungkinan masih berada di Dashboard/halaman lain). Buka menu Data Siswa di Tab e-Rapor atau pilih file template Nilai lalu klik Pindai Ulang."
+            "Tidak menemukan tabel daftar siswa yang valid di E-Daport Dapodik (tab aktif kemungkinan masih berada di Dashboard/halaman lain). Buka menu Data Siswa di Tab E-Daport Dapodik atau pilih file template Nilai lalu klik Pindai Ulang."
           );
         }
 
@@ -1853,13 +1853,13 @@ export function EraporLiveSyncPage({
         const matchedStuCnt = analysis.rows.filter((r) => Boolean(r.matchedStudent)).length;
         if (students.length >= 3 && incoming.length >= 3 && matchedStuCnt / incoming.length < 0.35) {
           setBannerErr(
-            `Peringatan Keras: Hanya ${matchedStuCnt} dari ${incoming.length} siswa e-Rapor yang cocok dengan kelas ${
+            `Peringatan Keras: Hanya ${matchedStuCnt} dari ${incoming.length} siswa E-Daport Dapodik yang cocok dengan kelas ${
               activeClass?.name || "aktif"
-            }. Pastikan kelas/rombel di WanDrone dan e-Rapor sudah sama sebelum menyimpan!`
+            }. Pastikan kelas/rombel di E-Raport WanDrone dan E-Daport Dapodik sudah sama sebelum menyimpan!`
           );
         } else {
           setBannerMsg(
-            `Pratinjau siap: Terbaca ${incoming.length} siswa dari e-Rapor. Periksa kecocokan di bawah sebelum disimpan.`
+            `Pratinjau siap: Terbaca ${incoming.length} siswa dari E-Daport Dapodik. Periksa kecocokan di bawah sebelum disimpan.`
           );
         }
       } else if (kind === "tp") {
@@ -1878,13 +1878,13 @@ export function EraporLiveSyncPage({
             : tpRes.tps.filter((t) => !t.semester || t.semester === pullTpSemFilter);
         if (filteredTps.length === 0) {
           throw new Error(
-            `Belum ada data Tujuan Pembelajaran (TP) untuk ${targetPullSubj.name} yang terbaca dari e-Rapor.`
+            `Belum ada data Tujuan Pembelajaran (TP) untuk ${targetPullSubj.name} yang terbaca dari E-Daport Dapodik.`
           );
         }
         setPullTpItems(filteredTps.map((t) => ({ ...t, selected: true })));
         setPullAnalyzedKind("tp");
         setBannerMsg(
-          `Pratinjau siap: Terbaca ${filteredTps.length} TP khusus ${targetPullSubj.name} dari e-Rapor.`
+          `Pratinjau siap: Terbaca ${filteredTps.length} TP khusus ${targetPullSubj.name} dari E-Daport Dapodik.`
         );
       } else if (kind === "nilai") {
         if (!targetPullSubj || !activeClass) {
@@ -1905,7 +1905,7 @@ export function EraporLiveSyncPage({
         ];
         setProgressText(
           `Membaca nilai & T/R ${targetPullSubj.name} (Tanpa Excel / Fallback) di ${
-            useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"
+            useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"
           }...`
         );
         const loadedNilai = await loadEraporNilaiForSubject({
@@ -1921,7 +1921,7 @@ export function EraporLiveSyncPage({
               loadedNilai.visitedCount > 0
                 ? ` setelah memeriksa ${loadedNilai.visitedCount} halaman menu Nilai`
                 : ""
-            }. Buka halaman Input Nilai atau Import Nilai di Tab e-Rapor lalu coba lagi.`
+            }. Buka halaman Input Nilai atau Import Nilai di Tab E-Daport Dapodik lalu coba lagi.`
           );
         }
 
@@ -1936,11 +1936,11 @@ export function EraporLiveSyncPage({
         setPullGradeRows(analysis.rows);
         setPullAnalyzedKind("nilai");
         setBannerMsg(
-          `Pratinjau siap: Berhasil membaca ${loadedNilai.parsed.students.length} baris nilai ${targetPullSubj.name} dari e-Rapor.`
+          `Pratinjau siap: Berhasil membaca ${loadedNilai.parsed.students.length} baris nilai ${targetPullSubj.name} dari E-Daport Dapodik.`
         );
       } else if (kind === "ekskul") {
         setProgressText(
-          `Mengambil data ekstrakurikuler di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          `Mengambil data ekstrakurikuler di ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
         );
         const eksData = await loadEraporEkskulData({
           tab: freshTab,
@@ -1951,7 +1951,7 @@ export function EraporLiveSyncPage({
           throw new Error(
             `Data web maupun template f_nilai_ekskulwalas_*.xlsx belum ditemukan${
               eksData.visitedCount > 0 ? ` setelah memeriksa ${eksData.visitedCount} halaman menu Ekstrakurikuler` : ""
-            }. Buka halaman Input Nilai Ekstrakurikuler di Tab e-Rapor lalu pilih kelas.`
+            }. Buka halaman Input Nilai Ekstrakurikuler di Tab E-Daport Dapodik lalu pilih kelas.`
           );
         }
         const withEraporValue = eksData.previewRows.filter(
@@ -1960,11 +1960,11 @@ export function EraporLiveSyncPage({
         setPullEkskulItems(withEraporValue);
         setPullAnalyzedKind("ekskul");
         setBannerMsg(
-          `Pratinjau siap: Ditemukan ${withEraporValue.length} baris ekstrakurikuler terisi di e-Rapor.`
+          `Pratinjau siap: Ditemukan ${withEraporValue.length} baris ekstrakurikuler terisi di E-Daport Dapodik.`
         );
       } else {
         setProgressText(
-          `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
         );
         const attRes = await loadEraporAttendanceMerged({
           tab: freshTab,
@@ -1974,8 +1974,8 @@ export function EraporLiveSyncPage({
         if (rows.length === 0 || !isValidAttendanceTableHeaders(headers)) {
           throw new Error(
             `Tabel Kehadiran & Catatan Wali Kelas yang valid belum ditemukan${
-              visitedAbsCount > 0 ? ` (sudah memeriksa ${visitedAbsCount} menu terkait)` : " (tab e-Rapor kemungkinan masih di Dashboard/menu lain)"
-            }. Buka menu Kehadiran / Catatan Wali Kelas di Tab e-Rapor lalu klik Pindai Ulang.`
+              visitedAbsCount > 0 ? ` (sudah memeriksa ${visitedAbsCount} menu terkait)` : " (tab E-Daport Dapodik kemungkinan masih di Dashboard/menu lain)"
+            }. Buka menu Kehadiran / Catatan Wali Kelas di Tab E-Daport Dapodik lalu klik Pindai Ulang.`
           );
         }
         const analyzed = analyzePushAttendanceAndNotes({
@@ -1990,7 +1990,7 @@ export function EraporLiveSyncPage({
           (r) => r.eraporSick !== null || r.eraporPermission !== null || r.eraporAbsent !== null || Boolean(r.eraporNote)
         ).length;
         setBannerMsg(
-          `Pratinjau siap: Terbaca ${countHasErapor} baris kehadiran/catatan dari Tab e-Rapor.`
+          `Pratinjau siap: Terbaca ${countHasErapor} baris kehadiran/catatan dari Tab E-Daport Dapodik.`
         );
       }
     } catch (e) {
@@ -2086,7 +2086,7 @@ export function EraporLiveSyncPage({
             sublabel: `NISN: ${pickField(row.incoming.nisn, targetStudent?.nisn) || "-"}`,
             beforeText: targetStudent
               ? `${targetStudent.full_name} (NISN: ${targetStudent.nisn || "-"})`
-              : "(Belum ada di WanDrone)",
+              : "(Belum ada di E-Raport WanDrone)",
             afterText: `${resolvedName} (NISN: ${pickField(row.incoming.nisn, targetStudent?.nisn) || "-"})`,
           });
         } catch (err) {
@@ -2134,7 +2134,7 @@ export function EraporLiveSyncPage({
   function requestApplyPullTps() {
     const picked = pullTpItems.filter((t) => t.selected);
     if (picked.length === 0) {
-      setBannerErr("Pilih minimal 1 TP untuk disimpan ke WanDrone.");
+      setBannerErr("Pilih minimal 1 TP untuk disimpan ke E-Raport WanDrone.");
       return;
     }
     const scopedExisting =
@@ -2153,13 +2153,13 @@ export function EraporLiveSyncPage({
     if (!activeClass || !pullSubject || !activeYear) return;
     const picked = pullTpItems.filter((t) => t.selected);
     if (picked.length === 0) {
-      setBannerErr("Pilih minimal 1 TP untuk disimpan ke WanDrone.");
+      setBannerErr("Pilih minimal 1 TP untuk disimpan ke E-Raport WanDrone.");
       return;
     }
 
     setBusyAction(true);
     setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${picked.length} TP ke WanDrone...`);
+    setProgressText(`Menyimpan ${picked.length} TP ke E-Raport WanDrone...`);
     try {
       const existingList = pullSubjectTps;
       const scopedToReplace =
@@ -2221,8 +2221,8 @@ export function EraporLiveSyncPage({
         title: `Tarik TP ${pullSubject.name} (${inserted.length} TP)`,
         summary:
           deletedTps.length > 0
-            ? `Mengganti ${deletedTps.length} TP lama dengan ${inserted.length} TP dari e-Rapor.`
-            : `Menambahkan ${inserted.length} TP dari e-Rapor ke WanDrone.`,
+            ? `Mengganti ${deletedTps.length} TP lama dengan ${inserted.length} TP dari E-Daport Dapodik.`
+            : `Menambahkan ${inserted.length} TP dari E-Daport Dapodik ke E-Raport WanDrone.`,
         classId: activeClass.id,
         className: activeClass.name,
         academicYearId,
@@ -2247,7 +2247,7 @@ export function EraporLiveSyncPage({
       onRefresh?.();
       setPullAnalyzedKind(null);
       setBannerMsg(
-        `${inserted.length} TP dari e-Rapor berhasil disimpan ke ${pullSubject.name} (titik pemulihan tercatat).`
+        `${inserted.length} TP dari E-Daport Dapodik berhasil disimpan ke ${pullSubject.name} (titik pemulihan tercatat).`
       );
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
@@ -2267,13 +2267,13 @@ export function EraporLiveSyncPage({
       return true;
     });
     if (rowsWithEraporScore.length === 0) {
-      setBannerErr("Tidak ada nilai baru/terpilih dari e-Rapor untuk ditarik sesuai pengaturan mode.");
+      setBannerErr("Tidak ada nilai baru/terpilih dari E-Daport Dapodik untuk ditarik sesuai pengaturan mode.");
       return;
     }
 
     setBusyAction(true);
     setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${rowsWithEraporScore.length} nilai dari e-Rapor ke WanDrone...`);
+    setProgressText(`Menyimpan ${rowsWithEraporScore.length} nilai dari E-Daport Dapodik ke E-Raport WanDrone...`);
     try {
       const gradeMap = new Map(pullSubjectGradeRows.map((g) => [g.student_enrollment_id, g]));
       const previousGrades = rowsWithEraporScore.map((r) => {
@@ -2327,7 +2327,7 @@ export function EraporLiveSyncPage({
         direction: "pull",
         dataType: "nilai",
         title: `Tarik Nilai ${pullSubject.name} (${rowsWithEraporScore.length} siswa)`,
-        summary: `Menarik ${rowsWithEraporScore.length} nilai dari e-Rapor ke WanDrone.`,
+        summary: `Menarik ${rowsWithEraporScore.length} nilai dari E-Daport Dapodik ke E-Raport WanDrone.`,
         classId: activeClass.id,
         className: activeClass.name,
         academicYearId,
@@ -2363,7 +2363,7 @@ export function EraporLiveSyncPage({
       setPullSubjectGradeRows(freshGrades);
       setPullAnalyzedKind(null);
       setBannerMsg(
-        `${rowsWithEraporScore.length} nilai dari e-Rapor berhasil ditarik ke WanDrone (${pullSubject.name}).`
+        `${rowsWithEraporScore.length} nilai dari E-Daport Dapodik berhasil ditarik ke E-Raport WanDrone (${pullSubject.name}).`
       );
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
@@ -2380,13 +2380,13 @@ export function EraporLiveSyncPage({
       (r) => (r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim()
     );
     if (candidates.length === 0) {
-      setBannerErr("Tidak ada data ekstrakurikuler dari e-Rapor untuk disimpan.");
+      setBannerErr("Tidak ada data ekstrakurikuler dari E-Daport Dapodik untuk disimpan.");
       return;
     }
 
     setBusyAction(true);
     setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${candidates.length} data ekstrakurikuler ke WanDrone...`);
+    setProgressText(`Menyimpan ${candidates.length} data ekstrakurikuler ke E-Raport WanDrone...`);
     try {
       const existingEks = await api.listExtracurriculars();
       const eksByName = new Map(existingEks.map((e) => [e.name.trim().toLowerCase(), e]));
@@ -2449,7 +2449,7 @@ export function EraporLiveSyncPage({
           direction: "pull",
           dataType: "ekskul",
           title: `Tarik Ekstrakurikuler (${saved} baris)`,
-          summary: `Menyimpan ${saved} data ekstrakurikuler dari e-Rapor ke WanDrone.`,
+          summary: `Menyimpan ${saved} data ekstrakurikuler dari E-Daport Dapodik ke E-Raport WanDrone.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -2465,7 +2465,7 @@ export function EraporLiveSyncPage({
 
       await loadWorkspaceData();
       setPullAnalyzedKind(null);
-      setBannerMsg(`${saved} data ekstrakurikuler dari e-Rapor berhasil disimpan ke WanDrone.`);
+      setBannerMsg(`${saved} data ekstrakurikuler dari E-Daport Dapodik berhasil disimpan ke E-Raport WanDrone.`);
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -2488,13 +2488,13 @@ export function EraporLiveSyncPage({
       return true;
     });
     if (candidates.length === 0) {
-      setBannerErr("Tidak ada data kehadiran/catatan dari e-Rapor yang perlu disimpan.");
+      setBannerErr("Tidak ada data kehadiran/catatan dari E-Daport Dapodik yang perlu disimpan.");
       return;
     }
 
     setBusyAction(true);
     setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${candidates.length} baris kehadiran/catatan ke WanDrone...`);
+    setProgressText(`Menyimpan ${candidates.length} baris kehadiran/catatan ke E-Raport WanDrone...`);
     try {
       const prevMap = new Map(attRows.map((a) => [a.student_enrollment_id, a]));
       const previousAttendance = candidates.map((r) => {
@@ -2532,7 +2532,7 @@ export function EraporLiveSyncPage({
         direction: "pull",
         dataType: "absensi",
         title: `Tarik Kehadiran & Catatan (${candidates.length} siswa)`,
-        summary: `Menyimpan ${candidates.length} data kehadiran & catatan dari e-Rapor ke WanDrone (status kenaikan kelas tetap utuh).`,
+        summary: `Menyimpan ${candidates.length} data kehadiran & catatan dari E-Daport Dapodik ke E-Raport WanDrone (status kenaikan kelas tetap utuh).`,
         classId: activeClass.id,
         className: activeClass.name,
         academicYearId,
@@ -2552,7 +2552,7 @@ export function EraporLiveSyncPage({
       await loadWorkspaceData();
       setPullAnalyzedKind(null);
       setBannerMsg(
-        `${candidates.length} data kehadiran & catatan berhasil ditarik ke WanDrone (titik pemulihan tercatat).`
+        `${candidates.length} data kehadiran & catatan berhasil ditarik ke E-Raport WanDrone (titik pemulihan tercatat).`
       );
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
@@ -2568,12 +2568,12 @@ export function EraporLiveSyncPage({
     setBannerErr(null);
     setBannerMsg(null);
     if (!preflight.canOperate) {
-      setBannerErr(preflight.hardBlocks[0] || "Prasyarat kesiapan Tab e-Rapor belum terpenuhi.");
+      setBannerErr(preflight.hardBlocks[0] || "Prasyarat kesiapan Tab E-Daport Dapodik belum terpenuhi.");
       return;
     }
 
     setAuditBusy(true);
-    setProgressText("Memeriksa kesesuaian seluruh data antara WanDrone dan Tab e-Rapor...");
+    setProgressText("Memeriksa kesesuaian seluruh data antara E-Raport WanDrone dan Tab E-Daport Dapodik...");
     try {
       const freshTab = await assertTabSessionFresh();
       const sections: SyncAuditSection[] = [];
@@ -2616,7 +2616,7 @@ export function EraporLiveSyncPage({
           status: "unscanned",
           matchedCount: 0,
           diffCount: 0,
-          note: "Tabel siswa belum terbaca otomatis. Buka menu Data Siswa di Tab e-Rapor lalu pindai ulang.",
+          note: "Tabel siswa belum terbaca otomatis. Buka menu Data Siswa di Tab E-Daport Dapodik lalu pindai ulang.",
           diffs: [],
         });
       } else {
@@ -2629,7 +2629,7 @@ export function EraporLiveSyncPage({
               label: r.incoming.full_name,
               wandroneValue: "(Belum terdaftar)",
               eraporValue: `NISN ${r.incoming.nisn || "-"} · ${r.incoming.gender || "-"}`,
-              note: "Siswa sudah ada di e-Rapor, belum ada di WanDrone.",
+              note: "Siswa sudah ada di E-Daport Dapodik, belum ada di E-Raport WanDrone.",
               fixKind: "pull_siswa",
             });
           } else if (r.hasConflictDiff || r.matchKind === "AMBIGUOUS") {
@@ -2647,9 +2647,9 @@ export function EraporLiveSyncPage({
           diffs.push({
             id: `aud-stu-w-${s.id}`,
             label: s.full_name,
-            wandroneValue: `Terdaftar di WanDrone (${s.nisn || "-"})`,
-            eraporValue: "(Tidak ditemukan di tabel e-Rapor)",
-            note: "Siswa tidak tercantum di tabel e-Rapor kelas ini.",
+            wandroneValue: `Terdaftar di E-Raport WanDrone (${s.nisn || "-"})`,
+            eraporValue: "(Tidak ditemukan di tabel E-Daport Dapodik)",
+            note: "Siswa tidak tercantum di tabel E-Daport Dapodik kelas ini.",
             fixKind: "pull_siswa",
           });
         });
@@ -2667,7 +2667,7 @@ export function EraporLiveSyncPage({
         });
       }
 
-      // 2. Tujuan Pembelajaran (TP) dari e-Rapor untuk mapel terpilih
+      // 2. Tujuan Pembelajaran (TP) dari E-Daport Dapodik untuk mapel terpilih
       const auditSubj = selectedSubject || pullSubject || subjects[0] || null;
       const auditTpRes = auditSubj
         ? await loadEraporTpsForSubject({
@@ -2698,8 +2698,8 @@ export function EraporLiveSyncPage({
             id: `aud-tp-${d.tpId}`,
             label: `${auditSubj.code} · ${d.tpCode}`,
             wandroneValue: d.condensedText,
-            eraporValue: d.existingEraporMatch || "(Belum ada di e-Rapor)",
-            note: d.category === "READY_NEW" ? "TP belum dikirim ke e-Rapor." : "Rumusan TP mirip namun sedikit berbeda.",
+            eraporValue: d.existingEraporMatch || "(Belum ada di E-Daport Dapodik)",
+            note: d.category === "READY_NEW" ? "TP belum dikirim ke E-Daport Dapodik." : "Rumusan TP mirip namun sedikit berbeda.",
             fixKind: "push_tp",
             subjectId: auditSubj.id,
           }));
@@ -2711,8 +2711,8 @@ export function EraporLiveSyncPage({
           diffCount: diffs.length,
           note:
             diffs.length === 0
-              ? `Semua ${wTps.length} TP sudah sama dengan e-Rapor.`
-              : `${diffs.length} TP belum sama dengan e-Rapor.`,
+              ? `Semua ${wTps.length} TP sudah sama dengan E-Daport Dapodik.`
+              : `${diffs.length} TP belum sama dengan E-Daport Dapodik.`,
           diffs,
         });
       } else {
@@ -2722,7 +2722,7 @@ export function EraporLiveSyncPage({
           status: "unscanned",
           matchedCount: 0,
           diffCount: 0,
-          note: "Tabel TP belum terbaca di halaman aktif Tab e-Rapor.",
+          note: "Tabel TP belum terbaca di halaman aktif Tab E-Daport Dapodik.",
           diffs: [],
         });
       }
@@ -2787,7 +2787,7 @@ export function EraporLiveSyncPage({
         diffCount: nilaiDiffs.length,
         note:
           nilaiScannedSubjects === 0
-            ? "Tabel Input Nilai Web maupun template nilai belum terbaca otomatis. Buka halaman Input Nilai Rapor di Tab e-Rapor lalu klik Pindai Ulang."
+            ? "Tabel Input Nilai Web maupun template nilai belum terbaca otomatis. Buka halaman Input Nilai Rapor di Tab E-Daport Dapodik lalu klik Pindai Ulang."
             : nilaiDiffs.length === 0
             ? `Semua nilai pada ${nilaiScannedSubjects} mapel sudah sama.`
             : `Ditemukan ${nilaiDiffs.length} baris nilai/T/R berbeda di ${nilaiScannedSubjects} mapel.`,
@@ -2815,7 +2815,7 @@ export function EraporLiveSyncPage({
               label: `${r.studentName} (${r.ekskulName})`,
               wandroneValue: wVal,
               eraporValue: eVal,
-              note: r.matched ? "Predikat atau deskripsi berbeda." : "Sudah ada di e-Rapor, belum di WanDrone.",
+              note: r.matched ? "Predikat atau deskripsi berbeda." : "Sudah ada di E-Daport Dapodik, belum di E-Raport WanDrone.",
               fixKind: r.matched ? "push_ekskul" : "pull_ekskul",
             });
           }
@@ -2836,7 +2836,7 @@ export function EraporLiveSyncPage({
           status: "unscanned",
           matchedCount: 0,
           diffCount: 0,
-          note: "Data ekstrakurikuler (tabel web / template) belum terbaca otomatis di Tab e-Rapor.",
+          note: "Data ekstrakurikuler (tabel web / template) belum terbaca otomatis di Tab E-Daport Dapodik.",
           diffs: [],
         });
       }
@@ -2882,7 +2882,7 @@ export function EraporLiveSyncPage({
           status: "unscanned",
           matchedCount: 0,
           diffCount: 0,
-          note: "Tabel kehadiran belum terbaca di Tab e-Rapor.",
+          note: "Tabel kehadiran belum terbaca di Tab E-Daport Dapodik.",
           diffs: [],
         });
       }
@@ -2955,7 +2955,7 @@ export function EraporLiveSyncPage({
           : targetKind === "ekskul"
           ? "Ekstrakurikuler"
           : "Kehadiran & Catatan"
-      } dengan Tab e-Rapor...`
+      } dengan Tab E-Daport Dapodik...`
     );
     try {
       const freshTab = await assertTabSessionFresh();
@@ -2977,11 +2977,11 @@ export function EraporLiveSyncPage({
 
       if (targetKind === "nilai" && targetSubj) {
         if (freshGrades.every((g) => g.final_score === null)) {
-          throw new Error(`Belum ada nilai terisi pada ${targetSubj.name} di WanDrone.`);
+          throw new Error(`Belum ada nilai terisi pada ${targetSubj.name} di E-Raport WanDrone.`);
         }
         setProgressText(
           `Memeriksa nilai & T/R ${targetSubj.name} langsung (tanpa Excel / fallback) di ${
-            useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"
+            useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"
           }...`
         );
         const loadedNilai = await loadEraporNilaiForSubject({
@@ -2993,7 +2993,7 @@ export function EraporLiveSyncPage({
         });
         if (!loadedNilai.parsed) {
           throw new Error(
-            "Tabel Input Nilai Web maupun template f_nilai_*.xlsx untuk mapel ini belum ditemukan di peta menu e-Rapor. Buka halaman Input Nilai atau Import Nilai mapel terkait di Tab e-Rapor lalu coba lagi."
+            "Tabel Input Nilai Web maupun template f_nilai_*.xlsx untuk mapel ini belum ditemukan di peta menu E-Daport Dapodik. Buka halaman Input Nilai atau Import Nilai mapel terkait di Tab E-Daport Dapodik lalu coba lagi."
           );
         }
 
@@ -3032,7 +3032,7 @@ export function EraporLiveSyncPage({
 
         if (analysis.rombelMismatchBlock) {
           setBannerErr(
-            `DIBLOKIR: Kecocokan siswa antara kelas aktif WanDrone dan data e-Rapor di bawah 50% (${Math.round(
+            `DIBLOKIR: Kecocokan siswa antara kelas aktif E-Raport WanDrone dan data E-Daport Dapodik di bawah 50% (${Math.round(
               analysis.matchedRatio * 100
             )}%). Kemungkinan salah pilih rombel atau semester!`
           );
@@ -3078,7 +3078,7 @@ export function EraporLiveSyncPage({
         );
       } else if (targetKind === "ekskul") {
         setProgressText(
-          `Menyiapkan data ekstrakurikuler via ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          `Menyiapkan data ekstrakurikuler via ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
         );
         const eksData = await loadEraporEkskulData({
           tab: freshTab,
@@ -3088,7 +3088,7 @@ export function EraporLiveSyncPage({
         setResolvedUploadForm(eksData.uploadForm);
         if (eksData.previewRows.length === 0) {
           throw new Error(
-            "Data tabel maupun template f_nilai_ekskulwalas_*.xlsx belum ditemukan di Tab e-Rapor. Buka halaman Input Nilai Ekstrakurikuler di Tab e-Rapor lalu pilih kelas."
+            "Data tabel maupun template f_nilai_ekskulwalas_*.xlsx belum ditemukan di Tab E-Daport Dapodik. Buka halaman Input Nilai Ekstrakurikuler di Tab E-Daport Dapodik lalu pilih kelas."
           );
         }
         setEkskulTemplateBuffer(eksData.buffer);
@@ -3098,11 +3098,11 @@ export function EraporLiveSyncPage({
         setBannerMsg(
           `Langkah 3 siap (Ekstrakurikuler${eksData.buffer ? "" : " Web"}): ${matchedCnt} dari ${
             eksData.previewRows.length
-          } baris cocok dengan data WanDrone.`
+          } baris cocok dengan data E-Raport WanDrone.`
         );
       } else {
         setProgressText(
-          `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+          `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
         );
         const attRes = await loadEraporAttendanceMerged({
           tab: freshTab,
@@ -3238,7 +3238,7 @@ export function EraporLiveSyncPage({
 
       // 1. Handle conflict pull-back rows first (and save restore point if any!)
       if (pullBackConflictRows.length > 0) {
-        setProgressText(`Menarik ${pullBackConflictRows.length} nilai pilihan ke WanDrone...`);
+        setProgressText(`Menarik ${pullBackConflictRows.length} nilai pilihan ke E-Raport WanDrone...`);
         const gradeMap = new Map(gradeRows.map((g) => [g.student_enrollment_id, g]));
         const previousGrades = pullBackConflictRows.map((r) => {
           const prev = gradeMap.get(r.studentEnrollmentId!);
@@ -3285,7 +3285,7 @@ export function EraporLiveSyncPage({
           direction: "pull",
           dataType: "nilai",
           title: `Tarik Balik Konflik Nilai ${selectedSubject.name}`,
-          summary: `Mengambil ${pullBackConflictRows.length} nilai dari e-Rapor ke WanDrone.`,
+          summary: `Mengambil ${pullBackConflictRows.length} nilai dari E-Daport Dapodik ke E-Raport WanDrone.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -3314,14 +3314,14 @@ export function EraporLiveSyncPage({
         );
         setGradeRows(reloaded);
         setPushAnalyzedKind(null);
-        setBannerMsg(`${pullBackConflictRows.length} nilai berhasil ditarik dari e-Rapor ke WanDrone.`);
+        setBannerMsg(`${pullBackConflictRows.length} nilai berhasil ditarik dari E-Daport Dapodik ke E-Raport WanDrone.`);
         return;
       }
 
       // 2. Jalur Utama Tanpa Excel: kirim langsung via Form Input Nilai Web (/input_nil_rapor) bila tersedia
       if (pushNilaiWebPageUrl && !loadedTemplateBuffer) {
         setProgressText(
-          `Mengisi & menyimpan Nilai + T/R (${selectedSubject.name}) langsung ke Input Nilai e-Rapor...`
+          `Mengisi & menyimpan Nilai + T/R (${selectedSubject.name}) langsung ke Input Nilai E-Daport Dapodik...`
         );
         const webRowsPayload = actionablePushRows.map((row, idx) => {
           const orig = parsedTemplate.students[idx];
@@ -3347,17 +3347,17 @@ export function EraporLiveSyncPage({
           useActiveTab: !useShadowTab,
         });
         if (webSubmitRes.sessionExpired) {
-          throw new Error(webSubmitRes.error || "Sesi login guru di e-Rapor habis.");
+          throw new Error(webSubmitRes.error || "Sesi login guru di E-Daport Dapodik habis.");
         }
         if (!webSubmitRes.ok) {
-          throw new Error(webSubmitRes.error || "Gagal menyimpan nilai melalui form web e-Rapor.");
+          throw new Error(webSubmitRes.error || "Gagal menyimpan nilai melalui form web E-Daport Dapodik.");
         }
 
         const nextPoints = await appendRestorePoint({
           direction: "push",
           dataType: "nilai",
           title: `Kirim Nilai Web ${selectedSubject.name} (${webSubmitRes.filledCount || actionablePushRows.length} siswa)`,
-          summary: `${webSubmitRes.filledCount || actionablePushRows.length} nilai + T/R disimpan langsung lewat Input Nilai Web e-Rapor (Tanpa Excel).`,
+          summary: `${webSubmitRes.filledCount || actionablePushRows.length} nilai + T/R disimpan langsung lewat Input Nilai Web E-Daport Dapodik (Tanpa Excel).`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -3367,7 +3367,7 @@ export function EraporLiveSyncPage({
           eraporOrigin: freshTab.origin,
           canAutoRollback: false,
           rollbackLimitNote:
-            "Perubahan dikirim langsung ke form Input Nilai Web. Periksa ulang di menu Input Nilai e-Rapor bila ingin mengubahnya lagi.",
+            "Perubahan dikirim langsung ke form Input Nilai Web. Periksa ulang di menu Input Nilai E-Daport Dapodik bila ingin mengubahnya lagi.",
           diffItems: actionablePushRows.map((r) => ({
             label: r.studentName,
             sublabel: `NISN: ${r.nisn || "-"}`,
@@ -3385,7 +3385,7 @@ export function EraporLiveSyncPage({
         });
         setPushAnalyzedKind(null);
         setBannerMsg(
-          `Berhasil mengirim ${webSubmitRes.filledCount || actionablePushRows.length} nilai (${selectedSubject.name}) langsung ke Input Nilai e-Rapor tanpa Excel!`
+          `Berhasil mengirim ${webSubmitRes.filledCount || actionablePushRows.length} nilai (${selectedSubject.name}) langsung ke Input Nilai E-Daport Dapodik tanpa Excel!`
         );
         return;
       }
@@ -3437,7 +3437,7 @@ export function EraporLiveSyncPage({
       const originalTemplateBase64 = arrayBufferToBase64(loadedTemplateBuffer);
 
       if (uploadForm) {
-        setProgressText(`Mengirim ke e-Rapor melalui form resmi (${uploadForm.action})...`);
+        setProgressText(`Mengirim ke E-Daport Dapodik melalui form resmi (${uploadForm.action})...`);
         const uploadRes = await submitFormUpload(freshTab.tabId, {
           formAction: uploadForm.action,
           method: uploadForm.method,
@@ -3448,17 +3448,17 @@ export function EraporLiveSyncPage({
         });
 
         if (uploadRes.sessionExpired) {
-          throw new Error(uploadRes.error || "Sesi login guru di e-Rapor habis.");
+          throw new Error(uploadRes.error || "Sesi login guru di E-Daport Dapodik habis.");
         }
         if (!uploadRes.ok) {
-          throw new Error(uploadRes.error || "Gagal mengunggah ke endpoint form e-Rapor.");
+          throw new Error(uploadRes.error || "Gagal mengunggah ke endpoint form E-Daport Dapodik.");
         }
 
         const nextPoints = await appendRestorePoint({
           direction: "push",
           dataType: "nilai",
           title: `Kirim Nilai ${selectedSubject.name} (${actionablePushRows.length} siswa)`,
-          summary: `${actionablePushRows.length} nilai dikirim ke e-Rapor (${overwriteConflictRows.length} menimpa nilai lama).`,
+          summary: `${actionablePushRows.length} nilai dikirim ke E-Daport Dapodik (${overwriteConflictRows.length} menimpa nilai lama).`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -3493,7 +3493,7 @@ export function EraporLiveSyncPage({
         });
         setPushAnalyzedKind(null);
         setBannerMsg(
-          `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab e-Rapor! Titik pemulihan tercatat di Konsol Riwayat.`
+          `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab E-Daport Dapodik! Titik pemulihan tercatat di Konsol Riwayat.`
         );
       } else {
         const fillRes = await fillActivePageInputs(
@@ -3509,7 +3509,7 @@ export function EraporLiveSyncPage({
             direction: "push",
             dataType: "nilai",
             title: `Isi Kolom Nilai ${selectedSubject.name} (${fillRes.filledCount} siswa)`,
-            summary: `Mengisi ${fillRes.filledCount} kolom nilai langsung pada Tab e-Rapor.`,
+            summary: `Mengisi ${fillRes.filledCount} kolom nilai langsung pada Tab E-Daport Dapodik.`,
             classId: activeClass.id,
             className: activeClass.name,
             academicYearId,
@@ -3537,12 +3537,12 @@ export function EraporLiveSyncPage({
             kind: "nilai",
           });
           setBannerMsg(
-            `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab e-Rapor yang terbuka. Silakan klik tombol Simpan di Tab e-Rapor.`
+            `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab E-Daport Dapodik yang terbuka. Silakan klik tombol Simpan di Tab E-Daport Dapodik.`
           );
         } else {
           triggerExcelDownload(outBuffer, `f_nilai_${selectedSubject.code}_siap_upload.xlsx`);
           setBannerMsg(
-            `Form upload otomatis tidak terdeteksi pada halaman Tab e-Rapor yang sedang dibuka. File Excel aman hasil filter konflik sudah diunduh.`
+            `Form upload otomatis tidak terdeteksi pada halaman Tab E-Daport Dapodik yang sedang dibuka. File Excel aman hasil filter konflik sudah diunduh.`
           );
         }
       }
@@ -3561,14 +3561,14 @@ export function EraporLiveSyncPage({
     const pickedTpIds = new Set(pushTpRows.filter((r) => r.includeInPush).map((r) => r.tpId));
     const tpsToSend = subjectTps.filter((t) => pickedTpIds.has(t.id));
     if (tpsToSend.length === 0) {
-      setBannerErr("Pilih minimal 1 TP untuk dikirim ke e-Rapor.");
+      setBannerErr("Pilih minimal 1 TP untuk dikirim ke E-Daport Dapodik.");
       return;
     }
 
     setBusyAction(true);
     setActiveBtnKey("exec_push");
     setBannerErr(null);
-    setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab e-Rapor...`);
+    setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab E-Daport Dapodik...`);
     try {
       const freshTab = await assertTabSessionFresh();
       const built = await buildEraporTpExcel({
@@ -3594,7 +3594,7 @@ export function EraporLiveSyncPage({
       if (!uploadForm) {
         triggerExcelDownload(built.buffer, built.fileName);
         setBannerMsg(
-          `Buka halaman Import TP di Tab e-Rapor agar form upload terdeteksi otomatis. Untuk sementara file ${built.fileName} sudah diunduh.`
+          `Buka halaman Import TP di Tab E-Daport Dapodik agar form upload terdeteksi otomatis. Untuk sementara file ${built.fileName} sudah diunduh.`
         );
         return;
       }
@@ -3609,14 +3609,14 @@ export function EraporLiveSyncPage({
       });
 
       if (!res.ok) {
-        throw new Error(res.error || "Gagal mengirim file TP ke Tab e-Rapor.");
+        throw new Error(res.error || "Gagal mengirim file TP ke Tab E-Daport Dapodik.");
       }
 
       const nextPoints = await appendRestorePoint({
         direction: "push",
         dataType: "tp",
         title: `Kirim TP ${selectedSubject.name} (${tpsToSend.length} TP)`,
-        summary: `Mengirim ${tpsToSend.length} TP ke e-Rapor.`,
+        summary: `Mengirim ${tpsToSend.length} TP ke E-Daport Dapodik.`,
         classId: activeClass.id,
         className: activeClass.name,
         academicYearId,
@@ -3626,10 +3626,10 @@ export function EraporLiveSyncPage({
         eraporOrigin: freshTab.origin,
         canAutoRollback: false,
         rollbackLimitNote:
-          "Import TP di e-Rapor hanya menambah data. Jika ingin menghapus TP yang sudah masuk, hapus langsung di menu Daftar TP pada Tab e-Rapor menggunakan rincian di Detail.",
+          "Import TP di E-Daport Dapodik hanya menambah data. Jika ingin menghapus TP yang sudah masuk, hapus langsung di menu Daftar TP pada Tab E-Daport Dapodik menggunakan rincian di Detail.",
         diffItems: tpsToSend.map((tp) => ({
           label: tp.tp_code,
-          beforeText: "(Belum ada di e-Rapor)",
+          beforeText: "(Belum ada di E-Daport Dapodik)",
           afterText: tp.description,
         })),
       });
@@ -3642,7 +3642,7 @@ export function EraporLiveSyncPage({
         kind: "tp",
       });
       setPushAnalyzedKind(null);
-      setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab e-Rapor!`);
+      setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab E-Daport Dapodik!`);
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -3663,14 +3663,14 @@ export function EraporLiveSyncPage({
     }
     const matchedCount = matchedEkskulRows.filter((r) => r.matched).length;
     if (matchedCount === 0) {
-      setBannerErr("Tidak ada baris ekstrakurikuler yang cocok untuk dikirim ke e-Rapor.");
+      setBannerErr("Tidak ada baris ekstrakurikuler yang cocok untuk dikirim ke E-Daport Dapodik.");
       return;
     }
 
     setBusyAction(true);
     setActiveBtnKey("exec_push");
     setBannerErr(null);
-    setProgressText(`Menyiapkan ${matchedCount} data ekstrakurikuler untuk Tab e-Rapor...`);
+    setProgressText(`Menyiapkan ${matchedCount} data ekstrakurikuler untuk Tab E-Daport Dapodik...`);
     try {
       const freshTab = await assertTabSessionFresh();
       const injected = await previewAndInjectEraporEkskul({
@@ -3700,7 +3700,7 @@ export function EraporLiveSyncPage({
       if (!uploadForm) {
         triggerExcelDownload(injected.outputBuffer, fileName);
         setBannerMsg(
-          `Buka halaman Import Ekstrakurikuler di Tab e-Rapor agar form upload terdeteksi otomatis. File ${fileName} sudah diunduh.`
+          `Buka halaman Import Ekstrakurikuler di Tab E-Daport Dapodik agar form upload terdeteksi otomatis. File ${fileName} sudah diunduh.`
         );
         return;
       }
@@ -3714,14 +3714,14 @@ export function EraporLiveSyncPage({
         extraFields: uploadForm.hiddenFields,
       });
       if (!res.ok) {
-        throw new Error(res.error || "Gagal mengirim file ekstrakurikuler ke Tab e-Rapor.");
+        throw new Error(res.error || "Gagal mengirim file ekstrakurikuler ke Tab E-Daport Dapodik.");
       }
 
       const nextPoints = await appendRestorePoint({
         direction: "push",
         dataType: "ekskul",
         title: `Kirim Ekstrakurikuler (${matchedCount} baris)`,
-        summary: `Mengirim ${matchedCount} baris predikat & deskripsi ekstrakurikuler ke e-Rapor.`,
+        summary: `Mengirim ${matchedCount} baris predikat & deskripsi ekstrakurikuler ke E-Daport Dapodik.`,
         classId: activeClass.id,
         className: activeClass.name,
         academicYearId,
@@ -3733,7 +3733,7 @@ export function EraporLiveSyncPage({
           .map((r) => ({
             label: `${r.studentName} · ${r.ekskulName}`,
             sublabel: `NISN: ${r.nisn || "-"}`,
-            beforeText: "(Template e-Rapor lama)",
+            beforeText: "(Template E-Daport Dapodik lama)",
             afterText: `${r.predicate} — ${r.description}`,
           })),
         eraporRollback: {
@@ -3747,7 +3747,7 @@ export function EraporLiveSyncPage({
       });
       setRestorePoints(nextPoints);
       setPushAnalyzedKind(null);
-      setBannerMsg(`${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab e-Rapor!`);
+      setBannerMsg(`${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab E-Daport Dapodik!`);
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -3787,7 +3787,7 @@ export function EraporLiveSyncPage({
     setBusyAction(true);
     setActiveBtnKey("exec_push");
     setBannerErr(null);
-    setProgressText("Memproses pengiriman Absensi & Catatan Wali Kelas ke Tab e-Rapor...");
+    setProgressText("Memproses pengiriman Absensi & Catatan Wali Kelas ke Tab E-Daport Dapodik...");
     try {
       const freshTab = await assertTabSessionFresh();
 
@@ -3828,7 +3828,7 @@ export function EraporLiveSyncPage({
           direction: "pull",
           dataType: "absensi",
           title: `Tarik Balik Absensi & Catatan (${toPull.length} siswa)`,
-          summary: `Mengambil ${toPull.length} data absensi/catatan dari e-Rapor ke WanDrone.`,
+          summary: `Mengambil ${toPull.length} data absensi/catatan dari E-Daport Dapodik ke E-Raport WanDrone.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -3871,7 +3871,7 @@ export function EraporLiveSyncPage({
             doneCount = submitRes.filledCount || payload.length;
           } else if (submitRes.needsActiveTabFill) {
             setProgressText(
-              `Mengisi & menyimpan absensi melalui ${useShadowTab ? "Tab Bayangan" : "Tab e-Rapor"}...`
+              `Mengisi & menyimpan absensi melalui ${useShadowTab ? "Tab Bayangan" : "Tab E-Daport Dapodik"}...`
             );
             const shadowSub = await shadowSubmitAttendance({
               tabId: freshTab.tabId,
@@ -3891,14 +3891,14 @@ export function EraporLiveSyncPage({
               doneCount = fillRes.filledCount;
             }
           } else {
-            throw new Error(submitRes.error || "Gagal mengirim absensi ke Tab e-Rapor.");
+            throw new Error(submitRes.error || "Gagal mengirim absensi ke Tab E-Daport Dapodik.");
           }
         } else {
           const fillRes = await fillAttendancePage(freshTab.tabId, payload);
           if (!fillRes.ok) {
             throw new Error(
               fillRes.error ||
-                "Buka halaman Kehadiran/Absensi di Tab e-Rapor lalu klik Kirim Absensi lagi."
+                "Buka halaman Kehadiran/Absensi di Tab E-Daport Dapodik lalu klik Kirim Absensi lagi."
             );
           }
           doneCount = fillRes.filledCount;
@@ -3929,7 +3929,7 @@ export function EraporLiveSyncPage({
           direction: "push",
           dataType: "absensi",
           title: `Kirim Absensi & Catatan (${doneCount} siswa)`,
-          summary: `Mengirim ${doneCount} data kehadiran & catatan wali kelas ke e-Rapor.`,
+          summary: `Mengirim ${doneCount} data kehadiran & catatan wali kelas ke E-Daport Dapodik.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -3937,7 +3937,7 @@ export function EraporLiveSyncPage({
           eraporOrigin: freshTab.origin,
           canAutoRollback: false,
           rollbackLimitNote:
-            "Periksa rincian di Detail jika ingin menyesuaikan ulang angka Sakit/Izin/Alpa secara langsung di e-Rapor.",
+            "Periksa rincian di Detail jika ingin menyesuaikan ulang angka Sakit/Izin/Alpa secara langsung di E-Daport Dapodik.",
           diffItems: toPush.map((r) => ({
             label: r.studentName,
             sublabel: `NISN: ${r.nisn || "-"}`,
@@ -3948,7 +3948,7 @@ export function EraporLiveSyncPage({
         setRestorePoints(pts);
         setPushAnalyzedKind(null);
         setBannerMsg(
-          `Berhasil memproses ${doneCount} data Absensi & Catatan Wali Kelas ke Tab e-Rapor!`
+          `Berhasil memproses ${doneCount} data Absensi & Catatan Wali Kelas ke Tab E-Daport Dapodik!`
         );
       }
     } catch (e) {
@@ -4023,10 +4023,10 @@ export function EraporLiveSyncPage({
             note: !effectiveUploadForm
               ? "Form upload TP belum terdeteksi di peta menu."
               : confCnt > 0
-              ? `${confCnt} TP mirip di e-Rapor (ditahan untuk cek manual).`
+              ? `${confCnt} TP mirip di E-Daport Dapodik (ditahan untuk cek manual).`
               : readyCnt > 0
               ? `${readyCnt} TP siap kirim aman.`
-              : "Semua TP sudah ada di e-Rapor.",
+              : "Semua TP sudah ada di E-Daport Dapodik.",
             templateBuffer: tpRes.templateBuffer ?? undefined,
             tpDiffRows: diff,
             uploadForm: effectiveUploadForm,
@@ -4072,7 +4072,7 @@ export function EraporLiveSyncPage({
               readyCount: 0,
               conflictCount: 0,
               blockedCount: 1,
-              note: "Form upload nilai maupun form Input Nilai Web belum terdeteksi di e-Rapor.",
+              note: "Form upload nilai maupun form Input Nilai Web belum terdeteksi di E-Daport Dapodik.",
             });
             continue;
           }
@@ -4189,7 +4189,7 @@ export function EraporLiveSyncPage({
             direction: "push",
             dataType: "tp",
             title: `Batch Kirim TP ${item.subject.name} (${subjTps.length} TP)`,
-            summary: `Mengirim ${subjTps.length} TP ke e-Rapor lewat Antrean Aman.`,
+            summary: `Mengirim ${subjTps.length} TP ke E-Daport Dapodik lewat Antrean Aman.`,
             classId: activeClass.id,
             className: activeClass.name,
             academicYearId,
@@ -4199,10 +4199,10 @@ export function EraporLiveSyncPage({
             eraporOrigin: freshTab.origin,
             canAutoRollback: false,
             rollbackLimitNote:
-              "Import TP di e-Rapor hanya menambah data. Hapus langsung di menu Daftar TP pada Tab e-Rapor bila perlu.",
+              "Import TP di E-Daport Dapodik hanya menambah data. Hapus langsung di menu Daftar TP pada Tab E-Daport Dapodik bila perlu.",
             diffItems: subjTps.map((tp) => ({
               label: tp.tp_code,
-              beforeText: "(Belum ada di e-Rapor)",
+              beforeText: "(Belum ada di E-Daport Dapodik)",
               afterText: tp.description,
             })),
           });
@@ -4307,7 +4307,7 @@ export function EraporLiveSyncPage({
             direction: "push",
             dataType: "nilai",
             title: `Batch Kirim Nilai ${item.subject.name} (${item.readyCount} siswa)`,
-            summary: `Mengirim ${item.readyCount} nilai kosong ke e-Rapor lewat Antrean Aman.`,
+            summary: `Mengirim ${item.readyCount} nilai kosong ke E-Daport Dapodik lewat Antrean Aman.`,
             classId: activeClass.id,
             className: activeClass.name,
             academicYearId,
@@ -4350,7 +4350,7 @@ export function EraporLiveSyncPage({
         );
         await new Promise((r) => window.setTimeout(r, 350));
       }
-      setBannerMsg(`Antrean aman selesai: ${sentCount} mapel berhasil dikirim ke Tab e-Rapor.`);
+      setBannerMsg(`Antrean aman selesai: ${sentCount} mapel berhasil dikirim ke Tab E-Daport Dapodik.`);
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : String(e);
       if (currentItem) {
@@ -4381,7 +4381,7 @@ export function EraporLiveSyncPage({
     setBannerErr(null);
     setBannerMsg(null);
     if (isWandroneLocked && record.direction === "pull") {
-      setBannerErr("Semester berstatus terkunci — rollback ke data WanDrone dinonaktifkan.");
+      setBannerErr("Semester berstatus terkunci — rollback ke data E-Raport WanDrone dinonaktifkan.");
       return;
     }
     setBusyAction(true);
@@ -4475,7 +4475,7 @@ export function EraporLiveSyncPage({
           direction: "rollback",
           dataType: record.dataType,
           title: `Rollback dari Langkah #${record.stepNumber}`,
-          summary: `Mengembalikan data WanDrone ke kondisi sebelum "${record.title}".`,
+          summary: `Mengembalikan data E-Raport WanDrone ke kondisi sebelum "${record.title}".`,
           classId: record.classId,
           className: record.className,
           academicYearId: record.academicYearId,
@@ -4496,7 +4496,7 @@ export function EraporLiveSyncPage({
         await loadWorkspaceData();
         onRefresh?.();
         setBannerMsg(
-          `Berhasil Rollback Langkah #${record.stepNumber}! Data WanDrone sudah dikembalikan ke kondisi sebelumnya.`
+          `Berhasil Rollback Langkah #${record.stepNumber}! Data E-Raport WanDrone sudah dikembalikan ke kondisi sebelumnya.`
         );
       } else if (record.direction === "push" && record.eraporRollback?.originalTemplateBase64) {
         const erb = record.eraporRollback;
@@ -4518,7 +4518,7 @@ export function EraporLiveSyncPage({
             erb.fileName
           );
           setBannerMsg(
-            `Tab e-Rapor belum berada di halaman Upload ${targetKindLabel}. File Excel pemulihan berisi data lama (${erb.fileName}) sudah diunduh agar bisa diunggah manual.`
+            `Tab E-Daport Dapodik belum berada di halaman Upload ${targetKindLabel}. File Excel pemulihan berisi data lama (${erb.fileName}) sudah diunduh agar bisa diunggah manual.`
           );
           return;
         }
@@ -4533,15 +4533,15 @@ export function EraporLiveSyncPage({
         });
 
         if (!res.ok) {
-          throw new Error(res.error || "Gagal mengirim file pemulihan ke Tab e-Rapor.");
+          throw new Error(res.error || "Gagal mengirim file pemulihan ke Tab E-Daport Dapodik.");
         }
 
         await markRestorePointRolledBack(record.id);
         const nextPoints = await appendRestorePoint({
           direction: "rollback",
           dataType: record.dataType,
-          title: `Restore ${targetKindLabel} e-Rapor dari Langkah #${record.stepNumber}`,
-          summary: `Mengembalikan data ${targetKindLabel.toLowerCase()} lama di Tab e-Rapor${
+          title: `Restore ${targetKindLabel} E-Daport Dapodik dari Langkah #${record.stepNumber}`,
+          summary: `Mengembalikan data ${targetKindLabel.toLowerCase()} lama di Tab E-Daport Dapodik${
             record.subjectName ? ` untuk ${record.subjectName}` : ""
           }.`,
           classId: record.classId,
@@ -4552,7 +4552,7 @@ export function EraporLiveSyncPage({
           subjectName: record.subjectName,
           eraporOrigin: freshTab.origin,
           canAutoRollback: false,
-          rollbackLimitNote: `Titik ini adalah hasil restore ${targetKindLabel.toLowerCase()} lama ke e-Rapor.`,
+          rollbackLimitNote: `Titik ini adalah hasil restore ${targetKindLabel.toLowerCase()} lama ke E-Daport Dapodik.`,
           diffItems: record.diffItems.map((d) => ({
             label: d.label,
             sublabel: d.sublabel,
@@ -4562,7 +4562,7 @@ export function EraporLiveSyncPage({
         });
         setRestorePoints(nextPoints);
         setBannerMsg(
-          `Berhasil memulihkan ${targetKindLabel.toLowerCase()} lama ke Tab e-Rapor dari Langkah #${record.stepNumber}!`
+          `Berhasil memulihkan ${targetKindLabel.toLowerCase()} lama ke Tab E-Daport Dapodik dari Langkah #${record.stepNumber}!`
         );
       } else {
         throw new Error("Titik pemulihan ini tidak memiliki payload rollback otomatis.");
@@ -4618,7 +4618,7 @@ export function EraporLiveSyncPage({
             )}
           </div>
           <h2 className="font-display font-bold text-base sm:text-lg">
-            e-Rapor WanDrone ↔ e-Rapor SD Dapodik ({activeClass.name})
+            E-Raport WanDrone ↔ E-Daport Dapodik ({activeClass.name})
           </h2>
         </div>
 
@@ -4710,8 +4710,8 @@ export function EraporLiveSyncPage({
         <div className="rounded-lg bg-rose-50 border border-rose-300 px-4 py-2.5 text-xs text-rose-900 flex items-center gap-2 font-medium">
           <Lock className="w-4 h-4 text-rose-600 shrink-0" />
           <span>
-            <strong>Semester Terkunci:</strong> Perubahan data ke WanDrone (Ambil Data, Tarik Konflik, dan Rollback ke WanDrone) dikunci pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}. Anda tetap dapat membaca data &amp; mengirim ke Tab e-Rapor.
+            <strong>Semester Terkunci:</strong> Perubahan data ke E-Raport WanDrone (Ambil Data, Tarik Konflik, dan Rollback ke E-Raport WanDrone) dikunci pada{" "}
+            {activeYear?.year_label} Semester {activeYear?.semester}. Anda tetap dapat membaca data &amp; mengirim ke Tab E-Daport Dapodik.
           </span>
         </div>
       )}
@@ -4723,9 +4723,9 @@ export function EraporLiveSyncPage({
         label={
           progressText ||
           (auditBusy
-            ? "Memeriksa kesesuaian data antara WanDrone dan e-Rapor..."
+            ? "Memeriksa kesesuaian data antara E-Raport WanDrone dan E-Daport Dapodik..."
             : scanningTabs
-            ? "Memindai tab e-Rapor Dapodik di latar belakang..."
+            ? "Memindai tab E-Daport Dapodik di latar belakang..."
             : checkingExt
             ? "Memeriksa koneksi ekstensi..."
             : "Sedang memproses sinkronisasi...")
@@ -4795,7 +4795,7 @@ export function EraporLiveSyncPage({
                 Pasang Ekstensi Browser Terlebih Dahulu
               </h3>
               <p className="text-xs text-wan-slate leading-relaxed max-w-2xl">
-                Agar WanDrone bisa membaca &amp; mengirim data lewat <strong>Tab Bayangan</strong> tanpa bolak-balik pindah tab di e-Rapor Dapodik (<code>localhost</code> maupun <strong>Radmin VPN</strong>), cukup pasang ekstensi ini 1 kali saja:
+                Agar E-Raport WanDrone bisa membaca &amp; mengirim data lewat <strong>Tab Bayangan</strong> tanpa bolak-balik pindah tab di E-Daport Dapodik (<code>localhost</code> maupun <strong>Radmin VPN</strong>), cukup pasang ekstensi ini 1 kali saja:
               </p>
             </div>
 
@@ -4865,8 +4865,8 @@ export function EraporLiveSyncPage({
                 )}
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {expertMode
-                    ? "Syarat Wajib & Koneksi e-Rapor"
-                    : "Langkah 1 · Syarat Wajib & Koneksi Tab e-Rapor"}
+                    ? "Syarat Wajib & Koneksi E-Daport Dapodik"
+                    : "Langkah 1 · Syarat Wajib & Koneksi Tab E-Daport Dapodik"}
                 </h3>
                 {preflight.canOperate ? (
                   preflight.warnings.length > 0 ? (
@@ -4887,7 +4887,7 @@ export function EraporLiveSyncPage({
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E]/30 px-2 py-0.5 text-[10px] font-bold">
-                  {useShadowTab ? "Mode: Tab Bayangan (Otomatis)" : "Mode: Tab e-Rapor Utama"}
+                  {useShadowTab ? "Mode: Tab Bayangan (Otomatis)" : "Mode: Tab E-Daport Dapodik Utama"}
                 </span>
               </div>
 
@@ -4920,7 +4920,7 @@ export function EraporLiveSyncPage({
                     className="inline-flex items-center gap-1 h-8 rounded-lg border border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 px-2.5 text-xs font-semibold text-wan-ink"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    Lihat Tab e-Rapor
+                    Lihat Tab E-Daport Dapodik
                   </button>
                 )}
                 <button
@@ -5064,7 +5064,7 @@ export function EraporLiveSyncPage({
                 <div className="space-y-1">
                   <h3 className="font-display font-bold text-sm text-wan-ink flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
-                    Cek Kesesuaian Data (WanDrone ↔ e-Rapor Dapodik)
+                    Cek Kesesuaian Data (E-Raport WanDrone ↔ E-Daport Dapodik)
                   </h3>
                   <p className="text-xs text-wan-slate">
                     Memeriksa kesesuaian peserta didik, tujuan pembelajaran, nilai, ekstrakurikuler, serta kehadiran secara aman (hanya baca). Jika ada selisih, perbedaannya langsung ditampilkan.
@@ -5098,8 +5098,8 @@ export function EraporLiveSyncPage({
                       )}
                       <span>
                         {auditReport.overallSynced
-                          ? "Semua data yang terpindai sudah sesuai antara e-Rapor WanDrone dan e-Rapor Dapodik."
-                          : `Ditemukan ${auditReport.totalDiffs} selisih data antara WanDrone dan e-Rapor Dapodik.`}
+                          ? "Semua data yang terpindai sudah sesuai antara E-Raport WanDrone dan E-Daport Dapodik."
+                          : `Ditemukan ${auditReport.totalDiffs} selisih data antara E-Raport WanDrone dan E-Daport Dapodik.`}
                       </span>
                     </div>
                     <span className="text-[11px] font-mono opacity-80">
@@ -5148,8 +5148,8 @@ export function EraporLiveSyncPage({
                             <thead className="bg-[#0A0E16] text-[#E8EEF4]">
                               <tr>
                                 <th className="px-3 py-2">Item / Siswa</th>
-                                <th className="px-3 py-2">Data WanDrone</th>
-                                <th className="px-3 py-2">Data e-Rapor Dapodik</th>
+                                <th className="px-3 py-2">Data E-Raport WanDrone</th>
+                                <th className="px-3 py-2">Data E-Daport Dapodik</th>
                                 <th className="px-3 py-2">Keterangan Selisih</th>
                                 <th className="px-3 py-2 text-right">Perbaikan</th>
                               </tr>
@@ -5214,11 +5214,11 @@ export function EraporLiveSyncPage({
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {direction === "pull"
                     ? expertMode
-                      ? "Ambil Data (e-Rapor → WanDrone)"
-                      : "Langkah 2 · Pilih Data yang Akan Diambil (e-Rapor → WanDrone)"
+                      ? "Ambil Data (E-Daport Dapodik → E-Raport WanDrone)"
+                      : "Langkah 2 · Pilih Data yang Akan Diambil (E-Daport Dapodik → E-Raport WanDrone)"
                     : expertMode
-                    ? "Kirim Data (WanDrone → e-Rapor)"
-                    : "Langkah 2 · Pilih Data yang Akan Dikirim (WanDrone → e-Rapor)"}
+                    ? "Kirim Data (E-Raport WanDrone → E-Daport Dapodik)"
+                    : "Langkah 2 · Pilih Data yang Akan Dikirim (E-Raport WanDrone → E-Daport Dapodik)"}
                 </h3>
               </div>
 
@@ -5346,7 +5346,7 @@ export function EraporLiveSyncPage({
                   {showSyncOptions && (
                     <div className="rounded-lg bg-white border border-[#D6DCE5] p-3 text-xs flex flex-wrap items-center gap-3">
                       <label className="inline-flex items-center gap-2 font-semibold text-wan-slate">
-                        <span>Mode navigasi e-Rapor:</span>
+                        <span>Mode navigasi E-Daport Dapodik:</span>
                         <select
                           value={useShadowTab ? "shadow" : "active"}
                           disabled={controlsLocked}
@@ -5354,7 +5354,7 @@ export function EraporLiveSyncPage({
                           className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
                         >
                           <option value="shadow">Tab Bayangan di latar belakang (disarankan)</option>
-                          <option value="active">Buka langsung di Tab e-Rapor utama</option>
+                          <option value="active">Buka langsung di Tab E-Daport Dapodik utama</option>
                         </select>
                       </label>
                       {pullKind === "siswa" && (
@@ -5369,7 +5369,7 @@ export function EraporLiveSyncPage({
                             className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
                           >
                             <option value="fill_empty">Lengkapi biodata yang kosong saja (aman)</option>
-                            <option value="all">Samakan semua biodata sesuai e-Rapor</option>
+                            <option value="all">Samakan semua biodata sesuai E-Daport Dapodik</option>
                             <option value="only_new">Tambahkan siswa baru saja</option>
                           </select>
                         </label>
@@ -5419,8 +5419,8 @@ export function EraporLiveSyncPage({
                               }
                               className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
                             >
-                              <option value="fill_empty">Isi nilai WanDrone yang kosong saja (aman)</option>
-                              <option value="overwrite">Timpa nilai WanDrone dengan e-Rapor</option>
+                              <option value="fill_empty">Isi nilai E-Raport WanDrone yang kosong saja (aman)</option>
+                              <option value="overwrite">Timpa nilai E-Raport WanDrone dengan E-Daport Dapodik</option>
                             </select>
                           </label>
                           <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
@@ -5461,8 +5461,8 @@ export function EraporLiveSyncPage({
                             }
                             className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
                           >
-                            <option value="fill_empty">Isi data WanDrone yang kosong saja (aman)</option>
-                            <option value="overwrite">Timpa kehadiran &amp; catatan dari e-Rapor</option>
+                            <option value="fill_empty">Isi data E-Raport WanDrone yang kosong saja (aman)</option>
+                            <option value="overwrite">Timpa kehadiran &amp; catatan dari E-Daport Dapodik</option>
                           </select>
                         </label>
                       )}
@@ -5611,7 +5611,7 @@ export function EraporLiveSyncPage({
                   {!expertMode && (pushKind === "tp" || pushKind === "nilai") && selectedSubject && (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-wan-slate px-0.5">
                       <span>
-                        Data WanDrone siap:{" "}
+                        Data E-Raport WanDrone siap:{" "}
                         <strong className="text-wan-ink">
                           {pushKind === "tp"
                             ? `${subjectTps.length} TP pada ${selectedSubject.name}`
@@ -5702,7 +5702,7 @@ export function EraporLiveSyncPage({
                             }
                             className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
                           >
-                            <option value="fill_empty">Isi baris kosong di e-Rapor saja (aman)</option>
+                            <option value="fill_empty">Isi baris kosong di E-Daport Dapodik saja (aman)</option>
                             <option value="overwrite_all">Timpa semua data yang cocok</option>
                           </select>
                         </label>
@@ -5727,7 +5727,7 @@ export function EraporLiveSyncPage({
                         </label>
                       )}
                       <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
-                        <span>Mode navigasi e-Rapor:</span>
+                        <span>Mode navigasi E-Daport Dapodik:</span>
                         <select
                           value={useShadowTab ? "shadow" : "active"}
                           disabled={controlsLocked}
@@ -5735,7 +5735,7 @@ export function EraporLiveSyncPage({
                           className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
                         >
                           <option value="shadow">Tab Bayangan di latar belakang (disarankan)</option>
-                          <option value="active">Buka langsung di Tab e-Rapor utama</option>
+                          <option value="active">Buka langsung di Tab E-Daport Dapodik utama</option>
                         </select>
                       </label>
                     </div>
@@ -5874,7 +5874,7 @@ export function EraporLiveSyncPage({
                 <div>
                   <div className="font-display font-bold text-sm text-emerald-950">
                     {lastCompletedStage.kind === "tp" ? "TP" : "Nilai"}{" "}
-                    {lastCompletedStage.subjectName} Berhasil Masuk ke e-Rapor!
+                    {lastCompletedStage.subjectName} Berhasil Masuk ke E-Daport Dapodik!
                   </div>
                   <div className="text-xs text-emerald-900 mt-0.5">
                     {lastCompletedStage.kind === "tp"
@@ -5942,15 +5942,15 @@ export function EraporLiveSyncPage({
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {expertMode
                     ? "Pratinjau Simpan Siswa"
-                    : "Langkah 3 · Periksa Data Siswa Sebelum Disimpan ke WanDrone"}
+                    : "Langkah 3 · Periksa Data Siswa Sebelum Disimpan ke E-Raport WanDrone"}
                 </h3>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {!expertMode && (
                   <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                    <span>🟢 <strong>Siswa Baru:</strong> Belum ada di WanDrone, siap ditambahkan.</span>
-                    <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di WanDrone.</span>
+                    <span>🟢 <strong>Siswa Baru:</strong> Belum ada di E-Raport WanDrone, siap ditambahkan.</span>
+                    <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di E-Raport WanDrone.</span>
                     <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
                   </div>
                 )}
@@ -5977,7 +5977,7 @@ export function EraporLiveSyncPage({
                 <div className="rounded-lg bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs text-amber-950 font-medium flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <span>
-                    Ada {pullOnlyWandrone.length} siswa di WanDrone yang tidak ditemukan di e-Rapor (
+                    Ada {pullOnlyWandrone.length} siswa di E-Raport WanDrone yang tidak ditemukan di E-Daport Dapodik (
                     {pullOnlyWandrone
                       .slice(0, 3)
                       .map((s) => s.full_name)
@@ -5992,7 +5992,7 @@ export function EraporLiveSyncPage({
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
                     <tr>
                       <th className="px-3 py-2 w-12">No</th>
-                      <th className="px-3 py-2">Nama di e-Rapor</th>
+                      <th className="px-3 py-2">Nama di E-Daport Dapodik</th>
                       <th className="px-3 py-2">NIS / NISN</th>
                       <th className="px-3 py-2 text-center">L/P</th>
                       <th className="px-3 py-2">TTL &amp; Agama</th>
@@ -6053,12 +6053,12 @@ export function EraporLiveSyncPage({
                             }
                             className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold"
                           >
-                            <option value="skip">Lewati (Pertahankan WanDrone)</option>
+                            <option value="skip">Lewati (Pertahankan E-Raport WanDrone)</option>
                             {(row.matchKind === "NEW_IN_ERAPOR" || row.matchKind === "AMBIGUOUS") && (
                               <option value="import_new">Tambah sebagai Siswa Baru</option>
                             )}
                             {row.matchedStudent && (
-                              <option value="update_existing">Perbarui Data di WanDrone</option>
+                              <option value="update_existing">Perbarui Data di E-Raport WanDrone</option>
                             )}
                             {row.matchKind === "AMBIGUOUS" && (
                               <option value="pair_manual">Pasangkan Manual dengan Siswa...</option>
@@ -6072,7 +6072,7 @@ export function EraporLiveSyncPage({
                               }
                               className="block w-full h-8 rounded border border-amber-300 bg-amber-50 px-2 text-xs"
                             >
-                              <option value="">-- Pilih Siswa WanDrone --</option>
+                              <option value="">-- Pilih Siswa E-Raport WanDrone --</option>
                               {students.map((s) => (
                                 <option key={s.id} value={s.id}>
                                   {s.full_name} ({s.nisn || "Tanpa NISN"})
@@ -6104,8 +6104,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "apply_pull"
                       ? "Menyimpan Siswa..."
                       : expertMode
-                      ? `Simpan ${pullStudentActionableCount} Siswa ke WanDrone`
-                      : `Langkah 4 · Simpan ${pullStudentActionableCount} Siswa ke WanDrone`}
+                      ? `Simpan ${pullStudentActionableCount} Siswa ke E-Raport WanDrone`
+                      : `Langkah 4 · Simpan ${pullStudentActionableCount} Siswa ke E-Raport WanDrone`}
                   </span>
                 </button>
               </div>
@@ -6118,7 +6118,7 @@ export function EraporLiveSyncPage({
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {expertMode
                     ? `Pratinjau Simpan TP (${pullSubject?.name ?? "-"})`
-                    : `Langkah 3 · Pilih TP yang Mau Disimpan ke WanDrone (${pullSubject?.name ?? "-"})`}
+                    : `Langkah 3 · Pilih TP yang Mau Disimpan ke E-Raport WanDrone (${pullSubject?.name ?? "-"})`}
                 </h3>
                 {pullTpItems.length > 0 && (
                   <button
@@ -6142,7 +6142,7 @@ export function EraporLiveSyncPage({
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
                     <tr>
                       <th className="px-3 py-2 w-10">Pilih</th>
-                      <th className="px-3 py-2">Rumusan TP di e-Rapor</th>
+                      <th className="px-3 py-2">Rumusan TP di E-Daport Dapodik</th>
                       <th className="px-3 py-2">Semester</th>
                     </tr>
                   </thead>
@@ -6184,8 +6184,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "apply_pull"
                       ? "Menyimpan TP..."
                       : expertMode
-                      ? `Simpan ${pullTpSelectedCount} TP ke WanDrone`
-                      : `Langkah 4 · Simpan ${pullTpSelectedCount} TP ke WanDrone`}
+                      ? `Simpan ${pullTpSelectedCount} TP ke E-Raport WanDrone`
+                      : `Langkah 4 · Simpan ${pullTpSelectedCount} TP ke E-Raport WanDrone`}
                   </span>
                 </button>
               </div>
@@ -6198,7 +6198,7 @@ export function EraporLiveSyncPage({
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {expertMode
                     ? `Pratinjau Tarik Nilai (${pullSubject?.name ?? "-"})`
-                    : `Langkah 3 · Pratinjau Tarik Nilai dari e-Rapor (${pullSubject?.name ?? "-"})`}
+                    : `Langkah 3 · Pratinjau Tarik Nilai dari E-Daport Dapodik (${pullSubject?.name ?? "-"})`}
                 </h3>
                 <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
                   {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}{" "}
@@ -6212,7 +6212,7 @@ export function EraporLiveSyncPage({
                   <strong>
                     {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}
                   </strong>{" "}
-                  siswa yang sudah memiliki nilai di e-Rapor. Data WanDrone lama akan dicatat ke Riwayat sebelum diperbarui.
+                  siswa yang sudah memiliki nilai di E-Daport Dapodik. Data E-Raport WanDrone lama akan dicatat ke Riwayat sebelum diperbarui.
                 </p>
               )}
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-72 overflow-y-auto">
@@ -6221,8 +6221,8 @@ export function EraporLiveSyncPage({
                     <tr>
                       <th className="px-3 py-2">No</th>
                       <th className="px-3 py-2">Siswa</th>
-                      <th className="px-3 py-2">Nilai e-Rapor</th>
-                      <th className="px-3 py-2">Nilai WanDrone Sekarang</th>
+                      <th className="px-3 py-2">Nilai E-Daport Dapodik</th>
+                      <th className="px-3 py-2">Nilai E-Raport WanDrone Sekarang</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
@@ -6258,8 +6258,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "apply_pull"
                       ? "Menyimpan Nilai..."
                       : expertMode
-                      ? `Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`
-                      : `Langkah 4 · Simpan ${pullNilaiActionableCount} Nilai ke WanDrone`}
+                      ? `Simpan ${pullNilaiActionableCount} Nilai ke E-Raport WanDrone`
+                      : `Langkah 4 · Simpan ${pullNilaiActionableCount} Nilai ke E-Raport WanDrone`}
                   </span>
                 </button>
               </div>
@@ -6271,7 +6271,7 @@ export function EraporLiveSyncPage({
               <h3 className="font-display font-bold text-sm text-wan-ink">
                 {expertMode
                   ? `Pratinjau Tarik Ekskul (${pullEkskulItems.length} baris)`
-                  : `Langkah 3 · Pratinjau Tarik Ekstrakurikuler dari e-Rapor (${pullEkskulItems.length} baris terisi)`}
+                  : `Langkah 3 · Pratinjau Tarik Ekstrakurikuler dari E-Daport Dapodik (${pullEkskulItems.length} baris terisi)`}
               </h3>
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
@@ -6317,8 +6317,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "apply_pull"
                       ? "Menyimpan Ekstrakurikuler..."
                       : expertMode
-                      ? `Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`
-                      : `Langkah 4 · Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke WanDrone`}
+                      ? `Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke E-Raport WanDrone`
+                      : `Langkah 4 · Simpan ${pullEkskulActionableCount} Ekstrakurikuler ke E-Raport WanDrone`}
                   </span>
                 </button>
               </div>
@@ -6330,7 +6330,7 @@ export function EraporLiveSyncPage({
               <h3 className="font-display font-bold text-sm text-wan-ink">
                 {expertMode
                   ? `Pratinjau Tarik Kehadiran & Catatan (${pullAttendanceRows.length} siswa)`
-                  : "Langkah 3 · Pratinjau Tarik Kehadiran & Catatan dari e-Rapor"}
+                  : "Langkah 3 · Pratinjau Tarik Kehadiran & Catatan dari E-Daport Dapodik"}
               </h3>
               <p className="text-xs text-wan-slate">
                 Siap disimpan:{" "}
@@ -6340,8 +6340,8 @@ export function EraporLiveSyncPage({
                 · Mode:{" "}
                 <strong>
                   {pullAbsensiMode === "fill_empty"
-                    ? "Isi data WanDrone yang kosong saja"
-                    : "Timpa data kehadiran & catatan WanDrone (status kenaikan kelas tetap utuh)"}
+                    ? "Isi data E-Raport WanDrone yang kosong saja"
+                    : "Timpa data kehadiran & catatan E-Raport WanDrone (status kenaikan kelas tetap utuh)"}
                 </strong>
               </p>
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-72 overflow-y-auto">
@@ -6349,8 +6349,8 @@ export function EraporLiveSyncPage({
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
                       <th className="px-3 py-2">Siswa</th>
-                      <th className="px-3 py-2">e-Rapor (S/I/A &amp; Catatan)</th>
-                      <th className="px-3 py-2">WanDrone Sekarang</th>
+                      <th className="px-3 py-2">E-Daport Dapodik (S/I/A &amp; Catatan)</th>
+                      <th className="px-3 py-2">E-Raport WanDrone Sekarang</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
@@ -6408,8 +6408,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "apply_pull"
                       ? "Menyimpan Kehadiran & Catatan..."
                       : expertMode
-                      ? `Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`
-                      : `Langkah 4 · Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke WanDrone`}
+                      ? `Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke E-Raport WanDrone`
+                      : `Langkah 4 · Simpan ${pullAbsensiActionableCount} Kehadiran & Catatan ke E-Raport WanDrone`}
                   </span>
                 </button>
               </div>
@@ -6452,14 +6452,14 @@ export function EraporLiveSyncPage({
 
               {pushMissingEraporTpWarn && (
                 <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950">
-                  <strong>Info:</strong> Template nilai di Tab e-Rapor memiliki{" "}
-                  <strong>0 kolom TP</strong>, sehingga hanya kolom Nilai Akhir yang terisi (penanda T/R akan terisi bila TP sudah ada di e-Rapor).
+                  <strong>Info:</strong> Template nilai di Tab E-Daport Dapodik memiliki{" "}
+                  <strong>0 kolom TP</strong>, sehingga hanya kolom Nilai Akhir yang terisi (penanda T/R akan terisi bila TP sudah ada di E-Daport Dapodik).
                 </div>
               )}
 
               {!pushIncludeTr && parsedTemplate && parsedTemplate.tpColumns.length > 0 && (
                 <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950">
-                  <strong>Perhatian Opsi T/R Nonaktif:</strong> Anda mematikan opsi <em>Sertakan T/R otomatis</em>. Kolom TP pada file Excel akan mempertahankan isi e-Rapor sebelumnya — bila masih kosong untuk siswa bernilai &lt; 100, e-Rapor SD dapat menandai baris sebagai <strong>Tidak Valid</strong> saat diunggah.
+                  <strong>Perhatian Opsi T/R Nonaktif:</strong> Anda mematikan opsi <em>Sertakan T/R otomatis</em>. Kolom TP pada file Excel akan mempertahankan isi E-Daport Dapodik sebelumnya — bila masih kosong untuk siswa bernilai &lt; 100, E-Daport Dapodik dapat menandai baris sebagai <strong>Tidak Valid</strong> saat diunggah.
                 </div>
               )}
 
@@ -6467,7 +6467,7 @@ export function EraporLiveSyncPage({
                 (r) => r.trWarning && r.category !== "SAME" && r.category !== "BLOCKED"
               ) && (
                 <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950">
-                  <strong>Peringatan Aturan T/R e-Rapor:</strong> Terdapat{" "}
+                  <strong>Peringatan Aturan T/R E-Daport Dapodik:</strong> Terdapat{" "}
                   <strong>
                     {
                       pushGradeRows.filter(
@@ -6476,7 +6476,7 @@ export function EraporLiveSyncPage({
                     }{" "}
                     siswa
                   </strong>{" "}
-                  dengan nilai &lt; 100 tanpa penanda <code>R</code> (atau nilai 100 tanpa <code>T</code>). Data tetap dikirim apa adanya sesuai WanDrone ke Form Web e-Rapor, tetapi deskripsi rapor bagian <em>perlu peningkatan</em> bisa kosong atau perlu penyesuaian jika e-Rapor mewajibkan minimal 1 <code>R</code>.
+                  dengan nilai &lt; 100 tanpa penanda <code>R</code> (atau nilai 100 tanpa <code>T</code>). Data tetap dikirim apa adanya sesuai E-Raport WanDrone ke Form Web E-Daport Dapodik, tetapi deskripsi rapor bagian <em>perlu peningkatan</em> bisa kosong atau perlu penyesuaian jika E-Daport Dapodik mewajibkan minimal 1 <code>R</code>.
                 </div>
               )}
 
@@ -6504,7 +6504,7 @@ export function EraporLiveSyncPage({
                       {pushGradeRows.filter((r) => r.category === "READY_NEW").length} Siswa
                     </div>
                     <p className="text-[10px] text-emerald-900 leading-snug">
-                      Di e-Rapor masih kosong &amp; data WanDrone valid — aman langsung dikirim.
+                      Di E-Daport Dapodik masih kosong &amp; data E-Raport WanDrone valid — aman langsung dikirim.
                     </p>
                   </div>
                   <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-1">
@@ -6515,7 +6515,7 @@ export function EraporLiveSyncPage({
                       {pushGradeRows.filter((r) => r.category === "CONFLICT").length} Siswa
                     </div>
                     <p className="text-[10px] text-amber-900 leading-snug">
-                      Di e-Rapor sudah ada nilai berbeda — pilih pertahankan, timpa, atau tarik balik.
+                      Di E-Daport Dapodik sudah ada nilai berbeda — pilih pertahankan, timpa, atau tarik balik.
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 space-y-1">
@@ -6547,8 +6547,8 @@ export function EraporLiveSyncPage({
                     <tr>
                       <th className="px-3 py-2">No</th>
                       <th className="px-3 py-2">Siswa (Konflik Ditaruh Paling Atas)</th>
-                      <th className="px-3 py-2">e-Rapor Sekarang</th>
-                      <th className="px-3 py-2">WanDrone Baru</th>
+                      <th className="px-3 py-2">E-Daport Dapodik Sekarang</th>
+                      <th className="px-3 py-2">E-Raport WanDrone Baru</th>
                       <th className="px-3 py-2">Status &amp; Proteksi</th>
                       <th className="px-3 py-2">Keputusan</th>
                     </tr>
@@ -6634,15 +6634,15 @@ export function EraporLiveSyncPage({
                               }
                               className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold"
                             >
-                              <option value="keep_erapor">Pertahankan e-Rapor (Jangan Kirim)</option>
+                              <option value="keep_erapor">Pertahankan E-Daport Dapodik (Jangan Kirim)</option>
                               <option value="overwrite_erapor">
                                 {row.category === "READY_NEW"
-                                  ? "Kirim ke e-Rapor"
-                                  : "Timpa dengan Nilai WanDrone"}
+                                  ? "Kirim ke E-Daport Dapodik"
+                                  : "Timpa dengan Nilai E-Raport WanDrone"}
                               </option>
                               {row.category === "CONFLICT" && row.studentEnrollmentId && !isWandroneLocked && (
                                 <option value="pull_to_wandrone">
-                                  Tarik Nilai e-Rapor ke WanDrone
+                                  Tarik Nilai E-Daport Dapodik ke E-Raport WanDrone
                                 </option>
                               )}
                             </select>
@@ -6680,8 +6680,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "exec_push"
                       ? "Mengirim Nilai..."
                       : expertMode
-                      ? "Kirim Nilai ke Tab e-Rapor"
-                      : "Langkah 4 · Kirim Nilai ke Tab e-Rapor"}
+                      ? "Kirim Nilai ke Tab E-Daport Dapodik"
+                      : "Langkah 4 · Kirim Nilai ke Tab E-Daport Dapodik"}
                   </span>
                 </button>
               </div>
@@ -6694,7 +6694,7 @@ export function EraporLiveSyncPage({
                 <h3 className="font-display font-bold text-sm text-wan-ink">
                   {expertMode
                     ? `Pratinjau Kirim TP (${selectedSubject?.name})`
-                    : `Langkah 3 · Pilih TP untuk Dikirim ke Tab e-Rapor (${selectedSubject?.name})`}
+                    : `Langkah 3 · Pilih TP untuk Dikirim ke Tab E-Daport Dapodik (${selectedSubject?.name})`}
                 </h3>
                 {pushTpRows.length > 0 && (
                   <button
@@ -6717,9 +6717,9 @@ export function EraporLiveSyncPage({
               </div>
               {!expertMode && (
                 <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                  <span>🟢 <strong>TP Baru:</strong> Belum ada di tabel Tab e-Rapor — siap dikirim.</span>
-                  <span>🟡 <strong>Mirip di e-Rapor:</strong> Sudah ada TP serupa — periksa agar tidak ganda.</span>
-                  <span>⚪ <strong>Sudah Ada:</strong> Teks TP sudah sama persis di e-Rapor.</span>
+                  <span>🟢 <strong>TP Baru:</strong> Belum ada di tabel Tab E-Daport Dapodik — siap dikirim.</span>
+                  <span>🟡 <strong>Mirip di E-Daport Dapodik:</strong> Sudah ada TP serupa — periksa agar tidak ganda.</span>
+                  <span>⚪ <strong>Sudah Ada:</strong> Teks TP sudah sama persis di E-Daport Dapodik.</span>
                 </div>
               )}
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
@@ -6763,7 +6763,7 @@ export function EraporLiveSyncPage({
                           )}
                           {row.category === "CONFLICT" && (
                             <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
-                              Mirip di e-Rapor
+                              Mirip di E-Daport Dapodik
                             </span>
                           )}
                         </td>
@@ -6790,8 +6790,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "exec_push"
                       ? "Mengirim TP..."
                       : expertMode
-                      ? `Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`
-                      : `Langkah 4 · Kirim ${pushTpSelectedCount} TP Terpilih ke Tab e-Rapor`}
+                      ? `Kirim ${pushTpSelectedCount} TP Terpilih ke Tab E-Daport Dapodik`
+                      : `Langkah 4 · Kirim ${pushTpSelectedCount} TP Terpilih ke Tab E-Daport Dapodik`}
                   </span>
                 </button>
               </div>
@@ -6803,12 +6803,12 @@ export function EraporLiveSyncPage({
               <h3 className="font-display font-bold text-sm text-wan-ink">
                 {expertMode
                   ? `Pratinjau Kirim Ekstrakurikuler (${activeClass.name})`
-                  : `Langkah 3 · Pratinjau Kirim Ekstrakurikuler ke Tab e-Rapor (${activeClass.name})`}
+                  : `Langkah 3 · Pratinjau Kirim Ekstrakurikuler ke Tab E-Daport Dapodik (${activeClass.name})`}
               </h3>
               {!expertMode && (
                 <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                  <span>🟢 <strong>Cocok:</strong> Siswa &amp; nama ekstrakurikuler cocok dengan data WanDrone — siap dikirim.</span>
-                  <span>⚪ <strong>Tidak Cocok / Kosong:</strong> Tidak ada data ekskul untuk baris ini di WanDrone.</span>
+                  <span>🟢 <strong>Cocok:</strong> Siswa &amp; nama ekstrakurikuler cocok dengan data E-Raport WanDrone — siap dikirim.</span>
+                  <span>⚪ <strong>Tidak Cocok / Kosong:</strong> Tidak ada data ekskul untuk baris ini di E-Raport WanDrone.</span>
                 </div>
               )}
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
@@ -6868,8 +6868,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "exec_push"
                       ? "Mengirim Ekstrakurikuler..."
                       : expertMode
-                      ? "Kirim Ekstrakurikuler ke Tab e-Rapor"
-                      : "Langkah 4 · Kirim Ekstrakurikuler ke Tab e-Rapor"}
+                      ? "Kirim Ekstrakurikuler ke Tab E-Daport Dapodik"
+                      : "Langkah 4 · Kirim Ekstrakurikuler ke Tab E-Daport Dapodik"}
                   </span>
                 </button>
               </div>
@@ -6885,7 +6885,7 @@ export function EraporLiveSyncPage({
               </h3>
               {!expertMode && (
                 <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                  <span>🟢 <strong>Siap Isi Baru:</strong> Kolom absensi e-Rapor masih kosong — siap diisi.</span>
+                  <span>🟢 <strong>Siap Isi Baru:</strong> Kolom absensi E-Daport Dapodik masih kosong — siap diisi.</span>
                   <span>🟡 <strong>Berbeda:</strong> Angka Sakit/Izin/Alpa atau catatan berbeda — pilih pertahankan, timpa, atau tarik balik.</span>
                   <span>⚪ <strong>Sudah Sama:</strong> Data sudah identik.</span>
                 </div>
@@ -6895,8 +6895,8 @@ export function EraporLiveSyncPage({
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
                     <tr>
                       <th className="px-3 py-2">Siswa</th>
-                      <th className="px-3 py-2">e-Rapor (S/I/A)</th>
-                      <th className="px-3 py-2">WanDrone (S/I/A &amp; Catatan)</th>
+                      <th className="px-3 py-2">E-Daport Dapodik (S/I/A)</th>
+                      <th className="px-3 py-2">E-Raport WanDrone (S/I/A &amp; Catatan)</th>
                       <th className="px-3 py-2">Status</th>
                       <th className="px-3 py-2">Keputusan</th>
                     </tr>
@@ -6954,10 +6954,10 @@ export function EraporLiveSyncPage({
                               }
                               className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold"
                             >
-                              <option value="keep_erapor">Pertahankan e-Rapor</option>
-                              <option value="overwrite_erapor">Kirim / Timpa ke e-Rapor</option>
+                              <option value="keep_erapor">Pertahankan E-Daport Dapodik</option>
+                              <option value="overwrite_erapor">Kirim / Timpa ke E-Daport Dapodik</option>
                               {row.category === "CONFLICT" && !isWandroneLocked && (
-                                <option value="pull_to_wandrone">Tarik ke WanDrone</option>
+                                <option value="pull_to_wandrone">Tarik ke E-Raport WanDrone</option>
                               )}
                             </select>
                           )}
@@ -6992,8 +6992,8 @@ export function EraporLiveSyncPage({
                     {activeBtnKey === "exec_push"
                       ? "Mengirim Kehadiran & Catatan..."
                       : expertMode
-                      ? "Kirim Kehadiran & Catatan ke Tab e-Rapor"
-                      : "Langkah 4 · Kirim Kehadiran & Catatan ke Tab e-Rapor"}
+                      ? "Kirim Kehadiran & Catatan ke Tab E-Daport Dapodik"
+                      : "Langkah 4 · Kirim Kehadiran & Catatan ke Tab E-Daport Dapodik"}
                   </span>
                 </button>
               </div>
@@ -7003,11 +7003,11 @@ export function EraporLiveSyncPage({
           {/* PENGATURAN LANJUTAN (TERSEMBUNYI UNTUK OPERATOR) */}
           <details className="rounded-xl bg-white border border-[#D6DCE5] p-3.5 text-xs">
             <summary className="cursor-pointer font-bold text-wan-slate">
-              Pengaturan Lanjutan (Opsional — Override Manual Jika Link Otomatis Tab e-Rapor Tidak Terdeteksi)
+              Pengaturan Lanjutan (Opsional — Override Manual Jika Link Otomatis Tab E-Daport Dapodik Tidak Terdeteksi)
             </summary>
             <div className="mt-3 rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-2.5 space-y-1 text-[11px] text-wan-slate">
               <div>
-                <strong>Terdeteksi otomatis dari Tab e-Rapor saat ini:</strong>{" "}
+                <strong>Terdeteksi otomatis dari Tab E-Daport Dapodik saat ini:</strong>{" "}
                 {selectedTab?.excelLinks.find((l) => /f_nilai|ekskul|f_tp/i.test(`${l.text} ${l.href}`))
                   ?.absUrl || "(Belum ada link template pada halaman yang terbuka)"}
               </div>
@@ -7030,7 +7030,7 @@ export function EraporLiveSyncPage({
                           ? setPullCustomTemplateUrl(e.target.value)
                           : setCustomTemplateUrl(e.target.value)
                       }
-                      placeholder="Kosong = otomatis ikuti Tab e-Rapor yang sedang dibuka"
+                      placeholder="Kosong = otomatis ikuti Tab E-Daport Dapodik yang sedang dibuka"
                       className="w-full h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs text-wan-ink"
                     />
                   </label>
@@ -7043,7 +7043,7 @@ export function EraporLiveSyncPage({
                         type="text"
                         value={customUploadAction}
                         onChange={(e) => setCustomUploadAction(e.target.value)}
-                        placeholder="Kosong = selalu ikuti form di Tab e-Rapor"
+                        placeholder="Kosong = selalu ikuti form di Tab E-Daport Dapodik"
                         className="w-full h-9 rounded-lg border border-[#D6DCE5] bg-white px-3 text-xs text-wan-ink"
                       />
                     </label>
@@ -7104,10 +7104,10 @@ export function EraporLiveSyncPage({
 
       <ConfirmDialog
         open={confirmPullTpReplaceOpen}
-        title="Konfirmasi Ganti Daftar TP WanDrone"
+        title="Konfirmasi Ganti Daftar TP E-Raport WanDrone"
         message={`Mode "Ganti daftar TP mapel ini" akan menghapus TP lama ${
           pullTpSemFilter === "ALL" ? "(semua semester)" : `(Semester ${pullTpSemFilter})`
-        } pada ${pullSubject?.name || "mapel terpilih"} sebelum menyimpan ${pullTpSelectedCount} TP dari e-Rapor.`}
+        } pada ${pullSubject?.name || "mapel terpilih"} sebelum menyimpan ${pullTpSelectedCount} TP dari E-Daport Dapodik.`}
         details={[
           "Salinan TP lama akan dicatat ke Konsol Riwayat (20 Langkah) sehingga dapat dipulihkan kembali lewat tombol Rollback.",
           "Pilihan TP (T/R) pada input nilai yang merujuk ke TP lama akan dibersihkan secara otomatis agar tidak meninggalkan tautan rusak.",
@@ -7122,10 +7122,10 @@ export function EraporLiveSyncPage({
 
       <ConfirmDialog
         open={confirmOverwriteOpen}
-        title="Konfirmasi Menimpa Nilai e-Rapor"
-        message={`Anda memilih untuk menimpa ${overwritePendingCount} nilai yang sudah terisi di e-Rapor Dapodik dengan nilai dari WanDrone.`}
+        title="Konfirmasi Menimpa Nilai E-Daport Dapodik"
+        message={`Anda memilih untuk menimpa ${overwritePendingCount} nilai yang sudah terisi di E-Daport Dapodik dengan nilai dari E-Raport WanDrone.`}
         details={[
-          "Salinan nilai lama di e-Rapor akan disimpan ke Konsol Riwayat (20 Langkah) sebelum dikirim, sehingga bisa di-rollback kapan saja.",
+          "Salinan nilai lama di E-Daport Dapodik akan disimpan ke Konsol Riwayat (20 Langkah) sebelum dikirim, sehingga bisa di-rollback kapan saja.",
           "Hanya baris yang Anda pilih 'Timpa' yang akan diubah; baris lain tetap aman.",
         ]}
         confirmLabel="Simpan Titik Pemulihan & Kirim"

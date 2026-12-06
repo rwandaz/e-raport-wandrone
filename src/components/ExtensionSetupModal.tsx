@@ -243,7 +243,7 @@ export function ExtensionSetupModal({
                     Ekstensi v{extStatus.version} Berhasil Terdeteksi!
                   </div>
                   <div className="text-[11px] text-emerald-900 mt-0.5">
-                    Penghubung aktif (respons {lastPingMs ?? 1} ms). Koneksi ke tab e-Rapor Dapodik
+                    Penghubung aktif (respons {lastPingMs ?? 1} ms). Koneksi ke tab E-Daport Dapodik
                     siap digunakan.
                   </div>
                 </div>
@@ -272,9 +272,9 @@ export function ExtensionSetupModal({
               </div>
               <p className="text-[11px] text-amber-900 leading-relaxed">
                 Pembaruan <strong>v{REQUIRED_EXTENSION_VERSION}</strong> meningkatkan akurasi
-                deteksi tab, nama sekolah, dan sinkronisasi dengan e-Rapor Dapodik.
-                Data nilai Anda di WanDrone maupun di e-Rapor <strong>tetap aman</strong> saat
-                memperbarui ekstensi.
+                deteksi tab, nama sekolah, dan sinkronisasi dengan E-Daport Dapodik.
+                Data nilai Anda di E-Raport WanDrone maupun di E-Daport Dapodik{" "}
+                <strong>tetap aman</strong> saat memperbarui ekstensi.
               </p>
             </div>
           ) : (
@@ -462,7 +462,7 @@ export function ExtensionSetupModal({
               <ul className="list-disc list-inside space-y-1 leading-relaxed">
                 <li>
                   <strong>Jika menimpa folder lama:</strong> Cari kartu{" "}
-                  <strong>WanDrone e-Rapor SD Bridge</strong> → klik ikon{" "}
+                  <strong>WanDrone Bridge (E-Raport ↔ E-Daport)</strong> → klik ikon{" "}
                   <strong>Refresh (↻)</strong>.
                 </li>
                 <li>
@@ -536,7 +536,7 @@ export function ExtensionSetupModal({
                 </div>
               </div>
               <div className="rounded border border-[#D6DCE5] bg-white p-2">
-                <div className="font-bold text-wan-ink">3. Tab e-Rapor Sebelah</div>
+                <div className="font-bold text-wan-ink">3. Tab E-Daport Dapodik</div>
                 {firstEraporTab ? (
                   <div className="flex items-center justify-between gap-1 text-emerald-700 font-semibold">
                     <span className="truncate">
@@ -546,7 +546,7 @@ export function ExtensionSetupModal({
                     <button
                       type="button"
                       onClick={() => focusEraporTab(firstEraporTab.tabId)}
-                      title="Lihat Tab e-Rapor"
+                      title="Lihat Tab E-Daport Dapodik"
                       className="text-[#0F766E] hover:underline shrink-0"
                     >
                       <ExternalLink className="w-3 h-3" />
@@ -569,12 +569,12 @@ export function ExtensionSetupModal({
             </div>
             <ol className="list-decimal list-inside space-y-1 text-wan-ink leading-relaxed">
               <li>
-                Buka <strong>e-Rapor Dapodik</strong> (<code>localhost</code> atau IP{" "}
+                Buka <strong>E-Daport Dapodik</strong> (<code>localhost</code> atau IP{" "}
                 <strong>Radmin VPN</strong>) di tab browser sebelah lalu{" "}
                 <strong>Login sebagai Guru</strong>.
               </li>
               <li>
-                Kembali ke tab <strong>e-Rapor WanDrone</strong>, pastikan semua{" "}
+                Kembali ke tab <strong>E-Raport WanDrone</strong>, pastikan semua{" "}
                 <strong>5 Lampu Indikator Kesiapan</strong> berwarna hijau.
               </li>
               <li>

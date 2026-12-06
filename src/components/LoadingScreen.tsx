@@ -31,7 +31,7 @@ export function LoadingScreen({
             {title}
           </h1>
           <p className="text-xs font-bold tracking-wider uppercase text-[#2DD4BF]">
-            By WanDrone APP · Sekolah Dasar
+            By WanDrone APP
           </p>
         </div>
 

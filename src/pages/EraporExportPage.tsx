@@ -369,7 +369,7 @@ export function EraporExportPage({
         templateBuffer: tpTemplateBySubject[sub.id]?.buffer ?? null,
       });
       setMsg(
-        `Berhasil mengunduh ${res.fileName} untuk ${sub.name} (${res.exportedCount} TP siap upload ke /tujuan_pembelajaran e-Rapor SD Dapodik${
+        `Berhasil mengunduh ${res.fileName} untuk ${sub.name} (${res.exportedCount} TP siap upload ke /tujuan_pembelajaran E-Daport Dapodik${
           res.truncatedCount > 0 ? `, ${res.truncatedCount} TP dipadatkan ≤100 karakter` : ""
         }${res.droppedCount > 0 ? `, ${res.droppedCount} TP melebihi batas baris template` : ""}).`
       );
@@ -622,8 +622,8 @@ export function EraporExportPage({
       setMsg(
         `File "${outName}" berhasil diunduh dengan seluruh UUID Dapodik utuh.${
           invalidRows > 0
-            ? ` Perhatian: ada ${invalidRows} baris berstatus "Tidak Valid" — lengkapi penanda T/R jika diperlukan e-Rapor SD.`
-            : " Langsung unggah ke menu Import Nilai Rapor e-Rapor SD Dapodik."
+            ? ` Perhatian: ada ${invalidRows} baris berstatus "Tidak Valid" — lengkapi penanda T/R jika diperlukan E-Daport Dapodik.`
+            : " Langsung unggah ke menu Import Nilai Rapor E-Daport Dapodik."
         }`
       );
     } catch (e) {
@@ -730,7 +730,7 @@ export function EraporExportPage({
           ? ekskulFileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
           : "f_nilai_ekskulwalas_siap_import.xlsx";
         triggerExcelDownload(res.outputBuffer, outName);
-        setMsg(`File "${outName}" berhasil diunduh untuk di-import ke e-Rapor SD Dapodik.`);
+        setMsg(`File "${outName}" berhasil diunduh untuk di-import ke E-Daport Dapodik.`);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -1016,11 +1016,11 @@ export function EraporExportPage({
             </div>
             <div className="min-w-0">
               <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink truncate">
-                Ekspor Siap Unggah ke e-Rapor SD Dapodik
+                Ekspor Siap Unggah ke E-Daport Dapodik
               </h3>
               <p className="text-xs text-wan-slate">
                 Unduh satuan per file <code>.xlsx</code> atau unduh sekaligus per arsip{" "}
-                <code>.zip</code> sesuai urutan unggah e-Rapor SD.
+                <code>.zip</code> sesuai urutan unggah E-Daport Dapodik.
               </p>
             </div>
           </div>
@@ -1091,7 +1091,7 @@ export function EraporExportPage({
               </span>
             </div>
             <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Isi template f_nilai_*.xlsx dari e-Rapor
+              Isi template f_nilai_*.xlsx dari E-Daport Dapodik
             </div>
           </button>
           <button
@@ -1218,7 +1218,7 @@ export function EraporExportPage({
           <div className="p-3.5 sm:p-4 space-y-3">
             <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi e-Rapor SD Dapodik{" "}
+                <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Daport Dapodik{" "}
                 {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mata Pelajaran Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli khusus per mata pelajaran sebelum unduh.
               </span>
               {activeYear && (
@@ -1759,7 +1759,7 @@ export function EraporExportPage({
             {!activeNilaiTemplate ? (
               <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
                 <strong>Tujuan Unggah (/import_nilai):</strong> Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
-                Import Nilai Rapor e-Rapor SD Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
+                Import Nilai Rapor E-Daport Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1786,7 +1786,7 @@ export function EraporExportPage({
                       <tr>
                         <th className="px-2.5 py-2 text-left w-10">No</th>
                         <th className="px-2.5 py-2 text-left w-28">NISN</th>
-                        <th className="px-2.5 py-2 text-left min-w-[160px]">Nama (e-Rapor SD)</th>
+                        <th className="px-2.5 py-2 text-left min-w-[160px]">Nama (E-Daport Dapodik)</th>
                         <th className="px-2.5 py-2 text-center w-20">Cocok</th>
                         <th className="px-2.5 py-2 text-center w-20 bg-[#CCFBF1] text-[#0A0E16]">Nilai</th>
                         {activeNilaiTemplate.parsed.tpColumns.map((col) => (
@@ -1934,7 +1934,7 @@ export function EraporExportPage({
                   <span>
                     {ekskulFileName
                       ? ekskulFileName
-                      : "Unggah f_nilai_ekskulwalas_*.xlsx dari e-Rapor SD"}
+                      : "Unggah f_nilai_ekskulwalas_*.xlsx dari E-Daport Dapodik"}
                   </span>
                   <input
                     type="file"
@@ -1990,14 +1990,14 @@ export function EraporExportPage({
 
             {!ekskulBuf ? (
               <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
-                <strong>Tujuan Unggah (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari e-Rapor SD Dapodik
+                <strong>Tujuan Unggah (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Daport Dapodik
                 untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Unduh Ekstrakurikuler (.zip)</strong> untuk
                 mengunduh rekap Excel ekstrakurikuler kelas Anda.
               </div>
             ) : matchedEkskulRows.length === 0 ? (
               <EmptyStateBanner
                 title="Template Ekstrakurikuler Tidak Memiliki Baris Peserta"
-                description="Pada e-Rapor SD Dapodik sekolah Anda, jumlah Ekstrakurikuler / Peserta Ekstrakurikuler masih 0. Tambahkan peserta ekstrakurikuler di e-Rapor terlebih dahulu."
+                description="Pada E-Daport Dapodik sekolah Anda, jumlah Ekstrakurikuler / Peserta Ekstrakurikuler masih 0. Tambahkan peserta ekstrakurikuler di E-Daport Dapodik terlebih dahulu."
               />
             ) : (
               <div className="overflow-x-auto border border-slate-300 rounded-lg">
@@ -2301,7 +2301,7 @@ export function EraporExportPage({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-slate-600">
-                    Unduh rekap Excel &amp; file teks siap salin sebagai panduan input menu Kokurikuler / P5 di e-Rapor SD Dapodik.
+                    Unduh rekap Excel &amp; file teks siap salin sebagai panduan input menu Kokurikuler / P5 di E-Daport Dapodik.
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     <button

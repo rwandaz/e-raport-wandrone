@@ -952,7 +952,7 @@ export function TpGeneratorPanel({
                       onChange={(e) => setMaxChars(Number(e.target.value))}
                       className="w-full h-9 rounded border border-wan-line bg-white px-2.5"
                     >
-                      <option value={100}>100 karakter (Standar e-Rapor SD)</option>
+                      <option value={100}>100 karakter (Standar E-Daport Dapodik)</option>
                       <option value={150}>150 karakter (Standar)</option>
                       <option value={220}>220 karakter (Lengkap)</option>
                     </select>
@@ -1218,8 +1218,8 @@ export function TpGeneratorPanel({
 
                     {overEraporLimit && (
                       <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
-                        Catatan ekspor e-Rapor SD: panjang {d.char_count} karakter (&gt;100) akan
-                        dipadatkan otomatis ke ≤100 karakter saat unduh/kirim ke e-Rapor SD.
+                        Catatan ekspor E-Daport Dapodik: panjang {d.char_count} karakter (&gt;100) akan
+                        dipadatkan otomatis ke ≤100 karakter saat unduh/kirim ke E-Daport Dapodik.
                       </div>
                     )}
 

@@ -245,7 +245,7 @@ export function App() {
 
   if (checkingSession) {
     return (
-      <LoadingScreen subtitle="Memeriksa sesi akun dan menyiapkan ruang kerja E-RAPORT..." />
+      <LoadingScreen subtitle="Memeriksa sesi akun dan menyiapkan ruang kerja E-Raport WanDrone..." />
     );
   }
 
@@ -297,7 +297,7 @@ export function App() {
                   Masuk sebagai Guru
                 </h2>
                 <p className="text-xs text-[#3A4657] mt-1 leading-relaxed">
-                  Kelola kelas SD Anda: daftar siswa, CP &amp; TP, nilai, dan integrasi e-Rapor SD
+                  Kelola kelas SD Anda: daftar siswa, CP &amp; TP, nilai, dan integrasi E-Daport
                   Dapodik.
                 </p>
               </div>
@@ -334,7 +334,7 @@ export function App() {
         <ConfirmDialog
           open={showLogoutConfirm}
           title="Keluar dari Aplikasi"
-          message="Yakin ingin keluar dari akun E-RAPORT Anda?"
+          message="Yakin ingin keluar dari akun E-Raport WanDrone Anda?"
           confirmLabel="Ya, Keluar"
           tone="warning"
           onConfirm={handleConfirmLogout}
@@ -537,7 +537,7 @@ export function App() {
       <ConfirmDialog
         open={showLogoutConfirm}
         title="Keluar dari Aplikasi"
-        message="Yakin ingin keluar dari akun E-RAPORT Anda? Pastikan seluruh perubahan nilai yang belum tersimpan telah disimpan."
+        message="Yakin ingin keluar dari akun E-Raport WanDrone Anda? Pastikan seluruh perubahan nilai yang belum tersimpan telah disimpan."
         confirmLabel="Ya, Keluar"
         tone="warning"
         onConfirm={handleConfirmLogout}

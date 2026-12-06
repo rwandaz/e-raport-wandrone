@@ -103,10 +103,10 @@ export function SyncHistoryConsole({
       {/* Keterangan Indikator Riwayat */}
       <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
         <span>
-          <strong>📥 Tarik ke WanDrone:</strong> Mengubah data di WanDrone; bisa dikembalikan 1-klik.
+          <strong>📥 Tarik ke E-Raport WanDrone:</strong> Mengubah data di E-Raport WanDrone; bisa dikembalikan 1-klik.
         </span>
         <span>
-          <strong>📤 Kirim ke e-Rapor:</strong> Mengirim data ke Tab e-Rapor; nilai lama tersimpan untuk pemulihan.
+          <strong>📤 Kirim ke E-Daport Dapodik:</strong> Mengirim data ke Tab E-Daport Dapodik; nilai lama tersimpan untuk pemulihan.
         </span>
         <span>
           <strong>↩️ Rollback:</strong> Catatan pemulihan yang pernah dijalankan.
@@ -144,9 +144,9 @@ export function SyncHistoryConsole({
                 : "bg-amber-100 text-amber-900 border-amber-300";
             const badgeText =
               rec.direction === "pull"
-                ? "📥 Tarik ke WanDrone"
+                ? "📥 Tarik ke E-Raport WanDrone"
                 : rec.direction === "push"
-                ? "📤 Kirim ke e-Rapor"
+                ? "📤 Kirim ke E-Daport Dapodik"
                 : "↩️ Rollback";
 
             return (
@@ -232,7 +232,7 @@ export function SyncHistoryConsole({
                             rec.rolledBackAt
                               ? "Langkah ini sudah pernah di-rollback sebelumnya."
                               : wandroneLocked && rec.direction === "pull"
-                              ? "Semester berstatus terkunci — rollback data WanDrone dinonaktifkan."
+                              ? "Semester berstatus terkunci — rollback data E-Raport WanDrone dinonaktifkan."
                               : undefined
                           }
                           onClick={() =>
@@ -333,10 +333,10 @@ export function SyncHistoryConsole({
           pendingRollback
             ? [
                 pendingRollback.record.direction === "pull"
-                  ? "Data di aplikasi WanDrone (siswa/TP/nilai/kehadiran yang diubah atau ditambah pada langkah tersebut) akan dikembalikan ke kondisi sebelumnya."
+                  ? "Data di aplikasi E-Raport WanDrone (siswa/TP/nilai/kehadiran yang diubah atau ditambah pada langkah tersebut) akan dikembalikan ke kondisi sebelumnya."
                   : pendingRollback.record.dataType === "ekskul"
-                  ? "Salinan template Ekstrakurikuler e-Rapor lama sebelum ditimpa akan dikirim ulang ke Tab e-Rapor (pastikan Tab e-Rapor sedang login dan berada pada halaman Import Ekstrakurikuler)."
-                  : "Salinan template Nilai e-Rapor lama sebelum ditimpa akan dikirim ulang ke Tab e-Rapor (pastikan Tab e-Rapor sedang login pada halaman Import Nilai mapel terkait).",
+                  ? "Salinan template Ekstrakurikuler E-Daport Dapodik lama sebelum ditimpa akan dikirim ulang ke Tab E-Daport Dapodik (pastikan Tab E-Daport Dapodik sedang login dan berada pada halaman Import Ekstrakurikuler)."
+                  : "Salinan template Nilai E-Daport Dapodik lama sebelum ditimpa akan dikirim ulang ke Tab E-Daport Dapodik (pastikan Tab E-Daport Dapodik sedang login pada halaman Import Nilai mapel terkait).",
                 ...(activeClassId &&
                 pendingRollback.record.classId &&
                 pendingRollback.record.classId !== activeClassId
@@ -372,7 +372,7 @@ export function SyncHistoryConsole({
         title="Bersihkan Semua Riwayat Langkah"
         message="Yakin ingin menghapus seluruh daftar 20 titik pemulihan dari browser ini?"
         details={[
-          "Menghapus riwayat tidak mengubah nilai di WanDrone maupun di e-Rapor, tetapi Anda tidak lagi bisa melakukan 1-klik rollback untuk langkah-langkah sebelumnya.",
+          "Menghapus riwayat tidak mengubah nilai di E-Raport WanDrone maupun di E-Daport Dapodik, tetapi Anda tidak lagi bisa melakukan 1-klik rollback untuk langkah-langkah sebelumnya.",
         ]}
         confirmLabel="Ya, Bersihkan Riwayat"
         cancelLabel="Batal"

@@ -557,7 +557,7 @@ export async function buildEraporTpExcel(params: {
   if (params.templateBuffer) {
     await wb.xlsx.load(params.templateBuffer);
     const ws = wb.worksheets[0];
-    if (!ws) throw new Error("Sheet Worksheet pada template e-Rapor SD tidak ditemukan.");
+    if (!ws) throw new Error("Sheet Worksheet pada template E-Daport Dapodik tidak ditemukan.");
 
     const maxRows = Math.max(103, ws.rowCount, 3 + prepared.length);
     for (let i = 0; i < prepared.length; i++) {
@@ -746,7 +746,7 @@ export async function parseEraporNilaiTemplate(
   const f3 = cellText(ws.getCell("F3").value).toUpperCase();
   if (h3 !== "NO" || !f3.includes("NAMA")) {
     throw new Error(
-      "File yang diunggah bukan template Format Import Nilai Rapor e-Rapor SD (f_nilai_*.xlsx)."
+      "File yang diunggah bukan template Format Import Nilai Rapor E-Daport Dapodik (f_nilai_*.xlsx)."
     );
   }
 
@@ -1118,7 +1118,7 @@ export async function parseStudentsFromEraporExcel(
 
   if (headerRowIdx === -1) {
     throw new Error(
-      "Format Excel e-Rapor SD tidak dikenali. Unggah file f_nilai_*.xlsx atau ekspor Excel dari menu Data Siswa e-Rapor SD."
+      "Format Excel E-Daport Dapodik tidak dikenali. Unggah file f_nilai_*.xlsx atau ekspor Excel dari menu Data Siswa E-Daport Dapodik."
     );
   }
 
@@ -1219,7 +1219,7 @@ export async function parseTpsFromEraporExcel(
 
   if (!foundHeader) {
     throw new Error(
-      "Format Excel TP tidak dikenali. Gunakan file f_tp_*.xlsx resmi e-Rapor SD atau hasil ekspor TP WanDrone."
+      "Format Excel TP tidak dikenali. Gunakan file f_tp_*.xlsx resmi E-Daport Dapodik atau hasil ekspor TP E-Raport WanDrone."
     );
   }
 
@@ -1279,7 +1279,7 @@ export async function previewAndInjectEraporEkskul(params: {
   const k3 = cellText(ws.getCell("K3").value).toUpperCase();
   if (!c3.includes("ekstra") || !k3.includes("EKSKUL")) {
     throw new Error(
-      "File yang diunggah bukan template Format Nilai Ekstrakurikuler e-Rapor SD (f_nilai_ekskulwalas_*.xlsx)."
+      "File yang diunggah bukan template Format Nilai Ekstrakurikuler E-Daport Dapodik (f_nilai_ekskulwalas_*.xlsx)."
     );
   }
 

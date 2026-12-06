@@ -40,11 +40,11 @@ export const PAGE_HELP_GUIDES: Record<
   },
   students: {
     title: "Panduan Daftar Peserta Didik",
-    summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file e-Rapor SD Dapodik.",
+    summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file E-Daport Dapodik.",
     steps: [
-      "Untuk sinkron cepat dari Dapodik, klik 'Impor dari File e-Rapor SD' dan unggah file f_nilai_*.xlsx atau ekspor Excel Data Siswa.",
+      "Untuk sinkron cepat dari Dapodik, klik 'Impor dari File E-Daport Dapodik' dan unggah file f_nilai_*.xlsx atau ekspor Excel Data Siswa.",
       "Anda juga dapat mengunduh Template Excel lalu mengunggahnya via Impor Excel (.xlsx), atau mengisi 1 per 1.",
-      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke e-Rapor SD Dapodik berjalan otomatis.",
+      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Daport Dapodik berjalan otomatis.",
     ],
   },
   subjects: {
@@ -57,7 +57,7 @@ export const PAGE_HELP_GUIDES: Record<
   },
   cp_tp: {
     title: "Panduan CP & TP (Satu Arah)",
-    summary: "Susun Tujuan Pembelajaran (TP) dari Capaian Pembelajaran resmi maupun CP mandiri, maksimal 100 karakter agar kompatibel dengan e-Rapor SD.",
+    summary: "Susun Tujuan Pembelajaran (TP) dari Capaian Pembelajaran resmi maupun CP mandiri, maksimal 100 karakter agar kompatibel dengan E-Daport Dapodik.",
     steps: [
       "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator progres mata pelajaran mana yang sudah/belum memiliki TP.",
       "Masuk ke tab 'Susun TP dari CP' (atau jelajahi terlebih dahulu di 'Eksplorasi Katalog CP'), pilih/buat CP lalu klik Buat Draf TP dan Simpan.",
@@ -71,7 +71,7 @@ export const PAGE_HELP_GUIDES: Record<
     steps: [
       "Pilih Mata Pelajaran pada baris kontrol di atas, lalu pantau indikator jumlah siswa yang sudah diisi dan valid.",
       "Isi nilai 0–100 dan centang minimal 1 TP Optimal (T) dan 1 TP Perlu Peningkatan (R) untuk nilai < 100 (khusus nilai 100 cukup centang T tanpa R).",
-      "Klik Simpan Semua Nilai; deskripsi rapor otomatis terangkai dan status Valid e-Rapor diperbarui.",
+      "Klik Simpan Semua Nilai; deskripsi rapor otomatis terangkai dan status Valid E-Daport Dapodik diperbarui.",
     ],
   },
   kokurikuler: {
@@ -126,26 +126,26 @@ export const PAGE_HELP_GUIDES: Record<
   },
   erapor_live_sync: {
     title: "Panduan Sinkronisasi Live 2-Tab",
-    summary: "Tarik dan kirim data langsung antara e-Rapor WanDrone dan Tab e-Rapor Dapodik (localhost atau Radmin VPN) di latar belakang dengan proteksi konflik & riwayat 20 langkah.",
+    summary: "Tarik dan kirim data langsung antara E-Raport WanDrone dan Tab E-Daport Dapodik (localhost atau Radmin VPN) di latar belakang dengan proteksi konflik & riwayat 20 langkah.",
     steps: [
-      "Pasang Ekstensi WanDrone (.zip) 1 kali melalui tombol Panduan Pasang lalu klik Refresh.",
-      "Login 1 kali di Tab e-Rapor Dapodik sebelah (boleh tetap di dashboard tanpa bolak-balik pindah menu).",
-      "Di WanDrone, pilih tab Ambil Data, Kirim Data, atau Cek Kesesuaian Data, pilih jenis data (dan mapel jika TP/Nilai), lalu periksa pratinjau sebelum Simpan/Kirim.",
+      "Pasang Ekstensi WanDrone Bridge (.zip) 1 kali melalui tombol Panduan Pasang lalu klik Refresh.",
+      "Login 1 kali di Tab E-Daport Dapodik sebelah (boleh tetap di dashboard tanpa bolak-balik pindah menu).",
+      "Di E-Raport WanDrone, pilih tab Ambil Data, Kirim Data, atau Cek Kesesuaian Data, pilih jenis data (dan mapel jika TP/Nilai), lalu periksa pratinjau sebelum Simpan/Kirim.",
     ],
     tip: "Semua prasyarat seperti kunci semester, sesi tab, kecocokan mapel, dan kelengkapan siswa saling mengunci otomatis agar data aman dari salah kirim.",
   },
   erapor_export: {
-    title: "Panduan e-Rapor SD Dapodik (Ekspor Siap Unggah)",
-    summary: "Unduh file Excel TP, Nilai, Ekstrakurikuler, Kehadiran, dan Rekap Kokurikuler yang kompatibel 100% dengan e-Rapor SD Kemendikdasmen.",
+    title: "Panduan E-Daport Dapodik (Ekspor Siap Unggah)",
+    summary: "Unduh file Excel TP, Nilai, Ekstrakurikuler, Kehadiran, dan Rekap Kokurikuler yang kompatibel 100% dengan E-Daport Dapodik Kemendikdasmen.",
     steps: [
       "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",
-      "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai e-Rapor SD, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
+      "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai E-Daport Dapodik, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
       "Bagian 3–5 (Ekstrakurikuler, Absensi/Catatan, & Kokurikuler SD): Unduh Excel/ZIP atau gunakan tombol Salin 1-klik untuk memindahkan data dengan cepat.",
     ],
   },
   admin_users: {
     title: "Panduan Manajemen Akun Pengguna",
-    summary: "Kelola akun pengguna web E-RAPORT (Admin mengelola akun Guru; Super Admin mengelola Guru, Admin, dan Super Admin).",
+    summary: "Kelola akun pengguna web E-Raport WanDrone (Admin mengelola akun Guru; Super Admin mengelola Guru, Admin, dan Super Admin).",
     steps: [
       "Gunakan filter Peran (Guru / Admin / Super Admin untuk Super Admin) dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
       "Admin dapat mereset sandi, menonaktifkan/mengaktifkan, atau menghapus akun Guru. Super Admin juga dapat menambah Admin/Super Admin atau mengubah peran akun (kecuali Super Admin utama dan akun sendiri).",
@@ -161,10 +161,10 @@ export const PAGE_HELP_GUIDES: Record<
   },
   admin_maintenance: {
     title: "Panduan Pemeliharaan & Diagnostik Sistem (Super Admin)",
-    summary: "Alat khusus Super Admin untuk memetakan struktur menu, form, input, dan endpoint e-Rapor SD Dapodik.",
+    summary: "Alat khusus Super Admin untuk memetakan struktur menu, form, input, dan endpoint E-Daport Dapodik.",
     steps: [
-      "Pastikan Tab e-Rapor SD Dapodik terbuka dan login di browser yang sama.",
-      "Klik Jalankan Diagnosa e-Rapor untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",
+      "Pastikan Tab E-Daport Dapodik terbuka dan login di browser yang sama.",
+      "Klik Jalankan Diagnosa E-Daport Dapodik untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",
     ],
   },
 };

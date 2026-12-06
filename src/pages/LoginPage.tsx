@@ -80,7 +80,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   E-RAPORT
                 </h1>
                 <p className="text-[11px] font-semibold text-[#2DD4BF] tracking-wide">
-                  By WanDrone APP · SD
+                  By WanDrone APP
                 </p>
               </div>
             </div>
@@ -88,7 +88,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               Aplikasi pengolahan nilai dan rapor Kurikulum Merdeka khusus{" "}
               <strong className="text-white font-semibold">Guru Kelas Sekolah Dasar</strong>. Kelola
               Tujuan Pembelajaran, penilaian harian, hingga ekspor siap unggah ke{" "}
-              <strong className="text-[#2DD4BF] font-semibold">e-Rapor SD Dapodik</strong> dalam
+              <strong className="text-[#2DD4BF] font-semibold">E-Daport Dapodik</strong> dalam
               satu alur kerja.
             </p>
           </div>
@@ -109,7 +109,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
-                <span>Ekspor Excel &amp; ZIP siap unggah langsung ke e-Rapor SD Dapodik</span>
+                <span>Ekspor Excel &amp; ZIP siap unggah langsung ke E-Daport Dapodik</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0 mt-0.5" />
@@ -133,7 +133,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   E-RAPORT
                 </div>
                 <div className="text-[10px] font-semibold text-[#0F766E]">
-                  By WanDrone APP · SD
+                  By WanDrone APP
                 </div>
               </div>
             </div>

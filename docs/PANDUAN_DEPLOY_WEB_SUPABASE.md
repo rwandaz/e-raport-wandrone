@@ -19,7 +19,7 @@
    ```sql
    UPDATE public.users SET role = 'super_admin' WHERE email = 'email_admin_anda@domain.com';
    ```
-6. Jika menggunakan fitur **Sinkronisasi Langsung ke e-Rapor SD Dapodik**, muat ulang (reload) ekstensi Chrome **WanDrone e-Rapor Bridge** versi terbaru (`v1.0.7`) dari `public/extensions/wandrone-erapor-bridge.zip` atau folder `extension/`.
+6. Jika menggunakan fitur **Sinkronisasi Langsung ke E-Daport Dapodik**, muat ulang (reload) ekstensi Chrome **WanDrone Bridge (E-Raport ↔ E-Daport)** terbaru dari `public/extensions/wandrone-erapor-bridge.zip` atau folder `extension/`.
 
 ## 2. Pengaturan GitHub Repository & GitHub Pages
 1. Pastikan tidak ada file `.env` atau `.db` yang ter-commit, lalu ubah visibilitas repo `rwandaz/e-raport-wandrone` menjadi **Public**.

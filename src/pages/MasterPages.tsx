@@ -923,7 +923,7 @@ export function AcademicYearsPage({
                                     ]
                                   : [
                                       "Seluruh menu Input Nilai, CP & TP, Siswa, Kokurikuler, Ekstrakurikuler, dan Absensi akan terkunci (hanya baca) pada semester ini.",
-                                      "Cetak Rapor PDF, Buku Induk, dan Ekspor Excel e-Rapor SD tetap bisa digunakan.",
+                                      "Cetak Rapor PDF, Buku Induk, dan Ekspor Excel E-Daport Dapodik tetap bisa digunakan.",
                                     ],
                                 confirmLabel: y.is_final_locked ? "Ya, Buka Kunci" : "Ya, Kunci Nilai",
                                 tone: "warning",
@@ -958,7 +958,7 @@ export function AcademicYearsPage({
                                     message: `Pindahkan workspace aktif ke ${y.year_label} Semester ${y.semester}?`,
                                     details: [
                                       "Daftar siswa dan kelas rombongan belajar pada paket Tahun Ajaran yang sama akan disinkronkan otomatis.",
-                                      "Filter TP pada menu Input Nilai dan Ekspor e-Rapor SD otomatis menyesuaikan Semester aktif yang dipilih.",
+                                      "Filter TP pada menu Input Nilai dan Ekspor E-Daport Dapodik otomatis menyesuaikan Semester aktif yang dipilih.",
                                     ],
                                     confirmLabel: "Ya, Aktifkan",
                                     tone: "primary",
@@ -1316,7 +1316,7 @@ export function StudentsPage({
       if (res) {
         setImportResult(res);
         setMsg(
-          `Sinkron siswa dari file e-Rapor SD selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil dimuat.`
+          `Sinkron siswa dari file E-Daport Dapodik selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil dimuat.`
         );
         await loadAll();
         onRefresh();
@@ -1425,7 +1425,7 @@ export function StudentsPage({
             ) : (
               <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
             )}
-            <span>{importSourceBusy === "erapor" ? "Mengimpor..." : "Impor dari File e-Rapor SD"}</span>
+            <span>{importSourceBusy === "erapor" ? "Mengimpor..." : "Impor dari File E-Daport Dapodik"}</span>
           </button>
           <button
             type="button"
@@ -1508,7 +1508,7 @@ export function StudentsPage({
           })()}
         </div>
         <span className="text-[11px] font-medium text-slate-600">
-          Tip: Anda bisa impor siswa langsung dari Excel e-Rapor SD Dapodik.
+          Tip: Anda bisa impor siswa langsung dari Excel E-Daport Dapodik.
         </span>
       </div>
 
@@ -1543,7 +1543,7 @@ export function StudentsPage({
         <EmptyStateBanner
           tone="info"
           title="Daftar Siswa Masih Kosong"
-          description="Klik tombol Tambah Siswa atau gunakan tombol Template Kosong lalu Impor Excel (.xlsx) / Impor dari File e-Rapor SD untuk mengisi daftar siswa dengan cepat."
+          description="Klik tombol Tambah Siswa atau gunakan tombol Template Kosong lalu Impor Excel (.xlsx) / Impor dari File E-Daport Dapodik untuk mengisi daftar siswa dengan cepat."
         />
       ) : (
         <div className="bg-white rounded border border-wan-line overflow-hidden">
@@ -1678,11 +1678,11 @@ export function StudentsPage({
                         <div>{s.full_name}</div>
                         {fullProfileComplete ? (
                           <span className="inline-block mt-0.5 text-[10px] font-medium text-emerald-700">
-                            Profil e-Rapor lengkap
+                            Profil E-Daport Dapodik lengkap
                           </span>
                         ) : (
                           <span className="inline-block mt-0.5 text-[10px] font-medium text-amber-700">
-                            Klik Edit untuk melengkapi biodata e-Rapor
+                            Klik Edit untuk melengkapi biodata E-Daport Dapodik
                           </span>
                         )}
                       </td>
@@ -1726,12 +1726,12 @@ export function StudentsPage({
         open={Boolean(confirmImportMode)}
         title={
           confirmImportMode === "erapor"
-            ? "Impor Siswa dari File e-Rapor SD"
+            ? "Impor Siswa dari File E-Daport Dapodik"
             : "Import Daftar Siswa dari Excel"
         }
         message={
           confirmImportMode === "erapor"
-            ? `Muat daftar peserta didik dari file Excel e-Rapor SD ke ${activeClass?.name ?? "kelas aktif"}?`
+            ? `Muat daftar peserta didik dari file Excel E-Daport Dapodik ke ${activeClass?.name ?? "kelas aktif"}?`
             : `Unggah file Excel daftar peserta didik ke ${activeClass?.name ?? "kelas aktif"}?`
         }
         details={[
@@ -1762,7 +1762,7 @@ export function StudentsPage({
                     : `Tambah Peserta Didik Lengkap · ${activeClass?.name ?? ""}`}
                 </h4>
                 <p className="text-[11px] text-slate-300">
-                  Lengkapi biodata peserta didik sesuai data e-Rapor SD Dapodik
+                  Lengkapi biodata peserta didik sesuai data E-Daport Dapodik
                 </p>
               </div>
               <button
@@ -2601,7 +2601,7 @@ export function SubjectsPage({
           )}
           {editingSubject && (
             <div className="rounded-lg border border-[#0F766E] bg-[#CCFBF1] px-3 py-2 text-[11px] text-[#0A0E16] leading-relaxed">
-              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor e-Rapor SD) tanpa menghapus nilai yang sudah tersimpan.
+              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor E-Daport Dapodik) tanpa menghapus nilai yang sudah tersimpan.
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2957,7 +2957,7 @@ export function CpTpPage({
         activeGrade,
       });
       setMsg(
-        `Format TP e-Rapor SD diunduh: ${res.fileName} (${res.exportedCount} TP${
+        `Format TP E-Daport Dapodik diunduh: ${res.fileName} (${res.exportedCount} TP${
           res.truncatedCount > 0 ? `, ${res.truncatedCount} dipadatkan ≤100 karakter` : ""
         }).`
       );
@@ -3351,7 +3351,7 @@ export function CpTpPage({
                   ) : (
                     <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
                   )}{" "}
-                  Impor TP (.xlsx e-Rapor)
+                  Impor TP (.xlsx E-Daport Dapodik)
                 </button>
                 <button
                   type="button"
@@ -3364,7 +3364,7 @@ export function CpTpPage({
                   ) : (
                     <Download className="w-3.5 h-3.5 text-[#0F766E]" />
                   )}{" "}
-                  Unduh Format TP e-Rapor SD
+                  Unduh Format TP E-Daport Dapodik
                 </button>
               </div>
             </div>
@@ -3468,7 +3468,7 @@ export function CpTpPage({
                                   len <= 100 ? "text-emerald-700" : "text-amber-700"
                                 }`}
                               >
-                                {len}/100 karakter {len <= 100 ? "· Siap e-Rapor SD" : "· >100 karakter"}
+                                {len}/100 karakter {len <= 100 ? "· Siap E-Daport Dapodik" : "· >100 karakter"}
                               </div>
                               <div
                                 className="grid grid-cols-2 gap-2 pt-0.5"
@@ -3571,7 +3571,7 @@ export function CpTpPage({
                                       len <= 100 ? "text-emerald-700" : "text-amber-700"
                                     }`}
                                   >
-                                    {len}/100 karakter {len <= 100 ? "· Siap e-Rapor SD" : "· >100 karakter"}
+                                    {len}/100 karakter {len <= 100 ? "· Siap E-Daport Dapodik" : "· >100 karakter"}
                                   </div>
                                 </>
                               )}
@@ -3968,7 +3968,7 @@ export function CpTpPage({
                 value={desc}
                 disabled={busyTpAction}
                 onChange={(e) => setDesc(e.target.value)}
-                placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap e-Rapor SD)..."
+                placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap E-Daport Dapodik)..."
                 className="w-full rounded-lg border border-wan-line p-2.5 bg-white"
                 required
               />
