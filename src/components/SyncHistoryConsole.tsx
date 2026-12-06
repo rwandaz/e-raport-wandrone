@@ -79,7 +79,7 @@ export function SyncHistoryConsole({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-[#CCFBF1] border border-[#2DD4BF] px-3 py-1 text-xs font-bold text-[#0F766E]">
+          <span className="h-8 inline-flex items-center rounded-full bg-[#CCFBF1] border border-[#2DD4BF] px-3 text-xs font-bold text-[#0F766E]">
             Tersimpan {records.length} / {MAX_RESTORE_STEPS} Langkah
           </span>
           {records.length > 0 && (
@@ -157,21 +157,21 @@ export function SyncHistoryConsole({
                 <div className="p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold rounded bg-[#0A0E16] text-[#2DD4BF] px-2 py-0.5">
+                      <span className="h-6 inline-flex items-center font-mono text-[11px] font-bold rounded bg-[#0A0E16] text-[#2DD4BF] px-2">
                         Langkah #{rec.stepNumber}
                       </span>
                       <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badgeStyle}`}
+                        className={`h-6 inline-flex items-center rounded-full border px-2.5 text-[11px] font-bold ${badgeStyle}`}
                       >
                         {badgeText}
                       </span>
                       {activeClassId && rec.classId && rec.classId !== activeClassId && (
-                        <span className="inline-flex items-center rounded-full bg-amber-100 border border-amber-300 text-amber-900 px-2 py-0.5 text-[10px] font-bold">
+                        <span className="h-6 inline-flex items-center rounded-full bg-amber-100 border border-amber-300 text-amber-900 px-2 text-[10px] font-bold">
                           Kelas Lain: {rec.className}
                         </span>
                       )}
                       {rec.rolledBackAt && (
-                        <span className="inline-flex items-center rounded-full bg-slate-200 text-slate-700 px-2 py-0.5 text-[10px] font-bold">
+                        <span className="h-6 inline-flex items-center rounded-full bg-slate-200 text-slate-700 px-2 text-[10px] font-bold">
                           Sudah Di-Rollback ({new Date(rec.rolledBackAt).toLocaleTimeString("id-ID")})
                         </span>
                       )}

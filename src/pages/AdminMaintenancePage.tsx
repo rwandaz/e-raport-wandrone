@@ -209,7 +209,7 @@ export function AdminMaintenancePage() {
               <a
                 href={EXTENSION_DOWNLOAD_URL}
                 download="wandrone-erapor-bridge.zip"
-                className="rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 px-3 py-1 font-bold"
+                className="h-8 inline-flex items-center rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 px-3 font-bold"
               >
                 Download v{REQUIRED_EXTENSION_VERSION}
               </a>

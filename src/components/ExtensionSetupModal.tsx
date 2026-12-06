@@ -297,11 +297,11 @@ export function ExtensionSetupModal({
             <span className="font-semibold text-wan-ink">
               Browser yang Anda pakai:
             </span>
-            <div className="inline-flex rounded-lg bg-white border border-[#D6DCE5] p-0.5">
+            <div className="h-9 inline-flex items-center gap-0.5 rounded-lg bg-white border border-[#D6DCE5] p-0.5">
               <button
                 type="button"
                 onClick={() => setBrowserTab("chrome")}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                className={`h-full inline-flex items-center px-3 rounded-md text-xs font-bold transition-colors ${
                   browserTab === "chrome"
                     ? "bg-[#0A0E16] text-[#2DD4BF]"
                     : "text-wan-slate hover:bg-slate-100"
@@ -312,7 +312,7 @@ export function ExtensionSetupModal({
               <button
                 type="button"
                 onClick={() => setBrowserTab("edge")}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                className={`h-full inline-flex items-center px-3 rounded-md text-xs font-bold transition-colors ${
                   browserTab === "edge"
                     ? "bg-[#0A0E16] text-[#2DD4BF]"
                     : "text-wan-slate hover:bg-slate-100"

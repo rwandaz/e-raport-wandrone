@@ -731,11 +731,11 @@ export function RaporViewPage({
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-0.5 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0">
+          <div className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => handleSelectDocMode("rapor")}
-              className={`h-7 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-bold transition-colors ${
+              className={`h-full inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-bold transition-colors ${
                 docMode === "rapor"
                   ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
                   : "text-wan-slate hover:text-wan-ink"
@@ -747,7 +747,7 @@ export function RaporViewPage({
             <button
               type="button"
               onClick={() => handleSelectDocMode("cover")}
-              className={`h-7 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-bold transition-colors ${
+              className={`h-full inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-bold transition-colors ${
                 docMode === "cover"
                   ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
                   : "text-wan-slate hover:text-wan-ink"
@@ -1700,7 +1700,7 @@ export function BukuIndukPage({
           </select>
           {selectedStudent && (
             <span
-              className={`rounded-md border px-2 py-0.5 text-[11px] font-bold shrink-0 ${
+              className={`h-9 inline-flex items-center rounded-lg border px-2.5 text-[11px] font-bold shrink-0 whitespace-nowrap ${
                 !selectedStudent.status || selectedStudent.status === "AKTIF"
                   ? "bg-emerald-100 border-emerald-300 text-emerald-950"
                   : "bg-amber-100 border-amber-300 text-amber-950"

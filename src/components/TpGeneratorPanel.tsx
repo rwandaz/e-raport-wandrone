@@ -577,11 +577,11 @@ export function TpGeneratorPanel({
                     Daftar CP · {subject.name} (Fase {activeGrade.phase_code})
                   </h4>
                 </div>
-                <div className="inline-flex rounded-lg border border-wan-line bg-wan-mist p-0.5 text-xs shrink-0">
+                <div className="h-9 inline-flex items-center gap-0.5 rounded-lg border border-wan-line bg-wan-mist p-0.5 text-xs shrink-0">
                   <button
                     type="button"
                     onClick={() => handleSwitchMode("CATALOG")}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md font-semibold transition-colors ${
+                    className={`h-full inline-flex items-center gap-1.5 px-2.5 rounded-md font-semibold transition-colors ${
                       cpMode === "CATALOG"
                         ? "bg-[#0A0E16] text-[#2DD4BF]"
                         : "text-wan-slate hover:text-wan-ink"
@@ -592,7 +592,7 @@ export function TpGeneratorPanel({
                   <button
                     type="button"
                     onClick={() => handleSwitchMode("CUSTOM")}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md font-semibold transition-colors ${
+                    className={`h-full inline-flex items-center gap-1.5 px-2.5 rounded-md font-semibold transition-colors ${
                       cpMode === "CUSTOM"
                         ? "bg-[#0A0E16] text-[#2DD4BF]"
                         : "text-wan-slate hover:text-wan-ink"
@@ -617,7 +617,7 @@ export function TpGeneratorPanel({
                       />
                     </div>
                     {customCount > 0 && (
-                      <span className="text-[10px] font-mono font-bold bg-[#0A0E16] text-[#2DD4BF] px-2 py-1 rounded shrink-0">
+                      <span className="h-9 inline-flex items-center text-[11px] font-mono font-bold bg-[#0A0E16] text-[#2DD4BF] px-2.5 rounded shrink-0">
                         {customCount} Mandiri
                       </span>
                     )}
@@ -715,7 +715,7 @@ export function TpGeneratorPanel({
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {active && (
-                                <span className="inline-flex items-center gap-1 rounded bg-[#0A0E16] text-[#2DD4BF] px-1.5 py-0.5 text-[10px] font-semibold">
+                                <span className="h-6 inline-flex items-center gap-1 rounded bg-[#0A0E16] text-[#2DD4BF] px-2 text-[10px] font-semibold">
                                   <Check className="w-3 h-3" /> Dipilih
                                 </span>
                               )}
@@ -727,7 +727,7 @@ export function TpGeneratorPanel({
                                     e.stopPropagation();
                                     setConfirmDeleteCp(cp);
                                   }}
-                                  className="p-1 rounded border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                  className="h-6 w-6 inline-flex items-center justify-center rounded border border-rose-300 bg-rose-100 hover:bg-rose-200 text-rose-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                   title={locked ? "Semester terkunci" : "Hapus CP Mandiri ini"}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -896,12 +896,12 @@ export function TpGeneratorPanel({
                       <button
                         type="button"
                         onClick={() => setCustomCpText(selectedCatalogCp.description)}
-                        className="inline-flex items-center gap-1 rounded border border-amber-400 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-950"
+                        className="h-6 inline-flex items-center gap-1 rounded border border-amber-400 bg-amber-100 hover:bg-amber-200 px-2 text-[10px] font-bold text-amber-950"
                       >
                         <RotateCcw className="w-3 h-3" /> Kembalikan Naskah Asli
                       </button>
                     )}
-                    <span className="font-mono text-[11px] text-wan-ink font-semibold">
+                    <span className="h-6 inline-flex items-center font-mono text-[11px] text-wan-ink font-semibold">
                       {customCpText.trim().length} karakter
                     </span>
                   </div>
@@ -1229,7 +1229,7 @@ export function TpGeneratorPanel({
                         <option value={2}>Semester 2</option>
                       </select>
                       <span
-                        className={`ml-auto text-[11px] font-mono px-2 py-0.5 rounded font-semibold ${
+                        className={`ml-auto h-8 inline-flex items-center text-[11px] font-mono px-2.5 rounded font-semibold ${
                           overChosenMax
                             ? "bg-amber-100 text-amber-950 border border-amber-300"
                             : "bg-[#CCFBF1] text-[#0F766E] border border-[#2DD4BF]"

@@ -215,16 +215,16 @@ export function AdminFeaturesPage({
         icon={<SlidersHorizontal className="w-5 h-5 text-[#2DD4BF]" />}
         actions={
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
+            <span className="h-8 inline-flex items-center gap-1 rounded-md bg-emerald-100 border border-emerald-300 px-3 font-semibold text-emerald-900">
               Dirilis: <strong>{enabledTotal}</strong> / {users.length}
             </span>
-            <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
+            <span className="h-8 inline-flex items-center gap-1 rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 font-semibold text-[#2DD4BF]">
               Super Admin: <strong>{enabledSuperAdmins}</strong>/{superAdminTotal}
             </span>
-            <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+            <span className="h-8 inline-flex items-center gap-1 rounded-md bg-indigo-100 border border-indigo-300 px-3 font-semibold text-indigo-900">
               Admin: <strong>{enabledAdmins}</strong>/{adminTotal}
             </span>
-            <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
+            <span className="h-8 inline-flex items-center gap-1 rounded-md bg-slate-100 border border-slate-300 px-3 font-semibold text-slate-800">
               Guru: <strong>{enabledUsers}</strong>/{userTotal}
             </span>
           </div>
@@ -422,7 +422,7 @@ export function AdminFeaturesPage({
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                      className={`h-8 inline-flex items-center px-2.5 rounded-lg text-[11px] font-bold border ${
                         isOn
                           ? "bg-emerald-100 text-emerald-900 border-emerald-300"
                           : "bg-slate-100 text-slate-600 border-slate-300"

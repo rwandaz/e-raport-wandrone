@@ -812,7 +812,7 @@ export function AcademicYearsPage({
                     type="button"
                     disabled={addingSemKey === `${pkg.label}:1`}
                     onClick={() => handleCompleteMissingSemester(pkg.label, 1)}
-                    className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
+                    className="h-7 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 text-[11px] font-semibold disabled:opacity-50"
                   >
                     {addingSemKey === `${pkg.label}:1` && <Loader2 className="w-3 h-3 animate-spin" />}
                     <span>{addingSemKey === `${pkg.label}:1` ? "Menambahkan..." : "+ Lengkapi Semester 1"}</span>
@@ -823,7 +823,7 @@ export function AcademicYearsPage({
                     type="button"
                     disabled={addingSemKey === `${pkg.label}:2`}
                     onClick={() => handleCompleteMissingSemester(pkg.label, 2)}
-                    className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
+                    className="h-7 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-2.5 text-[11px] font-semibold disabled:opacity-50"
                   >
                     {addingSemKey === `${pkg.label}:2` && <Loader2 className="w-3 h-3 animate-spin" />}
                     <span>{addingSemKey === `${pkg.label}:2` ? "Menambahkan..." : "+ Lengkapi Semester 2"}</span>
@@ -848,7 +848,7 @@ export function AcademicYearsPage({
                         },
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-semibold"
+                    className="h-7 inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 text-[11px] font-semibold"
                   >
                     <Trash2 className="w-3 h-3" /> Hapus Paket
                   </button>
@@ -991,9 +991,9 @@ export function AcademicYearsPage({
                             {y.is_final_locked ? "Terkunci" : "Terbuka"}
                           </button>
                         </td>
-                        <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <td className="px-4 py-3 text-right">
                           {!y.is_active && (
-                            <>
+                            <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1015,7 +1015,7 @@ export function AcademicYearsPage({
                                     },
                                   })
                                 }
-                                className="rounded bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3 py-1.5 text-xs font-semibold"
+                                className="h-8 inline-flex items-center justify-center rounded bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3 text-xs font-semibold"
                               >
                                 Aktifkan
                               </button>
@@ -1037,12 +1037,12 @@ export function AcademicYearsPage({
                                     },
                                   })
                                 }
-                                className="rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1.5 text-xs font-semibold"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
                                 title="Hapus semester ini"
                               >
-                                <Trash2 className="w-3.5 h-3.5 inline" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
-                            </>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -1446,18 +1446,18 @@ export function StudentsPage({
       <div className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
           {students.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md shrink-0">
+            <span className="h-9 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 rounded-lg shrink-0 whitespace-nowrap">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
               {students.length} Siswa
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md shrink-0">
+            <span className="h-9 inline-flex items-center gap-1.5 text-xs font-bold text-amber-950 bg-amber-100 border border-amber-300 px-2.5 rounded-lg shrink-0 whitespace-nowrap">
               <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
               0 Siswa
             </span>
           )}
           {students.length > 0 && (missingNisnCount > 0 || missingNisCount > 0) && (
-            <span className="text-[11px] text-amber-950 bg-amber-100 border border-amber-300 px-2 py-1 rounded-md font-semibold shrink-0">
+            <span className="h-9 inline-flex items-center text-[11px] text-amber-950 bg-amber-100 border border-amber-300 px-2.5 rounded-lg font-semibold shrink-0 whitespace-nowrap">
               {missingNisnCount > 0 ? `${missingNisnCount} tanpa NISN` : ""}
               {missingNisnCount > 0 && missingNisCount > 0 ? " · " : ""}
               {missingNisCount > 0 ? `${missingNisCount} tanpa NIS` : ""}
@@ -1712,25 +1712,27 @@ export function StudentsPage({
                         <div>{ttlSummary}</div>
                         <div className="text-[11px] text-slate-500">{s.religion || "Agama belum diisi"}</div>
                       </td>
-                      <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          onClick={() => openStudentDetailModal(s)}
-                          className="p-1.5 rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                          title="Edit biodata lengkap"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isLocked}
-                          onClick={() => setConfirmDelete(s)}
-                          className="p-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                          title="Hapus siswa"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => openStudentDetailModal(s)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-wan-line text-slate-600 hover:bg-wan-mist disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                            title="Edit biodata lengkap"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => setConfirmDelete(s)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                            title="Hapus siswa"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -2407,16 +2409,16 @@ export function SubjectsPage({
         title="Mata Pelajaran"
         badges={
           <>
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-md">
+            <span className="h-6 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2 rounded-md">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
               {activeSubjectCount} Aktif
             </span>
             {availableTemplates.length > 0 ? (
-              <span className="text-[11px] text-amber-950 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md font-semibold">
+              <span className="h-6 inline-flex items-center text-[11px] text-amber-950 bg-amber-100 border border-amber-300 px-2 rounded-md font-semibold">
                 {availableTemplates.length} Template SD
               </span>
             ) : (
-              <span className="text-[11px] text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 rounded-md font-semibold">
+              <span className="h-6 inline-flex items-center text-[11px] text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2 rounded-md font-semibold">
                 Template Lengkap ✓
               </span>
             )}
@@ -2596,25 +2598,27 @@ export function SubjectsPage({
                       <span>{s.is_active ? "Aktif" : "Non-aktif"}</span>
                     </button>
                   </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => startEditSubject(s)}
-                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={isLocked ? "Semester aktif sedang terkunci" : "Edit mata pelajaran"}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => setConfirmDelete(s)}
-                      className="inline-flex items-center gap-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={isLocked ? "Semester aktif sedang terkunci" : "Hapus mata pelajaran"}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Hapus
-                    </button>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() => startEditSubject(s)}
+                        className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={isLocked ? "Semester aktif sedang terkunci" : "Edit mata pelajaran"}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() => setConfirmDelete(s)}
+                        className="h-7 inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={isLocked ? "Semester aktif sedang terkunci" : "Hapus mata pelajaran"}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Hapus
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -3259,7 +3263,7 @@ export function CpTpPage({
               ))}
             </select>
             <span
-              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+              className={`h-9 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 rounded-lg border shrink-0 whitespace-nowrap ${
                 subjectsMissingTp.length === 0
                   ? "text-emerald-950 bg-emerald-100 border-emerald-300"
                   : "text-amber-950 bg-amber-100 border-amber-300"
@@ -3274,11 +3278,11 @@ export function CpTpPage({
             </span>
           </div>
 
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-wan-mist border border-wan-line p-1 text-xs">
+          <div className="min-h-9 sm:h-9 inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-wan-mist border border-wan-line p-0.5 text-xs shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab("LIST")}
-              className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-md font-bold transition-colors ${
+              className={`h-8 sm:h-full inline-flex items-center gap-1.5 px-3 rounded-md font-bold transition-colors ${
                 activeTab === "LIST"
                   ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
                   : "text-wan-slate hover:text-wan-ink"
@@ -3286,7 +3290,7 @@ export function CpTpPage({
             >
               <span>Daftar TP</span>
               <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-mono ${
+                className={`rounded px-1.5 py-0.5 text-[10px] font-mono leading-none ${
                   activeTab === "LIST"
                     ? "bg-[#2DD4BF] text-[#0A0E16] font-bold"
                     : "bg-white text-wan-ink border border-wan-line"
@@ -3299,7 +3303,7 @@ export function CpTpPage({
             <button
               type="button"
               onClick={() => setActiveTab("COMPOSE")}
-              className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-md font-bold transition-colors ${
+              className={`h-8 sm:h-full inline-flex items-center gap-1.5 px-3 rounded-md font-bold transition-colors ${
                 activeTab === "COMPOSE"
                   ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
                   : "text-wan-slate hover:text-wan-ink"
@@ -3312,7 +3316,7 @@ export function CpTpPage({
             <button
               type="button"
               onClick={() => setActiveTab("CATALOG")}
-              className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-md font-bold transition-colors ${
+              className={`h-8 sm:h-full inline-flex items-center gap-1.5 px-3 rounded-md font-bold transition-colors ${
                 activeTab === "CATALOG"
                   ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
                   : "text-wan-slate hover:text-wan-ink"
@@ -3378,7 +3382,7 @@ export function CpTpPage({
                 <div className="text-xs font-bold text-wan-ink">
                   TP Aktif · {activeSubject.name} ({currentSubjectTps.length} TP)
                 </div>
-                <div className="inline-flex items-center rounded-lg border border-wan-line bg-white p-0.5 text-[11px]">
+                <div className="h-8 inline-flex items-center gap-0.5 rounded-lg border border-wan-line bg-white p-0.5 text-[11px]">
                   {(
                     [
                       { val: "ALL", label: "Semester 1 & 2" },
@@ -3390,7 +3394,7 @@ export function CpTpPage({
                       key={String(opt.val)}
                       type="button"
                       onClick={() => setSemFilter(opt.val)}
-                      className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                      className={`h-full inline-flex items-center px-2.5 rounded-md font-semibold transition-colors ${
                         semFilter === opt.val
                           ? "bg-[#0A0E16] text-[#2DD4BF]"
                           : "text-wan-slate hover:text-wan-ink"
@@ -3660,16 +3664,16 @@ export function CpTpPage({
                               )}
                             </td>
                             <td
-                              className="px-3 py-3 text-right whitespace-nowrap space-x-1"
+                              className="px-3 py-3 text-right whitespace-nowrap"
                               onClick={(e) => e.stopPropagation()}
                             >
                               {isEditing ? (
-                                <>
+                                <div className="inline-flex items-center justify-end gap-1">
                                   <button
                                     type="button"
                                     disabled={savingEdit || isLocked}
                                     onClick={() => saveEditTp(tp)}
-                                    className="p-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] disabled:opacity-50"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] disabled:opacity-50"
                                     title="Simpan"
                                   >
                                     {savingEdit ? (
@@ -3681,19 +3685,19 @@ export function CpTpPage({
                                   <button
                                     type="button"
                                     onClick={() => setEditingId(null)}
-                                    className="p-1.5 rounded border border-wan-line text-slate-600"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded border border-wan-line text-slate-600"
                                     title="Batal"
                                   >
                                     <X className="w-3.5 h-3.5" />
                                   </button>
-                                </>
+                                </div>
                               ) : (
-                                <>
+                                <div className="inline-flex items-center justify-end gap-1">
                                   <button
                                     type="button"
                                     disabled={isLocked}
                                     onClick={() => startEditTp(tp)}
-                                    className="p-1.5 rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded border border-wan-line bg-white hover:bg-wan-mist text-slate-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                                     title="Edit kalimat TP"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
@@ -3702,12 +3706,12 @@ export function CpTpPage({
                                     type="button"
                                     disabled={isLocked}
                                     onClick={() => setConfirmDeleteTp(tp)}
-                                    className="p-1.5 rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                                     title="Hapus TP"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                </>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -3811,7 +3815,7 @@ export function CpTpPage({
       {activeTab === "CATALOG" && (
         <div className="space-y-3">
           <div className="bg-white rounded-lg border border-wan-line p-3 flex flex-wrap items-center gap-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg border border-wan-line">
+            <div className="min-h-9 sm:h-9 inline-flex flex-wrap items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg border border-wan-line">
               {[
                 { val: "ALL", label: "Semua Fase" },
                 { val: "A", label: "Fase A (1–2)" },
@@ -3822,7 +3826,7 @@ export function CpTpPage({
                   key={ph.val}
                   type="button"
                   onClick={() => setCatPhaseFilter(ph.val)}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                  className={`h-8 sm:h-full inline-flex items-center px-2.5 rounded-md font-semibold transition-colors ${
                     catPhaseFilter === ph.val
                       ? "bg-[#0A0E16] text-[#2DD4BF]"
                       : "text-wan-slate hover:text-wan-ink"
@@ -3842,7 +3846,9 @@ export function CpTpPage({
                 className="w-full h-9 rounded-lg border border-wan-line bg-white pl-8 pr-3 focus:border-wan-tealDeep focus:outline-none"
               />
             </div>
-            <span className="font-mono text-wan-slate">{filteredCatalogCps.length} CP</span>
+            <span className="h-9 inline-flex items-center rounded-lg border border-wan-line bg-wan-mist px-2.5 font-mono font-semibold text-wan-slate whitespace-nowrap">
+              {filteredCatalogCps.length} CP
+            </span>
           </div>
 
           <p className="text-[11px] text-wan-slate px-1">

@@ -207,18 +207,18 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
         icon={<ShieldCheck className="w-5 h-5 text-[#2DD4BF]" />}
         actions={
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
+            <span className="h-8 inline-flex items-center gap-1 rounded-md bg-slate-100 border border-slate-300 px-3 font-semibold text-slate-800">
               {isSuperAdmin ? "Total:" : "Total Guru:"} <strong>{users.length}</strong>
             </span>
-            <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
+            <span className="h-8 inline-flex items-center gap-1 rounded-md bg-emerald-100 border border-emerald-300 px-3 font-semibold text-emerald-900">
               Aktif: <strong>{activeCount}</strong>
             </span>
             {isSuperAdmin && (
               <>
-                <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+                <span className="h-8 inline-flex items-center gap-1 rounded-md bg-indigo-100 border border-indigo-300 px-3 font-semibold text-indigo-900">
                   Admin: <strong>{adminOnlyCount}</strong>
                 </span>
-                <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
+                <span className="h-8 inline-flex items-center gap-1 rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 font-semibold text-[#2DD4BF]">
                   Super Admin: <strong>{superAdminCount}</strong>
                 </span>
               </>
@@ -504,55 +504,57 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                           {u.is_active ? "Aktif" : "Non-aktif"}
                         </span>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right space-x-1 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetUser(u);
-                            setNewPassword("");
-                            setErr(null);
-                          }}
-                          title="Reset Kata Sandi"
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-800 hover:bg-slate-100 font-medium"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" /> Reset
-                        </button>
-                        {!isSelf && (
-                          <>
-                            {isSuperAdmin && (
-                              <select
-                                aria-label={`Ubah peran ${u.full_name}`}
-                                value={u.role}
-                                onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
-                                title="Ubah Peran Guru / Admin / Super Admin"
-                                className="inline-block h-7 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4] px-2 text-xs font-semibold"
+                      <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetUser(u);
+                              setNewPassword("");
+                              setErr(null);
+                            }}
+                            title="Reset Kata Sandi"
+                            className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" /> Reset
+                          </button>
+                          {!isSelf && (
+                            <>
+                              {isSuperAdmin && (
+                                <select
+                                  aria-label={`Ubah peran ${u.full_name}`}
+                                  value={u.role}
+                                  onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
+                                  title="Ubah Peran Guru / Admin / Super Admin"
+                                  className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4] px-2 text-xs font-semibold"
+                                >
+                                  <option value="user">Guru</option>
+                                  <option value="admin">Admin</option>
+                                  <option value="super_admin">Super Admin</option>
+                                </select>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => askToggleActive(u)}
+                                className={`h-7 inline-flex items-center gap-1 rounded border px-2.5 font-semibold ${
+                                  u.is_active
+                                    ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                                    : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                                }`}
                               >
-                                <option value="user">Guru</option>
-                                <option value="admin">Admin</option>
-                                <option value="super_admin">Super Admin</option>
-                              </select>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => askToggleActive(u)}
-                              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 font-semibold ${
-                                u.is_active
-                                  ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                                  : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
-                              }`}
-                            >
-                              <Power className="w-3.5 h-3.5" />
-                              {u.is_active ? "Nonaktifkan" : "Aktifkan"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => askDelete(u)}
-                              className="inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 py-1 font-semibold"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" /> Hapus
-                            </button>
-                          </>
-                        )}
+                                <Power className="w-3.5 h-3.5" />
+                                {u.is_active ? "Nonaktifkan" : "Aktifkan"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => askDelete(u)}
+                                className="h-7 inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 font-semibold"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" /> Hapus
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );

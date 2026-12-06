@@ -4622,17 +4622,17 @@ export function EraporLiveSyncPage({
       <div className="rounded-xl bg-[#0A0E16] border border-[#232B38] p-4 sm:p-5 text-[#E8EEF4] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#132229] border border-[#0F766E] px-2.5 py-0.5 text-[11px] font-bold text-[#2DD4BF]">
+            <span className="h-6 inline-flex items-center gap-1.5 rounded-full bg-[#132229] border border-[#0F766E] px-2.5 text-[11px] font-bold text-[#2DD4BF]">
               <Puzzle className="w-3.5 h-3.5" />
               Sinkronisasi 2-Tab Terpandu
             </span>
             {extStatus.installed ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-500/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+              <span className="h-6 inline-flex items-center gap-1 rounded-full bg-emerald-950 border border-emerald-500/40 px-2.5 text-[11px] font-bold text-emerald-300">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Ekstensi Aktif (v{extStatus.version || REQUIRED_EXTENSION_VERSION})
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-950 border border-rose-500/40 px-2.5 py-0.5 text-[11px] font-bold text-rose-300">
+              <span className="h-6 inline-flex items-center gap-1 rounded-full bg-rose-950 border border-rose-500/40 px-2.5 text-[11px] font-bold text-rose-300">
                 <XCircle className="w-3.5 h-3.5" />
                 Ekstensi Belum Terpasang
               </span>
@@ -4873,23 +4873,23 @@ export function EraporLiveSyncPage({
                 </h3>
                 {preflight.canOperate ? (
                   preflight.warnings.length > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold">
+                    <span className="h-6 inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 px-2.5 text-[11px] font-bold">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat · Perlu Cek Peringatan
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-bold">
+                    <span className="h-6 inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 text-[11px] font-bold">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat Terpenuhi
                     </span>
                   )
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-0.5 text-[11px] font-bold">
+                  <span className="h-6 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 px-2.5 text-[11px] font-bold">
                     <Lock className="w-3.5 h-3.5" />
                     {preflight.indicators.filter((i) => i.passed).length}/{preflight.indicators.length} Syarat · Dikunci
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E]/30 px-2 py-0.5 text-[10px] font-bold">
+                <span className="h-6 inline-flex items-center gap-1 rounded-full bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E]/30 px-2.5 text-[11px] font-bold">
                   {useShadowTab ? "Mode: Tab Bayangan (Otomatis)" : "Mode: Tab E-Raport Dapodik Utama"}
                 </span>
               </div>
@@ -4999,14 +4999,14 @@ export function EraporLiveSyncPage({
                   <button
                     type="button"
                     onClick={() => setSetupModalOpen(true)}
-                    className="rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 font-bold"
+                    className="h-8 inline-flex items-center rounded-lg bg-amber-500 hover:bg-amber-600 text-white px-3 font-bold"
                   >
                     Panduan Update ke v{REQUIRED_EXTENSION_VERSION}
                   </button>
                   <a
                     href={EXTENSION_DOWNLOAD_URL}
                     download="wandrone-erapor-bridge.zip"
-                    className="rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 px-3 py-1.5 font-bold"
+                    className="h-8 inline-flex items-center rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 px-3 font-bold"
                   >
                     Download (.zip)
                   </a>

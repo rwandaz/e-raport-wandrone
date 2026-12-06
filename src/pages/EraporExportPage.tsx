@@ -1751,7 +1751,7 @@ export function EraporExportPage({
                   return (
                     <div
                       key={tpl.id}
-                      className={`inline-flex items-center rounded-md border overflow-hidden ${
+                      className={`h-7 inline-flex items-center rounded-md border overflow-hidden ${
                         isAct
                           ? "bg-[#0A0E16] border-[#0A0E16] text-white"
                           : "bg-slate-100 border-slate-300 text-slate-800"
@@ -1763,7 +1763,7 @@ export function EraporExportPage({
                           setActiveNilaiTplId(tpl.id);
                           setNilaiSubjectId(tpl.matchedSubjectId);
                         }}
-                        className={`px-2.5 py-1 font-semibold ${
+                        className={`h-full inline-flex items-center px-2.5 font-semibold ${
                           isAct ? "hover:bg-[#1E293B]" : "hover:bg-slate-200"
                         }`}
                       >
@@ -1773,7 +1773,7 @@ export function EraporExportPage({
                         type="button"
                         onClick={() => handleRemoveNilaiTemplate(tpl.id)}
                         title="Hapus template ini dari daftar"
-                        className={`px-1.5 py-1 border-l ${
+                        className={`h-full inline-flex items-center px-1.5 border-l ${
                           isAct
                             ? "border-slate-700 hover:bg-rose-700 text-slate-300 hover:text-white"
                             : "border-slate-300 hover:bg-rose-100 text-slate-500 hover:text-rose-700"
