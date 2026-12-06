@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
   FileCheck,
+  FileText,
   Lock,
   Printer,
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
 import { A4PreviewCanvas } from "../components/A4DocumentShell";
+import { RaporCoverBiodataPages } from "../components/RaporCoverBiodataPrint";
 import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -377,10 +380,13 @@ export function RaporViewPage({
   onNavigate: (page: PageId) => void;
 }) {
   const [students, setStudents] = useState<Student[]>([]);
+  const [schoolProfile, setSchoolProfile] = useState<School | null>(null);
   const [selectedEnr, setSelectedEnr] = useState("");
+  const [docMode, setDocMode] = useState<"rapor" | "cover">("rapor");
   const [finalizedIds, setFinalizedIds] = useState<Set<string>>(new Set());
   const [card, setCard] = useState<StudentReportCard | null>(null);
   const [batchCards, setBatchCards] = useState<StudentReportCard[] | null>(null);
+  const [batchCoverStudents, setBatchCoverStudents] = useState<Student[] | null>(null);
   const [loadingBatch, setLoadingBatch] = useState(false);
   const [batchLoadProgress, setBatchLoadProgress] = useState<string | null>(null);
   const [loadingCard, setLoadingCard] = useState(false);
@@ -399,6 +405,7 @@ export function RaporViewPage({
   useEffect(() => {
     const seq = ++listSeqRef.current;
     setBatchCards(null);
+    setBatchCoverStudents(null);
     if (!classId) {
       setStudents([]);
       setSelectedEnr("");
@@ -409,11 +416,13 @@ export function RaporViewPage({
     Promise.all([
       api.listStudents(academicYearId, classId),
       api.listFinalizedEnrollmentIds(academicYearId, "AKHIR_SEMESTER"),
+      api.getSchoolProfile().catch(() => null),
     ])
-      .then(([st, finIds]) => {
+      .then(([st, finIds, school]) => {
         if (seq !== listSeqRef.current) return;
         setStudents(st);
         setFinalizedIds(new Set(finIds));
+        if (school) setSchoolProfile(school);
         if (st[0]?.enrollment_id) {
           setSelectedEnr(st[0].enrollment_id);
         } else {
@@ -549,6 +558,8 @@ export function RaporViewPage({
   }
 
   const currentIdx = students.findIndex((s) => s.enrollment_id === selectedEnr);
+  const currentStudent = currentIdx >= 0 ? students[currentIdx] : card?.student ?? null;
+  const resolvedSchool = schoolProfile ?? card?.school ?? null;
   const finalizedCount = students.filter(
     (s) => s.enrollment_id && finalizedIds.has(s.enrollment_id)
   ).length;
@@ -558,6 +569,7 @@ export function RaporViewPage({
       const prev = students[currentIdx - 1];
       if (prev?.enrollment_id) {
         setBatchCards(null);
+        setBatchCoverStudents(null);
         setSelectedEnr(prev.enrollment_id);
       }
     }
@@ -568,23 +580,40 @@ export function RaporViewPage({
       const next = students[currentIdx + 1];
       if (next?.enrollment_id) {
         setBatchCards(null);
+        setBatchCoverStudents(null);
         setSelectedEnr(next.enrollment_id);
       }
     }
   }
 
+  function handleSelectDocMode(next: "rapor" | "cover") {
+    if (next === docMode) return;
+    setDocMode(next);
+    setBatchCards(null);
+    setBatchCoverStudents(null);
+  }
+
+  function handlePrintAllCovers() {
+    if (students.length === 0 || !resolvedSchool) return;
+    setBatchCards(null);
+    setBatchCoverStudents(students);
+    window.setTimeout(() => {
+      window.print();
+    }, 120);
+  }
+
   return (
     <div className="space-y-3 w-full print:space-y-0">
       {/* Toolbar */}
-      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto">
-          <div className="inline-flex items-center gap-1.5 w-full sm:w-auto">
+      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 w-full xl:w-auto min-w-0">
+          <div className="inline-flex items-center gap-1 flex-1 sm:flex-none min-w-0">
             <button
               type="button"
               disabled={currentIdx <= 0}
               onClick={goPrevStudent}
               title="Siswa sebelumnya"
-              className="h-10 sm:h-9 w-10 sm:w-9 inline-flex items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -592,9 +621,10 @@ export function RaporViewPage({
               value={selectedEnr}
               onChange={(e) => {
                 setBatchCards(null);
+                setBatchCoverStudents(null);
                 setSelectedEnr(e.target.value);
               }}
-              className="h-10 sm:h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 min-w-0 sm:flex-none sm:min-w-[230px]"
+              className="h-8 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold flex-1 min-w-0 sm:flex-none sm:min-w-[195px] sm:max-w-[235px]"
               disabled={students.length === 0}
             >
               {students.length === 0 ? (
@@ -614,81 +644,165 @@ export function RaporViewPage({
               disabled={currentIdx < 0 || currentIdx >= students.length - 1}
               onClick={goNextStudent}
               title="Siswa berikutnya"
-              className="h-10 sm:h-9 w-10 sm:w-9 inline-flex items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+              className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          {students.length > 0 && (
-            <span className="h-9 inline-flex items-center justify-center sm:justify-start rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-xs font-bold text-[#0F766E]">
-              Terarsip: {finalizedCount}/{students.length} Siswa
+          <div className="inline-flex items-center gap-0.5 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectDocMode("rapor")}
+              className={`h-7 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-bold transition-colors ${
+                docMode === "rapor"
+                  ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+                  : "text-wan-slate hover:text-wan-ink"
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Rapor Nilai</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectDocMode("cover")}
+              className={`h-7 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-bold transition-colors ${
+                docMode === "cover"
+                  ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+                  : "text-wan-slate hover:text-wan-ink"
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Sampul &amp; Biodata</span>
+            </button>
+          </div>
+
+          {docMode === "rapor" && students.length > 0 && (
+            <span className="h-8 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-[11px] font-bold text-[#0F766E] whitespace-nowrap">
+              Arsip: {finalizedCount}/{students.length}
             </span>
           )}
-          {card?.is_finalized && !batchCards && (
-            <span className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 px-3 text-xs font-bold">
-              <Lock className="w-3.5 h-3.5" /> Arsip Terkunci
+          {docMode === "rapor" && card?.is_finalized && !batchCards && (
+            <span className="h-8 inline-flex items-center gap-1 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 px-2.5 text-[11px] font-bold whitespace-nowrap">
+              <Lock className="w-3 h-3" /> Terkunci
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
-          <ActionDropdown
-            label={
-              batchProgress ||
-              batchLoadProgress ||
-              (finalizing
-                ? finalizeMode === "all"
-                  ? "Memfinalisasi Semua..."
-                  : "Memfinalisasi..."
-                : loadingBatch
-                ? "Menyiapkan..."
-                : "Finalisasi & Massal")
-            }
-            icon={<FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />}
-            busy={finalizing || loadingBatch}
-            menuWidthClass="w-64"
-            items={[
-              {
-                key: "finalize-single",
-                label: card?.is_finalized ? "Perbarui Arsip Rapor Siswa Ini" : "Finalisasi Rapor Siswa Ini",
-                icon: <FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />,
-                disabled: !card || finalizing || loadingBatch,
-                tone: "accent",
-                onClick: () => setShowConfirmFinalize(true),
-              },
-              { type: "divider" },
-              {
-                key: "finalize-all",
-                label: `Finalisasi Semua (${students.length} Siswa)`,
-                icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E]" />,
-                disabled: students.length === 0 || finalizing || loadingBatch,
-                onClick: () => setShowConfirmFinalizeAll(true),
-              },
-              {
-                key: "print-all",
-                label: `Cetak Semua Rapor (${students.length} Siswa)`,
-                icon: <Printer className="w-3.5 h-3.5 text-slate-700" />,
-                disabled: students.length === 0 || finalizing || loadingBatch,
-                onClick: handlePrintAllStudents,
-              },
-            ]}
-          />
+        <div className="flex items-center gap-2 w-full xl:w-auto justify-end shrink-0">
+          {docMode === "cover" ? (
+            <>
+              <ActionButton
+                variant="secondary-white"
+                size="sm"
+                disabled={students.length === 0 || !resolvedSchool}
+                icon={<Printer className="w-3.5 h-3.5 text-[#0F766E]" />}
+                onClick={handlePrintAllCovers}
+              >
+                Cetak Semua ({students.length})
+              </ActionButton>
+              <ActionButton
+                variant="dark"
+                size="sm"
+                disabled={!currentStudent || !resolvedSchool}
+                icon={<Printer className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setBatchCoverStudents(null);
+                  window.setTimeout(() => window.print(), 60);
+                }}
+              >
+                Cetak / PDF
+              </ActionButton>
+            </>
+          ) : (
+            <>
+              <ActionDropdown
+                label={
+                  batchProgress ||
+                  batchLoadProgress ||
+                  (finalizing
+                    ? finalizeMode === "all"
+                      ? "Memfinalisasi..."
+                      : "Memfinalisasi..."
+                    : loadingBatch
+                    ? "Menyiapkan..."
+                    : "Finalisasi & Massal")
+                }
+                size="sm"
+                icon={<FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />}
+                busy={finalizing || loadingBatch}
+                menuWidthClass="w-64"
+                items={[
+                  {
+                    key: "finalize-single",
+                    label: card?.is_finalized ? "Perbarui Arsip Rapor Siswa Ini" : "Finalisasi Rapor Siswa Ini",
+                    icon: <FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />,
+                    disabled: !card || finalizing || loadingBatch,
+                    tone: "accent",
+                    onClick: () => setShowConfirmFinalize(true),
+                  },
+                  { type: "divider" },
+                  {
+                    key: "finalize-all",
+                    label: `Finalisasi Semua (${students.length} Siswa)`,
+                    icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E]" />,
+                    disabled: students.length === 0 || finalizing || loadingBatch,
+                    onClick: () => setShowConfirmFinalizeAll(true),
+                  },
+                  {
+                    key: "print-all",
+                    label: `Cetak Semua Rapor (${students.length} Siswa)`,
+                    icon: <Printer className="w-3.5 h-3.5 text-slate-700" />,
+                    disabled: students.length === 0 || finalizing || loadingBatch,
+                    onClick: handlePrintAllStudents,
+                  },
+                ]}
+              />
 
-          <ActionButton
-            variant="dark"
-            disabled={!card || loadingBatch}
-            icon={<Printer className="w-3.5 h-3.5" />}
-            onClick={() => {
-              setBatchCards(null);
-              window.setTimeout(() => window.print(), 60);
-            }}
-            className="flex-1 sm:flex-none"
-          >
-            Cetak / PDF
-          </ActionButton>
+              <ActionButton
+                variant="dark"
+                size="sm"
+                disabled={!card || loadingBatch}
+                icon={<Printer className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setBatchCards(null);
+                  window.setTimeout(() => window.print(), 60);
+                }}
+              >
+                Cetak / PDF
+              </ActionButton>
+            </>
+          )}
         </div>
       </div>
+
+      {batchCoverStudents && (
+        <div className="no-print rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-4 py-2.5 text-xs text-[#0A0E16] flex flex-wrap items-center justify-between gap-2 font-medium">
+          <span>
+            Mode Cetak Massal Sampul &amp; Biodata aktif: menampilkan{" "}
+            <strong>
+              {batchCoverStudents.length} siswa ({batchCoverStudents.length * 3} halaman A4)
+            </strong>{" "}
+            kelas {activeClass.name} siap cetak.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] text-[#2DD4BF] px-3 text-xs font-bold"
+            >
+              <Printer className="w-3.5 h-3.5" /> Cetak Ulang Semua
+            </button>
+            <button
+              type="button"
+              onClick={() => setBatchCoverStudents(null)}
+              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-400 bg-white hover:bg-slate-100 text-slate-800 px-2.5 text-xs font-semibold"
+            >
+              <X className="w-3.5 h-3.5" /> Kembali ke Siswa Tunggal
+            </button>
+          </div>
+        </div>
+      )}
 
       {batchCards && (
         <div className="no-print rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-4 py-2.5 text-xs text-[#0A0E16] flex flex-wrap items-center justify-between gap-2 font-medium">
@@ -757,7 +871,41 @@ export function RaporViewPage({
       )}
 
       {/* Kertas Rapor A4 */}
-      {batchCards && batchCards.length > 0 ? (
+      {docMode === "cover" ? (
+        batchCoverStudents && batchCoverStudents.length > 0 && resolvedSchool ? (
+          <A4PreviewCanvas
+            orientation="portrait"
+            multiPage
+            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 3} Hal.)`}
+          >
+            {batchCoverStudents.map((stu) => (
+              <RaporCoverBiodataPages
+                key={stu.id}
+                school={resolvedSchool}
+                academicYear={activeYear ?? card?.academic_year}
+                className={activeClass.name}
+                student={stu}
+              />
+            ))}
+          </A4PreviewCanvas>
+        ) : (
+          currentStudent &&
+          resolvedSchool && (
+            <A4PreviewCanvas
+              orientation="portrait"
+              multiPage
+              label={`Sampul, Identitas Sekolah & Biodata · ${currentStudent.full_name}`}
+            >
+              <RaporCoverBiodataPages
+                school={resolvedSchool}
+                academicYear={activeYear ?? card?.academic_year}
+                className={activeClass.name}
+                student={currentStudent}
+              />
+            </A4PreviewCanvas>
+          )
+        )
+      ) : batchCards && batchCards.length > 0 ? (
         <A4PreviewCanvas
           orientation="portrait"
           multiPage
