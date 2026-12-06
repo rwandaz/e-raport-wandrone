@@ -25,6 +25,7 @@ import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import { ActionLoadingBar, PageLoadingCard } from "../components/LoadingScreen";
+import { ModalDialog } from "../components/ModalDialog";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
 import type {
   AcademicYear,
@@ -566,6 +567,8 @@ export function AcademicYearsPage({
   const [sem2Date, setSem2Date] = useState(`${defaultBaseYear + 1}-06-19`);
   const [activeSemester, setActiveSemester] = useState<1 | 2>(1);
   const [creatingPkg, setCreatingPkg] = useState(false);
+  const [createPkgOpen, setCreatePkgOpen] = useState(false);
+  const [createPkgErr, setCreatePkgErr] = useState<string | null>(null);
   const [addingSemKey, setAddingSemKey] = useState<string | null>(null);
 
   const [editingDateId, setEditingDateId] = useState<string | null>(null);
@@ -608,6 +611,7 @@ export function AcademicYearsPage({
 
   async function handleAddPackage(e: FormEvent) {
     e.preventDefault();
+    setCreatePkgErr(null);
     setMsg(null);
     setErr(null);
     setCreatingPkg(true);
@@ -620,6 +624,7 @@ export function AcademicYearsPage({
         set_active: true,
       });
       const chosenId = activeSemester === 1 ? res.sem1.id : res.sem2.id;
+      setCreatePkgOpen(false);
       setMsg(
         `Paket Tahun Ajaran ${yearLabel} (Semester 1 & 2 sepaket) berhasil dibuat. Semester ${activeSemester} langsung aktif.`
       );
@@ -630,7 +635,7 @@ export function AcademicYearsPage({
         onRefresh();
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setCreatePkgErr(e instanceof Error ? e.message : String(e));
     } finally {
       setCreatingPkg(false);
     }
@@ -708,7 +713,12 @@ export function AcademicYearsPage({
       {years.length === 0 && (
         <EmptyStateBanner
           title="Belum Ada Tahun Ajaran Terdaftar"
-          description="Tambahkan paket Tahun Ajaran (Semester 1 & Semester 2 sepaket) di formulir di bawah agar dapat mengelola siswa, TP, dan penilaian."
+          description="Tambahkan paket Tahun Ajaran (Semester 1 & Semester 2 sepaket) agar dapat mengelola siswa, TP, dan penilaian."
+          actionLabel="+ Buat Paket Tahun Ajaran"
+          onAction={() => {
+            setCreatePkgErr(null);
+            setCreatePkgOpen(true);
+          }}
         />
       )}
 
@@ -720,80 +730,27 @@ export function AcademicYearsPage({
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-      <form
-        onSubmit={handleAddPackage}
-        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-wan-line">
-          <div>
-            <h3 className="font-display font-bold text-sm text-wan-ink">
-              Buat Paket Tahun Ajaran (Semester 1 &amp; Semester 2 Sekaligus)
-            </h3>
-            <p className="text-xs text-wan-slate">
-              Data peserta didik &amp; daftar Tujuan Pembelajaran otomatis tersinkron dalam 1 paket Tahun Ajaran yang sama.
-            </p>
-          </div>
-          <span className="text-[11px] font-semibold text-[#0F766E] bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 py-1 rounded">
-            1 Tahun Ajaran = Semester 1 + Semester 2
-          </span>
+      <div className="bg-white rounded-lg border border-wan-line px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div>
+          <h3 className="font-display font-bold text-sm text-wan-ink">
+            Paket Tahun Ajaran (Semester 1 &amp; Semester 2)
+          </h3>
+          <p className="text-xs text-wan-slate">
+            Data peserta didik &amp; daftar Tujuan Pembelajaran otomatis tersinkron dalam 1 paket Tahun Ajaran yang sama.
+          </p>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-          <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">Tahun Ajaran</label>
-            <input
-              value={yearLabel}
-              onChange={(e) => setYearLabel(e.target.value)}
-              placeholder="2026/2027"
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
-              required
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">
-              Tanggal Rapor Semester 1
-            </label>
-            <input
-              type="date"
-              value={sem1Date}
-              onChange={(e) => setSem1Date(e.target.value)}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">
-              Tanggal Rapor Semester 2
-            </label>
-            <input
-              type="date"
-              value={sem2Date}
-              onChange={(e) => setSem2Date(e.target.value)}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-wan-ink mb-1">
-              Langsung Aktifkan
-            </label>
-            <select
-              value={activeSemester}
-              onChange={(e) => setActiveSemester(Number(e.target.value) as 1 | 2)}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
-            >
-              <option value={1}>Semester 1 (Ganjil)</option>
-              <option value={2}>Semester 2 (Genap)</option>
-            </select>
-          </div>
-          <button
-            type="submit"
-            disabled={creatingPkg}
-            className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {creatingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}{" "}
-            <span>{creatingPkg ? "Membuat..." : "Buat Paket 1 Tahun"}</span>
-          </button>
-        </div>
-      </form>
+        <button
+          type="button"
+          onClick={() => {
+            setCreatePkgErr(null);
+            setCreatePkgOpen(true);
+          }}
+          className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Buat Paket Tahun Ajaran</span>
+        </button>
+      </div>
 
       <div className="space-y-3">
         {groupedYears.map((pkg) => (
@@ -1053,6 +1010,100 @@ export function AcademicYearsPage({
           </div>
         ))}
       </div>
+
+      <ModalDialog
+        open={createPkgOpen}
+        title="Buat Paket Tahun Ajaran"
+        subtitle="1 Tahun Ajaran = Semester 1 (Ganjil) & Semester 2 (Genap) sekaligus"
+        maxWidthClass="max-w-xl"
+        busy={creatingPkg}
+        onClose={() => {
+          setCreatePkgOpen(false);
+          setCreatePkgErr(null);
+        }}
+      >
+        <form onSubmit={handleAddPackage} className="space-y-4 text-xs">
+          {createPkgErr && (
+            <AlertBanner
+              tone="error"
+              message={createPkgErr}
+              onClose={() => setCreatePkgErr(null)}
+            />
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Tahun Ajaran</label>
+              <input
+                value={yearLabel}
+                onChange={(e) => setYearLabel(e.target.value)}
+                placeholder="2026/2027"
+                disabled={creatingPkg}
+                className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100"
+                autoFocus
+                required
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Langsung Aktifkan</label>
+              <select
+                value={activeSemester}
+                onChange={(e) => setActiveSemester(Number(e.target.value) as 1 | 2)}
+                disabled={creatingPkg}
+                className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100"
+              >
+                <option value={1}>Semester 1 (Ganjil)</option>
+                <option value={2}>Semester 2 (Genap)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">
+                Tanggal Rapor Semester 1
+              </label>
+              <input
+                type="date"
+                value={sem1Date}
+                onChange={(e) => setSem1Date(e.target.value)}
+                disabled={creatingPkg}
+                className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">
+                Tanggal Rapor Semester 2
+              </label>
+              <input
+                type="date"
+                value={sem2Date}
+                onChange={(e) => setSem2Date(e.target.value)}
+                disabled={creatingPkg}
+                className="w-full h-10 rounded-lg border border-wan-line px-3 text-sm focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-wan-line">
+            <button
+              type="button"
+              disabled={creatingPkg}
+              onClick={() => {
+                setCreatePkgOpen(false);
+                setCreatePkgErr(null);
+              }}
+              className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={creatingPkg}
+              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              {creatingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+              <span>{creatingPkg ? "Membuat..." : "Buat Paket 1 Tahun"}</span>
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       {confirmState && (
         <ConfirmDialog
@@ -2111,9 +2162,11 @@ export function SubjectsPage({
   activeYear?: AcademicYear | null;
   onRefresh: () => void;
 }) {
-  const formRef = useRef<HTMLFormElement | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [subjectModalOpen, setSubjectModalOpen] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [subjectModalErr, setSubjectModalErr] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [dapodikCode, setDapodikCode] = useState("");
   const [name, setName] = useState("");
@@ -2137,6 +2190,18 @@ export function SubjectsPage({
     load().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, []);
 
+  function openCreateSubjectModal() {
+    setEditingSubject(null);
+    setCode("");
+    setDapodikCode("");
+    setName("");
+    setShortName("");
+    setGroup("UMUM");
+    setIsActiveField(true);
+    setSubjectModalErr(null);
+    setSubjectModalOpen(true);
+  }
+
   function startEditSubject(s: Subject) {
     setEditingSubject(s);
     setCode(s.code);
@@ -2145,14 +2210,15 @@ export function SubjectsPage({
     setShortName(s.short_name ?? "");
     setGroup(s.subject_group || "UMUM");
     setIsActiveField(s.is_active);
+    setSubjectModalErr(null);
     setMsg(null);
     setErr(null);
-    setTimeout(() => {
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 30);
+    setSubjectModalOpen(true);
   }
 
   function cancelEditSubject() {
+    setSubjectModalOpen(false);
+    setSubjectModalErr(null);
     setEditingSubject(null);
     setCode("");
     setDapodikCode("");
@@ -2164,6 +2230,7 @@ export function SubjectsPage({
 
   async function handleSaveSubject(e: FormEvent) {
     e.preventDefault();
+    setSubjectModalErr(null);
     setMsg(null);
     setErr(null);
     setSavingSubject(true);
@@ -2187,7 +2254,7 @@ export function SubjectsPage({
       await load();
       onRefresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setSubjectModalErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSavingSubject(false);
     }
@@ -2309,8 +2376,8 @@ export function SubjectsPage({
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-      {/* Indikator Kelengkapan Mapel */}
-      <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      {/* Indikator Kelengkapan Mapel + Tombol Aksi */}
+      <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
@@ -2318,7 +2385,7 @@ export function SubjectsPage({
           </span>
           {availableTemplates.length > 0 ? (
             <span className="text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md font-semibold">
-              {availableTemplates.length} template mata pelajaran SD tersedia di samping
+              {availableTemplates.length} template mata pelajaran SD tersedia
             </span>
           ) : (
             <span className="text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-1 rounded-md font-semibold">
@@ -2326,194 +2393,34 @@ export function SubjectsPage({
             </span>
           )}
         </div>
-      </div>
-
-      {/* Form Manual + Panel Template Otomatis Bersebelahan */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-        <form
-          ref={formRef}
-          onSubmit={handleSaveSubject}
-          className={`${
-            availableTemplates.length > 0 ? "lg:col-span-6" : "lg:col-span-12"
-          } bg-white rounded-lg border ${
-            editingSubject ? "border-[#0F766E] ring-2 ring-[#2DD4BF]" : "border-slate-300"
-          } shadow-sm p-3.5 sm:p-4 space-y-3 text-sm`}
-        >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
-            <h3 className="font-display font-bold text-sm text-wan-ink">
-              {editingSubject
-                ? `Ubah Mata Pelajaran: ${editingSubject.name}`
-                : "Ketik Mata Pelajaran Sendiri (Custom)"}
-            </h3>
-            {editingSubject ? (
-              <button
-                type="button"
-                onClick={cancelEditSubject}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
-              >
-                <X className="w-3.5 h-3.5" /> Batal Edit
-              </button>
-            ) : (
-              <span className="text-[11px] text-wan-slate">Atau pilih template di samping</span>
-            )}
-          </div>
-          {editingSubject && (
-            <div className="rounded border border-[#0F766E] bg-[#CCFBF1] px-3 py-2 text-[11px] text-[#0A0E16] leading-relaxed">
-              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor e-Rapor SD) tanpa menghapus nilai yang sudah tersimpan.
-            </div>
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+          {availableTemplates.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setTemplateModalOpen(true)}
+              className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />
+              <span>Template Cepat SD ({availableTemplates.length})</span>
+            </button>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Unik *</label>
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Misalnya: B.SUNDA / MULOK"
-                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">Nama Singkat (Leger)</label>
-              <input
-                value={shortName}
-                onChange={(e) => setShortName(e.target.value)}
-                placeholder="Misalnya: B. Sunda"
-                className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-wan-ink mb-1">
-                Nama Mata Pelajaran *
-              </label>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
-                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">Kode Dapodik (Opsional)</label>
-              <input
-                value={dapodikCode}
-                onChange={(e) => setDapodikCode(e.target.value)}
-                placeholder="Misalnya: 300210000"
-                className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-wan-ink mb-1">Kelompok</label>
-              <select
-                value={group}
-                onChange={(e) => setGroup(e.target.value)}
-                className="w-full h-9 rounded-lg border border-wan-line px-2.5 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
-              >
-                <option value="UMUM">UMUM</option>
-                <option value="AGAMA">AGAMA</option>
-                <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
-                <option value="PILIHAN">PILIHAN</option>
-              </select>
-            </div>
-            <div className="flex items-center">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-wan-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isActiveField}
-                  onChange={(e) => setIsActiveField(e.target.checked)}
-                  className="rounded border-slate-300"
-                />
-                <span>Aktif diajarkan di kelas ini</span>
-              </label>
-            </div>
-            <div className="flex items-end">
-              <button
-                type="submit"
-                disabled={savingSubject}
-                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-              >
-                {editingSubject ? (
-                  <>
-                    {savingSubject && !togglingSubjectId ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Save className="w-4 h-4" />
-                    )}{" "}
-                    {savingSubject && !togglingSubjectId ? "Menyimpan..." : "Simpan Perubahan"}
-                  </>
-                ) : (
-                  <>
-                    {savingSubject && !togglingSubjectId ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Plus className="w-4 h-4" />
-                    )}{" "}
-                    {savingSubject && !togglingSubjectId ? "Menyimpan..." : "Tambah Mata Pelajaran"}
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </form>
-
-        {availableTemplates.length > 0 && (
-          <div className="lg:col-span-6 bg-wan-mist rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-wan-line">
-              <div>
-                <h3 className="font-display font-bold text-sm text-[#0A0E16]">
-                  Template Cepat Mata Pelajaran SD (Klik +)
-                </h3>
-                <p className="text-[11px] text-wan-slate">
-                  Mencakup 6 Agama, 4 Cabang Seni, Bahasa Inggris, KKA, dan Muatan Lokal sesuai Dapodik.
-                </p>
-              </div>
-              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-mono font-bold text-[#0A0E16]">
-                {availableTemplates.length} tersisa
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[280px] overflow-y-auto main-scroll pr-0.5">
-              {availableTemplates.map((tpl) => (
-                <button
-                  key={tpl.code}
-                  type="button"
-                  disabled={addingTplCode === tpl.code}
-                  onClick={() => handleAddTemplate(tpl)}
-                  className="text-left rounded-lg border border-wan-line bg-white hover:bg-[#CCFBF1] hover:border-[#0F766E] px-2.5 py-2 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-sm"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[10px] font-bold bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded text-slate-900">
-                        {tpl.code}
-                      </span>
-                      {tpl.dapodik_code && (
-                        <span className="font-mono text-[10px] font-semibold text-[#0F766E]">
-                          {tpl.dapodik_code}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-900 truncate mt-0.5">
-                      {tpl.name}
-                    </div>
-                  </div>
-                  <span className="shrink-0 w-7 h-7 rounded-md bg-[#0A0E16] text-[#2DD4BF] inline-flex items-center justify-center">
-                    {addingTplCode === tpl.code ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="w-3.5 h-3.5" />
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={openCreateSubjectModal}
+            className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Tambah Mata Pelajaran</span>
+          </button>
+        </div>
       </div>
 
       {subjects.length === 0 ? (
         <EmptyStateBanner
           title="Belum Ada Mata Pelajaran"
-          description="Pilih salah satu Template Cepat Mata Pelajaran SD di atas atau ketik mata pelajaran sendiri sebelum menyusun CP & TP dan menginput nilai."
+          description="Pilih salah satu Template Cepat Mata Pelajaran SD atau tambahkan mata pelajaran sendiri sebelum menyusun CP & TP dan menginput nilai."
+          actionLabel="+ Tambah Mata Pelajaran"
+          onAction={openCreateSubjectModal}
         />
       ) : (
         <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
@@ -2668,6 +2575,208 @@ export function SubjectsPage({
         </div>
       )}
 
+      <ModalDialog
+        open={subjectModalOpen}
+        title={
+          editingSubject
+            ? `Ubah Mata Pelajaran · ${editingSubject.name}`
+            : "Tambah Mata Pelajaran"
+        }
+        subtitle={
+          editingSubject
+            ? "Perubahan akan memperbarui tampilan di seluruh menu tanpa menghapus nilai"
+            : "Tambahkan mata pelajaran baru secara manual (Custom / Muatan Lokal)"
+        }
+        maxWidthClass="max-w-xl"
+        busy={savingSubject}
+        onClose={cancelEditSubject}
+      >
+        <form onSubmit={handleSaveSubject} className="space-y-3.5 text-xs">
+          {subjectModalErr && (
+            <AlertBanner
+              tone="error"
+              message={subjectModalErr}
+              onClose={() => setSubjectModalErr(null)}
+            />
+          )}
+          {editingSubject && (
+            <div className="rounded-lg border border-[#0F766E] bg-[#CCFBF1] px-3 py-2 text-[11px] text-[#0A0E16] leading-relaxed">
+              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor e-Rapor SD) tanpa menghapus nilai yang sudah tersimpan.
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Kode Unik *</label>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                disabled={savingSubject}
+                placeholder="Misalnya: B.SUNDA / MULOK"
+                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-400 bg-rose-50" : "border-wan-line bg-white"}`}
+                autoFocus
+                required
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Nama Singkat (Leger)</label>
+              <input
+                value={shortName}
+                onChange={(e) => setShortName(e.target.value)}
+                disabled={savingSubject}
+                placeholder="Misalnya: B. Sunda"
+                className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 text-xs focus:border-wan-tealDeep focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-wan-ink mb-1">
+                Nama Mata Pelajaran *
+              </label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                disabled={savingSubject}
+                placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
+                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-50" : "border-wan-line bg-white"}`}
+                required
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Kode Dapodik (Opsional)</label>
+              <input
+                value={dapodikCode}
+                onChange={(e) => setDapodikCode(e.target.value)}
+                disabled={savingSubject}
+                placeholder="Misalnya: 300210000"
+                className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 font-mono text-xs focus:border-wan-tealDeep focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Kelompok</label>
+              <select
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+                disabled={savingSubject}
+                className="w-full h-9 rounded-lg border border-wan-line px-2.5 text-xs bg-white focus:border-wan-tealDeep focus:outline-none"
+              >
+                <option value="UMUM">UMUM</option>
+                <option value="AGAMA">AGAMA</option>
+                <option value="MUATAN_LOKAL">MUATAN LOKAL</option>
+                <option value="PILIHAN">PILIHAN</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="inline-flex items-center gap-2 font-semibold text-wan-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isActiveField}
+                  disabled={savingSubject}
+                  onChange={(e) => setIsActiveField(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Aktif diajarkan di kelas ini</span>
+              </label>
+            </div>
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-wan-line">
+            <button
+              type="button"
+              disabled={savingSubject}
+              onClick={cancelEditSubject}
+              className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingSubject}
+              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              {editingSubject ? (
+                <>
+                  {savingSubject && !togglingSubjectId ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>{savingSubject && !togglingSubjectId ? "Menyimpan..." : "Simpan Perubahan"}</span>
+                </>
+              ) : (
+                <>
+                  {savingSubject && !togglingSubjectId ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  <span>{savingSubject && !togglingSubjectId ? "Menyimpan..." : "Tambah Mata Pelajaran"}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={templateModalOpen}
+        title="Template Cepat Mata Pelajaran SD"
+        subtitle="Klik tanda + untuk menambahkan mata pelajaran sesuai kode Dapodik"
+        maxWidthClass="max-w-2xl"
+        busy={Boolean(addingTplCode)}
+        onClose={() => setTemplateModalOpen(false)}
+      >
+        <div className="space-y-3 text-xs">
+          {availableTemplates.length === 0 ? (
+            <div className="rounded-lg border border-[#0F766E] bg-[#CCFBF1] px-4 py-3 text-[#0A0E16] font-semibold">
+              Semua template mata pelajaran SD standar sudah terdaftar di daftar mata pelajaran Anda.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {availableTemplates.map((tpl) => (
+                <button
+                  key={tpl.code}
+                  type="button"
+                  disabled={addingTplCode === tpl.code}
+                  onClick={() => handleAddTemplate(tpl)}
+                  className="text-left rounded-lg border border-wan-line bg-white hover:bg-[#CCFBF1] hover:border-[#0F766E] px-3 py-2.5 transition-colors flex items-center justify-between gap-2 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed shadow-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] font-bold bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded text-slate-900">
+                        {tpl.code}
+                      </span>
+                      {tpl.dapodik_code && (
+                        <span className="font-mono text-[10px] font-semibold text-[#0F766E]">
+                          {tpl.dapodik_code}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-900 truncate mt-0.5">
+                      {tpl.name}
+                    </div>
+                  </div>
+                  <span className="shrink-0 w-7 h-7 rounded-md bg-[#0A0E16] text-[#2DD4BF] inline-flex items-center justify-center">
+                    {addingTplCode === tpl.code ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end pt-3 border-t border-wan-line">
+            <button
+              type="button"
+              disabled={Boolean(addingTplCode)}
+              onClick={() => setTemplateModalOpen(false)}
+              className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
+            >
+              Selesai
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
+
       <ConfirmDialog
         open={Boolean(confirmDelete)}
         title="Hapus Mata Pelajaran"
@@ -2739,6 +2848,7 @@ export function CpTpPage({
   const [deletingTp, setDeletingTp] = useState(false);
   const [deletingCp, setDeletingCp] = useState(false);
   const [busyTpAction, setBusyTpAction] = useState(false);
+  const [manualModalErr, setManualModalErr] = useState<string | null>(null);
 
   async function load() {
     const [cList, tList, sList, gList] = await Promise.all([
@@ -2917,6 +3027,7 @@ export function CpTpPage({
   async function handleAddManualTp(e: FormEvent) {
     e.preventDefault();
     if (!activeSubject || !activeGrade) return;
+    setManualModalErr(null);
     setErr(null);
     setMsg(null);
     setBusyTpAction(true);
@@ -2937,7 +3048,7 @@ export function CpTpPage({
       await load();
       onRefresh();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setManualModalErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyTpAction(false);
     }
@@ -3221,7 +3332,10 @@ export function CpTpPage({
                 <button
                   type="button"
                   disabled={isLocked}
-                  onClick={() => setShowManualForm((v) => !v)}
+                  onClick={() => {
+                    setManualModalErr(null);
+                    setShowManualForm(true);
+                  }}
                   className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
@@ -3254,63 +3368,6 @@ export function CpTpPage({
                 </button>
               </div>
             </div>
-
-            {showManualForm && (
-              <form
-                onSubmit={handleAddManualTp}
-                className="p-4 border-b border-wan-line bg-wan-mist space-y-2.5 text-xs"
-              >
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                  <select
-                    value={targetSemester}
-                    onChange={(e) => setTargetSemester(Number(e.target.value))}
-                    className="h-9 rounded border border-wan-line px-3 bg-white"
-                  >
-                    <option value={1}>Semester 1</option>
-                    <option value={2}>Semester 2</option>
-                  </select>
-                  <select
-                    value={cpId}
-                    onChange={(e) => setCpId(e.target.value)}
-                    className="h-9 rounded border border-wan-line px-3 bg-white"
-                  >
-                    <option value="">(Opsional) Kaitkan CP Asal</option>
-                    {subjectCpsForManual.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.cp_code} - {c.element_name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    value={tpCode}
-                    onChange={(e) => setTpCode(e.target.value)}
-                    placeholder={`Kode TP, misalnya: TP.${activeSubject.code}.${activeGrade.grade_number}.1`}
-                    className="h-9 rounded border border-wan-line px-3 font-mono bg-white"
-                    required
-                  />
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <input
-                    value={desc}
-                    onChange={(e) => setDesc(e.target.value)}
-                    placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap e-Rapor SD)..."
-                    className="flex-1 h-9 rounded border border-wan-line px-3 bg-white"
-                    required
-                  />
-                  <span className="h-9 inline-flex items-center font-mono text-[11px] text-wan-slate px-2">
-                    {desc.length}/100 karakter
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={busyTpAction || isLocked}
-                    className="h-9 inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-                  >
-                    {busyTpAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>{busyTpAction ? "Menyimpan..." : "Simpan"}</span>
-                  </button>
-                </div>
-              </form>
-            )}
 
             {currentSubjectTps.length === 0 ? (
               <div className="p-5">
@@ -3838,6 +3895,108 @@ export function CpTpPage({
           </div>
         </div>
       )}
+
+      <ModalDialog
+        open={showManualForm}
+        title="Tambah Tujuan Pembelajaran (TP) Cepat"
+        subtitle={`${activeSubject.name} · ${activeGrade.label} (Fase ${activeGrade.phase_code})`}
+        maxWidthClass="max-w-xl"
+        busy={busyTpAction}
+        onClose={() => {
+          setShowManualForm(false);
+          setManualModalErr(null);
+        }}
+      >
+        <form onSubmit={handleAddManualTp} className="space-y-3.5 text-xs">
+          {manualModalErr && (
+            <AlertBanner
+              tone="error"
+              message={manualModalErr}
+              onClose={() => setManualModalErr(null)}
+            />
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Semester Target</label>
+              <select
+                value={targetSemester}
+                disabled={busyTpAction}
+                onChange={(e) => setTargetSemester(Number(e.target.value))}
+                className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white"
+              >
+                <option value={1}>Semester 1</option>
+                <option value={2}>Semester 2</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Kode TP *</label>
+              <input
+                value={tpCode}
+                disabled={busyTpAction}
+                onChange={(e) => setTpCode(e.target.value)}
+                placeholder={`TP.${activeSubject.code}.${activeGrade.grade_number}.1`}
+                className="w-full h-9 rounded-lg border border-wan-line px-3 font-mono bg-white"
+                autoFocus
+                required
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-wan-ink mb-1">Kaitkan CP Asal (Opsional)</label>
+              <select
+                value={cpId}
+                disabled={busyTpAction}
+                onChange={(e) => setCpId(e.target.value)}
+                className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white"
+              >
+                <option value="">(Opsional) Kaitkan CP Asal</option>
+                {subjectCpsForManual.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.cp_code} - {c.element_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-semibold text-wan-ink">Deskripsi TP *</label>
+                <span className="font-mono text-[11px] text-wan-slate">
+                  {desc.length}/100 karakter
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                value={desc}
+                disabled={busyTpAction}
+                onChange={(e) => setDesc(e.target.value)}
+                placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap e-Rapor SD)..."
+                className="w-full rounded-lg border border-wan-line p-2.5 bg-white"
+                required
+              />
+            </div>
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-wan-line">
+            <button
+              type="button"
+              disabled={busyTpAction}
+              onClick={() => {
+                setShowManualForm(false);
+                setManualModalErr(null);
+              }}
+              className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={busyTpAction || isLocked}
+              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              {busyTpAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{busyTpAction ? "Menyimpan..." : "Simpan TP"}</span>
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       <ConfirmDialog
         open={Boolean(confirmPhaseMismatchCp)}

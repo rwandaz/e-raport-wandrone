@@ -5,6 +5,7 @@ import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { ModalDialog } from "../components/ModalDialog";
 import type {
   AcademicYear,
   AttendanceAndNoteRow,
@@ -955,6 +956,8 @@ export function KokurikulerPage({
   const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
   const [deletingProj, setDeletingProj] = useState(false);
   const [creatingProj, setCreatingProj] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createModalErr, setCreateModalErr] = useState<string | null>(null);
 
   const classId = activeClass?.id ?? "";
   const gradeLevelId = activeClass?.grade_level_id;
@@ -1038,14 +1041,24 @@ export function KokurikulerPage({
     setSelectedProj(nextId);
   }
 
+  function openCreateModal() {
+    if (isLocked) return;
+    setCreateModalErr(null);
+    if (targetDims.length === 0 && dims.length > 0) {
+      setTargetDims([dims[0]?.id, dims[4]?.id].filter((id): id is string => Boolean(id)));
+    }
+    setCreateModalOpen(true);
+  }
+
   async function handleCreateProject(e: FormEvent) {
     e.preventDefault();
     if (isLocked) return;
     const resolvedTheme = theme === "__CUSTOM__" ? customTheme.trim() : theme;
     if (!title.trim() || !resolvedTheme || targetDims.length === 0 || !activeClass) {
-      setErr("Isi nama kegiatan, tema kegiatan, dan pilih minimal 1 Dimensi Profil Lulusan.");
+      setCreateModalErr("Isi nama kegiatan, tema kegiatan, dan pilih minimal 1 Dimensi Profil Lulusan.");
       return;
     }
+    setCreateModalErr(null);
     setErr(null);
     setMsg(null);
     setCreatingProj(true);
@@ -1060,11 +1073,12 @@ export function KokurikulerPage({
       });
       setTitle("");
       if (theme === "__CUSTOM__") setCustomTheme("");
+      setCreateModalOpen(false);
       setMsg(`Program kokurikuler "${created.project_title}" berhasil ditambahkan.`);
       await loadMaster();
-      setSelectedProj(created.id);
+      if (!isDirty) setSelectedProj(created.id);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setCreateModalErr(e instanceof Error ? e.message : String(e));
     } finally {
       setCreatingProj(false);
     }
@@ -1251,133 +1265,37 @@ export function KokurikulerPage({
         </div>
       )}
 
-      {/* Buat Kegiatan Kokurikuler Baru */}
-      <form
-        onSubmit={handleCreateProject}
-        className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3 text-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Header Ringkas + Tombol Tambah Kegiatan Kokurikuler */}
+      <div className="bg-white rounded-lg border border-wan-line px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-display font-bold text-sm text-wan-ink flex items-center gap-2">
             <Layers className="w-4 h-4 text-wan-tealDeep" />
-            <span>Tambah Kegiatan Kokurikuler ({activeClass.name} · {activeClass.grade_label})</span>
+            <span>Kegiatan Kokurikuler ({activeClass.name} · {activeClass.grade_label})</span>
           </h3>
+          <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+            {projects.length} Kegiatan
+          </span>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div>
-            <label className="block font-semibold text-wan-ink mb-1">Bentuk Kegiatan</label>
-            <select
-              disabled={isLocked}
-              value={activityForm}
-              onChange={(e) => setActivityForm(e.target.value)}
-              className="w-full h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-            >
-              {KOKURIKULER_FORMS.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-2">
-            <div>
-              <label className="block font-semibold text-wan-ink mb-1">Tema Kegiatan</label>
-              <select
-                disabled={isLocked}
-                value={theme}
-                onChange={(e) => setTheme(e.target.value)}
-                className="w-full h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-              >
-                {KOKURIKULER_THEMES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-                <option value="__CUSTOM__">Lainnya (Ketik Tema Sendiri)</option>
-              </select>
-            </div>
-            {theme === "__CUSTOM__" && (
-              <input
-                disabled={isLocked}
-                value={customTheme}
-                onChange={(e) => setCustomTheme(e.target.value)}
-                placeholder="Ketik tema kegiatan sekolah Anda..."
-                className="w-full h-9 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-                required
-              />
-            )}
-          </div>
-          <div>
-            <label className="block font-semibold text-wan-ink mb-1">Nama Kegiatan Kokurikuler</label>
-            <div className="flex gap-2">
-              <input
-                disabled={isLocked}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Misalnya: Kebun Sekolah (Cabai & Ubi)"
-                className="flex-1 h-10 rounded border border-wan-line px-3 disabled:bg-slate-100 disabled:text-slate-500"
-                required
-              />
-              <button
-                type="submit"
-                disabled={isLocked || creatingProj}
-                className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shrink-0 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-              >
-                {creatingProj && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{creatingProj ? "Membuat..." : "+ Buat"}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div className="font-semibold text-wan-ink mb-2">
-            Pilih Dimensi Profil Lulusan yang Difokuskan (tidak harus semua 8 dimensi):
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {dims.map((d) => {
-              const checked = targetDims.includes(d.id);
-              return (
-                <label
-                  key={d.id}
-                  className={`flex items-start gap-2 rounded border p-2.5 transition-colors ${
-                    isLocked ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
-                  } ${
-                    checked
-                      ? "bg-[#CCFBF1] border-[#0F766E] text-wan-ink"
-                      : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    disabled={isLocked}
-                    checked={checked}
-                    onChange={(e) =>
-                      setTargetDims((prev) =>
-                        e.target.checked
-                          ? [...prev, d.id]
-                          : prev.filter((x) => x !== d.id)
-                      )
-                    }
-                    className="mt-0.5 rounded border-slate-300"
-                  />
-                  <div>
-                    <div className="font-bold text-[11px]">{d.dimension_name}</div>
-                    <div className="text-[10px] text-slate-600 leading-tight">{d.element_name}</div>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      </form>
+        <button
+          type="button"
+          disabled={isLocked}
+          onClick={openCreateModal}
+          className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Tambah Kegiatan Kokurikuler</span>
+        </button>
+      </div>
 
       {/* Asesmen Siswa */}
       {projects.length === 0 ? (
         <EmptyStateBanner
           tone="info"
           title="Belum Ada Kegiatan Kokurikuler Terdaftar"
-          description="Buat minimal 1 kegiatan kokurikuler pada formulir di atas (misalnya Kebun Sekolah, Pemilahan Sampah, atau 7 Kebiasaan Anak Indonesia Hebat) untuk menilai dimensi profil lulusan siswa."
+          description="Klik tombol Tambah Kegiatan Kokurikuler untuk membuat minimal 1 kegiatan (misalnya Kebun Sekolah, Pemilahan Sampah, atau 7 Kebiasaan Anak Indonesia Hebat) dan menilai dimensi profil lulusan siswa."
+          actionLabel="+ Tambah Kegiatan Kokurikuler"
+          onAction={openCreateModal}
+          actionDisabled={isLocked}
         />
       ) : (
         <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
@@ -1711,6 +1629,151 @@ export function KokurikulerPage({
         </div>
       )}
 
+      <ModalDialog
+        open={createModalOpen}
+        title="Tambah Kegiatan Kokurikuler"
+        subtitle={`${activeClass.name} · ${activeClass.grade_label}`}
+        maxWidthClass="max-w-3xl"
+        busy={creatingProj}
+        onClose={() => {
+          setCreateModalOpen(false);
+          setCreateModalErr(null);
+        }}
+      >
+        <form onSubmit={handleCreateProject} className="space-y-4 text-xs">
+          {createModalErr && (
+            <AlertBanner
+              tone="error"
+              message={createModalErr}
+              onClose={() => setCreateModalErr(null)}
+            />
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-wan-ink mb-1">Bentuk Kegiatan</label>
+              <select
+                disabled={isLocked || creatingProj}
+                value={activityForm}
+                onChange={(e) => setActivityForm(e.target.value)}
+                className="w-full h-10 rounded-lg border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
+              >
+                {KOKURIKULER_FORMS.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <div>
+                <label className="block font-semibold text-wan-ink mb-1">Tema Kegiatan</label>
+                <select
+                  disabled={isLocked || creatingProj}
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
+                >
+                  {KOKURIKULER_THEMES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                  <option value="__CUSTOM__">Lainnya (Ketik Tema Sendiri)</option>
+                </select>
+              </div>
+              {theme === "__CUSTOM__" && (
+                <input
+                  disabled={isLocked || creatingProj}
+                  value={customTheme}
+                  onChange={(e) => setCustomTheme(e.target.value)}
+                  placeholder="Ketik tema kegiatan sekolah Anda..."
+                  className="w-full h-9 rounded-lg border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
+                  required
+                />
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-wan-ink mb-1">Nama Kegiatan Kokurikuler</label>
+              <input
+                disabled={isLocked || creatingProj}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Misalnya: Kebun Sekolah (Cabai & Ubi)"
+                className="w-full h-10 rounded-lg border border-wan-line px-3 disabled:bg-slate-100 disabled:text-slate-500"
+                autoFocus
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="font-semibold text-wan-ink mb-2">
+              Pilih Dimensi Profil Lulusan yang Difokuskan (tidak harus semua 8 dimensi):
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+              {dims.map((d) => {
+                const checked = targetDims.includes(d.id);
+                return (
+                  <label
+                    key={d.id}
+                    className={`flex items-start gap-2 rounded-lg border p-2.5 transition-colors ${
+                      isLocked || creatingProj ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                    } ${
+                      checked
+                        ? "bg-[#CCFBF1] border-[#0F766E] text-wan-ink"
+                        : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={isLocked || creatingProj}
+                      checked={checked}
+                      onChange={(e) =>
+                        setTargetDims((prev) =>
+                          e.target.checked
+                            ? [...prev, d.id]
+                            : prev.filter((x) => x !== d.id)
+                        )
+                      }
+                      className="mt-0.5 rounded border-slate-300"
+                    />
+                    <div>
+                      <div className="font-bold text-[11px]">{d.dimension_name}</div>
+                      <div className="text-[10px] text-slate-600 leading-tight">{d.element_name}</div>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-wan-line">
+            <button
+              type="button"
+              disabled={creatingProj}
+              onClick={() => {
+                setCreateModalOpen(false);
+                setCreateModalErr(null);
+              }}
+              className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isLocked || creatingProj}
+              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              {creatingProj ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{creatingProj ? "Membuat..." : "Buat Kegiatan"}</span>
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
       <ConfirmDialog
         open={Boolean(pendingProjId)}
         title="Perubahan Asesmen Belum Disimpan"
@@ -1805,6 +1868,8 @@ export function EkstrakurikulerPage({
   const [deletingEkskul, setDeletingEkskul] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingTarget, setSavingTarget] = useState<"master" | "score" | null>(null);
+  const [addMasterModalOpen, setAddMasterModalOpen] = useState(false);
+  const [addMasterModalErr, setAddMasterModalErr] = useState<string | null>(null);
 
   const classId = activeClass?.id ?? "";
   const loadSeqRef = useRef(0);
@@ -1958,7 +2023,12 @@ export function EkstrakurikulerPage({
 
   async function handleAddMasterEkskul(e: FormEvent) {
     e.preventDefault();
-    if (isLocked || !newEksName.trim()) return;
+    if (isLocked) return;
+    if (!newEksName.trim()) {
+      setAddMasterModalErr("Masukkan nama jenis ekstrakurikuler terlebih dahulu.");
+      return;
+    }
+    setAddMasterModalErr(null);
     setErr(null);
     setMsg(null);
     setSaving(true);
@@ -1966,11 +2036,12 @@ export function EkstrakurikulerPage({
     try {
       const created = await api.createExtracurricular(newEksName);
       setNewEksName("");
+      setAddMasterModalOpen(false);
       if (!isDirty) setEksId(created.id);
       setMsg(`Ekstrakurikuler "${created.name}" ditambahkan.`);
       await loadAll();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setAddMasterModalErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
       setSavingTarget(null);
@@ -2144,10 +2215,7 @@ export function EkstrakurikulerPage({
       ) : (
         <>
           {/* Master Jenis Ekstrakurikuler */}
-          <form
-            onSubmit={handleAddMasterEkskul}
-            className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5"
-          >
+          <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display font-bold text-sm text-wan-ink">
@@ -2157,35 +2225,23 @@ export function EkstrakurikulerPage({
                   Klik nama ekstrakurikuler untuk menginput nilai kelas, atau ikon tempat sampah untuk menghapus jenis yang tidak dipakai.
                 </p>
               </div>
-              <div className="flex gap-2 w-full sm:w-auto sm:min-w-[280px]">
-                <input
-                  disabled={isLocked || saving || deletingEkskul}
-                  value={newEksName}
-                  onChange={(e) => setNewEksName(e.target.value)}
-                  placeholder="Tambah jenis: Tari / Pencak Silat"
-                  className="flex-1 h-9 rounded-lg border border-wan-line px-3 text-xs disabled:bg-slate-100 disabled:text-slate-500"
-                />
-                <button
-                  type="submit"
-                  disabled={isLocked || saving || deletingEkskul || !newEksName.trim()}
-                  className="h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-                  title="Tambah jenis ekstrakurikuler"
-                >
-                  {saving && savingTarget === "master" ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4" />
-                      <span className="hidden sm:inline">Tambah</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={isLocked || saving || deletingEkskul}
+                onClick={() => {
+                  setAddMasterModalErr(null);
+                  setAddMasterModalOpen(true);
+                }}
+                className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Jenis Ekskul</span>
+              </button>
             </div>
 
             {ekskuls.length === 0 ? (
               <div className="text-xs text-wan-slate bg-slate-50 border border-dashed border-wan-line rounded-lg px-3 py-2.5">
-                Belum ada jenis ekstrakurikuler terdaftar. Tambahkan jenis ekstrakurikuler pada kolom di atas.
+                Belum ada jenis ekstrakurikuler terdaftar. Klik tombol <strong>Tambah Jenis Ekskul</strong> untuk menambahkan.
               </div>
             ) : (
               <div className="flex flex-wrap gap-2 pt-0.5">
@@ -2232,7 +2288,7 @@ export function EkstrakurikulerPage({
                 })}
               </div>
             )}
-          </form>
+          </div>
 
           {/* Input Nilai Massal per Ekstrakurikuler */}
           {ekskuls.length > 0 && (
@@ -2718,6 +2774,67 @@ export function EkstrakurikulerPage({
           </button>
         </div>
       )}
+
+      <ModalDialog
+        open={addMasterModalOpen}
+        title="Tambah Jenis Ekstrakurikuler"
+        subtitle="Tambahkan jenis kegiatan ekstrakurikuler baru untuk sekolah"
+        maxWidthClass="max-w-md"
+        busy={saving && savingTarget === "master"}
+        onClose={() => {
+          setAddMasterModalOpen(false);
+          setAddMasterModalErr(null);
+        }}
+      >
+        <form onSubmit={handleAddMasterEkskul} className="space-y-4 text-xs">
+          {addMasterModalErr && (
+            <AlertBanner
+              tone="error"
+              message={addMasterModalErr}
+              onClose={() => setAddMasterModalErr(null)}
+            />
+          )}
+          <div>
+            <label className="block font-semibold text-wan-ink mb-1">
+              Nama Jenis Ekstrakurikuler
+            </label>
+            <input
+              disabled={isLocked || (saving && savingTarget === "master")}
+              value={newEksName}
+              onChange={(e) => setNewEksName(e.target.value)}
+              placeholder="Misalnya: Tari / Pencak Silat / Pramuka"
+              className="w-full h-10 rounded-lg border border-wan-line px-3 disabled:bg-slate-100 disabled:text-slate-500"
+              autoFocus
+              required
+            />
+          </div>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-wan-line">
+            <button
+              type="button"
+              disabled={saving && savingTarget === "master"}
+              onClick={() => {
+                setAddMasterModalOpen(false);
+                setAddMasterModalErr(null);
+              }}
+              className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isLocked || (saving && savingTarget === "master") || !newEksName.trim()}
+              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              {saving && savingTarget === "master" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>{saving && savingTarget === "master" ? "Menyimpan..." : "Simpan Jenis Ekskul"}</span>
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
 
       <ConfirmDialog
         open={Boolean(pendingEksId)}
