@@ -97,11 +97,11 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm 14mm;
+    margin: 1cm;
   }
   @page landscape {
     size: A4 landscape;
-    margin: 10mm 11mm;
+    margin: 1cm;
   }
   html,
   body,
@@ -143,7 +143,8 @@
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
-    padding: 0 !important;
+    box-sizing: border-box !important;
+    padding: 2px !important;
     margin: 0 !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -192,13 +193,13 @@
 .a4-paper-portrait {
   width: 210mm;
   min-height: 297mm;
-  padding: 12mm 14mm;
+  padding: 1cm;
   box-sizing: border-box;
 }
 
 .a4-paper-landscape {
   width: 297mm;
   min-height: 210mm;
-  padding: 10mm 11mm;
+  padding: 1cm;
   box-sizing: border-box;
 }

@@ -65,6 +65,18 @@ export function A4PreviewCanvas({
     return () => ro.disconnect();
   }, [children, orientation]);
 
+  useEffect(() => {
+    if (orientation !== "landscape") return;
+    const styleEl = document.createElement("style");
+    styleEl.setAttribute("data-a4-orientation", "landscape");
+    styleEl.media = "print";
+    styleEl.textContent = "@page { size: A4 landscape; margin: 1cm; }";
+    document.head.appendChild(styleEl);
+    return () => {
+      styleEl.remove();
+    };
+  }, [orientation]);
+
   const scale =
     zoomMode === "100"
       ? 1
@@ -76,7 +88,7 @@ export function A4PreviewCanvas({
   const scaledHeight = contentHeight > 0 ? Math.round(contentHeight * scale) : undefined;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 print:space-y-0">
       <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-wan-line bg-white px-3 py-2 text-xs">
         <div className="flex items-center gap-2 text-wan-slate font-medium">
           <span className="inline-flex items-center rounded bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 text-[11px] font-bold text-[#0F766E]">
@@ -123,9 +135,7 @@ export function A4PreviewCanvas({
 
       <div
         ref={viewportRef}
-        className={`print-sheet-viewport rounded-lg border border-slate-300 bg-slate-200/80 p-3 sm:p-5 overflow-x-auto ${
-          orientation === "landscape" ? "print-landscape print-a4-landscape" : ""
-        }`}
+        className="print-sheet-viewport rounded-lg border border-slate-300 bg-slate-200/80 p-3 sm:p-5 overflow-x-auto"
       >
         <div
           className="print-sheet-scaler mx-auto"

@@ -582,7 +582,7 @@ export function RaporViewPage({
   }
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="space-y-3 w-full print:space-y-0">
       {/* Toolbar */}
       <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto">
@@ -979,7 +979,7 @@ export function RekapNilaiPage({
   const colPct = (px: number) => `${((px / totalTablePx) * 100).toFixed(3)}%`;
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="space-y-3 w-full print:space-y-0">
       <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="font-display font-bold text-sm text-wan-ink">
@@ -1173,7 +1173,7 @@ export function RekapNilaiPage({
                     <th
                       key={s.id}
                       title={toTitleCase(s.name)}
-                      className="border border-slate-800 px-0.5 py-1 text-center font-bold whitespace-nowrap leading-tight"
+                      className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words [overflow-wrap:anywhere] leading-tight"
                     >
                       {formatSubjectShortLabel(s)}
                     </th>
@@ -1394,7 +1394,7 @@ export function BukuIndukPage({
   }, [record]);
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="space-y-3 w-full print:space-y-0">
       <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h3 className="font-display font-bold text-sm text-wan-ink">
