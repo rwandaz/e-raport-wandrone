@@ -367,6 +367,8 @@ export interface ClassRecapRow {
   gender?: "L" | "P" | null;
   birth_place?: string | null;
   birth_date?: string | null;
+  father_name?: string | null;
+  mother_name?: string | null;
   scores: Record<string, number>;
   average_score: number;
   rank: number;

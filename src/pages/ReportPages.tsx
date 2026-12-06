@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
-import { A4PreviewCanvas, DocumentSchoolKop } from "../components/A4DocumentShell";
+import { A4PreviewCanvas } from "../components/A4DocumentShell";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
@@ -47,11 +47,11 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
   return (
     <div className="space-y-3.5 text-slate-900">
-      <DocumentSchoolKop
-        school={card.school}
-        documentTitle="LAPORAN HASIL BELAJAR (RAPOR AKHIR SEMESTER)"
-        compact
-      />
+      <div className="text-center pb-1">
+        <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-900">
+          LAPORAN HASIL BELAJAR
+        </h2>
+      </div>
 
       {/* Identitas Peserta Didik */}
       <table className="w-full table-fixed border-collapse text-[10.5px] leading-snug">
@@ -930,17 +930,19 @@ export function RekapNilaiPage({
         activeYear.semester === 1 ? "Ganjil" : "Genap"
       })`
     : "";
-  const denseMode = subjects.length >= 11;
 
-  // Hitung proporsi lebar kolom A4 Landscape (~1040px area cetak) agar kolom Nilai pas dan Nama/Tempat Lahir terkunci rapi
+  // Hitung proporsi lebar kolom A4 Landscape (~1040px area cetak) untuk 9 kolom identitas + N mapel + 2 ringkasan
   const nSub = subjects.length;
   const subColPx =
-    nSub === 0 ? 0 : nSub <= 8 ? 44 : nSub <= 10 ? 40 : Math.max(30, Math.floor(420 / nSub));
-  const fixedOtherPx = 24 + 48 + 66 + 40 + 60 + 38 + 30;
-  const remainingPx = Math.max(220, 1040 - fixedOtherPx - subColPx * nSub);
-  const nameColPx = Math.round(remainingPx * 0.64);
-  const birthPlaceColPx = remainingPx - nameColPx;
-  const totalTablePx = fixedOtherPx + nameColPx + birthPlaceColPx + subColPx * nSub;
+    nSub === 0 ? 0 : nSub <= 8 ? 36 : nSub <= 10 ? 32 : Math.max(26, Math.floor(350 / nSub));
+  const fixedSmallPx = 20 + 38 + 52 + 36 + 52 + 32 + 26; // No, NIS, NISN, JK, Tgl Lahir, Rata2, Rank = 256px
+  const remainingTextPx = Math.max(320, 1040 - fixedSmallPx - subColPx * nSub);
+  const nameColPx = Math.round(remainingTextPx * 0.34);
+  const birthPlaceColPx = Math.round(remainingTextPx * 0.18);
+  const fatherColPx = Math.round(remainingTextPx * 0.24);
+  const motherColPx = remainingTextPx - nameColPx - birthPlaceColPx - fatherColPx;
+  const totalTablePx =
+    fixedSmallPx + nameColPx + birthPlaceColPx + fatherColPx + motherColPx + subColPx * nSub;
   const colPct = (px: number) => `${((px / totalTablePx) * 100).toFixed(3)}%`;
 
   return (
@@ -1009,13 +1011,18 @@ export function RekapNilaiPage({
           orientation="landscape"
           label={`${activeClass.name} · ${subjects.length} Mata Pelajaran · ${rows.length} Siswa`}
         >
-          <div className="space-y-3 text-slate-900">
-            <DocumentSchoolKop
-              school={school}
-              documentTitle={`LEGER NILAI AKHIR SEMESTER · ${activeClass.name.toUpperCase()}`}
-              documentSubtitle={yearDesc || undefined}
-              compact
-            />
+          <div className="space-y-2.5 text-slate-900">
+            <div className="text-center space-y-0.5 pb-1">
+              <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-900">
+                LEGER NILAI AKHIR SEMESTER
+              </h2>
+              <div className="text-[11.5px] font-bold uppercase text-slate-900">
+                {school?.name || session?.school_name || "-"}
+              </div>
+              {yearDesc && (
+                <div className="text-[10px] font-medium text-slate-700">{yearDesc}</div>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] border border-slate-800 bg-slate-50 px-3 py-1.5">
               <span>
@@ -1033,66 +1040,74 @@ export function RekapNilaiPage({
 
             <table
               className={`w-full table-fixed border-collapse border border-slate-800 ${
-                denseMode ? "text-[8px]" : "text-[8.5px]"
+                nSub >= 10 ? "text-[7.5px]" : "text-[8px]"
               }`}
             >
               <colgroup>
-                <col style={{ width: colPct(24) }} />
-                <col style={{ width: colPct(48) }} />
-                <col style={{ width: colPct(66) }} />
+                <col style={{ width: colPct(20) }} />
+                <col style={{ width: colPct(38) }} />
+                <col style={{ width: colPct(52) }} />
                 <col style={{ width: colPct(nameColPx) }} />
-                <col style={{ width: colPct(40) }} />
+                <col style={{ width: colPct(36) }} />
                 <col style={{ width: colPct(birthPlaceColPx) }} />
-                <col style={{ width: colPct(60) }} />
+                <col style={{ width: colPct(52) }} />
+                <col style={{ width: colPct(fatherColPx) }} />
+                <col style={{ width: colPct(motherColPx) }} />
                 {subjects.map((s) => (
                   <col key={s.id} style={{ width: colPct(subColPx) }} />
                 ))}
-                <col style={{ width: colPct(38) }} />
-                <col style={{ width: colPct(30) }} />
+                <col style={{ width: colPct(32) }} />
+                <col style={{ width: colPct(26) }} />
               </colgroup>
               <thead>
                 <tr className="bg-slate-100">
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle"
                   >
                     No
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle"
                   >
                     NIS
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle"
                   >
                     NISN
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1.5 py-1.5 text-left align-middle"
+                    rowSpan={2}
+                    className="border border-slate-800 px-1 py-1 text-left align-middle"
                   >
                     Nama Peserta Didik
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle leading-tight"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle leading-tight"
                   >
                     Jenis Kelamin
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1.5 py-1.5 text-left align-middle"
+                    rowSpan={2}
+                    className="border border-slate-800 px-1 py-1 text-left align-middle leading-tight"
                   >
                     Tempat Lahir
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle leading-tight"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle leading-tight"
                   >
                     Tanggal Lahir
+                  </th>
+                  <th
+                    colSpan={2}
+                    className="border border-slate-800 px-1 py-1 text-center font-bold bg-slate-200/80"
+                  >
+                    Orang Tua
                   </th>
                   {subjects.length > 0 && (
                     <th
@@ -1103,65 +1118,71 @@ export function RekapNilaiPage({
                     </th>
                   )}
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle bg-[#CCFBF1] text-[#0F766E]"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle bg-[#CCFBF1] text-[#0F766E]"
                   >
                     Rata²
                   </th>
                   <th
-                    rowSpan={subjects.length > 0 ? 2 : 1}
-                    className="border border-slate-800 px-1 py-1.5 text-center align-middle bg-[#CCFBF1] text-[#0F766E]"
+                    rowSpan={2}
+                    className="border border-slate-800 px-0.5 py-1 text-center align-middle bg-[#CCFBF1] text-[#0F766E]"
                   >
                     Rank
                   </th>
                 </tr>
-                {subjects.length > 0 && (
-                  <tr className="bg-slate-100">
-                    {subjects.map((s) => (
-                      <th
-                        key={s.id}
-                        title={toTitleCase(s.name)}
-                        className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words leading-tight overflow-hidden"
-                      >
-                        {toTitleCase(s.short_name || s.code)}
-                      </th>
-                    ))}
-                  </tr>
-                )}
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-800 px-1 py-1 text-left font-bold">Ayah</th>
+                  <th className="border border-slate-800 px-1 py-1 text-left font-bold">Ibu</th>
+                  {subjects.map((s) => (
+                    <th
+                      key={s.id}
+                      title={toTitleCase(s.name)}
+                      className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words leading-tight overflow-hidden"
+                    >
+                      {toTitleCase(s.short_name || s.code)}
+                    </th>
+                  ))}
+                </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.student_enrollment_id} className="even:bg-slate-50/50">
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono truncate">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono truncate">
                       {r.nis || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono truncate">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono truncate">
                       {r.nisn || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td className="border border-slate-800 px-1 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.student_name)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-semibold">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-semibold">
                       {r.gender === "L" || r.gender === "P" ? r.gender : "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.birth_place)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {formatDateShortId(r.birth_date)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                      {toTitleCase(r.father_name)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                      {toTitleCase(r.mother_name)}
                     </td>
                     {subjects.map((s) => (
                       <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                         {r.scores[s.code] ?? "-"}
                       </td>
                     ))}
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono font-bold text-[#0F766E]">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono font-bold text-[#0F766E]">
                       {Object.keys(r.scores).length > 0 ? r.average_score : "-"}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-bold">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-bold">
                       {r.rank > 0 ? r.rank : "-"}
                     </td>
                   </tr>
@@ -1169,7 +1190,7 @@ export function RekapNilaiPage({
               </tbody>
               <tfoot className="bg-slate-100 font-semibold">
                 <tr>
-                  <td colSpan={7} className="border border-slate-800 px-2 py-1 text-left">
+                  <td colSpan={9} className="border border-slate-800 px-2 py-1 text-left">
                     Rata-Rata Kelas
                   </td>
                   {subjects.map((s) => (
@@ -1177,13 +1198,13 @@ export function RekapNilaiPage({
                       {subjectStats.byCode[s.code]?.avg ?? "-"}
                     </td>
                   ))}
-                  <td className="border border-slate-800 px-1 py-1 text-center font-mono font-bold text-[#0F766E]">
+                  <td className="border border-slate-800 px-0.5 py-1 text-center font-mono font-bold text-[#0F766E]">
                     {subjectStats.classAvg}
                   </td>
-                  <td className="border border-slate-800 px-1 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
                 </tr>
                 <tr>
-                  <td colSpan={7} className="border border-slate-800 px-2 py-1 text-left">
+                  <td colSpan={9} className="border border-slate-800 px-2 py-1 text-left">
                     Nilai Tertinggi
                   </td>
                   {subjects.map((s) => (
@@ -1191,11 +1212,11 @@ export function RekapNilaiPage({
                       {subjectStats.byCode[s.code]?.max ?? "-"}
                     </td>
                   ))}
-                  <td className="border border-slate-800 px-1 py-1 text-center">-</td>
-                  <td className="border border-slate-800 px-1 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
                 </tr>
                 <tr>
-                  <td colSpan={7} className="border border-slate-800 px-2 py-1 text-left">
+                  <td colSpan={9} className="border border-slate-800 px-2 py-1 text-left">
                     Nilai Terendah
                   </td>
                   {subjects.map((s) => (
@@ -1203,8 +1224,8 @@ export function RekapNilaiPage({
                       {subjectStats.byCode[s.code]?.min ?? "-"}
                     </td>
                   ))}
-                  <td className="border border-slate-800 px-1 py-1 text-center">-</td>
-                  <td className="border border-slate-800 px-1 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
                 </tr>
               </tfoot>
             </table>
@@ -1397,11 +1418,14 @@ export function BukuIndukPage({
           label={`${record.student.full_name} · ${record.history.length} Semester`}
         >
           <div className="space-y-4 text-slate-900">
-            <DocumentSchoolKop
-              school={record.school}
-              documentTitle="BUKU INDUK & RIWAYAT HASIL BELAJAR PESERTA DIDIK"
-              compact
-            />
+            <div className="text-center space-y-0.5 pb-1">
+              <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-900">
+                BUKU INDUK &amp; RIWAYAT HASIL BELAJAR PESERTA DIDIK
+              </h2>
+              <div className="text-[11.5px] font-bold uppercase text-slate-900">
+                {record.school?.name || "-"}
+              </div>
+            </div>
 
             {/* I. Biodata Tetap 2 Pasang Kolom */}
             <div>

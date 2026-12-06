@@ -3883,7 +3883,9 @@ export const webApi = {
     const [{ data: enrs, error: eErr }, subjects] = await Promise.all([
       sb
         .from("student_enrollments")
-        .select("id, attendance_number, students(nis, nisn, full_name, gender, birth_place, birth_date, status)")
+        .select(
+          "id, attendance_number, students(nis, nisn, full_name, gender, birth_place, birth_date, father_name, mother_name, status)"
+        )
         .eq("school_id", session.school_id)
         .eq("academic_year_id", academicYearId)
         .eq("class_group_id", classGroupId),
@@ -3933,6 +3935,8 @@ export const webApi = {
             gender?: "L" | "P";
             birth_place?: string;
             birth_date?: string;
+            father_name?: string;
+            mother_name?: string;
           } | null
         );
         const scores = byEnr.get(e.id) ?? {};
@@ -3948,6 +3952,8 @@ export const webApi = {
           gender: st?.gender ?? null,
           birth_place: st?.birth_place ?? null,
           birth_date: st?.birth_date ?? null,
+          father_name: st?.father_name ?? null,
+          mother_name: st?.mother_name ?? null,
           scores,
           average_score: avg,
           rank: 0,
@@ -4519,7 +4525,7 @@ export const webApi = {
     wb.creator = "E-RAPORT By WanDrone APP";
     const hasSubjects = subjects.length > 0;
     const ws = wb.addWorksheet("Leger Nilai", {
-      views: [{ state: "frozen", ySplit: hasSubjects ? 5 : 4 }],
+      views: [{ state: "frozen", ySplit: 5 }],
       pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
     });
 
@@ -4530,7 +4536,7 @@ export const webApi = {
       right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
     };
 
-    const totalCols = 9 + subjects.length;
+    const totalCols = 11 + subjects.length;
     ws.mergeCells(1, 1, 1, totalCols);
     ws.getCell(1, 1).value = `LEGER & REKAPITULASI NILAI ${className.toUpperCase()} — E-RAPORT`;
     ws.getCell(1, 1).font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
@@ -4555,42 +4561,40 @@ export const webApi = {
       "Jenis Kelamin",
       "Tempat Lahir",
       "Tanggal Lahir",
+      "Orang Tua",
+      "",
       ...(hasSubjects ? ["Nilai", ...subjects.slice(1).map(() => "")] : []),
       "Rata-Rata",
       "Peringkat",
     ]);
     topHeaderRow.height = 22;
 
+    const subHeaderRow = ws.addRow([
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "Ayah",
+      "Ibu",
+      ...subjects.map((s) => sanitizeExcelText(toTitleCase(s.short_name || s.code))),
+      "",
+      "",
+    ]);
+    subHeaderRow.height = 24;
+
+    for (const colIdx of [1, 2, 3, 4, 5, 6, 7, 10 + subjects.length, 11 + subjects.length]) {
+      ws.mergeCells(4, colIdx, 5, colIdx);
+    }
+    ws.mergeCells(4, 8, 4, 9);
     if (hasSubjects) {
-      const subHeaderRow = ws.addRow([
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ...subjects.map((s) => sanitizeExcelText(toTitleCase(s.short_name || s.code))),
-        "",
-        "",
-      ]);
-      subHeaderRow.height = 24;
+      ws.mergeCells(4, 10, 4, 9 + subjects.length);
+    }
 
-      for (const colIdx of [1, 2, 3, 4, 5, 6, 7, 8 + subjects.length, 9 + subjects.length]) {
-        ws.mergeCells(4, colIdx, 5, colIdx);
-      }
-      ws.mergeCells(4, 8, 4, 7 + subjects.length);
-
-      for (const rowObj of [topHeaderRow, subHeaderRow]) {
-        rowObj.eachCell((cell) => {
-          cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
-          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
-          cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-          cell.border = thinBorder;
-        });
-      }
-    } else {
-      topHeaderRow.eachCell((cell) => {
+    for (const rowObj of [topHeaderRow, subHeaderRow]) {
+      rowObj.eachCell((cell) => {
         cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
         cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
@@ -4601,6 +4605,8 @@ export const webApi = {
     rows.forEach((r, idx) => {
       const formattedName = sanitizeExcelText(toTitleCase(r.student_name));
       const formattedPlace = sanitizeExcelText(toTitleCase(r.birth_place));
+      const formattedFather = sanitizeExcelText(toTitleCase(r.father_name));
+      const formattedMother = sanitizeExcelText(toTitleCase(r.mother_name));
       const dataRow = ws.addRow([
         r.attendance_number ?? idx + 1,
         sanitizeExcelText(r.nis ?? "-"),
@@ -4609,13 +4615,20 @@ export const webApi = {
         r.gender === "L" || r.gender === "P" ? r.gender : "-",
         formattedPlace,
         sanitizeExcelText(formatDateShortId(r.birth_date)),
+        formattedFather,
+        formattedMother,
         ...subjects.map((s) => r.scores[s.code] ?? "-"),
         Object.keys(r.scores).length > 0 ? r.average_score : "-",
         r.rank > 0 ? r.rank : "-",
       ]);
-      const needsExtraHeight = formattedName.length > 26 || formattedPlace.length > 16;
+      const needsExtraHeight =
+        formattedName.length > 24 ||
+        formattedPlace.length > 15 ||
+        formattedFather.length > 18 ||
+        formattedMother.length > 18;
       dataRow.height = needsExtraHeight ? 28 : 21;
       const zebra = idx % 2 === 1;
+      const leftCols = new Set([4, 6, 8, 9]);
       dataRow.eachCell((cell, colIdx) => {
         cell.border = thinBorder;
         if (zebra) {
@@ -4623,25 +4636,27 @@ export const webApi = {
         }
         cell.alignment = {
           vertical: "middle",
-          horizontal: colIdx === 4 || colIdx === 6 ? "left" : "center",
-          wrapText: colIdx === 4 || colIdx === 6,
+          horizontal: leftCols.has(colIdx) ? "left" : "center",
+          wrapText: leftCols.has(colIdx),
         };
       });
     });
 
     ws.getColumn(1).width = 5;
-    ws.getColumn(2).width = 11;
+    ws.getColumn(2).width = 10;
     ws.getColumn(3).width = 13;
-    ws.getColumn(4).width = 27;
-    ws.getColumn(5).width = 8;
-    ws.getColumn(6).width = 17;
+    ws.getColumn(4).width = 24;
+    ws.getColumn(5).width = 7.5;
+    ws.getColumn(6).width = 15;
     ws.getColumn(7).width = 12;
-    const excelSubWidth = subjects.length <= 8 ? 8 : 7;
+    ws.getColumn(8).width = 18;
+    ws.getColumn(9).width = 18;
+    const excelSubWidth = subjects.length <= 8 ? 7.5 : 6.8;
     subjects.forEach((_, i) => {
-      ws.getColumn(8 + i).width = excelSubWidth;
+      ws.getColumn(10 + i).width = excelSubWidth;
     });
-    ws.getColumn(8 + subjects.length).width = 9.5;
-    ws.getColumn(9 + subjects.length).width = 9;
+    ws.getColumn(10 + subjects.length).width = 9;
+    ws.getColumn(11 + subjects.length).width = 9;
 
     const buf = await wb.xlsx.writeBuffer();
     const safeCls = className.toLowerCase().replace(/[^a-z0-9]+/g, "_");
