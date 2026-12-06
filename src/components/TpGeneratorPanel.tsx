@@ -595,6 +595,7 @@ export function TpGeneratorPanel({
                   <div className="relative flex-1">
                     <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
+                      data-allow-empty="true"
                       value={cpSearch}
                       onChange={(e) => setCpSearch(e.target.value)}
                       placeholder="Cari kode, elemen, atau materi CP..."

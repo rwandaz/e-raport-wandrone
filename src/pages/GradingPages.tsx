@@ -655,7 +655,7 @@ export function InputNilaiPage({
                       }}
                       className={`w-24 h-10 rounded-lg border px-3 text-center font-mono font-bold text-sm focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${
                         scoreNum === null
-                          ? "border-rose-400 bg-rose-100 text-rose-900"
+                          ? "border-rose-300 bg-rose-50 text-rose-900"
                           : "border-slate-300 bg-white"
                       }`}
                     />
@@ -831,7 +831,7 @@ export function InputNilaiPage({
                               : {}),
                           });
                         }}
-                        className={`w-16 h-9 rounded border px-1.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-400 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
+                        className={`w-16 h-9 rounded border px-1.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-300 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
                       />
                       {isValidErapor !== null && (
                         <div

@@ -292,7 +292,7 @@ export function SchoolAndClassPage({
             <input
               value={teacherName}
               onChange={(e) => setTeacherName(e.target.value)}
-              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!teacherName.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
               required
             />
           </div>
@@ -338,7 +338,7 @@ export function SchoolAndClassPage({
               value={className}
               onChange={(e) => setClassName(e.target.value)}
               placeholder="Misalnya: 4A atau Kelas 4"
-              className={`w-full h-10 rounded border px-3 text-sm focus:border-wan-tealDeep focus:outline-none ${!className.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
               required
             />
           </div>
@@ -410,7 +410,7 @@ export function SchoolAndClassPage({
             <input
               value={school.address}
               onChange={(e) => setSchool({ ...school, address: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!school.address.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
               required
             />
           </div>
@@ -435,7 +435,7 @@ export function SchoolAndClassPage({
             <input
               value={school.city}
               onChange={(e) => setSchool({ ...school, city: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!school.city.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
               required
             />
           </div>
@@ -444,7 +444,7 @@ export function SchoolAndClassPage({
             <input
               value={school.province}
               onChange={(e) => setSchool({ ...school, province: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!school.province.trim() ? "border-rose-400 bg-rose-100" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
               required
             />
           </div>
@@ -453,7 +453,7 @@ export function SchoolAndClassPage({
             <input
               value={school.principal_name ?? ""}
               onChange={(e) => setSchool({ ...school, principal_name: e.target.value })}
-              className={`w-full h-10 rounded border px-3 text-sm ${!(school.principal_name ?? "").trim() ? "border-amber-300 bg-amber-50" : "border-wan-line bg-white"}`}
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
           <div>
@@ -1544,6 +1544,7 @@ export function StudentsPage({
             <div className="relative w-full sm:w-72">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                data-allow-empty="true"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari nama, NIS, atau NISN..."
@@ -2604,7 +2605,7 @@ export function SubjectsPage({
                 onChange={(e) => setCode(e.target.value)}
                 disabled={savingSubject}
                 placeholder="Misalnya: B.SUNDA / MULOK"
-                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-400 bg-rose-50" : "border-wan-line bg-white"}`}
+                className={`w-full h-9 rounded-lg border px-3 font-mono text-xs uppercase focus:border-wan-tealDeep focus:outline-none ${!code.trim() ? "border-rose-300 bg-rose-50" : "border-wan-line bg-white"}`}
                 autoFocus
                 required
               />
@@ -2628,7 +2629,7 @@ export function SubjectsPage({
                 onChange={(e) => setName(e.target.value)}
                 disabled={savingSubject}
                 placeholder="Contoh: Bahasa Sunda / Muatan Lokal"
-                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-400 bg-rose-50" : "border-wan-line bg-white"}`}
+                className={`w-full h-9 rounded-lg border px-3 text-xs focus:border-wan-tealDeep focus:outline-none ${!name.trim() ? "border-rose-300 bg-rose-50" : "border-wan-line bg-white"}`}
                 required
               />
             </div>
@@ -3750,10 +3751,11 @@ export function CpTpPage({
             <div className="relative flex-1 min-w-[200px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                data-allow-empty="true"
                 value={catSearch}
                 onChange={(e) => setCatSearch(e.target.value)}
                 placeholder="Cari kode CP, mata pelajaran, elemen, atau topik..."
-                className="w-full h-9 rounded-lg border border-wan-line pl-8 pr-3 focus:border-wan-tealDeep focus:outline-none"
+                className="w-full h-9 rounded-lg border border-wan-line bg-white pl-8 pr-3 focus:border-wan-tealDeep focus:outline-none"
               />
             </div>
             <span className="font-mono text-wan-slate">{filteredCatalogCps.length} CP</span>

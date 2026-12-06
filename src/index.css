@@ -94,6 +94,14 @@
   animation: wanBarSlide 1.15s ease-in-out infinite;
 }
 
+/* Penandaan lembut otomatis untuk semua kolom input kosong (di luar search, checkbox/radio/file, dan disabled) */
+input[data-empty="true"]:not(:focus):not(:disabled):not([readonly]),
+textarea[data-empty="true"]:not(:focus):not(:disabled):not([readonly]),
+select[data-empty="true"]:not(:focus):not(:disabled) {
+  background-color: #fff1f2;
+  border-color: #fda4af;
+}
+
 @media print {
   @page {
     size: A4 portrait;
@@ -176,6 +184,12 @@
   .print-avoid-break {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+  input[data-empty="true"],
+  textarea[data-empty="true"],
+  select[data-empty="true"] {
+    background-color: transparent !important;
+    border-color: #cbd5e1 !important;
   }
 }
 
