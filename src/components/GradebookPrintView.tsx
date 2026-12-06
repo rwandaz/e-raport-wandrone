@@ -11,9 +11,10 @@ import type {
 } from "../types";
 import { formatDateId } from "../utils/dateFormat";
 import {
+  buildSplitDescriptions,
+  computeGradePredicate,
   computeGradebookRow,
   computeGradebookStats,
-  computePredicateDescriptor,
 } from "../utils/gradeProcessing";
 import { toTitleCase } from "../utils/textFormat";
 import { A4PreviewCanvas, DocumentSchoolKop } from "./A4DocumentShell";
@@ -66,6 +67,21 @@ export function GradebookPrintView({
     formatDateId(new Date())
   );
   const placeCity = school?.city?.trim() || "Tempat";
+
+  // Proporsi lebar kolom A4 Landscape (~1040px area cetak): kolom angka dibuat ramping,
+  // sedangkan kolom TP Optimal (T) & Perlu Peningkatan (R) mendapat ruang lebar untuk deskripsi.
+  const noPx = 22;
+  const nisnPx = 62;
+  const namePx = 126;
+  const scoreColPx = printCols.length >= 8 ? 30 : 34;
+  const finalPx = 38;
+  const predPx = 38;
+  const fixedUsed = noPx + nisnPx + namePx + printCols.length * scoreColPx + finalPx + predPx;
+  const descBudget = Math.max(360, 1040 - fixedUsed);
+  const tColPx = Math.floor(descBudget / 2);
+  const rColPx = descBudget - tColPx;
+  const totalPx = fixedUsed + tColPx + rColPx;
+  const colPct = (px: number) => `${((px / totalPx) * 100).toFixed(2)}%`;
 
   return (
     <div className="space-y-3 w-full">
@@ -131,12 +147,24 @@ export function GradebookPrintView({
             </div>
           </div>
 
-          <table className="w-full border-collapse border border-slate-800 text-[8.5px]">
+          <table className="w-full table-fixed border-collapse border border-slate-800 text-[8px]">
+            <colgroup>
+              <col style={{ width: colPct(noPx) }} />
+              <col style={{ width: colPct(nisnPx) }} />
+              <col style={{ width: colPct(namePx) }} />
+              {printCols.map((col) => (
+                <col key={col.id} style={{ width: colPct(scoreColPx) }} />
+              ))}
+              <col style={{ width: colPct(finalPx) }} />
+              <col style={{ width: colPct(predPx) }} />
+              <col style={{ width: colPct(tColPx) }} />
+              <col style={{ width: colPct(rColPx) }} />
+            </colgroup>
             <thead>
               <tr className="bg-slate-100">
-                <th className="border border-slate-800 px-1 py-1.5 text-center w-7">No</th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-center w-20">NISN</th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-left min-w-[130px]">
+                <th className="border border-slate-800 px-0.5 py-1.5 text-center">No</th>
+                <th className="border border-slate-800 px-1 py-1.5 text-center">NISN</th>
+                <th className="border border-slate-800 px-1.5 py-1.5 text-left">
                   Nama Peserta Didik
                 </th>
                 {printCols.map((col) => {
@@ -146,26 +174,26 @@ export function GradebookPrintView({
                   return (
                     <th
                       key={col.id}
-                      className="border border-slate-800 px-1 py-1 text-center leading-tight"
+                      className="border border-slate-800 px-0.5 py-1 text-center leading-tight break-words"
                     >
                       <div className="font-bold">{col.title}</div>
-                      <div className="font-normal text-[7.5px] text-slate-600">
+                      <div className="font-normal text-[7px] text-slate-600">
                         {tpCode || col.category}
                       </div>
                     </th>
                   );
                 })}
-                <th className="border border-slate-800 px-1.5 py-1.5 text-center bg-[#CCFBF1] text-[#0F766E] w-14">
+                <th className="border border-slate-800 px-0.5 py-1.5 text-center bg-[#CCFBF1] text-[#0F766E] leading-tight">
                   Nilai Akhir
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-center w-24">
-                  Capaian
+                <th className="border border-slate-800 px-0.5 py-1.5 text-center leading-tight">
+                  Pred
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-center w-24">
-                  TP Optimal (T)
+                <th className="border border-slate-800 px-1.5 py-1.5 text-left bg-emerald-50 text-emerald-950">
+                  Deskripsi Capaian Optimal (T)
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-center w-24">
-                  Perlu Peningkatan (R)
+                <th className="border border-slate-800 px-1.5 py-1.5 text-left bg-amber-50 text-amber-950">
+                  Deskripsi Perlu Peningkatan (R)
                 </th>
               </tr>
             </thead>
@@ -177,25 +205,26 @@ export function GradebookPrintView({
                   config,
                   validTpIds
                 );
-                const tText =
-                  comp.optimalTpIds
-                    .map((id) => tpMap.get(id)?.tp_code)
-                    .filter(Boolean)
-                    .join(", ") || "-";
-                const rText =
-                  comp.improvementTpIds
-                    .map((id) => tpMap.get(id)?.tp_code)
-                    .filter(Boolean)
-                    .join(", ") || "-";
+                const optDescs = comp.optimalTpIds
+                  .map((id) => tpMap.get(id)?.description)
+                  .filter((x): x is string => Boolean(x));
+                const impDescs = comp.improvementTpIds
+                  .map((id) => tpMap.get(id)?.description)
+                  .filter((x): x is string => Boolean(x));
+                const split =
+                  comp.finalScore !== null
+                    ? buildSplitDescriptions(optDescs, impDescs, comp.finalScore)
+                    : { highest: null, lowest: null };
+                const pred = computeGradePredicate(comp.finalScore) ?? "-";
                 return (
-                  <tr key={r.student_enrollment_id} className="even:bg-slate-50/70">
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono">
+                  <tr key={r.student_enrollment_id} className="even:bg-slate-50/70 align-top">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 text-center font-mono">
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
                       {r.nisn || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 font-semibold">
+                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere]">
                       {toTitleCase(r.student_name)}
                     </td>
                     {printCols.map((col) => {
@@ -203,23 +232,23 @@ export function GradebookPrintView({
                       return (
                         <td
                           key={col.id}
-                          className="border border-slate-800 px-1 py-1 text-center font-mono"
+                          className="border border-slate-800 px-0.5 py-1 text-center font-mono"
                         >
                           {v !== null && v !== undefined ? v : "-"}
                         </td>
                       );
                     })}
-                    <td className="border border-slate-800 px-1.5 py-1 text-center font-mono font-bold bg-[#CCFBF1]/50">
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono font-bold bg-[#CCFBF1]/50">
                       {comp.finalScore ?? "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 text-center">
-                      {computePredicateDescriptor(comp.finalScore)}
+                    <td className="border border-slate-800 px-0.5 py-1 text-center font-bold">
+                      {pred}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 text-center font-mono">
-                      {tText}
+                    <td className="border border-slate-800 px-1.5 py-1 text-left leading-snug break-words [overflow-wrap:anywhere]">
+                      {split.highest || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 text-center font-mono">
-                      {rText}
+                    <td className="border border-slate-800 px-1.5 py-1 text-left leading-snug break-words [overflow-wrap:anywhere]">
+                      {split.lowest || "-"}
                     </td>
                   </tr>
                 );

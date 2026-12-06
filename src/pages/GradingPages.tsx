@@ -12,6 +12,8 @@ import {
 } from "../components/GradeProcessingTab";
 import { ActionLoadingBar } from "../components/LoadingScreen";
 import { ModalDialog } from "../components/ModalDialog";
+import { WanTooltip } from "../components/WanTooltip";
+import { buildSplitDescriptions } from "../utils/gradeProcessing";
 import type {
   AcademicYear,
   AttendanceAndNoteRow,
@@ -250,12 +252,20 @@ export function InputNilaiPage({
 
   function handleApplyFromGradebook(items: AppliedFinalGradePayload[]) {
     const map = new Map(items.map((x) => [x.student_enrollment_id, x]));
+    const tpDescMap = new Map(tps.map((t) => [t.id, t.description]));
     setRows((prev) =>
       prev.map((r) => {
         const applied = map.get(r.student_enrollment_id);
         if (!applied) return r;
         const optIds = applied.optimal_tp_ids;
         const impIds = applied.final_score === 100 ? [] : applied.improvement_tp_ids;
+        const optDescs = optIds.map((id) => tpDescMap.get(id)).filter((x): x is string => Boolean(x));
+        const impDescs = impIds.map((id) => tpDescMap.get(id)).filter((x): x is string => Boolean(x));
+        const split =
+          applied.final_score !== null
+            ? buildSplitDescriptions(optDescs, impDescs, applied.final_score)
+            : { highest: null, lowest: null };
+        const previewDesc = [split.highest, split.lowest].filter(Boolean).join(" ").trim() || null;
         return {
           ...r,
           final_score: applied.final_score,
@@ -263,15 +273,18 @@ export function InputNilaiPage({
           improvement_tp_ids: impIds,
           highest_tp_id: optIds[0] ?? null,
           lowest_tp_id: impIds[0] ?? null,
+          highest_description: split.highest,
+          lowest_description: split.lowest,
+          auto_description: previewDesc,
+          final_description: applied.final_score === null ? null : previewDesc,
           is_manual_override: false,
-          final_description: applied.final_score === null ? null : r.final_description,
         };
       })
     );
     setIsDirty(true);
     setActiveTab("final");
     setMsg(
-      "Hasil Olah Nilai Sumatif berhasil diterapkan. Tinjau nilai & centang T/R lalu klik Simpan Semua Nilai agar siap cetak rapor & sinkron ke E-Daport Dapodik."
+      "Hasil Olah Nilai Sumatif berhasil diterapkan. Nilai, centang T/R, dan pratinjau deskripsi sudah terisi — klik Simpan Semua Nilai agar tersimpan dan siap sinkron ke E-Daport Dapodik."
     );
   }
 
@@ -866,29 +879,34 @@ export function InputNilaiPage({
                           {displayedTps.map((tp) => {
                             const checked = optIds.includes(tp.id);
                             return (
-                              <label
+                              <WanTooltip
                                 key={`T-${tp.id}`}
-                                title={`${tp.tp_code} — ${tp.description}`}
-                                className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
-                                  checked
-                                    ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold"
-                                    : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
-                                }`}
+                                title={`${tp.tp_code} · Tercapai Optimal (T)`}
+                                content={tp.description}
+                                className="w-full"
                               >
-                                <input
-                                  type="checkbox"
-                                  disabled={isLocked}
-                                  checked={checked}
-                                  onChange={() => toggleRowTpFlag(idx, r, tp.id, "T")}
-                                  className="mt-0.5 rounded border-slate-300"
-                                />
-                                <span className="leading-tight">
-                                  <strong className="font-mono">{tp.tp_code}</strong>{" "}
-                                  {tp.description.length > 52
-                                    ? `${tp.description.slice(0, 52)}…`
-                                    : tp.description}
-                                </span>
-                              </label>
+                                <label
+                                  className={`w-full flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
+                                    checked
+                                      ? "bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold"
+                                      : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    disabled={isLocked}
+                                    checked={checked}
+                                    onChange={() => toggleRowTpFlag(idx, r, tp.id, "T")}
+                                    className="mt-0.5 rounded border-slate-300"
+                                  />
+                                  <span className="leading-tight">
+                                    <strong className="font-mono">{tp.tp_code}</strong>{" "}
+                                    {tp.description.length > 52
+                                      ? `${tp.description.slice(0, 52)}…`
+                                      : tp.description}
+                                  </span>
+                                </label>
+                              </WanTooltip>
                             );
                           })}
                         </div>
@@ -906,29 +924,34 @@ export function InputNilaiPage({
                           {displayedTps.map((tp) => {
                             const checked = impIds.includes(tp.id);
                             return (
-                              <label
+                              <WanTooltip
                                 key={`R-${tp.id}`}
-                                title={`${tp.tp_code} — ${tp.description}`}
-                                className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
-                                  checked
-                                    ? "bg-amber-50 border-amber-500 text-amber-950 font-medium"
-                                    : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
-                                }`}
+                                title={`${tp.tp_code} · Perlu Peningkatan (R)`}
+                                content={tp.description}
+                                className="w-full"
                               >
-                                <input
-                                  type="checkbox"
-                                  disabled={isLocked}
-                                  checked={checked}
-                                  onChange={() => toggleRowTpFlag(idx, r, tp.id, "R")}
-                                  className="mt-0.5 rounded border-slate-300"
-                                />
-                                <span className="leading-tight">
-                                  <strong className="font-mono">{tp.tp_code}</strong>{" "}
-                                  {tp.description.length > 52
-                                    ? `${tp.description.slice(0, 52)}…`
-                                    : tp.description}
-                                </span>
-                              </label>
+                                <label
+                                  className={`w-full flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer text-[11px] ${
+                                    checked
+                                      ? "bg-amber-50 border-amber-500 text-amber-950 font-medium"
+                                      : "bg-white border-wan-line text-wan-slate hover:bg-wan-mist"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    disabled={isLocked}
+                                    checked={checked}
+                                    onChange={() => toggleRowTpFlag(idx, r, tp.id, "R")}
+                                    className="mt-0.5 rounded border-slate-300"
+                                  />
+                                  <span className="leading-tight">
+                                    <strong className="font-mono">{tp.tp_code}</strong>{" "}
+                                    {tp.description.length > 52
+                                      ? `${tp.description.slice(0, 52)}…`
+                                      : tp.description}
+                                  </span>
+                                </label>
+                              </WanTooltip>
                             );
                           })}
                         </div>

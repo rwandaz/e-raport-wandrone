@@ -5,6 +5,107 @@ import type {
   GradeWeightConfig,
   GradebookStudentRow,
 } from "../types";
+import { condenseGrammarSafe } from "./tpGenerator";
+
+const DESC_PROPER_NOUN_STARTS = new Set([
+  "allah",
+  "tuhan",
+  "buddha",
+  "yesus",
+  "kristus",
+  "nabi",
+  "pancasila",
+  "indonesia",
+  "nkri",
+  "uud",
+  "bhinneka",
+  "al-qur'an",
+  "al-quran",
+  "alkitab",
+  "veda",
+  "tripitaka",
+  "injil",
+  "islam",
+  "kristen",
+  "katolik",
+  "hindu",
+  "khonghucu",
+]);
+
+export function formatTpForSentence(tpDesc: string | null | undefined): string {
+  if (!tpDesc) return "";
+  let s = tpDesc.trim().replace(/[.,;:!?]+$/, "").trim();
+  const prefixes = [
+    "peserta didik diharapkan mampu ",
+    "peserta didik diharapkan dapat ",
+    "peserta didik mampu ",
+    "peserta didik dapat ",
+    "peserta didik ",
+    "murid mampu ",
+    "murid dapat ",
+    "murid ",
+    "siswa mampu ",
+    "siswa dapat ",
+    "siswa ",
+  ];
+  const lower = s.toLowerCase();
+  for (const p of prefixes) {
+    if (lower.startsWith(p)) {
+      s = s.slice(p.length).trim();
+      break;
+    }
+  }
+  if (!s) return "";
+  const firstTok = (s.split(/\s+/)[0] || "").replace(/^[^a-zA-Z'-]+|[^a-zA-Z'-]+$/g, "");
+  const isAcronym =
+    firstTok.length >= 2 &&
+    firstTok === firstTok.toUpperCase() &&
+    /[A-Z]/.test(firstTok);
+  if (isAcronym || DESC_PROPER_NOUN_STARTS.has(firstTok.toLowerCase())) {
+    return s;
+  }
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+
+export function buildSplitDescriptions(
+  optimalDescs: string[],
+  improvementDescs: string[],
+  score?: number | null
+): { highest: string | null; lowest: string | null } {
+  const cleanOpt = Array.from(
+    new Set(optimalDescs.map((d) => formatTpForSentence(d)).filter(Boolean))
+  );
+  const cleanImp = Array.from(
+    new Set(
+      improvementDescs
+        .map((d) => formatTpForSentence(d))
+        .filter((d) => Boolean(d) && !cleanOpt.includes(d))
+    )
+  );
+
+  const praisePhrase =
+    score === null || score === undefined || score >= 85
+      ? "dengan sangat baik"
+      : score >= 75
+      ? "dengan baik"
+      : "dengan cukup baik";
+
+  const cap300 = (raw: string): string => {
+    if (raw.length <= 300) return raw;
+    const body = condenseGrammarSafe(raw.replace(/\.$/, ""), 299);
+    return body ? `${body}.` : raw.slice(0, 300);
+  };
+
+  const highest =
+    cleanOpt.length > 0
+      ? cap300(`Mencapai Kompetensi ${praisePhrase} dalam hal ${cleanOpt.join("; ")}.`)
+      : null;
+  const lowest =
+    cleanImp.length > 0
+      ? cap300(`Perlu peningkatan dalam hal ${cleanImp.join("; ")}.`)
+      : null;
+  return { highest, lowest };
+}
 
 export function createDefaultGradeWeightConfig(
   academicYearId: string,

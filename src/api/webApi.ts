@@ -33,10 +33,12 @@ import type {
   UserSession,
 } from "../types";
 import {
+  buildSplitDescriptions,
   computeGradebookRow,
   computeGradebookStats,
   computePredicateDescriptor,
   createDefaultGradeWeightConfig,
+  formatTpForSentence,
 } from "../utils/gradeProcessing";
 import {
   buildEraporTpExcel,
@@ -62,7 +64,7 @@ import {
   mapEraporTpFlagsToWandroneIds,
 } from "../utils/eraporSyncProtections";
 import { formatSubjectShortLabel, toTitleCase } from "../utils/textFormat";
-import { condenseGrammarSafe, generateTpPreviewFromCp } from "../utils/tpGenerator";
+import { generateTpPreviewFromCp } from "../utils/tpGenerator";
 import { getSupabase, hasSupabaseEnv } from "./supabaseClient";
 
 function unwrapOne<T>(val: T | T[] | null | undefined): T | null {
@@ -109,63 +111,6 @@ function computePredicate(score: number): string {
   return "D";
 }
 
-const DESC_PROPER_NOUN_STARTS = new Set([
-  "allah",
-  "tuhan",
-  "buddha",
-  "yesus",
-  "kristus",
-  "nabi",
-  "pancasila",
-  "indonesia",
-  "nkri",
-  "uud",
-  "bhinneka",
-  "al-qur'an",
-  "al-quran",
-  "alkitab",
-  "veda",
-  "tripitaka",
-  "injil",
-  "islam",
-  "kristen",
-  "katolik",
-  "hindu",
-  "khonghucu",
-]);
-
-function formatTpForSentence(tpDesc: string | null | undefined): string {
-  if (!tpDesc) return "";
-  let s = tpDesc.trim().replace(/[.,;:!?]+$/, "").trim();
-  const prefixes = [
-    "peserta didik diharapkan mampu ",
-    "peserta didik diharapkan dapat ",
-    "peserta didik mampu ",
-    "peserta didik dapat ",
-    "peserta didik ",
-    "murid mampu ",
-    "murid dapat ",
-    "murid ",
-    "siswa mampu ",
-    "siswa dapat ",
-    "siswa ",
-  ];
-  const lower = s.toLowerCase();
-  for (const p of prefixes) {
-    if (lower.startsWith(p)) {
-      s = s.slice(p.length).trim();
-      break;
-    }
-  }
-  if (!s) return "";
-  const firstTok = (s.split(/\s+/)[0] || "").replace(/^[^a-zA-Z'-]+|[^a-zA-Z'-]+$/g, "");
-  const isAcronym = firstTok.length >= 2 && firstTok === firstTok.toUpperCase() && /[A-Z]/.test(firstTok);
-  if (isAcronym || DESC_PROPER_NOUN_STARTS.has(firstTok.toLowerCase())) {
-    return s;
-  }
-  return s.charAt(0).toLowerCase() + s.slice(1);
-}
-
 function getStudentCallName(studentName: string): string {
   const parts = studentName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return studentName;
@@ -204,44 +149,6 @@ function generateAutoDescription(
     return `Ananda ${callName} menunjukkan capaian ${level} dan perlu bimbingan lebih lanjut dalam ${low}.`;
   }
   return `Ananda ${callName} menunjukkan capaian ${level} pada mata pelajaran ini di semester berjalan.`;
-}
-
-function buildSplitDescriptions(
-  optimalDescs: string[],
-  improvementDescs: string[],
-  score?: number | null
-): { highest: string | null; lowest: string | null } {
-  const cleanOpt = Array.from(new Set(optimalDescs.map((d) => formatTpForSentence(d)).filter(Boolean)));
-  const cleanImp = Array.from(
-    new Set(
-      improvementDescs
-        .map((d) => formatTpForSentence(d))
-        .filter((d) => Boolean(d) && !cleanOpt.includes(d))
-    )
-  );
-
-  const praisePhrase =
-    score === null || score === undefined || score >= 85
-      ? "dengan sangat baik"
-      : score >= 75
-      ? "dengan baik"
-      : "dengan cukup baik";
-
-  const cap300 = (raw: string): string => {
-    if (raw.length <= 300) return raw;
-    const body = condenseGrammarSafe(raw.replace(/\.$/, ""), 299);
-    return body ? `${body}.` : raw.slice(0, 300);
-  };
-
-  const highest =
-    cleanOpt.length > 0
-      ? cap300(`Mencapai Kompetensi ${praisePhrase} dalam hal ${cleanOpt.join("; ")}.`)
-      : null;
-  const lowest =
-    cleanImp.length > 0
-      ? cap300(`Perlu peningkatan dalam hal ${cleanImp.join("; ")}.`)
-      : null;
-  return { highest, lowest };
 }
 
 export function triggerExcelDownload(buf: ArrayBuffer | Uint8Array, fileName: string) {
@@ -4966,6 +4873,8 @@ export const webApi = {
         .map((a) => a.tp_id as string)
     );
     const hasSas = (existing ?? []).some((a) => a.category === "SAS");
+    let nextSlmNumber =
+      (existing ?? []).filter((a) => a.category === "SUMATIF_TP").length + 1;
     let nextOrder =
       (existing ?? []).reduce((max, a) => Math.max(max, Number(a.sort_order ?? 0)), 0) + 1;
 
@@ -4981,7 +4890,7 @@ export const webApi = {
       created_by_user_id: string;
     }[] = [];
 
-    tps.forEach((tp, idx) => {
+    tps.forEach((tp) => {
       if (!existingTpIds.has(tp.id)) {
         toInsert.push({
           school_id: session.school_id,
@@ -4990,7 +4899,7 @@ export const webApi = {
           subject_id: subjectId,
           category: "SUMATIF_TP",
           tp_id: tp.id,
-          title: `SLM ${idx + 1}`,
+          title: `SLM ${nextSlmNumber++}`,
           sort_order: nextOrder++,
           created_by_user_id: session.user_id,
         });

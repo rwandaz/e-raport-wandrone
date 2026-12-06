@@ -49,6 +49,7 @@ import { EmptyStateBanner } from "./EmptyStateBanner";
 import { GradebookPrintView } from "./GradebookPrintView";
 import { ActionLoadingBar } from "./LoadingScreen";
 import { ModalDialog } from "./ModalDialog";
+import { WanTooltip } from "./WanTooltip";
 
 export interface GradeProcessingTabHandle {
   saveAll: () => Promise<boolean>;
@@ -184,6 +185,36 @@ export const GradeProcessingTab = forwardRef<
   const tpMap = useMemo(() => new Map(tps.map((t) => [t.id, t])), [tps]);
   const validTpIds = useMemo(() => new Set(tps.map((t) => t.id)), [tps]);
 
+  const dismissedStorageKey = `eraport_dismissed_gb_tp_${academicYearId}_${classId}_${subjectId}`;
+
+  function readDismissedTpIds(): Set<string> {
+    try {
+      const raw = window.localStorage.getItem(dismissedStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function addDismissedTpId(tpId: string) {
+    try {
+      const set = readDismissedTpIds();
+      set.add(tpId);
+      window.localStorage.setItem(dismissedStorageKey, JSON.stringify(Array.from(set)));
+    } catch {
+      // Abaikan jika storage penuh
+    }
+  }
+
+  function clearDismissedTpIds() {
+    try {
+      window.localStorage.removeItem(dismissedStorageKey);
+    } catch {
+      // Abaikan
+    }
+  }
+
   const loadGradebook = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     setErr(null);
@@ -197,13 +228,50 @@ export const GradeProcessingTab = forwardRef<
     }
     setLoading(true);
     try {
-      const gb = await api.getGradebookData(
+      let gb = await api.getGradebookData(
         academicYearId,
         classId,
         subjectId,
         activeClass.grade_level_id
       );
       if (seq !== loadSeqRef.current) return;
+
+      // Sinkron otomatis kolom SLM dari daftar TP semester aktif (+ SAS jika buku nilai masih kosong)
+      if (!isLocked && gb.tps.length > 0) {
+        const activeSemTps = activeYear?.semester
+          ? gb.tps.filter((t) => t.target_semester === activeYear.semester)
+          : gb.tps;
+        const dismissed = readDismissedTpIds();
+        const existingTpIds = new Set(
+          gb.assessments
+            .filter((a) => a.category === "SUMATIF_TP" && a.tp_id)
+            .map((a) => a.tp_id!)
+        );
+        const missingTps = activeSemTps.filter(
+          (t) => !existingTpIds.has(t.id) && !dismissed.has(t.id)
+        );
+        if (missingTps.length > 0) {
+          const created = await api.generateAssessmentColumnsFromTps(
+            academicYearId,
+            classId,
+            subjectId,
+            missingTps,
+            gb.assessments.length === 0
+          );
+          if (seq !== loadSeqRef.current) return;
+          if (created > 0) {
+            gb = await api.getGradebookData(
+              academicYearId,
+              classId,
+              subjectId,
+              activeClass.grade_level_id
+            );
+            if (seq !== loadSeqRef.current) return;
+            setMsg(`${created} kolom penilaian otomatis tersinkron dari daftar TP Anda.`);
+          }
+        }
+      }
+
       setConfig(gb.config);
       setAssessments(gb.assessments);
       setRows(gb.rows);
@@ -218,7 +286,7 @@ export const GradeProcessingTab = forwardRef<
         setLoading(false);
       }
     }
-  }, [academicYearId, classId, subjectId, activeClass.grade_level_id]);
+  }, [academicYearId, activeClass.grade_level_id, activeYear?.semester, classId, isLocked, subjectId]);
 
   useEffect(() => {
     setShowPrint(false);
@@ -367,6 +435,7 @@ export const GradeProcessingTab = forwardRef<
       ],
       confirmLabel: "Sinkronkan Kolom TP",
       onConfirm: async () => {
+        clearDismissedTpIds();
         const created = await api.generateAssessmentColumnsFromTps(
           academicYearId,
           classId,
@@ -397,6 +466,9 @@ export const GradeProcessingTab = forwardRef<
       ],
       confirmLabel: "Ya, Hapus Kolom",
       onConfirm: async () => {
+        if (col.category === "SUMATIF_TP" && col.tp_id) {
+          addDismissedTpId(col.tp_id);
+        }
         await api.deleteAssessmentColumn(academicYearId, col.id);
         await loadGradebook();
         setMsg(`Kolom "${col.title}" berhasil dihapus.`);
@@ -515,21 +587,36 @@ export const GradeProcessingTab = forwardRef<
     (Number(config.weight_sts) || 0) +
     (Number(config.weight_sas) || 0);
 
-  function getColumnTooltip(col: AssessmentColumn): string {
+  function getColumnTooltip(col: AssessmentColumn): { title: string; body: string } {
     const tp = col.tp_id ? tpMap.get(col.tp_id) : null;
     if (col.category === "FORMATIF") {
-      return "Asesmen Formatif: hanya pantauan proses belajar, tidak masuk rumus nilai rapor";
+      return {
+        title: `${col.title} · Asesmen Formatif`,
+        body: "Hanya pantauan proses belajar siswa; tidak dimasukkan ke rumus Nilai Akhir rapor.",
+      };
     }
     if (col.category === "STS") {
-      return "STS: Sumatif Tengah Semester (opsional)";
+      return {
+        title: `${col.title} · STS`,
+        body: "Sumatif Tengah Semester (opsional sesuai kebijakan sekolah).",
+      };
     }
     if (col.category === "SAS") {
-      return "SAS: Sumatif Akhir Semester";
+      return {
+        title: `${col.title} · SAS`,
+        body: "Sumatif Akhir Semester.",
+      };
     }
     if (tp) {
-      return `SLM (Sumatif Lingkup Materi) — ${tp.tp_code}: ${tp.description}`;
+      return {
+        title: `${col.title} · ${tp.tp_code} (SLM)`,
+        body: tp.description,
+      };
     }
-    return "SLM (Sumatif Lingkup Materi)";
+    return {
+      title: `${col.title} · SLM`,
+      body: "Sumatif Lingkup Materi per Tujuan Pembelajaran.",
+    };
   }
 
   return (
@@ -852,38 +939,52 @@ export const GradeProcessingTab = forwardRef<
           targetPage="students"
           onNavigate={onNavigate}
         />
-      ) : assessments.length === 0 ? (
+      ) : !loading && assessments.length === 0 ? (
         <div className="bg-white rounded-lg border border-wan-line p-6 text-center space-y-3">
           <div className="font-display font-bold text-base text-wan-ink">
-            Belum Ada Kolom Penilaian pada Mata Pelajaran Ini
+            {displayedTps.length === 0
+              ? "Belum Ada Tujuan Pembelajaran (TP) untuk Mata Pelajaran Ini"
+              : "Belum Ada Kolom Penilaian pada Mata Pelajaran Ini"}
           </div>
           <p className="text-xs text-wan-slate max-w-xl mx-auto">
-            Klik <strong>Buat Kolom dari TP</strong> untuk membuat kolom Sumatif Lingkup Materi (SLM) dan SAS otomatis dari daftar TP semester aktif, atau klik <strong>Tambah Penilaian</strong> untuk menambah kolom satu per satu.
+            {displayedTps.length === 0
+              ? "Susun Tujuan Pembelajaran (TP) terlebih dahulu di menu CP & TP agar kolom Sumatif Lingkup Materi (SLM) tersinkron otomatis, atau tambahkan penilaian STS/SAS/Formatif secara manual."
+              : "Anda dapat menyinkronkan ulang seluruh kolom SLM dan SAS dari daftar TP semester aktif, atau menambah kolom penilaian secara manual."}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              disabled={isLocked || displayedTps.length === 0}
-              onClick={requestGenerateFromTps}
-              className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500"
-            >
-              <Sparkles className="w-3.5 h-3.5" /> Buat Kolom dari TP ({displayedTps.length} TP)
-            </button>
+            {displayedTps.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => onNavigate("cp_tp")}
+                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Kelola TP di Menu CP &amp; TP
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isLocked}
+                onClick={requestGenerateFromTps}
+                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Sinkronkan dari TP ({displayedTps.length} TP)
+              </button>
+            )}
             <button
               type="button"
               disabled={isLocked}
               onClick={() => {
-                setNewCategory("SUMATIF_TP");
+                setNewCategory(displayedTps.length === 0 ? "SAS" : "SUMATIF_TP");
                 setNewTpId(displayedTps[0]?.id ?? tps[0]?.id ?? "");
                 setShowAddModal(true);
               }}
               className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-4 text-xs font-bold text-wan-ink"
             >
-              <Plus className="w-3.5 h-3.5" /> Tambah Manual
+              <Plus className="w-3.5 h-3.5" /> Tambah Penilaian Manual
             </button>
           </div>
         </div>
-      ) : (
+      ) : assessments.length > 0 ? (
         <>
           {/* Mobile Cards */}
           <div className="md:hidden space-y-3">
@@ -965,32 +1066,41 @@ export const GradeProcessingTab = forwardRef<
                   <th className="px-3 py-2.5 text-left min-w-[165px]">Nama Siswa</th>
                   {assessments.map((col) => {
                     const tp = col.tp_id ? tpMap.get(col.tp_id) : null;
+                    const tip = getColumnTooltip(col);
                     return (
                       <th
                         key={col.id}
-                        title={getColumnTooltip(col)}
-                        className={`px-2.5 py-2 text-center border-l border-slate-200 min-w-[98px] cursor-help ${
+                        className={`px-2.5 py-2 text-center border-l border-slate-200 min-w-[98px] ${
                           col.category === "FORMATIF" ? "bg-slate-50 text-slate-600" : ""
                         }`}
                       >
                         <div className="flex items-center justify-center gap-1">
-                          <span className="font-bold">{col.title}</span>
+                          <WanTooltip title={tip.title} content={tip.body}>
+                            <span className="font-bold cursor-help underline decoration-dotted decoration-slate-400 underline-offset-2">
+                              {col.title}
+                            </span>
+                          </WanTooltip>
                           {!isLocked && (
-                            <button
-                              type="button"
-                              onClick={() => requestDeleteColumn(col)}
-                              title={`Hapus kolom ${col.title}`}
-                              className="p-0.5 rounded text-rose-600 hover:bg-rose-100"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                            <WanTooltip content={`Hapus kolom ${col.title}`}>
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteColumn(col)}
+                                className="p-0.5 rounded text-rose-600 hover:bg-rose-100"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </WanTooltip>
                           )}
                         </div>
                         <div className="text-[10px] font-medium">
                           {col.category === "FORMATIF" ? (
                             <span className="text-slate-500">Formatif · Pantauan</span>
                           ) : tp ? (
-                            <span className="font-mono text-[#0F766E] font-bold">{tp.tp_code}</span>
+                            <WanTooltip title={tp.tp_code} content={tp.description}>
+                              <span className="font-mono text-[#0F766E] font-bold cursor-help">
+                                {tp.tp_code}
+                              </span>
+                            </WanTooltip>
                           ) : (
                             <span className="text-slate-600">{col.category}</span>
                           )}
@@ -998,17 +1108,25 @@ export const GradeProcessingTab = forwardRef<
                       </th>
                     );
                   })}
-                  <th
-                    title="Hasil pembulatan nilai akhir sumatif (0–100)"
-                    className="px-3 py-2.5 text-center border-l border-slate-300 bg-[#CCFBF1] text-[#0A0E16] w-24 cursor-help"
-                  >
-                    Nilai Akhir
+                  <th className="px-3 py-2.5 text-center border-l border-slate-300 bg-[#CCFBF1] text-[#0A0E16] w-24">
+                    <WanTooltip
+                      title="Nilai Akhir (0–100)"
+                      content="Hasil pembulatan otomatis nilai sumatif sesuai rumus & bobot yang dipilih."
+                    >
+                      <span className="cursor-help underline decoration-dotted decoration-[#0F766E] underline-offset-2">
+                        Nilai Akhir
+                      </span>
+                    </WanTooltip>
                   </th>
-                  <th
-                    title="T = TP Tercapai Optimal; R = TP Perlu Peningkatan"
-                    className="px-3 py-2.5 text-left min-w-[170px] bg-wan-mist cursor-help"
-                  >
-                    Rekomendasi T &amp; R
+                  <th className="px-3 py-2.5 text-left min-w-[170px] bg-wan-mist">
+                    <WanTooltip
+                      title="Rekomendasi T & R"
+                      content="T = TP Tercapai Optimal (≥ KKTP), R = TP Perlu Peningkatan (< KKTP / terendah untuk nilai < 100)."
+                    >
+                      <span className="cursor-help underline decoration-dotted decoration-slate-400 underline-offset-2">
+                        Rekomendasi T &amp; R
+                      </span>
+                    </WanTooltip>
                   </th>
                 </tr>
               </thead>
@@ -1069,25 +1187,29 @@ export const GradeProcessingTab = forwardRef<
                           {comp.optimalTpIds.map((id) => {
                             const tp = tpMap.get(id);
                             return (
-                              <span
+                              <WanTooltip
                                 key={`T-${id}`}
-                                title={tp ? `Tercapai Optimal (T) — ${tp.tp_code}: ${tp.description}` : "Optimal (T)"}
-                                className="cursor-help px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono text-[11px] font-bold"
+                                title={tp ? `Tercapai Optimal (T) · ${tp.tp_code}` : "Optimal (T)"}
+                                content={tp?.description ?? "Tujuan Pembelajaran tercapai optimal."}
                               >
-                                T:{tp?.tp_code ?? "TP"}
-                              </span>
+                                <span className="cursor-help px-1.5 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 font-mono text-[11px] font-bold">
+                                  T:{tp?.tp_code ?? "TP"}
+                                </span>
+                              </WanTooltip>
                             );
                           })}
                           {comp.improvementTpIds.map((id) => {
                             const tp = tpMap.get(id);
                             return (
-                              <span
+                              <WanTooltip
                                 key={`R-${id}`}
-                                title={tp ? `Perlu Peningkatan (R) — ${tp.tp_code}: ${tp.description}` : "Perlu Peningkatan (R)"}
-                                className="cursor-help px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 font-mono text-[11px] font-bold"
+                                title={tp ? `Perlu Peningkatan (R) · ${tp.tp_code}` : "Perlu Peningkatan (R)"}
+                                content={tp?.description ?? "Tujuan Pembelajaran perlu pendampingan."}
                               >
-                                R:{tp?.tp_code ?? "TP"}
-                              </span>
+                                <span className="cursor-help px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 font-mono text-[11px] font-bold">
+                                  R:{tp?.tp_code ?? "TP"}
+                                </span>
+                              </WanTooltip>
                             );
                           })}
                           {comp.optimalTpIds.length === 0 && comp.improvementTpIds.length === 0 && (
@@ -1102,7 +1224,7 @@ export const GradeProcessingTab = forwardRef<
             </table>
           </div>
         </>
-      )}
+      ) : null}
 
       {isDirty && !isLocked && rows.length > 0 && (
         <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-3.5 sm:px-4 py-2.5 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
