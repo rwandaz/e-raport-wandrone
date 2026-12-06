@@ -1025,41 +1025,98 @@ export function RekapNilaiPage({
                 denseMode ? "text-[8px]" : "text-[8.5px]"
               }`}
             >
+              <colgroup>
+                <col className="w-[22px]" />
+                <col className="w-[44px]" />
+                <col className="w-[60px]" />
+                <col className="w-[118px]" />
+                <col className="w-[44px]" />
+                <col className="w-[68px]" />
+                <col className="w-[58px]" />
+                {subjects.map((s) => (
+                  <col key={s.id} />
+                ))}
+                <col className="w-[36px]" />
+                <col className="w-[28px]" />
+              </colgroup>
               <thead>
                 <tr className="bg-slate-100">
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[24px]">No</th>
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[46px]">NIS</th>
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[62px]">
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle"
+                  >
+                    No
+                  </th>
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle"
+                  >
+                    NIS
+                  </th>
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle"
+                  >
                     NISN
                   </th>
-                  <th className="border border-slate-800 px-1.5 py-1.5 text-left w-[116px]">
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1.5 py-1.5 text-left align-middle"
+                  >
                     Nama Peserta Didik
                   </th>
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[56px]">
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle leading-tight"
+                  >
                     Jenis Kelamin
                   </th>
-                  <th className="border border-slate-800 px-1.5 py-1.5 text-left w-[72px]">
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1.5 py-1.5 text-left align-middle"
+                  >
                     Tempat Lahir
                   </th>
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[72px]">
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle leading-tight"
+                  >
                     Tanggal Lahir
                   </th>
-                  {subjects.map((s) => (
+                  {subjects.length > 0 && (
                     <th
-                      key={s.id}
-                      title={toTitleCase(s.name)}
-                      className="border border-slate-800 px-0.5 py-1.5 text-center font-bold break-words leading-tight"
+                      colSpan={subjects.length}
+                      className="border border-slate-800 px-1 py-1 text-center font-bold bg-slate-200/80"
                     >
-                      {toTitleCase(s.short_name || s.code)}
+                      Nilai
                     </th>
-                  ))}
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[38px] bg-[#CCFBF1] text-[#0F766E]">
+                  )}
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle bg-[#CCFBF1] text-[#0F766E]"
+                  >
                     Rata²
                   </th>
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[30px] bg-[#CCFBF1] text-[#0F766E]">
+                  <th
+                    rowSpan={subjects.length > 0 ? 2 : 1}
+                    className="border border-slate-800 px-1 py-1.5 text-center align-middle bg-[#CCFBF1] text-[#0F766E]"
+                  >
                     Rank
                   </th>
                 </tr>
+                {subjects.length > 0 && (
+                  <tr className="bg-slate-100">
+                    {subjects.map((s) => (
+                      <th
+                        key={s.id}
+                        title={toTitleCase(s.name)}
+                        className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words leading-tight"
+                      >
+                        {toTitleCase(s.short_name || s.code)}
+                      </th>
+                    ))}
+                  </tr>
+                )}
               </thead>
               <tbody>
                 {rows.map((r, i) => (
@@ -1076,14 +1133,14 @@ export function RekapNilaiPage({
                     <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words">
                       {toTitleCase(r.student_name)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center leading-tight">
-                      {formatGenderTitleCase(r.gender)}
+                    <td className="border border-slate-800 px-1 py-1 text-center font-semibold">
+                      {r.gender === "L" || r.gender === "P" ? r.gender : "-"}
                     </td>
                     <td className="border border-slate-800 px-1.5 py-1 leading-tight break-words">
                       {toTitleCase(r.birth_place)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center leading-tight">
-                      {formatDateId(r.birth_date)}
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono">
+                      {formatDateShortId(r.birth_date)}
                     </td>
                     {subjects.map((s) => (
                       <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
