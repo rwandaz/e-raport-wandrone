@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
+import { CP_PEDOMAN_SUMMARY, formatCpRegulationLabel } from "../lib/cpPedoman";
 import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -3761,6 +3762,10 @@ export function CpTpPage({
             <span className="font-mono text-wan-slate">{filteredCatalogCps.length} CP</span>
           </div>
 
+          <p className="text-[11px] text-wan-slate px-1">
+            {CP_PEDOMAN_SUMMARY}
+          </p>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             <div className="lg:col-span-7 bg-white rounded-lg border border-wan-line overflow-hidden">
               <div className="max-h-[480px] overflow-y-auto main-scroll divide-y divide-wan-line">
@@ -3828,8 +3833,8 @@ export function CpTpPage({
                       <span className="font-mono text-xs font-bold bg-[#CCFBF1] text-[#0F766E] border border-[#0F766E] px-2.5 py-1 rounded">
                         {selectedCatCp.cp_code}
                       </span>
-                      <span className="text-[11px] font-mono text-wan-slate">
-                        {selectedCatCp.regulation_code || "Kurikulum Merdeka SD"}
+                      <span className="text-[11px] font-medium text-wan-slate text-right">
+                        {formatCpRegulationLabel(selectedCatCp)}
                       </span>
                     </div>
                     <h4 className="font-display font-bold text-sm sm:text-base text-wan-ink">

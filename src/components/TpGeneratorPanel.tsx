@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "../api/webApi";
+import { CP_PEDOMAN_SUMMARY, formatCpRegulationLabel } from "../lib/cpPedoman";
 import type {
   CapaianPembelajaran,
   GeneratedTpItem,
@@ -591,22 +592,27 @@ export function TpGeneratorPanel({
               </div>
 
               {cpMode === "CATALOG" && subjectPhaseCps.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      data-allow-empty="true"
-                      value={cpSearch}
-                      onChange={(e) => setCpSearch(e.target.value)}
-                      placeholder="Cari kode, elemen, atau materi CP..."
-                      className="w-full h-9 rounded border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-[#0F766E] focus:outline-none"
-                    />
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        data-allow-empty="true"
+                        value={cpSearch}
+                        onChange={(e) => setCpSearch(e.target.value)}
+                        placeholder="Cari kode, elemen, atau materi CP..."
+                        className="w-full h-9 rounded border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-[#0F766E] focus:outline-none"
+                      />
+                    </div>
+                    {customCount > 0 && (
+                      <span className="text-[10px] font-mono font-bold bg-[#0A0E16] text-[#2DD4BF] px-2 py-1 rounded shrink-0">
+                        {customCount} Mandiri
+                      </span>
+                    )}
                   </div>
-                  {customCount > 0 && (
-                    <span className="text-[10px] font-mono font-bold bg-[#0A0E16] text-[#2DD4BF] px-2 py-1 rounded shrink-0">
-                      {customCount} Mandiri
-                    </span>
-                  )}
+                  <p className="text-[10px] text-wan-slate leading-snug">
+                    {CP_PEDOMAN_SUMMARY}
+                  </p>
                 </div>
               )}
             </div>
@@ -680,6 +686,18 @@ export function TpGeneratorPanel({
                               {cp.is_custom && (
                                 <span className="rounded bg-[#0A0E16] text-[#2DD4BF] px-1.5 py-0.5 text-[10px] font-bold">
                                   CP Mandiri
+                                </span>
+                              )}
+                              {!cp.is_custom && (
+                                <span
+                                  className="text-[10px] text-wan-slate font-medium"
+                                  title={formatCpRegulationLabel(cp)}
+                                >
+                                  {cp.regulation_code === "BKPDM-020-2026"
+                                    ? "BKPDM 020/2026"
+                                    : cp.regulation_code === "BSKAP-046-2025"
+                                    ? "BSKAP 046/2025"
+                                    : formatCpRegulationLabel(cp)}
                                 </span>
                               )}
                             </div>

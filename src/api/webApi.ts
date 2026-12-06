@@ -1319,7 +1319,7 @@ export const webApi = {
     const sb = getSupabase();
     let q = sb
       .from("capaian_pembelajaran")
-      .select("*, regulation_versions(code)")
+      .select("*, regulation_versions(code, title)")
       .eq("education_level_code", "SD")
       .order("sort_order", { ascending: true })
       .order("cp_code", { ascending: true });
@@ -1327,21 +1327,25 @@ export const webApi = {
     const { data, error } = await q;
     if (error) throw new Error(error.message);
 
-    const rows: CapaianPembelajaran[] = (data ?? []).map((row) => ({
-      id: row.id,
-      regulation_version_id: row.regulation_version_id,
-      regulation_code: (row.regulation_versions as { code?: string } | null)?.code ?? null,
-      education_level_code: row.education_level_code,
-      phase_code: row.phase_code,
-      subject_code: row.subject_code,
-      subject_name: row.subject_name,
-      element_name: row.element_name,
-      cp_code: row.cp_code,
-      description: row.description,
-      sort_order: row.sort_order,
-      school_id: (row as { school_id?: string | null }).school_id ?? null,
-      is_custom: Boolean((row as { school_id?: string | null }).school_id),
-    }));
+    const rows: CapaianPembelajaran[] = (data ?? []).map((row) => {
+      const regMeta = row.regulation_versions as { code?: string; title?: string } | null;
+      return {
+        id: row.id,
+        regulation_version_id: row.regulation_version_id,
+        regulation_code: regMeta?.code ?? null,
+        regulation_title: regMeta?.title ?? null,
+        education_level_code: row.education_level_code,
+        phase_code: row.phase_code,
+        subject_code: row.subject_code,
+        subject_name: row.subject_name,
+        element_name: row.element_name,
+        cp_code: row.cp_code,
+        description: row.description,
+        sort_order: row.sort_order,
+        school_id: (row as { school_id?: string | null }).school_id ?? null,
+        is_custom: Boolean((row as { school_id?: string | null }).school_id),
+      };
+    });
 
     // Gabungkan CP Mandiri lokal (jika ada sebelum migrasi 008 dijalankan di Supabase)
     const localCustom = readLocalCustomCps(session.school_id).filter(
@@ -1388,12 +1392,13 @@ export const webApi = {
     // Cari regulation_version_id aktif (fallback ke ID standar seed)
     const { data: regRow } = await sb
       .from("regulation_versions")
-      .select("id, code")
+      .select("id, code, title")
       .eq("is_active", true)
       .limit(1)
       .maybeSingle();
     const regId = regRow?.id ?? "reg-bskap-046-2025";
     const regCode = regRow?.code ?? "CP-MANDIRI";
+    const regTitle = regRow?.title ?? null;
 
     const cloudId = `cp-custom-${crypto.randomUUID()}`;
     const payload = {
@@ -1422,6 +1427,7 @@ export const webApi = {
         id: data.id,
         regulation_version_id: data.regulation_version_id,
         regulation_code: regCode,
+        regulation_title: regTitle,
         education_level_code: data.education_level_code,
         phase_code: data.phase_code,
         subject_code: data.subject_code,

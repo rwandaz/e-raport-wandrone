@@ -105,6 +105,7 @@ export interface CapaianPembelajaran {
   id: string;
   regulation_version_id: string;
   regulation_code?: string | null;
+  regulation_title?: string | null;
   education_level_code: string;
   phase_code: string;
   subject_code: string;
