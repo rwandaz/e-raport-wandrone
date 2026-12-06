@@ -1865,6 +1865,19 @@ export const webApi = {
     if (row?.academic_year_id) {
       await assertAcademicYearUnlocked(row.academic_year_id);
     }
+    // Mirroring TP -> SLM: hapus kolom SUMATIF_TP terkait secara eksplisit (defense-in-depth bersama FK ON DELETE CASCADE migrasi 017)
+    const { error: asmErr } = await sb
+      .from("assessments")
+      .delete()
+      .eq("school_id", session.school_id)
+      .eq("tp_id", tpId);
+    if (
+      asmErr &&
+      !asmErr.message.toLowerCase().includes("does not exist") &&
+      !asmErr.message.toLowerCase().includes("schema cache")
+    ) {
+      throw new Error(asmErr.message);
+    }
     const { error } = await sb
       .from("tujuan_pembelajaran")
       .delete()

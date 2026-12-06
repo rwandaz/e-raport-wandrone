@@ -7081,7 +7081,8 @@ export function EraporLiveSyncPage({
           pullTpSemFilter === "ALL" ? "(semua semester)" : `(Semester ${pullTpSemFilter})`
         } pada ${pullSubject?.name || "mapel terpilih"} sebelum menyimpan ${pullTpSelectedCount} TP dari E-Raport Dapodik.`}
         details={[
-          "Salinan TP lama akan dicatat ke Konsol Riwayat (20 Langkah) sehingga dapat dipulihkan kembali lewat tombol Rollback.",
+          "PERINGATAN: Kolom Sumatif Lingkup Materi (SLM) di menu Olah Nilai Sumatif beserta seluruh skor siswa yang terhubung ke TP lama yang dihapus akan ikut terhapus permanen (tidak dipulihkan oleh Rollback TP).",
+          "Salinan TP lama akan dicatat ke Konsol Riwayat (20 Langkah) sehingga daftar TP dapat dipulihkan kembali lewat tombol Rollback.",
           "Pilihan TP (T/R) pada input nilai yang merujuk ke TP lama akan dibersihkan secara otomatis agar tidak meninggalkan tautan rusak.",
         ]}
         confirmLabel="Ya, Ganti Daftar TP"

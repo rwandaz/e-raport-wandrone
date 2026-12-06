@@ -4122,13 +4122,14 @@ export function CpTpPage({
 
       <ConfirmDialog
         open={Boolean(confirmDeleteTp)}
-        title="Hapus Tujuan Pembelajaran"
+        title="Hapus Tujuan Pembelajaran & Kolom Nilai Terkait?"
         message={`Yakin ingin menghapus TP "${confirmDeleteTp?.tp_code ?? ""}" (Semester ${confirmDeleteTp?.target_semester ?? "-"})?`}
         details={[
-          "Nilai ketercapaian TP milik siswa yang terhubung dengan TP ini akan terputus/terhapus.",
-          "Deskripsi rapor yang belum diperbarui ulang perlu disimpan kembali di menu Input Nilai.",
+          "PERINGATAN: Kolom Sumatif Lingkup Materi (SLM) yang terhubung dengan TP ini di menu Olah Nilai Sumatif beserta seluruh skor siswa pada kolom tersebut akan ikut terhapus permanen.",
+          "Nilai ketercapaian TP (T/R) milik siswa yang terhubung dengan TP ini akan terputus/terhapus.",
+          "Jika nilai sudah pernah diterapkan ke Nilai Akhir Rapor, buka kembali menu Olah Nilai Sumatif / Input Nilai dan terapkan ulang agar tetap sinkron.",
         ]}
-        confirmLabel="Ya, Hapus TP"
+        confirmLabel="Ya, Hapus TP & Nilai Terkait"
         tone="danger"
         busy={deletingTp}
         onConfirm={handleDeleteTp}

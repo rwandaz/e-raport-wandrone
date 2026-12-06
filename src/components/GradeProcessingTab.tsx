@@ -168,36 +168,17 @@ export const GradeProcessingTab = forwardRef<
 
   const tpMap = useMemo(() => new Map(tps.map((t) => [t.id, t])), [tps]);
   const validTpIds = useMemo(() => new Set(tps.map((t) => t.id)), [tps]);
-
-  const dismissedStorageKey = `eraport_dismissed_gb_tp_${academicYearId}_${classId}_${subjectId}`;
-
-  function readDismissedTpIds(): Set<string> {
-    try {
-      const raw = window.localStorage.getItem(dismissedStorageKey);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return new Set(Array.isArray(parsed) ? parsed : []);
-    } catch {
-      return new Set();
+  const mirroredSlmIds = useMemo(() => {
+    const primaryIds = new Set<string>();
+    const seenTpIds = new Set<string>();
+    for (const col of assessments) {
+      if (col.category === "SUMATIF_TP" && col.tp_id && !seenTpIds.has(col.tp_id)) {
+        seenTpIds.add(col.tp_id);
+        primaryIds.add(col.id);
+      }
     }
-  }
-
-  function addDismissedTpId(tpId: string) {
-    try {
-      const set = readDismissedTpIds();
-      set.add(tpId);
-      window.localStorage.setItem(dismissedStorageKey, JSON.stringify(Array.from(set)));
-    } catch {
-      // Abaikan jika storage penuh
-    }
-  }
-
-  function clearDismissedTpIds() {
-    try {
-      window.localStorage.removeItem(dismissedStorageKey);
-    } catch {
-      // Abaikan
-    }
-  }
+    return primaryIds;
+  }, [assessments]);
 
   const loadGradebook = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -225,20 +206,17 @@ export const GradeProcessingTab = forwardRef<
       );
       if (seq !== loadSeqRef.current) return;
 
-      // Sinkron otomatis kolom SLM dari daftar TP semester aktif (+ SAS jika buku nilai masih kosong)
+      // Mirror otomatis kolom SLM dari daftar TP semester aktif (+ SAS jika buku nilai masih kosong)
       if (!isLocked && gb.tps.length > 0) {
         const activeSemTps = activeYear?.semester
           ? gb.tps.filter((t) => t.target_semester === activeYear.semester)
           : gb.tps;
-        const dismissed = readDismissedTpIds();
         const existingTpIds = new Set(
           gb.assessments
             .filter((a) => a.category === "SUMATIF_TP" && a.tp_id)
             .map((a) => a.tp_id!)
         );
-        const missingTps = activeSemTps.filter(
-          (t) => !existingTpIds.has(t.id) && !dismissed.has(t.id)
-        );
+        const missingTps = activeSemTps.filter((t) => !existingTpIds.has(t.id));
         if (missingTps.length > 0) {
           const created = await api.generateAssessmentColumnsFromTps(
             academicYearId,
@@ -432,57 +410,8 @@ export const GradeProcessingTab = forwardRef<
     }
   }
 
-  function requestGenerateFromTps() {
-    if (isLocked) return;
-    if (displayedTps.length === 0) {
-      setErr("Belum ada Tujuan Pembelajaran (TP) pada semester ini untuk dibuatkan kolom.");
-      return;
-    }
-    const existingTpIds = new Set(
-      assessments.filter((a) => a.category === "SUMATIF_TP" && a.tp_id).map((a) => a.tp_id!)
-    );
-    const missingCount = displayedTps.filter((t) => !existingTpIds.has(t.id)).length;
-    const hasSas = assessments.some((a) => a.category === "SAS");
-
-    setConfirmState({
-      tone: "primary",
-      title: "Buat Kolom Penilaian Otomatis dari Daftar TP?",
-      message: `Sistem akan menyinkronkan kolom Sumatif Lingkup Materi (SLM) dengan ${displayedTps.length} TP aktif untuk mata pelajaran ini.`,
-      details: [
-        missingCount > 0
-          ? `Akan ditambahkan ${missingCount} kolom SLM baru sesuai TP yang belum memiliki kolom.`
-          : "Seluruh TP aktif sudah memiliki kolom SLM.",
-        hasSas
-          ? "Kolom SAS (Sumatif Akhir Semester) sudah tersedia."
-          : "Kolom SAS (Sumatif Akhir Semester) akan ditambahkan otomatis.",
-        "Kolom dan skor siswa yang sudah ada sebelumnya tidak akan dihapus.",
-      ],
-      confirmLabel: "Sinkronkan Kolom TP",
-      onConfirm: async () => {
-        if (isDirty) {
-          const savedOk = await saveAll();
-          if (!savedOk) return;
-        }
-        clearDismissedTpIds();
-        const created = await api.generateAssessmentColumnsFromTps(
-          academicYearId,
-          classId,
-          subjectId,
-          displayedTps,
-          true
-        );
-        await loadGradebook();
-        setMsg(
-          created > 0
-            ? `${created} kolom penilaian baru berhasil dibuat dari daftar TP.`
-            : "Seluruh TP dan SAS sudah memiliki kolom di buku nilai."
-        );
-      },
-    });
-  }
-
   function requestDeleteColumn(col: AssessmentColumn) {
-    if (isLocked) return;
+    if (isLocked || mirroredSlmIds.has(col.id)) return;
     setConfirmState({
       tone: "danger",
       title: `Hapus Kolom Penilaian "${col.title}"?`,
@@ -497,9 +426,6 @@ export const GradeProcessingTab = forwardRef<
         if (isDirty) {
           const savedOk = await saveAll();
           if (!savedOk) return;
-        }
-        if (col.category === "SUMATIF_TP" && col.tp_id) {
-          addDismissedTpId(col.tp_id);
         }
         await api.deleteAssessmentColumn(academicYearId, col.id);
         await loadGradebook();
@@ -647,7 +573,9 @@ export const GradeProcessingTab = forwardRef<
     if (tp) {
       return {
         title: `${col.title} · ${tp.tp_code} (SLM)`,
-        body: tp.description,
+        body: mirroredSlmIds.has(col.id)
+          ? `${tp.description} — Kolom otomatis mengikuti daftar TP (hapus dari menu CP & TP jika TP tidak digunakan).`
+          : tp.description,
       };
     }
     return {
@@ -722,14 +650,6 @@ export const GradeProcessingTab = forwardRef<
             busy={busyExcel}
             menuWidthClass="w-60"
             items={[
-              {
-                key: "generate-cols",
-                label: "Buat Kolom Otomatis dari TP",
-                icon: <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />,
-                disabled: isLocked || loading || displayedTps.length === 0,
-                onClick: requestGenerateFromTps,
-              },
-              { type: "divider" },
               {
                 key: "export-excel",
                 label: "Unduh Excel Buku Nilai",
@@ -966,28 +886,17 @@ export const GradeProcessingTab = forwardRef<
           </div>
           <p className="text-xs text-wan-slate max-w-xl mx-auto">
             {displayedTps.length === 0
-              ? "Susun Tujuan Pembelajaran (TP) terlebih dahulu di menu CP & TP agar kolom Sumatif Lingkup Materi (SLM) tersinkron otomatis, atau tambahkan penilaian STS/SAS/Formatif secara manual."
-              : "Anda dapat menyinkronkan ulang seluruh kolom SLM dan SAS dari daftar TP semester aktif, atau menambah kolom penilaian secara manual."}
+              ? "Susun Tujuan Pembelajaran (TP) terlebih dahulu di menu CP & TP agar kolom Sumatif Lingkup Materi (SLM) ter-mirror otomatis, atau tambahkan penilaian STS/SAS/Formatif secara manual."
+              : "Kolom Sumatif Lingkup Materi (SLM) ter-mirror otomatis dari TP semester aktif saat tahun ajaran tidak terkunci, atau Anda dapat menambah kolom penilaian secara manual."}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            {displayedTps.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => onNavigate("cp_tp")}
-                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold"
-              >
-                <Sparkles className="w-3.5 h-3.5" /> Kelola TP di Menu CP &amp; TP
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={isLocked}
-                onClick={requestGenerateFromTps}
-                className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500"
-              >
-                <Sparkles className="w-3.5 h-3.5" /> Sinkronkan dari TP ({displayedTps.length} TP)
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onNavigate("cp_tp")}
+              className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Kelola TP di Menu CP &amp; TP
+            </button>
             <button
               type="button"
               disabled={isLocked}
@@ -1101,7 +1010,7 @@ export const GradeProcessingTab = forwardRef<
                               {col.title}
                             </span>
                           </WanTooltip>
-                          {!isLocked && (
+                          {!isLocked && !mirroredSlmIds.has(col.id) && (
                             <WanTooltip content={`Hapus kolom ${col.title}`}>
                               <button
                                 type="button"
