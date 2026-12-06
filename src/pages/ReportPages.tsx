@@ -30,7 +30,7 @@ import type {
 } from "../types";
 import { formatDateId, formatDateShortId } from "../utils/dateFormat";
 import { formatPromotionLabel } from "../utils/eraporSdBridge";
-import { formatGenderTitleCase, toTitleCase } from "../utils/textFormat";
+import { formatGenderTitleCase, formatSubjectShortLabel, toTitleCase } from "../utils/textFormat";
 
 const KOKURIKULER_LABEL: Record<string, string> = {
   MB: "Mulai Berkembang",
@@ -931,16 +931,35 @@ export function RekapNilaiPage({
       })`
     : "";
 
-  // Hitung proporsi lebar kolom A4 Landscape (~1040px area cetak) untuk 9 kolom identitas + N mapel + 2 ringkasan
+  // Hitung proporsi lebar kolom A4 Landscape (~1040px area cetak)
+  // NIS/NISN/Tanggal Lahir diberi ruang cukup agar tidak terpotong, Orang Tua ramping saat kosong
   const nSub = subjects.length;
   const subColPx =
-    nSub === 0 ? 0 : nSub <= 8 ? 36 : nSub <= 10 ? 32 : Math.max(26, Math.floor(350 / nSub));
-  const fixedSmallPx = 20 + 38 + 52 + 36 + 52 + 32 + 26; // No, NIS, NISN, JK, Tgl Lahir, Rata2, Rank = 256px
-  const remainingTextPx = Math.max(320, 1040 - fixedSmallPx - subColPx * nSub);
-  const nameColPx = Math.round(remainingTextPx * 0.34);
-  const birthPlaceColPx = Math.round(remainingTextPx * 0.18);
-  const fatherColPx = Math.round(remainingTextPx * 0.24);
-  const motherColPx = remainingTextPx - nameColPx - birthPlaceColPx - fatherColPx;
+    nSub === 0 ? 0 : nSub <= 8 ? 44 : nSub <= 10 ? 38 : Math.max(30, Math.floor(380 / nSub));
+  const nisColPx = 56;
+  const nisnColPx = 68;
+  const dobColPx = 64;
+  const fixedSmallPx = 24 + nisColPx + nisnColPx + 36 + dobColPx + 36 + 30; // 314px
+  const hasParentData = rows.some(
+    (r) => Boolean(r.father_name?.trim()) || Boolean(r.mother_name?.trim())
+  );
+  const remainingTextPx = Math.max(280, 1040 - fixedSmallPx - subColPx * nSub);
+  let nameColPx: number;
+  let birthPlaceColPx: number;
+  let fatherColPx: number;
+  let motherColPx: number;
+  if (!hasParentData) {
+    fatherColPx = 58;
+    motherColPx = 58;
+    const remNamePlace = Math.max(160, remainingTextPx - fatherColPx - motherColPx);
+    nameColPx = Math.round(remNamePlace * 0.68);
+    birthPlaceColPx = remNamePlace - nameColPx;
+  } else {
+    nameColPx = Math.round(remainingTextPx * 0.36);
+    birthPlaceColPx = Math.round(remainingTextPx * 0.18);
+    fatherColPx = Math.round(remainingTextPx * 0.23);
+    motherColPx = remainingTextPx - nameColPx - birthPlaceColPx - fatherColPx;
+  }
   const totalTablePx =
     fixedSmallPx + nameColPx + birthPlaceColPx + fatherColPx + motherColPx + subColPx * nSub;
   const colPct = (px: number) => `${((px / totalTablePx) * 100).toFixed(3)}%`;
@@ -1044,20 +1063,20 @@ export function RekapNilaiPage({
               }`}
             >
               <colgroup>
-                <col style={{ width: colPct(20) }} />
-                <col style={{ width: colPct(38) }} />
-                <col style={{ width: colPct(52) }} />
+                <col style={{ width: colPct(24) }} />
+                <col style={{ width: colPct(nisColPx) }} />
+                <col style={{ width: colPct(nisnColPx) }} />
                 <col style={{ width: colPct(nameColPx) }} />
                 <col style={{ width: colPct(36) }} />
                 <col style={{ width: colPct(birthPlaceColPx) }} />
-                <col style={{ width: colPct(52) }} />
+                <col style={{ width: colPct(dobColPx) }} />
                 <col style={{ width: colPct(fatherColPx) }} />
                 <col style={{ width: colPct(motherColPx) }} />
                 {subjects.map((s) => (
                   <col key={s.id} style={{ width: colPct(subColPx) }} />
                 ))}
-                <col style={{ width: colPct(32) }} />
-                <col style={{ width: colPct(26) }} />
+                <col style={{ width: colPct(36) }} />
+                <col style={{ width: colPct(30) }} />
               </colgroup>
               <thead>
                 <tr className="bg-slate-100">
@@ -1069,19 +1088,19 @@ export function RekapNilaiPage({
                   </th>
                   <th
                     rowSpan={2}
-                    className="border border-slate-800 px-0.5 py-1 text-center align-middle"
+                    className="border border-slate-800 px-1 py-1 text-center align-middle"
                   >
                     NIS
                   </th>
                   <th
                     rowSpan={2}
-                    className="border border-slate-800 px-0.5 py-1 text-center align-middle"
+                    className="border border-slate-800 px-1 py-1 text-center align-middle"
                   >
                     NISN
                   </th>
                   <th
                     rowSpan={2}
-                    className="border border-slate-800 px-1 py-1 text-left align-middle"
+                    className="border border-slate-800 px-1.5 py-1 text-left align-middle"
                   >
                     Nama Peserta Didik
                   </th>
@@ -1099,7 +1118,7 @@ export function RekapNilaiPage({
                   </th>
                   <th
                     rowSpan={2}
-                    className="border border-slate-800 px-0.5 py-1 text-center align-middle leading-tight"
+                    className="border border-slate-800 px-1 py-1 text-center align-middle leading-tight"
                   >
                     Tanggal Lahir
                   </th>
@@ -1131,15 +1150,15 @@ export function RekapNilaiPage({
                   </th>
                 </tr>
                 <tr className="bg-slate-100">
-                  <th className="border border-slate-800 px-1 py-1 text-left font-bold">Ayah</th>
-                  <th className="border border-slate-800 px-1 py-1 text-left font-bold">Ibu</th>
+                  <th className="border border-slate-800 px-1 py-1 text-center font-bold">Ayah</th>
+                  <th className="border border-slate-800 px-1 py-1 text-center font-bold">Ibu</th>
                   {subjects.map((s) => (
                     <th
                       key={s.id}
                       title={toTitleCase(s.name)}
-                      className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words leading-tight overflow-hidden"
+                      className="border border-slate-800 px-0.5 py-1 text-center font-bold whitespace-nowrap leading-tight"
                     >
-                      {toTitleCase(s.short_name || s.code)}
+                      {formatSubjectShortLabel(s)}
                     </th>
                   ))}
                 </tr>
@@ -1150,13 +1169,13 @@ export function RekapNilaiPage({
                     <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono truncate">
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
                       {r.nis || "-"}
                     </td>
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono truncate">
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
                       {r.nisn || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.student_name)}
                     </td>
                     <td className="border border-slate-800 px-0.5 py-1 text-center font-semibold">
@@ -1165,13 +1184,21 @@ export function RekapNilaiPage({
                     <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.birth_place)}
                     </td>
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
                       {formatDateShortId(r.birth_date)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td
+                      className={`border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
+                        r.father_name?.trim() ? "text-left" : "text-center text-slate-400"
+                      }`}
+                    >
                       {toTitleCase(r.father_name)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td
+                      className={`border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
+                        r.mother_name?.trim() ? "text-left" : "text-center text-slate-400"
+                      }`}
+                    >
                       {toTitleCase(r.mother_name)}
                     </td>
                     {subjects.map((s) => (

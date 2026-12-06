@@ -50,7 +50,7 @@ import {
   checkTemplateSubjectMatch,
   mapEraporTpFlagsToWandroneIds,
 } from "../utils/eraporSyncProtections";
-import { toTitleCase } from "../utils/textFormat";
+import { formatSubjectShortLabel, toTitleCase } from "../utils/textFormat";
 import { condenseGrammarSafe, generateTpPreviewFromCp } from "../utils/tpGenerator";
 import { getSupabase, hasSupabaseEnv } from "./supabaseClient";
 
@@ -4579,7 +4579,7 @@ export const webApi = {
       "",
       "Ayah",
       "Ibu",
-      ...subjects.map((s) => sanitizeExcelText(toTitleCase(s.short_name || s.code))),
+      ...subjects.map((s) => sanitizeExcelText(formatSubjectShortLabel(s))),
       "",
       "",
     ]);
@@ -4642,16 +4642,19 @@ export const webApi = {
       });
     });
 
+    const hasParentData = rows.some(
+      (r) => Boolean(r.father_name?.trim()) || Boolean(r.mother_name?.trim())
+    );
     ws.getColumn(1).width = 5;
-    ws.getColumn(2).width = 10;
-    ws.getColumn(3).width = 13;
-    ws.getColumn(4).width = 24;
-    ws.getColumn(5).width = 7.5;
-    ws.getColumn(6).width = 15;
-    ws.getColumn(7).width = 12;
-    ws.getColumn(8).width = 18;
-    ws.getColumn(9).width = 18;
-    const excelSubWidth = subjects.length <= 8 ? 7.5 : 6.8;
+    ws.getColumn(2).width = 13;
+    ws.getColumn(3).width = 15;
+    ws.getColumn(4).width = 25;
+    ws.getColumn(5).width = 8;
+    ws.getColumn(6).width = 16;
+    ws.getColumn(7).width = 13;
+    ws.getColumn(8).width = hasParentData ? 17 : 10;
+    ws.getColumn(9).width = hasParentData ? 17 : 10;
+    const excelSubWidth = subjects.length <= 8 ? 8 : 7;
     subjects.forEach((_, i) => {
       ws.getColumn(10 + i).width = excelSubWidth;
     });

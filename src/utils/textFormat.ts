@@ -13,8 +13,18 @@ const PRESERVED_ACRONYMS: Record<string, string> = {
   ipas: "IPAS",
   pjok: "PJOK",
   pai: "PAI",
+  pak: "PAK",
+  pakat: "PAKAT",
+  pah: "PAH",
+  pab: "PAB",
+  pakh: "PAKH",
+  pabp: "PABP",
   pkn: "PKN",
   ppkn: "PPKn",
+  bind: "BIND",
+  bing: "BING",
+  mtk: "MTK",
+  sbd: "SBD",
   pmr: "PMR",
   uks: "UKS",
   btq: "BTQ",
@@ -67,4 +77,51 @@ export function formatGenderTitleCase(
   if (gender === "L") return "Laki-Laki";
   if (gender === "P") return "Perempuan";
   return fallback;
+}
+
+/**
+ * Singkatan ringkas nama mata pelajaran untuk header kolom Leger agar muat satu baris tanpa ter-enter.
+ */
+export function formatSubjectShortLabel(subject: {
+  code: string;
+  name: string;
+  short_name?: string | null;
+}): string {
+  const code = (subject.code || "").trim().toUpperCase();
+  const short = (subject.short_name || "").trim();
+  const lowerShort = short.toLowerCase();
+  const lowerName = (subject.name || "").trim().toLowerCase();
+
+  if (code === "PPKN" || lowerShort === "pancasila" || lowerName === "pendidikan pancasila") {
+    return "PPKn";
+  }
+  if (code === "BIND" || lowerShort === "b. indo" || lowerShort === "b. indo." || lowerName === "bahasa indonesia") {
+    return "B.Ind";
+  }
+  if (code === "BING" || lowerShort === "b. ing" || lowerName === "bahasa inggris") {
+    return "B.Ing";
+  }
+  if (code === "MTK" || lowerShort === "mtk" || lowerName === "matematika") {
+    return "MTK";
+  }
+  if (code === "IPAS" || lowerShort === "ipas") {
+    return "IPAS";
+  }
+  if (code === "PJOK" || lowerShort === "pjok") {
+    return "PJOK";
+  }
+  if (code === "SBD" || lowerShort === "seni" || lowerName === "seni dan budaya") {
+    return "Seni";
+  }
+  if (code === "SBD_RUPA") return "S.Rupa";
+  if (code === "SBD_MUSIK") return "S.Msk";
+  if (code === "SBD_TARI") return "S.Tari";
+  if (code === "SBD_TEATER") return "S.Ttr";
+  if (["PAI", "PAK", "PAKAT", "PAH", "PAB", "PAKH", "PABP"].includes(code)) {
+    return code;
+  }
+
+  if (short && short.length <= 6) return toTitleCase(short);
+  if (code && code.length <= 6) return toTitleCase(code);
+  return toTitleCase(short || code);
 }
