@@ -364,6 +364,9 @@ export interface ClassRecapRow {
   nis?: string | null;
   nisn?: string | null;
   student_name: string;
+  gender?: "L" | "P" | null;
+  birth_place?: string | null;
+  birth_date?: string | null;
   scores: Record<string, number>;
   average_score: number;
   rank: number;

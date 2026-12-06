@@ -43,12 +43,14 @@ import {
   sortSubjectsDapodikOrder,
   subjectMatchesStudentReligion,
 } from "../utils/eraporSdBridge";
+import { formatDateId } from "../utils/dateFormat";
 import { setSyncHistoryScope } from "../utils/eraporSyncHistory";
 import { normalizeEnabledFeatures } from "../utils/featureFlags";
 import {
   checkTemplateSubjectMatch,
   mapEraporTpFlagsToWandroneIds,
 } from "../utils/eraporSyncProtections";
+import { formatGenderTitleCase, toTitleCase } from "../utils/textFormat";
 import { condenseGrammarSafe, generateTpPreviewFromCp } from "../utils/tpGenerator";
 import { getSupabase, hasSupabaseEnv } from "./supabaseClient";
 
@@ -3225,8 +3227,60 @@ export const webApi = {
       .insert({ school_id: session.school_id, name: clean, is_active: true })
       .select("*")
       .single();
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.code === "23505" || /duplicate key/i.test(error.message)) {
+        throw new Error(`Ekstrakurikuler "${clean}" sudah ada.`);
+      }
+      throw new Error(error.message);
+    }
     return data;
+  },
+
+  async deleteExtracurricular(id: string): Promise<void> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    // Cegah penghapusan jenis ekstrakurikuler bila sudah dipakai pada semester berstatus TERKUNCI
+    const { data: lockedYears, error: lyErr } = await sb
+      .from("academic_years")
+      .select("id")
+      .eq("school_id", session.school_id)
+      .eq("is_final_locked", true);
+    if (lyErr) throw new Error(lyErr.message);
+
+    const lockedYearIds = (lockedYears ?? []).map((y) => y.id);
+    if (lockedYearIds.length > 0) {
+      const { data: usedRows, error: urErr } = await sb
+        .from("student_extracurriculars")
+        .select("student_enrollment_id")
+        .eq("school_id", session.school_id)
+        .eq("extracurricular_id", id);
+      if (urErr) throw new Error(urErr.message);
+
+      const usedEnrIds = Array.from(
+        new Set((usedRows ?? []).map((r) => r.student_enrollment_id).filter(Boolean))
+      );
+      if (usedEnrIds.length > 0) {
+        const { count, error: cntErr } = await sb
+          .from("student_enrollments")
+          .select("id", { count: "exact", head: true })
+          .eq("school_id", session.school_id)
+          .in("id", usedEnrIds)
+          .in("academic_year_id", lockedYearIds);
+        if (cntErr) throw new Error(cntErr.message);
+        if ((count ?? 0) > 0) {
+          throw new Error(
+            "Jenis ekstrakurikuler ini memiliki nilai pada semester berstatus TERKUNCI dan tidak dapat dihapus. Buka kunci semester terkait terlebih dahulu."
+          );
+        }
+      }
+    }
+
+    const { error } = await sb
+      .from("extracurriculars")
+      .delete()
+      .eq("id", id)
+      .eq("school_id", session.school_id);
+    if (error) throw new Error(error.message);
   },
 
   async listStudentExtracurriculars(
@@ -3290,6 +3344,97 @@ export const webApi = {
       { onConflict: "student_enrollment_id,extracurricular_id" }
     );
     if (error) throw new Error(error.message);
+  },
+
+  async saveStudentExtracurricularsBatch(input: {
+    academic_year_id?: string;
+    extracurricular_id: string;
+    upserts: {
+      student_enrollment_id: string;
+      predicate: string;
+      description?: string | null;
+    }[];
+    delete_ids?: string[];
+  }): Promise<{ saved: number; deleted: number }> {
+    const session = await requireWebSession();
+    const upserts = input.upserts.filter((u) => u.student_enrollment_id);
+    const deleteIds = Array.from(new Set((input.delete_ids ?? []).filter(Boolean)));
+    if (upserts.length === 0 && deleteIds.length === 0) {
+      return { saved: 0, deleted: 0 };
+    }
+
+    const sb = getSupabase();
+    if (input.academic_year_id) {
+      await assertAcademicYearUnlocked(input.academic_year_id);
+    } else {
+      const enrIds = Array.from(new Set(upserts.map((u) => u.student_enrollment_id)));
+      if (deleteIds.length > 0) {
+        const { data: delRows } = await sb
+          .from("student_extracurriculars")
+          .select("student_enrollment_id")
+          .eq("school_id", session.school_id)
+          .in("id", deleteIds);
+        for (const r of delRows ?? []) {
+          if (r.student_enrollment_id) enrIds.push(r.student_enrollment_id);
+        }
+      }
+      if (enrIds.length > 0) {
+        const { data: enrYears, error: eyErr } = await sb
+          .from("student_enrollments")
+          .select("academic_year_id")
+          .eq("school_id", session.school_id)
+          .in("id", Array.from(new Set(enrIds)));
+        if (eyErr) throw new Error(eyErr.message);
+        const yids = Array.from(
+          new Set((enrYears ?? []).map((e) => e.academic_year_id).filter(Boolean))
+        );
+        for (const yid of yids) {
+          await assertAcademicYearUnlocked(yid);
+        }
+      }
+    }
+
+    const VALID_PREDICATES = new Set(["Sangat Baik", "Baik", "Cukup", "Kurang"]);
+    const now = new Date().toISOString();
+    let saved = 0;
+    let deleted = 0;
+
+    if (upserts.length > 0) {
+      const dedup = new Map<string, (typeof upserts)[number]>();
+      for (const item of upserts) {
+        dedup.set(item.student_enrollment_id, item);
+      }
+      const payload = Array.from(dedup.values()).map((item) => {
+        if (!VALID_PREDICATES.has(item.predicate)) {
+          throw new Error(`Predikat ekstrakurikuler tidak valid: "${item.predicate}".`);
+        }
+        return {
+          school_id: session.school_id,
+          student_enrollment_id: item.student_enrollment_id,
+          extracurricular_id: input.extracurricular_id,
+          predicate: item.predicate,
+          description: item.description?.trim() || null,
+          updated_at: now,
+        };
+      });
+      const { error } = await sb
+        .from("student_extracurriculars")
+        .upsert(payload, { onConflict: "student_enrollment_id,extracurricular_id" });
+      if (error) throw new Error(error.message);
+      saved = payload.length;
+    }
+
+    if (deleteIds.length > 0) {
+      const { error } = await sb
+        .from("student_extracurriculars")
+        .delete()
+        .in("id", deleteIds)
+        .eq("school_id", session.school_id);
+      if (error) throw new Error(error.message);
+      deleted = deleteIds.length;
+    }
+
+    return { saved, deleted };
   },
 
   async deleteStudentExtracurricular(id: string): Promise<void> {
@@ -3738,7 +3883,7 @@ export const webApi = {
     const [{ data: enrs, error: eErr }, subjects] = await Promise.all([
       sb
         .from("student_enrollments")
-        .select("id, attendance_number, students(nis, nisn, full_name, status)")
+        .select("id, attendance_number, students(nis, nisn, full_name, gender, birth_place, birth_date, status)")
         .eq("school_id", session.school_id)
         .eq("academic_year_id", academicYearId)
         .eq("class_group_id", classGroupId),
@@ -3781,7 +3926,14 @@ export const webApi = {
       })
       .map((e) => {
         const st = unwrapOne(
-          e.students as unknown as { nis?: string; nisn?: string; full_name: string } | null
+          e.students as unknown as {
+            nis?: string;
+            nisn?: string;
+            full_name: string;
+            gender?: "L" | "P";
+            birth_place?: string;
+            birth_date?: string;
+          } | null
         );
         const scores = byEnr.get(e.id) ?? {};
         const vals = Object.values(scores);
@@ -3793,6 +3945,9 @@ export const webApi = {
           nis: st?.nis ?? null,
           nisn: st?.nisn ?? null,
           student_name: st?.full_name ?? "-",
+          gender: st?.gender ?? null,
+          birth_place: st?.birth_place ?? null,
+          birth_date: st?.birth_date ?? null,
           scores,
           average_score: avg,
           rank: 0,
@@ -4374,7 +4529,7 @@ export const webApi = {
       right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
     };
 
-    const totalCols = 5 + subjects.length;
+    const totalCols = 9 + subjects.length;
     ws.mergeCells(1, 1, 1, totalCols);
     ws.getCell(1, 1).value = `LEGER & REKAPITULASI NILAI ${className.toUpperCase()} — E-RAPORT`;
     ws.getCell(1, 1).font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
@@ -4383,7 +4538,7 @@ export const webApi = {
     ws.getRow(1).height = 26;
 
     ws.mergeCells(2, 1, 2, totalCols);
-    ws.getCell(2, 1).value = `${session.school_name} | Wali Kelas: ${homeroomName}`;
+    ws.getCell(2, 1).value = `${toTitleCase(session.school_name)} | Wali Kelas: ${toTitleCase(homeroomName)}`;
     ws.getCell(2, 1).font = { italic: true, size: 10, color: { argb: "FF0F766E" } };
     ws.getCell(2, 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
     ws.getCell(2, 1).alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -4394,9 +4549,13 @@ export const webApi = {
     const headerRow = ws.addRow([
       "No",
       "NIS",
+      "NISN",
       "Nama Peserta Didik",
-      ...subjects.map((s) => sanitizeExcelText(s.short_name || s.code)),
-      "Rata-rata",
+      "Jenis Kelamin",
+      "Tempat Lahir",
+      "Tanggal Lahir",
+      ...subjects.map((s) => sanitizeExcelText(toTitleCase(s.short_name || s.code))),
+      "Rata-Rata",
       "Peringkat",
     ]);
     headerRow.height = 26;
@@ -4411,7 +4570,11 @@ export const webApi = {
       const dataRow = ws.addRow([
         r.attendance_number ?? idx + 1,
         sanitizeExcelText(r.nis ?? "-"),
-        sanitizeExcelText(r.student_name),
+        sanitizeExcelText(r.nisn ?? "-"),
+        sanitizeExcelText(toTitleCase(r.student_name)),
+        sanitizeExcelText(formatGenderTitleCase(r.gender)),
+        sanitizeExcelText(toTitleCase(r.birth_place)),
+        sanitizeExcelText(formatDateId(r.birth_date)),
         ...subjects.map((s) => r.scores[s.code] ?? "-"),
         Object.keys(r.scores).length > 0 ? r.average_score : "-",
         r.rank > 0 ? r.rank : "-",
@@ -4425,19 +4588,23 @@ export const webApi = {
         }
         cell.alignment = {
           vertical: "middle",
-          horizontal: colIdx === 3 ? "left" : "center",
+          horizontal: colIdx === 4 || colIdx === 6 ? "left" : "center",
         };
       });
     });
 
     ws.getColumn(1).width = 6;
     ws.getColumn(2).width = 14;
-    ws.getColumn(3).width = 30;
+    ws.getColumn(3).width = 16;
+    ws.getColumn(4).width = 28;
+    ws.getColumn(5).width = 14;
+    ws.getColumn(6).width = 18;
+    ws.getColumn(7).width = 18;
     subjects.forEach((_, i) => {
-      ws.getColumn(4 + i).width = 11;
+      ws.getColumn(8 + i).width = 11;
     });
-    ws.getColumn(4 + subjects.length).width = 12;
-    ws.getColumn(5 + subjects.length).width = 12;
+    ws.getColumn(8 + subjects.length).width = 12;
+    ws.getColumn(9 + subjects.length).width = 12;
 
     const buf = await wb.xlsx.writeBuffer();
     const safeCls = className.toLowerCase().replace(/[^a-z0-9]+/g, "_");

@@ -935,6 +935,11 @@ export function KokurikulerPage({
   const [projects, setProjects] = useState<P5Project[]>([]);
   const [selectedProj, setSelectedProj] = useState("");
   const [rows, setRows] = useState<P5AssessmentRow[]>([]);
+  const [activeDimId, setActiveDimId] = useState<string>("");
+  const [bulkLevelByDim, setBulkLevelByDim] = useState<
+    Record<string, P5AssessmentRow["achievement_level"]>
+  >({});
+  const [bulkNoteByDim, setBulkNoteByDim] = useState<Record<string, string>>({});
 
   const [activityForm, setActivityForm] = useState(KOKURIKULER_FORMS[0]);
   const [theme, setTheme] = useState(KOKURIKULER_THEMES[0]);
@@ -1108,6 +1113,95 @@ export function KokurikulerPage({
     } finally {
       setSaving(false);
     }
+  }
+
+  const dimensionGroups = useMemo(() => {
+    const dimMeta = new Map(dims.map((d) => [d.id, d]));
+    const groups = new Map<
+      string,
+      {
+        dimensionId: string;
+        dimensionName: string;
+        elementName: string;
+        targetDescription: string;
+        rows: P5AssessmentRow[];
+        filledNotes: number;
+      }
+    >();
+    for (const r of rows) {
+      let g = groups.get(r.p5_dimension_id);
+      if (!g) {
+        const meta = dimMeta.get(r.p5_dimension_id);
+        g = {
+          dimensionId: r.p5_dimension_id,
+          dimensionName: meta?.dimension_name ?? r.dimension_name,
+          elementName: meta?.element_name ?? "",
+          targetDescription: meta?.target_description ?? "",
+          rows: [],
+          filledNotes: 0,
+        };
+        groups.set(r.p5_dimension_id, g);
+      }
+      g.rows.push(r);
+      if ((r.process_note ?? "").trim().length > 0) g.filledNotes += 1;
+    }
+    return Array.from(groups.values());
+  }, [rows, dims]);
+
+  useEffect(() => {
+    if (dimensionGroups.length === 0) {
+      setActiveDimId("");
+      return;
+    }
+    setActiveDimId((prev) => {
+      if (prev === "__ALL__" && dimensionGroups.length > 1) return prev;
+      if (dimensionGroups.some((g) => g.dimensionId === prev)) return prev;
+      return dimensionGroups[0].dimensionId;
+    });
+  }, [dimensionGroups]);
+
+  function updateAssessmentRow(
+    enrollmentId: string,
+    dimensionId: string,
+    patch: Partial<Pick<P5AssessmentRow, "achievement_level" | "process_note">>
+  ) {
+    setRows((prev) =>
+      prev.map((x) =>
+        x.student_enrollment_id === enrollmentId && x.p5_dimension_id === dimensionId
+          ? { ...x, ...patch }
+          : x
+      )
+    );
+    setIsDirty(true);
+  }
+
+  function applyBulkToDimension(
+    dimensionId: string,
+    mode: "level" | "empty_note"
+  ) {
+    if (isLocked) return;
+    if (mode === "level") {
+      const targetLevel = bulkLevelByDim[dimensionId] ?? "BSH";
+      setRows((prev) =>
+        prev.map((x) =>
+          x.p5_dimension_id === dimensionId
+            ? { ...x, achievement_level: targetLevel }
+            : x
+        )
+      );
+      setIsDirty(true);
+      return;
+    }
+    const cleanNote = (bulkNoteByDim[dimensionId] ?? "").trim();
+    if (!cleanNote) return;
+    setRows((prev) =>
+      prev.map((x) =>
+        x.p5_dimension_id === dimensionId && !(x.process_note ?? "").trim()
+          ? { ...x, process_note: cleanNote }
+          : x
+      )
+    );
+    setIsDirty(true);
   }
 
   if (!activeClass) {
@@ -1353,128 +1447,248 @@ export function KokurikulerPage({
               onNavigate={onNavigate}
             />
           ) : (
-            <>
-              {/* Tampilan Kartu Mobile Kokurikuler */}
-              <div className="md:hidden divide-y divide-wan-line border border-wan-line rounded-lg overflow-hidden">
-                {rows.map((r, i) => (
-                  <div
-                    key={`m-${r.student_enrollment_id}-${r.p5_dimension_id}`}
-                    className="p-3.5 space-y-2.5 text-xs bg-white"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="font-bold text-sm text-wan-ink">{r.student_name}</span>
-                      <span className="rounded bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 text-[10px] font-bold text-[#0F766E]">
-                        {r.dimension_name}
-                      </span>
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-wan-slate mb-1">Capaian Rubrik</label>
-                      <select
-                        disabled={isLocked}
-                        value={r.achievement_level}
-                        onChange={(e) => {
-                          const val = e.target.value as P5AssessmentRow["achievement_level"];
-                          setRows((prev) =>
-                            prev.map((x, idx) =>
-                              idx === i ? { ...x, achievement_level: val } : x
-                            )
-                          );
-                          setIsDirty(true);
-                        }}
-                        className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
+            <div className="space-y-3">
+              {/* Pemilih Tab per Dimensi Profil Lulusan */}
+              {dimensionGroups.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-wan-line pb-2.5">
+                  {dimensionGroups.map((g, gIdx) => {
+                    const isActive = activeDimId === g.dimensionId;
+                    return (
+                      <button
+                        key={g.dimensionId}
+                        type="button"
+                        onClick={() => setActiveDimId(g.dimensionId)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          isActive
+                            ? "bg-[#0F766E] border-[#0F766E] text-white"
+                            : "bg-slate-50 border-wan-line text-wan-ink hover:bg-slate-100"
+                        }`}
                       >
-                        <option value="MB">MB · Mulai Berkembang</option>
-                        <option value="SB">SB · Sedang Berkembang</option>
-                        <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
-                        <option value="SAB">SAB · Sangat Berkembang</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-wan-slate mb-1">
-                        Catatan / Deskripsi Perkembangan (Opsional)
-                      </label>
-                      <input
-                        disabled={isLocked}
-                        value={r.process_note ?? ""}
-                        placeholder="Deskripsi perkembangan yang terlihat..."
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setRows((prev) =>
-                            prev.map((x, idx) =>
-                              idx === i ? { ...x, process_note: e.target.value } : x
-                            )
-                          );
-                        }}
-                        className="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                        <span>
+                          {gIdx + 1}. {g.dimensionName}
+                        </span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                            isActive
+                              ? "bg-white/20 text-white"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {g.filledNotes}/{g.rows.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setActiveDimId("__ALL__")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      activeDimId === "__ALL__"
+                        ? "bg-[#0A0E16] border-[#0A0E16] text-white"
+                        : "bg-white border-wan-line text-wan-slate hover:bg-slate-50"
+                    }`}
+                  >
+                    Semua Dimensi ({dimensionGroups.length} Tabel Terpisah)
+                  </button>
+                </div>
+              )}
 
-              {/* Tampilan Tabel Desktop Kokurikuler */}
-              <div className="hidden md:block overflow-x-auto border border-wan-line rounded">
-              <table className="w-full text-xs">
-                <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
-                  <tr>
-                    <th className="px-3 py-3 text-left">Nama Siswa</th>
-                    <th className="px-3 py-3 text-left">Dimensi Profil Lulusan</th>
-                    <th className="px-3 py-3 text-left w-60">Capaian Rubrik</th>
-                    <th className="px-3 py-3 text-left">Catatan / Deskripsi Perkembangan (Opsional)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-wan-line">
-                  {rows.map((r, i) => (
-                    <tr key={`${r.student_enrollment_id}-${r.p5_dimension_id}`}>
-                      <td className="px-3 py-2.5 font-semibold text-wan-ink">
-                        {r.student_name}
-                      </td>
-                      <td className="px-3 py-2.5 font-medium text-wan-tealDeep">
-                        {r.dimension_name}
-                      </td>
-                      <td className="px-3 py-2.5">
+              {(activeDimId === "__ALL__"
+                ? dimensionGroups
+                : dimensionGroups.filter((g) => g.dimensionId === activeDimId)
+              ).map((group) => {
+                const bulkLvl = bulkLevelByDim[group.dimensionId] ?? "BSH";
+                const bulkNote = bulkNoteByDim[group.dimensionId] ?? "";
+                return (
+                  <div
+                    key={group.dimensionId}
+                    className="border border-wan-line rounded-lg overflow-hidden bg-white"
+                  >
+                    {/* Header Dimensi Profil Lulusan */}
+                    <div className="bg-wan-mist border-b border-wan-line px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-display font-bold text-xs sm:text-sm text-wan-ink">
+                            Dimensi: {group.dimensionName}
+                          </span>
+                          <span className="rounded bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[10px] font-bold text-[#0A0E16]">
+                            Catatan terisi: {group.filledNotes}/{group.rows.length}
+                          </span>
+                        </div>
+                        {group.elementName && (
+                          <div className="text-[11px] text-wan-slate mt-0.5">
+                            Elemen: {group.elementName}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Isi Cepat per Dimensi */}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                         <select
                           disabled={isLocked}
-                          value={r.achievement_level}
-                          onChange={(e) => {
-                            const val = e.target.value as P5AssessmentRow["achievement_level"];
-                            setRows((prev) =>
-                              prev.map((x, idx) =>
-                                idx === i ? { ...x, achievement_level: val } : x
-                              )
-                            );
-                            setIsDirty(true);
-                          }}
-                          className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
+                          value={bulkLvl}
+                          onChange={(e) =>
+                            setBulkLevelByDim((prev) => ({
+                              ...prev,
+                              [group.dimensionId]: e.target.value as P5AssessmentRow["achievement_level"],
+                            }))
+                          }
+                          className="h-8 rounded border border-wan-line bg-white px-2 font-semibold disabled:bg-slate-100"
                         >
                           <option value="MB">MB · Mulai Berkembang</option>
                           <option value="SB">SB · Sedang Berkembang</option>
                           <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
                           <option value="SAB">SAB · Sangat Berkembang</option>
                         </select>
-                      </td>
-                      <td className="px-3 py-2.5">
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => applyBulkToDimension(group.dimensionId, "level")}
+                          className="h-8 rounded border border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0F766E] px-2.5 font-bold disabled:opacity-50"
+                        >
+                          Terapkan Rubrik ke Semua
+                        </button>
                         <input
                           disabled={isLocked}
-                          value={r.process_note ?? ""}
-                          placeholder="Deskripsi perkembangan yang terlihat..."
-                          onChange={(e) => {
-                            setIsDirty(true);
-                            setRows((prev) =>
-                              prev.map((x, idx) =>
-                                idx === i ? { ...x, process_note: e.target.value } : x
-                              )
-                            );
-                          }}
-                          className="w-full h-9 rounded border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                          value={bulkNote}
+                          onChange={(e) =>
+                            setBulkNoteByDim((prev) => ({
+                              ...prev,
+                              [group.dimensionId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Catatan default (opsional)..."
+                          className="h-8 w-44 sm:w-52 rounded border border-wan-line bg-white px-2.5 disabled:bg-slate-100"
                         />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
-            </>
+                        <button
+                          type="button"
+                          disabled={isLocked || !bulkNote.trim()}
+                          onClick={() => applyBulkToDimension(group.dimensionId, "empty_note")}
+                          className="h-8 rounded border border-wan-line bg-white hover:bg-slate-100 text-wan-ink px-2.5 font-bold disabled:opacity-50"
+                        >
+                          Isi Catatan Kosong
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Tampilan Kartu Mobile untuk Dimensi Ini */}
+                    <div className="md:hidden divide-y divide-wan-line">
+                      {group.rows.map((r, rIdx) => (
+                        <div
+                          key={`m-${r.student_enrollment_id}-${r.p5_dimension_id}`}
+                          className="p-3.5 space-y-2.5 text-xs bg-white"
+                        >
+                          <div className="font-bold text-sm text-wan-ink">
+                            {rIdx + 1}. {r.student_name}
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-wan-slate mb-1">
+                              Capaian Rubrik
+                            </label>
+                            <select
+                              disabled={isLocked}
+                              value={r.achievement_level}
+                              onChange={(e) =>
+                                updateAssessmentRow(r.student_enrollment_id, r.p5_dimension_id, {
+                                  achievement_level: e.target.value as P5AssessmentRow["achievement_level"],
+                                })
+                              }
+                              className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
+                            >
+                              <option value="MB">MB · Mulai Berkembang</option>
+                              <option value="SB">SB · Sedang Berkembang</option>
+                              <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
+                              <option value="SAB">SAB · Sangat Berkembang</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-wan-slate mb-1">
+                              Catatan / Deskripsi Perkembangan (Opsional)
+                            </label>
+                            <input
+                              disabled={isLocked}
+                              value={r.process_note ?? ""}
+                              placeholder="Deskripsi perkembangan yang terlihat..."
+                              onChange={(e) =>
+                                updateAssessmentRow(r.student_enrollment_id, r.p5_dimension_id, {
+                                  process_note: e.target.value,
+                                })
+                              }
+                              className="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Tampilan Tabel Desktop Terpisah per Dimensi */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-slate-50 text-wan-slate border-b border-wan-line">
+                          <tr>
+                            <th className="px-3 py-2.5 text-center w-12">No</th>
+                            <th className="px-3 py-2.5 text-left min-w-[200px]">Nama Siswa</th>
+                            <th className="px-3 py-2.5 text-left w-64">Capaian Rubrik</th>
+                            <th className="px-3 py-2.5 text-left">
+                              Catatan / Deskripsi Perkembangan (Opsional)
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-wan-line">
+                          {group.rows.map((r, rIdx) => (
+                            <tr key={`${r.student_enrollment_id}-${r.p5_dimension_id}`}>
+                              <td className="px-3 py-2.5 text-center font-mono text-wan-slate">
+                                {rIdx + 1}
+                              </td>
+                              <td className="px-3 py-2.5 font-semibold text-wan-ink">
+                                {r.student_name}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <select
+                                  disabled={isLocked}
+                                  value={r.achievement_level}
+                                  onChange={(e) =>
+                                    updateAssessmentRow(
+                                      r.student_enrollment_id,
+                                      r.p5_dimension_id,
+                                      {
+                                        achievement_level: e.target
+                                          .value as P5AssessmentRow["achievement_level"],
+                                      }
+                                    )
+                                  }
+                                  className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
+                                >
+                                  <option value="MB">MB · Mulai Berkembang</option>
+                                  <option value="SB">SB · Sedang Berkembang</option>
+                                  <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
+                                  <option value="SAB">SAB · Sangat Berkembang</option>
+                                </select>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <input
+                                  disabled={isLocked}
+                                  value={r.process_note ?? ""}
+                                  placeholder="Deskripsi perkembangan yang terlihat..."
+                                  onChange={(e) =>
+                                    updateAssessmentRow(
+                                      r.student_enrollment_id,
+                                      r.p5_dimension_id,
+                                      { process_note: e.target.value }
+                                    )
+                                  }
+                                  className="w-full h-9 rounded border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
@@ -1543,33 +1757,52 @@ export function KokurikulerPage({
   );
 }
 
+type EkskulDraftRow = {
+  student_enrollment_id: string;
+  attendance_number?: number | null;
+  student_name: string;
+  nis?: string | null;
+  existing_id?: string | null;
+  existing_predicate: string;
+  existing_description: string;
+  predicate: string;
+  description: string;
+};
+
+const EKSKUL_PREDICATES = ["Sangat Baik", "Baik", "Cukup", "Kurang"] as const;
+
 export function EkstrakurikulerPage({
   academicYearId,
   activeClass,
   activeYear,
   onNavigate,
   onRefresh,
+  onDirtyChange,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
   onRefresh: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const isLocked = Boolean(activeYear?.is_final_locked);
   const [students, setStudents] = useState<Student[]>([]);
   const [ekskuls, setEkskuls] = useState<Extracurricular[]>([]);
   const [rows, setRows] = useState<StudentExtracurricularRow[]>([]);
   const [newEksName, setNewEksName] = useState("");
-  const [stuEnrId, setStuEnrId] = useState("");
   const [eksId, setEksId] = useState("");
-  const [predicate, setPredicate] = useState("Sangat Baik");
-  const [desc, setDesc] = useState("");
+  const [pendingEksId, setPendingEksId] = useState<string | null>(null);
+  const [draftRows, setDraftRows] = useState<EkskulDraftRow[]>([]);
+  const [bulkPredicate, setBulkPredicate] = useState<string>("Baik");
+  const [bulkDesc, setBulkDesc] = useState("");
+  const [filterMode, setFilterMode] = useState<"all" | "filled" | "empty">("all");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<StudentExtracurricularRow | null>(null);
-  const [confirmOverwrite, setConfirmOverwrite] = useState<StudentExtracurricularRow | null>(null);
+  const [confirmDeleteEkskul, setConfirmDeleteEkskul] = useState<Extracurricular | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deletingEkskul, setDeletingEkskul] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingTarget, setSavingTarget] = useState<"master" | "score" | null>(null);
 
@@ -1581,7 +1814,6 @@ export function EkstrakurikulerPage({
     if (!classId) {
       setStudents([]);
       setRows([]);
-      setStuEnrId("");
       return;
     }
     try {
@@ -1595,9 +1827,6 @@ export function EkstrakurikulerPage({
       setStudents(stList);
       setRows(rList);
       setEksId((prev) => (eks.some((x) => x.id === prev) ? prev : eks[0]?.id ?? ""));
-      setStuEnrId((prev) =>
-        stList.some((s) => s.enrollment_id === prev) ? prev : stList[0]?.enrollment_id ?? ""
-      );
     } catch (e) {
       if (seq === loadSeqRef.current) {
         setErr(e instanceof Error ? e.message : String(e));
@@ -1609,16 +1838,135 @@ export function EkstrakurikulerPage({
     loadAll();
   }, [academicYearId, classId]);
 
+  useEffect(() => {
+    if (!eksId || students.length === 0) {
+      setDraftRows([]);
+      return;
+    }
+    const existingByEnr = new Map<string, StudentExtracurricularRow>();
+    for (const r of rows) {
+      if (r.extracurricular_id === eksId) {
+        existingByEnr.set(r.student_enrollment_id, r);
+      }
+    }
+    const nextDrafts: EkskulDraftRow[] = [];
+    for (const s of students) {
+      if (!s.enrollment_id) continue;
+      const existing = existingByEnr.get(s.enrollment_id);
+      if (s.status && s.status !== "AKTIF" && !existing) continue;
+      nextDrafts.push({
+        student_enrollment_id: s.enrollment_id,
+        attendance_number: s.attendance_number,
+        student_name: s.full_name,
+        nis: s.nis,
+        existing_id: existing?.id ?? null,
+        existing_predicate: existing?.predicate ?? "",
+        existing_description: existing?.description ?? "",
+        predicate: existing?.predicate ?? "",
+        description: existing?.description ?? "",
+      });
+    }
+    setDraftRows(nextDrafts);
+  }, [students, rows, eksId]);
+
+  const changedDraftRows = useMemo(
+    () =>
+      draftRows.filter(
+        (d) =>
+          d.predicate !== d.existing_predicate ||
+          d.description.trim() !== d.existing_description.trim()
+      ),
+    [draftRows]
+  );
+
+  const isDirty = changedDraftRows.length > 0;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
+
+  const otherEkskulsByEnr = useMemo(() => {
+    const map = new Map<string, StudentExtracurricularRow[]>();
+    for (const r of rows) {
+      if (r.extracurricular_id === eksId) continue;
+      const list = map.get(r.student_enrollment_id) ?? [];
+      list.push(r);
+      map.set(r.student_enrollment_id, list);
+    }
+    return map;
+  }, [rows, eksId]);
+
+  const countByEkskul = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      map.set(r.extracurricular_id, (map.get(r.extracurricular_id) ?? 0) + 1);
+    }
+    return map;
+  }, [rows]);
+
+  const filteredDraftRows = useMemo(() => {
+    if (filterMode === "filled") return draftRows.filter((d) => Boolean(d.predicate));
+    if (filterMode === "empty") return draftRows.filter((d) => !d.predicate);
+    return draftRows;
+  }, [draftRows, filterMode]);
+
+  function handleSelectEkskul(nextId: string) {
+    if (nextId === eksId) return;
+    if (isDirty && !isLocked) {
+      setPendingEksId(nextId);
+      return;
+    }
+    setEksId(nextId);
+  }
+
+  function updateDraftRow(
+    enrollmentId: string,
+    patch: Partial<Pick<EkskulDraftRow, "predicate" | "description">>
+  ) {
+    setDraftRows((prev) =>
+      prev.map((d) => (d.student_enrollment_id === enrollmentId ? { ...d, ...patch } : d))
+    );
+  }
+
+  function handleApplyBulk(target: "empty" | "all") {
+    if (isLocked || saving || draftRows.length === 0) return;
+    const cleanDesc = bulkDesc.trim();
+    const visibleSet = new Set(filteredDraftRows.map((d) => d.student_enrollment_id));
+    setDraftRows((prev) =>
+      prev.map((d) => {
+        if (!visibleSet.has(d.student_enrollment_id)) return d;
+        if (target === "empty" && d.predicate) return d;
+        return {
+          ...d,
+          predicate: bulkPredicate,
+          description: cleanDesc ? cleanDesc : d.description,
+        };
+      })
+    );
+  }
+
   async function handleAddMasterEkskul(e: FormEvent) {
     e.preventDefault();
     if (isLocked || !newEksName.trim()) return;
     setErr(null);
+    setMsg(null);
     setSaving(true);
     setSavingTarget("master");
     try {
       const created = await api.createExtracurricular(newEksName);
       setNewEksName("");
-      setEksId(created.id);
+      if (!isDirty) setEksId(created.id);
       setMsg(`Ekstrakurikuler "${created.name}" ditambahkan.`);
       await loadAll();
     } catch (e) {
@@ -1629,57 +1977,93 @@ export function EkstrakurikulerPage({
     }
   }
 
-  const existingEntry = useMemo(
-    () =>
-      rows.find(
-        (r) => r.student_enrollment_id === stuEnrId && r.extracurricular_id === eksId
-      ) ?? null,
-    [rows, stuEnrId, eksId]
-  );
-
-  async function commitSaveScore() {
-    if (isLocked || !stuEnrId || !eksId) return;
+  async function handleDeleteMasterEkskul() {
+    if (isLocked || !confirmDeleteEkskul?.id) return;
+    const target = confirmDeleteEkskul;
+    setDeletingEkskul(true);
     setErr(null);
-    setSaving(true);
-    setSavingTarget("score");
+    setMsg(null);
     try {
-      await api.saveStudentExtracurricular({
-        student_enrollment_id: stuEnrId,
-        extracurricular_id: eksId,
-        predicate,
-        description: desc,
-      });
-      setDesc("");
-      setConfirmOverwrite(null);
-      setMsg(
-        existingEntry
-          ? "Nilai ekstrakurikuler siswa berhasil diperbarui."
-          : "Nilai ekstrakurikuler berhasil disimpan."
-      );
+      await api.deleteExtracurricular(target.id);
+      setMsg(`Jenis ekstrakurikuler "${target.name}" berhasil dihapus.`);
+      setConfirmDeleteEkskul(null);
       await loadAll();
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
-      setConfirmOverwrite(null);
+      setConfirmDeleteEkskul(null);
+    } finally {
+      setDeletingEkskul(false);
+    }
+  }
+
+  async function handleSaveBatch(): Promise<boolean> {
+    if (isLocked || !eksId) return false;
+    setErr(null);
+    setMsg(null);
+
+    const missingPreds = draftRows.filter(
+      (d) => !d.predicate && d.description.trim().length > 0
+    );
+    if (missingPreds.length > 0) {
+      const names = missingPreds
+        .slice(0, 3)
+        .map((d) => d.student_name)
+        .join(", ");
+      const suffix = missingPreds.length > 3 ? ` (+${missingPreds.length - 3} lainnya)` : "";
+      setErr(
+        `Pilih predikat terlebih dahulu untuk siswa yang sudah diisi keterangannya: ${names}${suffix}.`
+      );
+      return false;
+    }
+
+    if (changedDraftRows.length === 0) {
+      setMsg("Tidak ada perubahan nilai ekstrakurikuler untuk disimpan.");
+      return true;
+    }
+
+    const upserts = changedDraftRows
+      .filter((d) => d.predicate !== "")
+      .map((d) => ({
+        student_enrollment_id: d.student_enrollment_id,
+        predicate: d.predicate,
+        description: d.description,
+      }));
+    const deleteIds = changedDraftRows
+      .filter((d) => d.predicate === "" && d.existing_id)
+      .map((d) => d.existing_id as string);
+
+    setSaving(true);
+    setSavingTarget("score");
+    try {
+      const res = await api.saveStudentExtracurricularsBatch({
+        academic_year_id: academicYearId,
+        extracurricular_id: eksId,
+        upserts,
+        delete_ids: deleteIds,
+      });
+      const eksName = ekskuls.find((x) => x.id === eksId)?.name ?? "Ekstrakurikuler";
+      const parts: string[] = [];
+      if (res.saved > 0) parts.push(`${res.saved} nilai disimpan/diperbarui`);
+      if (res.deleted > 0) parts.push(`${res.deleted} entri dihapus`);
+      setMsg(`${eksName}: ${parts.join(", ") || "perubahan disimpan"}.`);
+      await loadAll();
+      onRefresh();
+      return true;
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      return false;
     } finally {
       setSaving(false);
       setSavingTarget(null);
     }
   }
 
-  async function handleSaveScore(e: FormEvent) {
-    e.preventDefault();
-    if (isLocked || !stuEnrId || !eksId) return;
-    if (existingEntry) {
-      setConfirmOverwrite(existingEntry);
-      return;
-    }
-    await commitSaveScore();
-  }
-
   async function handleDeleteRow() {
     if (isLocked || !confirmDelete?.id) return;
     setDeleting(true);
+    setErr(null);
+    setMsg(null);
     try {
       await api.deleteStudentExtracurricular(confirmDelete.id);
       setMsg(`Nilai ekstrakurikuler ${confirmDelete.student_name} berhasil dihapus.`);
@@ -1707,6 +2091,9 @@ export function EkstrakurikulerPage({
   }
 
   const uniqueEkskulStudents = new Set(rows.map((r) => r.student_enrollment_id)).size;
+  const activeEkskul = ekskuls.find((x) => x.id === eksId) ?? null;
+  const filledInDraftCount = draftRows.filter((d) => Boolean(d.predicate)).length;
+  const emptyInDraftCount = draftRows.length - filledInDraftCount;
 
   return (
     <div className="space-y-3 w-full">
@@ -1714,14 +2101,20 @@ export function EkstrakurikulerPage({
         <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
           <Lock className="w-4 h-4 text-rose-600 shrink-0" />
           <span>
-            <strong>Semester Terkunci:</strong> Penambahan dan penghapusan nilai ekstrakurikuler dikunci pada{" "}
+            <strong>Semester Terkunci:</strong> Penambahan dan penghapusan jenis maupun nilai ekstrakurikuler dikunci pada{" "}
             {activeYear?.year_label} Semester {activeYear?.semester}.
           </span>
         </div>
       )}
       <ActionLoadingBar
-        active={saving || deleting}
-        label={saving ? "Menyimpan data ekstrakurikuler..." : "Menghapus entri ekstrakurikuler..."}
+        active={saving || deleting || deletingEkskul}
+        label={
+          saving
+            ? "Menyimpan data ekstrakurikuler..."
+            : deletingEkskul
+            ? "Menghapus jenis ekstrakurikuler..."
+            : "Menghapus entri ekstrakurikuler..."
+        }
       />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
@@ -1750,130 +2143,480 @@ export function EkstrakurikulerPage({
         />
       ) : (
         <>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <form
-              onSubmit={handleAddMasterEkskul}
-              className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5"
-            >
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Master Ekstrakurikuler
-              </h3>
-              <div className="flex gap-2">
+          {/* Master Jenis Ekstrakurikuler */}
+          <form
+            onSubmit={handleAddMasterEkskul}
+            className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  Master Jenis Ekstrakurikuler
+                </h3>
+                <p className="text-[11px] text-wan-slate">
+                  Klik nama ekstrakurikuler untuk menginput nilai kelas, atau ikon tempat sampah untuk menghapus jenis yang tidak dipakai.
+                </p>
+              </div>
+              <div className="flex gap-2 w-full sm:w-auto sm:min-w-[280px]">
                 <input
-                  disabled={isLocked || saving}
+                  disabled={isLocked || saving || deletingEkskul}
                   value={newEksName}
                   onChange={(e) => setNewEksName(e.target.value)}
-                  placeholder="Misalnya: Tari / Pencak Silat"
+                  placeholder="Tambah jenis: Tari / Pencak Silat"
                   className="flex-1 h-9 rounded-lg border border-wan-line px-3 text-xs disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <button
                   type="submit"
-                  disabled={isLocked || saving || !newEksName.trim()}
-                  className="h-9 inline-flex items-center justify-center rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-semibold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  disabled={isLocked || saving || deletingEkskul || !newEksName.trim()}
+                  className="h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  title="Tambah jenis ekstrakurikuler"
                 >
                   {saving && savingTarget === "master" ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <Plus className="w-4 h-4" />
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span className="hidden sm:inline">Tambah</span>
+                    </>
                   )}
                 </button>
               </div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {ekskuls.map((ex) => (
-                  <span
-                    key={ex.id}
-                    className="rounded-full bg-slate-100 border border-wan-line px-2.5 py-0.5 text-[11px] font-medium text-wan-ink"
-                  >
-                    {ex.name}
-                  </span>
-                ))}
-              </div>
-            </form>
+            </div>
 
-            <form
-              onSubmit={handleSaveScore}
-              className="lg:col-span-2 bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-2.5 text-xs"
-            >
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Input Nilai Ekstrakurikuler ({activeClass.name})
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <select
-                  disabled={isLocked || saving}
-                  value={stuEnrId}
-                  onChange={(e) => setStuEnrId(e.target.value)}
-                  className="h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-                >
-                  {students.map((s) => (
-                    <option key={s.id} value={s.enrollment_id ?? ""}>
-                      {s.full_name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  disabled={isLocked || saving}
-                  value={eksId}
-                  onChange={(e) => setEksId(e.target.value)}
-                  className="h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-                >
-                  {ekskuls.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  disabled={isLocked || saving}
-                  value={predicate}
-                  onChange={(e) => setPredicate(e.target.value)}
-                  className="h-10 rounded border border-wan-line px-3 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-                >
-                  <option>Sangat Baik</option>
-                  <option>Baik</option>
-                  <option>Cukup</option>
-                  <option>Kurang</option>
-                </select>
+            {ekskuls.length === 0 ? (
+              <div className="text-xs text-wan-slate bg-slate-50 border border-dashed border-wan-line rounded-lg px-3 py-2.5">
+                Belum ada jenis ekstrakurikuler terdaftar. Tambahkan jenis ekstrakurikuler pada kolom di atas.
               </div>
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  disabled={isLocked || saving}
-                  value={desc}
-                  onChange={(e) => setDesc(e.target.value)}
-                  placeholder="Keterangan keaktifan siswa dalam ekstrakurikuler..."
-                  className="flex-1 h-10 rounded border border-slate-300 bg-white px-3 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
-                />
+            ) : (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {ekskuls.map((ex) => {
+                  const selected = ex.id === eksId;
+                  const classCount = countByEkskul.get(ex.id) ?? 0;
+                  return (
+                    <div
+                      key={ex.id}
+                      className={`inline-flex items-center rounded-full border text-xs font-medium transition-colors ${
+                        selected
+                          ? "bg-[#CCFBF1] border-[#0F766E] text-[#0A0E16]"
+                          : "bg-slate-50 border-wan-line text-wan-ink hover:bg-slate-100"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectEkskul(ex.id)}
+                        className="pl-3 pr-2 py-1 inline-flex items-center gap-1.5 text-left"
+                      >
+                        <span className={selected ? "font-bold" : "font-medium"}>{ex.name}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                            selected
+                              ? "bg-[#0F766E] text-white"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {classCount}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLocked || saving || deleting || deletingEkskul}
+                        onClick={() => setConfirmDeleteEkskul(ex)}
+                        className="mr-1 p-1 rounded-full text-rose-600 hover:bg-rose-100 hover:text-rose-700 disabled:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                        title={`Hapus jenis ekstrakurikuler ${ex.name}`}
+                        aria-label={`Hapus jenis ekstrakurikuler ${ex.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </form>
+
+          {/* Input Nilai Massal per Ekstrakurikuler */}
+          {ekskuls.length > 0 && (
+            <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display font-bold text-sm text-wan-ink">
+                    Input Nilai Massal · {activeClass.name}
+                  </h3>
+                  <select
+                    disabled={saving || deletingEkskul}
+                    value={eksId}
+                    onChange={(e) => handleSelectEkskul(e.target.value)}
+                    className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold min-w-[200px]"
+                  >
+                    {ekskuls.map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.name} ({countByEkskul.get(ex.id) ?? 0}/{draftRows.length})
+                      </option>
+                    ))}
+                  </select>
+                  {activeEkskul && (
+                    <span className="h-8 inline-flex items-center rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-[11px] font-semibold text-[#0A0E16]">
+                      Terisi: {filledInDraftCount}/{draftRows.length} siswa
+                    </span>
+                  )}
+                </div>
+
                 <button
-                  type="submit"
-                  disabled={isLocked || saving || !stuEnrId || !eksId}
-                  className="w-full sm:w-auto h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-5 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  type="button"
+                  disabled={isLocked || saving || !eksId || draftRows.length === 0}
+                  onClick={handleSaveBatch}
+                  className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
                 >
-                  {saving && savingTarget === "score" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {saving && savingTarget === "score" ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
                   <span>
                     {saving && savingTarget === "score"
                       ? "Menyimpan..."
-                      : existingEntry
-                      ? "Perbarui Nilai Ekstrakurikuler"
+                      : changedDraftRows.length > 0
+                      ? `Simpan Perubahan (${changedDraftRows.length})`
                       : "Simpan Nilai Ekstrakurikuler"}
                   </span>
                 </button>
               </div>
-              {existingEntry && !isLocked && (
-                <div className="rounded-md bg-amber-50 border border-amber-300 px-3 py-1.5 text-[11px] text-amber-900">
-                  <strong>Catatan:</strong> {existingEntry.student_name} sudah memiliki nilai{" "}
-                  <strong>{existingEntry.extracurricular_name}</strong> ({existingEntry.predicate}).
-                  Menyimpan akan menimpa entri tersebut.
-                </div>
-              )}
-            </form>
-          </div>
 
+              {/* Toolbar Isi Cepat Massal & Filter */}
+              <div className="rounded-lg bg-wan-mist border border-wan-line p-3 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-wan-ink">
+                    Isi Cepat Massal ({activeEkskul?.name ?? "Ekstrakurikuler"})
+                  </span>
+                  <div className="inline-flex rounded-md border border-wan-line bg-white p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: "all", label: `Semua (${draftRows.length})` },
+                        { id: "empty", label: `Belum Diisi (${emptyInDraftCount})` },
+                        { id: "filled", label: `Sudah Diisi (${filledInDraftCount})` },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setFilterMode(tab.id)}
+                        className={`px-2.5 py-1 rounded font-semibold transition-colors ${
+                          filterMode === tab.id
+                            ? "bg-[#0F766E] text-white"
+                            : "text-wan-slate hover:text-wan-ink"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                  <div className="md:col-span-3">
+                    <select
+                      disabled={isLocked || saving}
+                      value={bulkPredicate}
+                      onChange={(e) => setBulkPredicate(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold disabled:bg-slate-100"
+                    >
+                      {EKSKUL_PREDICATES.map((p) => (
+                        <option key={p} value={p}>
+                          Predikat: {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="md:col-span-5">
+                    <input
+                      disabled={isLocked || saving}
+                      value={bulkDesc}
+                      onChange={(e) => setBulkDesc(e.target.value)}
+                      placeholder="Keterangan default (opsional, kosongkan bila tiap siswa berbeda)..."
+                      className="w-full h-9 rounded-lg border border-wan-line bg-white px-3 text-xs disabled:bg-slate-100"
+                    />
+                  </div>
+                  <div className="md:col-span-4 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isLocked || saving || filteredDraftRows.length === 0}
+                      onClick={() => handleApplyBulk("empty")}
+                      className="flex-1 h-9 rounded-lg border border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0F766E] px-2.5 text-[11px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Isi yang Kosong
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isLocked || saving || filteredDraftRows.length === 0}
+                      onClick={() => handleApplyBulk("all")}
+                      className="flex-1 h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 text-wan-ink px-2.5 text-[11px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Terapkan ke {filterMode === "all" ? "Semua" : "Tampil"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {filteredDraftRows.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-wan-line px-4 py-6 text-center text-xs text-wan-slate">
+                  Tidak ada siswa pada filter{" "}
+                  <strong>
+                    {filterMode === "empty" ? "Belum Diisi" : filterMode === "filled" ? "Sudah Diisi" : "Semua"}
+                  </strong>
+                  .
+                </div>
+              ) : (
+                <>
+                  {/* Tampilan Kartu Mobile Batch Ekstrakurikuler */}
+                  <div className="md:hidden divide-y divide-wan-line border border-wan-line rounded-lg overflow-hidden">
+                    {filteredDraftRows.map((d, idx) => {
+                      const rowDirty =
+                        d.predicate !== d.existing_predicate ||
+                        d.description.trim() !== d.existing_description.trim();
+                      const missingPred = !d.predicate && d.description.trim().length > 0;
+                      const willDelete = Boolean(d.existing_id) && d.predicate === "";
+                      const others = otherEkskulsByEnr.get(d.student_enrollment_id) ?? [];
+                      return (
+                        <div
+                          key={`me-draft-${d.student_enrollment_id}`}
+                          className={`p-3.5 space-y-2.5 text-xs ${
+                            rowDirty ? "bg-amber-50/40" : "bg-white"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-bold text-sm text-wan-ink">
+                                {d.attendance_number ?? idx + 1}. {d.student_name}
+                              </div>
+                              {others.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {others.map((o) => (
+                                    <span
+                                      key={o.extracurricular_id}
+                                      className="rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] text-wan-slate"
+                                    >
+                                      {o.extracurricular_name}: {o.predicate}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            {willDelete ? (
+                              <span className="shrink-0 rounded bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-bold">
+                                Akan dihapus
+                              </span>
+                            ) : rowDirty ? (
+                              <span className="shrink-0 rounded bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+                                Diubah
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div>
+                            <label className="block font-semibold text-wan-slate mb-1">
+                              Predikat
+                            </label>
+                            <select
+                              disabled={isLocked || saving}
+                              value={d.predicate}
+                              onChange={(e) =>
+                                updateDraftRow(d.student_enrollment_id, {
+                                  predicate: e.target.value,
+                                })
+                              }
+                              className={`w-full h-10 rounded-lg border px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500 ${
+                                missingPred
+                                  ? "border-rose-400 bg-rose-50"
+                                  : "border-wan-line"
+                              }`}
+                            >
+                              <option value="">-- Tidak ikut / Kosong --</option>
+                              {EKSKUL_PREDICATES.map((p) => (
+                                <option key={p} value={p}>
+                                  {p}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block font-semibold text-wan-slate mb-1">
+                              Keterangan Keaktifan
+                            </label>
+                            <div className="flex gap-1.5">
+                              <input
+                                disabled={isLocked || saving}
+                                value={d.description}
+                                onChange={(e) =>
+                                  updateDraftRow(d.student_enrollment_id, {
+                                    description: e.target.value,
+                                  })
+                                }
+                                placeholder="Keterangan keaktifan siswa..."
+                                className="flex-1 h-10 rounded-lg border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                              />
+                              {(d.predicate || d.description) && (
+                                <button
+                                  type="button"
+                                  disabled={isLocked || saving}
+                                  onClick={() =>
+                                    updateDraftRow(d.student_enrollment_id, {
+                                      predicate: "",
+                                      description: "",
+                                    })
+                                  }
+                                  className="h-10 px-2.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-semibold disabled:opacity-50"
+                                  title="Kosongkan baris siswa ini"
+                                >
+                                  Kosongkan
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tampilan Tabel Desktop Batch Ekstrakurikuler */}
+                  <div className="hidden md:block overflow-x-auto border border-wan-line rounded-lg">
+                    <table className="w-full text-xs">
+                      <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
+                        <tr>
+                          <th className="px-3 py-2.5 text-center w-12">No</th>
+                          <th className="px-3 py-2.5 text-left min-w-[200px]">Nama Siswa</th>
+                          <th className="px-3 py-2.5 text-left w-48">Predikat</th>
+                          <th className="px-3 py-2.5 text-left">Keterangan Keaktifan</th>
+                          <th className="px-3 py-2.5 text-right w-24">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-wan-line">
+                        {filteredDraftRows.map((d, idx) => {
+                          const rowDirty =
+                            d.predicate !== d.existing_predicate ||
+                            d.description.trim() !== d.existing_description.trim();
+                          const missingPred = !d.predicate && d.description.trim().length > 0;
+                          const willDelete = Boolean(d.existing_id) && d.predicate === "";
+                          const others = otherEkskulsByEnr.get(d.student_enrollment_id) ?? [];
+                          return (
+                            <tr
+                              key={d.student_enrollment_id}
+                              className={rowDirty ? "bg-amber-50/40" : "bg-white"}
+                            >
+                              <td className="px-3 py-2 text-center font-mono text-wan-slate">
+                                {d.attendance_number ?? idx + 1}
+                              </td>
+                              <td className="px-3 py-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-wan-ink">
+                                    {d.student_name}
+                                  </span>
+                                  {willDelete ? (
+                                    <span className="rounded bg-rose-100 text-rose-700 px-1.5 py-0.5 text-[10px] font-bold">
+                                      Akan dihapus
+                                    </span>
+                                  ) : rowDirty ? (
+                                    <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                                      Diubah
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {others.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1">
+                                    {others.map((o) => (
+                                      <span
+                                        key={o.extracurricular_id}
+                                        className="rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] text-wan-slate"
+                                      >
+                                        {o.extracurricular_name}: {o.predicate}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2">
+                                <select
+                                  disabled={isLocked || saving}
+                                  value={d.predicate}
+                                  onChange={(e) =>
+                                    updateDraftRow(d.student_enrollment_id, {
+                                      predicate: e.target.value,
+                                    })
+                                  }
+                                  className={`w-full h-9 rounded border px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500 ${
+                                    missingPred
+                                      ? "border-rose-400 bg-rose-50"
+                                      : d.predicate
+                                      ? "border-[#0F766E]/40"
+                                      : "border-wan-line text-wan-slate"
+                                  }`}
+                                >
+                                  <option value="">-- Tidak ikut --</option>
+                                  {EKSKUL_PREDICATES.map((p) => (
+                                    <option key={p} value={p}>
+                                      {p}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="px-3 py-2">
+                                <input
+                                  disabled={isLocked || saving}
+                                  value={d.description}
+                                  onChange={(e) =>
+                                    updateDraftRow(d.student_enrollment_id, {
+                                      description: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Keterangan keaktifan siswa dalam ekstrakurikuler..."
+                                  className="w-full h-9 rounded border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                                />
+                              </td>
+                              <td className="px-3 py-2 text-right">
+                                {(d.predicate || d.description) && (
+                                  <button
+                                    type="button"
+                                    disabled={isLocked || saving}
+                                    onClick={() =>
+                                      updateDraftRow(d.student_enrollment_id, {
+                                        predicate: "",
+                                        description: "",
+                                      })
+                                    }
+                                    className="px-2 py-1 rounded text-[11px] font-semibold bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 disabled:opacity-50"
+                                    title="Kosongkan nilai ekstrakurikuler siswa ini"
+                                  >
+                                    Kosongkan
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Rekap Seluruh Nilai Ekstrakurikuler Tersimpan di Kelas */}
           <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
+            <div className="px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display font-bold text-xs sm:text-sm text-wan-ink">
+                Rekap Nilai Ekstrakurikuler Tersimpan ({rows.length} entri)
+              </h3>
+              <span className="text-[11px] text-wan-slate">
+                Menampilkan seluruh ekstrakurikuler yang telah tersimpan untuk siswa {activeClass.name}
+              </span>
+            </div>
             {rows.length === 0 ? (
               <div className="p-4">
                 <EmptyStateBanner
                   tone="info"
                   title="Belum Ada Nilai Ekstrakurikuler Tercatat"
-                  description="Gunakan formulir di atas untuk menambahkan predikat dan catatan ekstrakurikuler bagi siswa kelas Anda."
+                  description="Pilih jenis ekstrakurikuler di atas, isi predikat dan keterangan siswa secara massal, lalu klik Simpan."
                 />
               </div>
             ) : (
@@ -1909,64 +2652,115 @@ export function EkstrakurikulerPage({
                 </div>
 
                 <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-xs min-w-[540px]">
-                <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Siswa</th>
-                    <th className="px-4 py-3 text-left">Ekstrakurikuler</th>
-                    <th className="px-4 py-3 text-left">Predikat</th>
-                    <th className="px-4 py-3 text-left">Keterangan</th>
-                    <th className="px-4 py-3 text-right">Hapus</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-wan-line">
-                  {rows.map((r) => (
-                    <tr key={r.id ?? `${r.student_enrollment_id}-${r.extracurricular_id}`}>
-                      <td className="px-4 py-3 font-semibold text-wan-ink">{r.student_name}</td>
-                      <td className="px-4 py-3">{r.extracurricular_name}</td>
-                      <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] font-semibold">
-                          {r.predicate}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-wan-slate">{r.description || "-"}</td>
-                      <td className="px-4 py-3 text-right">
-                        {r.id && (
-                          <button
-                            type="button"
-                            disabled={isLocked || deleting || saving}
-                            onClick={() => setConfirmDelete(r)}
-                            className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                            title="Hapus nilai ekstrakurikuler"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
+                  <table className="w-full text-xs min-w-[540px]">
+                    <thead className="bg-wan-mist text-wan-slate border-b border-wan-line">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Siswa</th>
+                        <th className="px-4 py-3 text-left">Ekstrakurikuler</th>
+                        <th className="px-4 py-3 text-left">Predikat</th>
+                        <th className="px-4 py-3 text-left">Keterangan</th>
+                        <th className="px-4 py-3 text-right">Hapus</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-wan-line">
+                      {rows.map((r) => (
+                        <tr key={r.id ?? `${r.student_enrollment_id}-${r.extracurricular_id}`}>
+                          <td className="px-4 py-3 font-semibold text-wan-ink">{r.student_name}</td>
+                          <td className="px-4 py-3">{r.extracurricular_name}</td>
+                          <td className="px-4 py-3">
+                            <span className="px-2 py-0.5 rounded-full bg-[#CCFBF1] text-[#0F766E] font-semibold">
+                              {r.predicate}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-wan-slate">{r.description || "-"}</td>
+                          <td className="px-4 py-3 text-right">
+                            {r.id && (
+                              <button
+                                type="button"
+                                disabled={isLocked || deleting || saving}
+                                onClick={() => setConfirmDelete(r)}
+                                className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                                title="Hapus nilai ekstrakurikuler"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </>
             )}
           </div>
         </>
       )}
 
+      {isDirty && !isLocked && draftRows.length > 0 && (
+        <div className="sticky bottom-2 z-20 rounded-lg border-2 border-amber-400 bg-[#0A0E16] text-[#E8EEF4] px-3.5 sm:px-4 py-2.5 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+          <span className="font-bold flex items-center gap-2 text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Ada {changedDraftRows.length} perubahan nilai ekstrakurikuler yang belum disimpan.
+          </span>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSaveBatch}
+            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold transition-colors disabled:bg-slate-400"
+          >
+            {saving && savingTarget === "score" ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5" />
+            )}
+            <span>{saving && savingTarget === "score" ? "Menyimpan..." : "Simpan Nilai Ekstrakurikuler"}</span>
+          </button>
+        </div>
+      )}
+
       <ConfirmDialog
-        open={Boolean(confirmOverwrite)}
-        title="Perbarui Nilai Ekstrakurikuler yang Sudah Ada"
-        message={`Siswa "${confirmOverwrite?.student_name ?? ""}" sudah memiliki catatan untuk ekstrakurikuler "${confirmOverwrite?.extracurricular_name ?? ""}". Timpa dengan predikat "${predicate}"?`}
+        open={Boolean(pendingEksId)}
+        title="Perubahan Nilai Ekstrakurikuler Belum Disimpan"
+        message="Anda telah mengubah nilai ekstrakurikuler pada jenis saat ini tetapi belum menyimpannya. Pilih tindakan sebelum berpindah jenis ekstrakurikuler:"
         details={[
-          `Data lama: Predikat "${confirmOverwrite?.predicate ?? "-"}" · Keterangan: "${confirmOverwrite?.description || "-"}"`,
-          `Data baru: Predikat "${predicate}" · Keterangan: "${desc.trim() || "-"}"`,
+          "Simpan & Pindah: menyimpan seluruh perubahan saat ini lalu membuka jenis ekstrakurikuler tujuan.",
+          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah.",
         ]}
-        confirmLabel="Ya, Perbarui"
+        confirmLabel="Simpan & Pindah"
+        altLabel="Buang Perubahan"
+        altTone="danger"
         tone="warning"
         busy={saving}
-        onConfirm={commitSaveScore}
-        onCancel={() => setConfirmOverwrite(null)}
+        onConfirm={async () => {
+          const nextId = pendingEksId;
+          const ok = await handleSaveBatch();
+          setPendingEksId(null);
+          if (ok && nextId) setEksId(nextId);
+        }}
+        onAlt={() => {
+          const nextId = pendingEksId;
+          setPendingEksId(null);
+          if (nextId) setEksId(nextId);
+        }}
+        onCancel={() => setPendingEksId(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteEkskul)}
+        title="Hapus Jenis Ekstrakurikuler"
+        message={`Yakin ingin menghapus jenis ekstrakurikuler "${confirmDeleteEkskul?.name ?? ""}"?`}
+        details={[
+          `Terdapat ${
+            confirmDeleteEkskul ? countByEkskul.get(confirmDeleteEkskul.id) ?? 0 : 0
+          } entri nilai siswa di kelas ini untuk ekstrakurikuler tersebut.`,
+          "Jenis ekstrakurikuler dan seluruh entri nilai siswa yang memakainya (pada semester yang tidak terkunci) akan ikut terhapus permanen.",
+        ]}
+        confirmLabel="Ya, Hapus Jenis"
+        tone="danger"
+        busy={deletingEkskul}
+        onConfirm={handleDeleteMasterEkskul}
+        onCancel={() => setConfirmDeleteEkskul(null)}
       />
 
       <ConfirmDialog

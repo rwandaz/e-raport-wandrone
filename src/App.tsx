@@ -482,6 +482,7 @@ export function App() {
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
                 onRefresh={refresh}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "kehadiran" && (

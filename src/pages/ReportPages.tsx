@@ -30,6 +30,7 @@ import type {
 } from "../types";
 import { formatDateId, formatDateShortId } from "../utils/dateFormat";
 import { formatPromotionLabel } from "../utils/eraporSdBridge";
+import { formatGenderTitleCase, toTitleCase } from "../utils/textFormat";
 
 const KOKURIKULER_LABEL: Record<string, string> = {
   MB: "Mulai Berkembang",
@@ -57,8 +58,8 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
         <colgroup>
           <col className="w-[18%]" />
           <col className="w-[2%]" />
-          <col className="w-[34%]" />
-          <col className="w-[15%]" />
+          <col className="w-[32%]" />
+          <col className="w-[17%]" />
           <col className="w-[2%]" />
           <col className="w-[29%]" />
         </colgroup>
@@ -66,19 +67,20 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
           <tr>
             <td className="py-0.5 text-slate-700 align-top">Nama Peserta Didik</td>
             <td className="py-0.5 text-center align-top">:</td>
-            <td className="py-0.5 pr-3 font-bold uppercase align-top">{card.student.full_name}</td>
+            <td className="py-0.5 pr-3 font-bold align-top">
+              {toTitleCase(card.student.full_name)}
+            </td>
             <td className="py-0.5 text-slate-700 align-top">Kelas / Fase</td>
             <td className="py-0.5 text-center align-top">:</td>
             <td className="py-0.5 font-semibold align-top">
-              {card.class_name} ({card.grade_label} · Fase {card.phase_code})
+              {toTitleCase(card.class_name)} ({toTitleCase(card.grade_label)} · Fase{" "}
+              {card.phase_code.toUpperCase()})
             </td>
           </tr>
           <tr>
-            <td className="py-0.5 text-slate-700 align-top">NIS / NISN</td>
+            <td className="py-0.5 text-slate-700 align-top">NIS</td>
             <td className="py-0.5 text-center align-top">:</td>
-            <td className="py-0.5 pr-3 align-top">
-              {card.student.nis || "-"} / {card.student.nisn || "-"}
-            </td>
+            <td className="py-0.5 pr-3 align-top">{card.student.nis || "-"}</td>
             <td className="py-0.5 text-slate-700 align-top">Semester</td>
             <td className="py-0.5 text-center align-top">:</td>
             <td className="py-0.5 align-top">
@@ -86,12 +88,32 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
             </td>
           </tr>
           <tr>
-            <td className="py-0.5 text-slate-700 align-top">Nama Sekolah</td>
+            <td className="py-0.5 text-slate-700 align-top">NISN</td>
             <td className="py-0.5 text-center align-top">:</td>
-            <td className="py-0.5 pr-3 align-top">{card.school.name}</td>
+            <td className="py-0.5 pr-3 align-top">{card.student.nisn || "-"}</td>
             <td className="py-0.5 text-slate-700 align-top">Tahun Ajaran</td>
             <td className="py-0.5 text-center align-top">:</td>
             <td className="py-0.5 font-semibold align-top">{card.academic_year.year_label}</td>
+          </tr>
+          <tr>
+            <td className="py-0.5 text-slate-700 align-top">Jenis Kelamin</td>
+            <td className="py-0.5 text-center align-top">:</td>
+            <td className="py-0.5 pr-3 align-top">
+              {formatGenderTitleCase(card.student.gender)}
+            </td>
+            <td className="py-0.5 text-slate-700 align-top">Nama Sekolah</td>
+            <td className="py-0.5 text-center align-top">:</td>
+            <td className="py-0.5 align-top">{toTitleCase(card.school.name)}</td>
+          </tr>
+          <tr>
+            <td className="py-0.5 text-slate-700 align-top">Tempat Lahir</td>
+            <td className="py-0.5 text-center align-top">:</td>
+            <td className="py-0.5 pr-3 align-top">
+              {toTitleCase(card.student.birth_place)}
+            </td>
+            <td className="py-0.5 text-slate-700 align-top">Tanggal Lahir</td>
+            <td className="py-0.5 text-center align-top">:</td>
+            <td className="py-0.5 align-top">{formatDateId(card.student.birth_date)}</td>
           </tr>
         </tbody>
       </table>
@@ -123,7 +145,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
                   {idx + 1}
                 </td>
                 <td className="border border-slate-800 px-2 py-1.5 font-medium align-top">
-                  {sub.subject_name}
+                  {toTitleCase(sub.subject_name)}
                 </td>
                 <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
                   {sub.final_score ?? "-"}
@@ -172,14 +194,16 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
               {card.p5_assessments.map((p, idx) => (
                 <tr key={idx}>
                   <td className="border border-slate-800 px-2 py-1.5 align-top">
-                    <div className="font-semibold leading-snug">{p.project_title}</div>
-                    <div className="text-[9.5px] text-slate-600 leading-snug">{p.theme_name}</div>
+                    <div className="font-semibold leading-snug">{toTitleCase(p.project_title)}</div>
+                    <div className="text-[9.5px] text-slate-600 leading-snug">
+                      {toTitleCase(p.theme_name)}
+                    </div>
                   </td>
                   <td className="border border-slate-800 px-2 py-1.5 font-medium align-top leading-snug">
-                    {p.dimension_name}
+                    {toTitleCase(p.dimension_name)}
                   </td>
                   <td className="border border-slate-800 px-1.5 py-1.5 text-center font-semibold align-top leading-snug">
-                    {KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level}
+                    {toTitleCase(KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level)}
                   </td>
                   <td className="border border-slate-800 px-2 py-1.5 align-top leading-snug">
                     {p.process_note || "-"}
@@ -230,10 +254,10 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
                     {i + 1}
                   </td>
                   <td className="border border-slate-800 px-2 py-1.5 font-medium align-top">
-                    {e.name}
+                    {toTitleCase(e.name)}
                   </td>
                   <td className="border border-slate-800 px-1.5 py-1.5 text-center align-top">
-                    {e.predicate}
+                    {toTitleCase(e.predicate)}
                   </td>
                   <td className="border border-slate-800 px-2 py-1.5 align-top leading-snug">
                     {e.description || "-"}
@@ -984,11 +1008,12 @@ export function RekapNilaiPage({
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] border border-slate-800 bg-slate-50 px-3 py-1.5">
               <span>
-                <strong>Kelas / Fase:</strong> {activeClass.name} ({activeClass.grade_label} · Fase{" "}
-                {activeClass.phase_code})
+                <strong>Kelas / Fase:</strong> {toTitleCase(activeClass.name)} (
+                {toTitleCase(activeClass.grade_label)} · Fase{" "}
+                {(activeClass.phase_code ?? "").toUpperCase()})
               </span>
               <span>
-                <strong>Wali Kelas:</strong> {homeroomName}
+                <strong>Wali Kelas:</strong> {toTitleCase(homeroomName)}
               </span>
               <span>
                 <strong>Jumlah Peserta Didik:</strong> {rows.length} Siswa
@@ -997,33 +1022,41 @@ export function RekapNilaiPage({
 
             <table
               className={`w-full table-fixed border-collapse border border-slate-800 ${
-                denseMode ? "text-[8.5px]" : "text-[9.5px]"
+                denseMode ? "text-[8px]" : "text-[8.5px]"
               }`}
             >
               <thead>
                 <tr className="bg-slate-100">
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[26px]">No</th>
-                  {!denseMode && (
-                    <th className="border border-slate-800 px-1.5 py-1.5 text-center w-[54px]">
-                      NIS
-                    </th>
-                  )}
-                  <th className="border border-slate-800 px-2 py-1.5 text-left w-[155px]">
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[24px]">No</th>
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[46px]">NIS</th>
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[62px]">
+                    NISN
+                  </th>
+                  <th className="border border-slate-800 px-1.5 py-1.5 text-left w-[116px]">
                     Nama Peserta Didik
+                  </th>
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[56px]">
+                    Jenis Kelamin
+                  </th>
+                  <th className="border border-slate-800 px-1.5 py-1.5 text-left w-[72px]">
+                    Tempat Lahir
+                  </th>
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[72px]">
+                    Tanggal Lahir
                   </th>
                   {subjects.map((s) => (
                     <th
                       key={s.id}
-                      title={s.name}
-                      className="border border-slate-800 px-1 py-1.5 text-center font-bold break-words leading-tight"
+                      title={toTitleCase(s.name)}
+                      className="border border-slate-800 px-0.5 py-1.5 text-center font-bold break-words leading-tight"
                     >
-                      {s.short_name || s.code}
+                      {toTitleCase(s.short_name || s.code)}
                     </th>
                   ))}
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[42px] bg-[#CCFBF1] text-[#0F766E]">
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[38px] bg-[#CCFBF1] text-[#0F766E]">
                     Rata²
                   </th>
-                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[34px] bg-[#CCFBF1] text-[#0F766E]">
+                  <th className="border border-slate-800 px-1 py-1.5 text-center w-[30px] bg-[#CCFBF1] text-[#0F766E]">
                     Rank
                   </th>
                 </tr>
@@ -1034,16 +1067,26 @@ export function RekapNilaiPage({
                     <td className="border border-slate-800 px-1 py-1 text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    {!denseMode && (
-                      <td className="border border-slate-800 px-1.5 py-1 text-center font-mono truncate">
-                        {r.nis || "-"}
-                      </td>
-                    )}
-                    <td className="border border-slate-800 px-2 py-1 font-semibold leading-tight break-words">
-                      {r.student_name}
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono truncate">
+                      {r.nis || "-"}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-1 text-center font-mono truncate">
+                      {r.nisn || "-"}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words">
+                      {toTitleCase(r.student_name)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-1 text-center leading-tight">
+                      {formatGenderTitleCase(r.gender)}
+                    </td>
+                    <td className="border border-slate-800 px-1.5 py-1 leading-tight break-words">
+                      {toTitleCase(r.birth_place)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-1 text-center leading-tight">
+                      {formatDateId(r.birth_date)}
                     </td>
                     {subjects.map((s) => (
-                      <td key={s.id} className="border border-slate-800 px-1 py-1 text-center font-mono">
+                      <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                         {r.scores[s.code] ?? "-"}
                       </td>
                     ))}
@@ -1058,14 +1101,11 @@ export function RekapNilaiPage({
               </tbody>
               <tfoot className="bg-slate-100 font-semibold">
                 <tr>
-                  <td
-                    colSpan={denseMode ? 2 : 3}
-                    className="border border-slate-800 px-2 py-1 text-left"
-                  >
-                    Rata-rata Kelas
+                  <td colSpan={7} className="border border-slate-800 px-2 py-1 text-left">
+                    Rata-Rata Kelas
                   </td>
                   {subjects.map((s) => (
-                    <td key={s.id} className="border border-slate-800 px-1 py-1 text-center font-mono">
+                    <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {subjectStats.byCode[s.code]?.avg ?? "-"}
                     </td>
                   ))}
@@ -1075,14 +1115,11 @@ export function RekapNilaiPage({
                   <td className="border border-slate-800 px-1 py-1 text-center">-</td>
                 </tr>
                 <tr>
-                  <td
-                    colSpan={denseMode ? 2 : 3}
-                    className="border border-slate-800 px-2 py-1 text-left"
-                  >
+                  <td colSpan={7} className="border border-slate-800 px-2 py-1 text-left">
                     Nilai Tertinggi
                   </td>
                   {subjects.map((s) => (
-                    <td key={s.id} className="border border-slate-800 px-1 py-1 text-center font-mono">
+                    <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {subjectStats.byCode[s.code]?.max ?? "-"}
                     </td>
                   ))}
@@ -1090,14 +1127,11 @@ export function RekapNilaiPage({
                   <td className="border border-slate-800 px-1 py-1 text-center">-</td>
                 </tr>
                 <tr>
-                  <td
-                    colSpan={denseMode ? 2 : 3}
-                    className="border border-slate-800 px-2 py-1 text-left"
-                  >
+                  <td colSpan={7} className="border border-slate-800 px-2 py-1 text-left">
                     Nilai Terendah
                   </td>
                   {subjects.map((s) => (
-                    <td key={s.id} className="border border-slate-800 px-1 py-1 text-center font-mono">
+                    <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
                       {subjectStats.byCode[s.code]?.min ?? "-"}
                     </td>
                   ))}
