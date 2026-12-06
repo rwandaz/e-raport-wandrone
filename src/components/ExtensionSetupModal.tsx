@@ -59,12 +59,17 @@ export function ExtensionSetupModal({
   const [detectedTabs, setDetectedTabs] = useState<EraporTabInfo[] | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const onDetectedRef = useRef(onDetected);
+  const onCloseRef = useRef(onClose);
   const mountedRef = useRef(true);
   const inFlightDiagRef = useRef(false);
 
   useEffect(() => {
     onDetectedRef.current = onDetected;
   }, [onDetected]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -119,7 +124,7 @@ export function ExtensionSetupModal({
       focusDebounce = window.setTimeout(() => runLiveDiagnostic(true), 250);
     };
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") onClose();
+      if (ev.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("focus", onFocusOrVisible);
     document.addEventListener("visibilitychange", onFocusOrVisible);
@@ -138,7 +143,7 @@ export function ExtensionSetupModal({
       window.removeEventListener("keydown", onKeyDown);
       window.clearInterval(timer);
     };
-  }, [open, isReadyLatest, runLiveDiagnostic, onClose]);
+  }, [open, isReadyLatest, runLiveDiagnostic]);
 
   if (!open) return null;
 

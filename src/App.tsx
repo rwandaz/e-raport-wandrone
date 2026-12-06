@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { GraduationCap, LogOut, ShieldCheck } from "lucide-react";
+import { getSupabase, hasSupabaseEnv } from "./api/supabaseClient";
 import { api } from "./api/webApi";
 import { AlertBanner } from "./components/AlertBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -7,28 +8,70 @@ import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
 import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "./utils/featureFlags";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
-import { AdminFeaturesPage } from "./pages/AdminFeaturesPage";
-import { AdminMaintenancePage } from "./pages/AdminMaintenancePage";
-import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { EraporExportPage } from "./pages/EraporExportPage";
-import { EraporLiveSyncPage } from "./pages/EraporLiveSyncPage";
-import {
-  EkstrakurikulerPage,
-  KehadiranNotesPage,
-  KokurikulerPage,
-  InputNilaiPage,
-} from "./pages/GradingPages";
 import { LoginPage } from "./pages/LoginPage";
-import {
-  AcademicYearsPage,
-  CpTpPage,
-  SchoolAndClassPage,
-  StudentsPage,
-  SubjectsPage,
-} from "./pages/MasterPages";
-import { BukuIndukPage, RaporViewPage, RekapNilaiPage } from "./pages/ReportPages";
 import type { AcademicYear, ClassGroup, PageId, UserSession } from "./types";
+
+const AdminFeaturesPage = lazy(() =>
+  import("./pages/AdminFeaturesPage").then((m) => ({ default: m.AdminFeaturesPage }))
+);
+const AdminMaintenancePage = lazy(() =>
+  import("./pages/AdminMaintenancePage").then((m) => ({ default: m.AdminMaintenancePage }))
+);
+const AdminUsersPage = lazy(() =>
+  import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage }))
+);
+const EraporExportPage = lazy(() =>
+  import("./pages/EraporExportPage").then((m) => ({ default: m.EraporExportPage }))
+);
+const EraporLiveSyncPage = lazy(() =>
+  import("./pages/EraporLiveSyncPage").then((m) => ({ default: m.EraporLiveSyncPage }))
+);
+const InputNilaiPage = lazy(() =>
+  import("./pages/GradingPages").then((m) => ({ default: m.InputNilaiPage }))
+);
+const KokurikulerPage = lazy(() =>
+  import("./pages/GradingPages").then((m) => ({ default: m.KokurikulerPage }))
+);
+const EkstrakurikulerPage = lazy(() =>
+  import("./pages/GradingPages").then((m) => ({ default: m.EkstrakurikulerPage }))
+);
+const KehadiranNotesPage = lazy(() =>
+  import("./pages/GradingPages").then((m) => ({ default: m.KehadiranNotesPage }))
+);
+const SchoolAndClassPage = lazy(() =>
+  import("./pages/MasterPages").then((m) => ({ default: m.SchoolAndClassPage }))
+);
+const AcademicYearsPage = lazy(() =>
+  import("./pages/MasterPages").then((m) => ({ default: m.AcademicYearsPage }))
+);
+const StudentsPage = lazy(() =>
+  import("./pages/MasterPages").then((m) => ({ default: m.StudentsPage }))
+);
+const SubjectsPage = lazy(() =>
+  import("./pages/MasterPages").then((m) => ({ default: m.SubjectsPage }))
+);
+const CpTpPage = lazy(() =>
+  import("./pages/MasterPages").then((m) => ({ default: m.CpTpPage }))
+);
+const RaporViewPage = lazy(() =>
+  import("./pages/ReportPages").then((m) => ({ default: m.RaporViewPage }))
+);
+const RekapNilaiPage = lazy(() =>
+  import("./pages/ReportPages").then((m) => ({ default: m.RekapNilaiPage }))
+);
+const BukuIndukPage = lazy(() =>
+  import("./pages/ReportPages").then((m) => ({ default: m.BukuIndukPage }))
+);
+
+function RouteSuspenseFallback() {
+  return (
+    <div className="rounded-xl bg-white border border-wan-line p-8 flex items-center justify-center gap-2.5 text-xs font-semibold text-wan-slate">
+      <div className="w-4 h-4 rounded-full border-2 border-[#0F766E] border-t-transparent animate-spin" />
+      <span>Memuat halaman...</span>
+    </div>
+  );
+}
 
 const ADMIN_MODE_STORAGE_KEY = "wandrone_admin_mode";
 
@@ -51,9 +94,28 @@ export function App() {
     | null
   >(null);
   const workspaceSeqRef = useRef(0);
+  const autoSelectedYearRef = useRef<string | null>(null);
+  const sessionUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    sessionUserIdRef.current = session?.user_id ?? null;
+  }, [session?.user_id]);
+
+  const clearLocalSessionState = useCallback(() => {
+    sessionStorage.removeItem(ADMIN_MODE_STORAGE_KEY);
+    setSession(null);
+    setAdminMode(null);
+    setAcademicYears([]);
+    setActiveYearId("");
+    setActiveClass(null);
+    setWorkspaceErr(null);
+    setHasUnsavedChanges(false);
+    setPendingNavAction(null);
+    setActivePage("dashboard");
+  }, []);
 
   const loadWorkspaceData = useCallback(async () => {
-    if (!session) return;
+    if (!session || adminMode !== "teacher") return;
     const seq = ++workspaceSeqRef.current;
     setWorkspaceErr(null);
     try {
@@ -64,14 +126,21 @@ export function App() {
         activeYearId && years.some((y) => y.id === activeYearId)
           ? activeYearId
           : years.find((y) => y.is_active)?.id ?? years[0]?.id ?? "";
-      setActiveYearId(chosenYearId);
+      if (chosenYearId !== activeYearId) {
+        autoSelectedYearRef.current = chosenYearId;
+        setActiveYearId(chosenYearId);
+      }
 
       const [freshSession, ensuredClass] = await Promise.all([
-        api.getCurrentSession(),
+        api.getCurrentSession(true),
         chosenYearId ? api.ensureActiveClass(chosenYearId) : Promise.resolve(null),
       ]);
       if (seq !== workspaceSeqRef.current) return;
-      if (freshSession) setSession(freshSession);
+      if (!freshSession) {
+        clearLocalSessionState();
+        return;
+      }
+      setSession(freshSession);
       setActiveClass(ensuredClass);
     } catch (e) {
       if (seq !== workspaceSeqRef.current) return;
@@ -79,7 +148,7 @@ export function App() {
         e instanceof Error ? e.message : "Gagal memuat data kelas & tahun ajaran aktif."
       );
     }
-  }, [session?.user_id, activeYearId]);
+  }, [session?.user_id, adminMode, activeYearId, clearLocalSessionState]);
 
   useEffect(() => {
     api
@@ -123,9 +192,58 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!hasSupabaseEnv) return;
+    const sb = getSupabase();
+    const { data } = sb.auth.onAuthStateChange((event, authSession) => {
+      if (event === "SIGNED_OUT" || !authSession?.user) {
+        if (sessionUserIdRef.current) {
+          clearLocalSessionState();
+        }
+        return;
+      }
+      if (
+        sessionUserIdRef.current &&
+        authSession.user.id !== sessionUserIdRef.current
+      ) {
+        // Pengguna berganti akun di tab lain
+        api
+          .getCurrentSession(true)
+          .then((latest) => {
+            if (!latest) {
+              clearLocalSessionState();
+              return;
+            }
+            setSession(latest);
+            setAcademicYears([]);
+            setActiveYearId("");
+            setActiveClass(null);
+            setHasUnsavedChanges(false);
+            setPendingNavAction(null);
+            if (isAdminPanelRole(latest.role)) {
+              setAdminMode(null);
+            } else {
+              setAdminMode("teacher");
+              setActivePage("dashboard");
+            }
+          })
+          .catch(() => {
+            // Biarkan sesi diverifikasi ulang pada aksi berikutnya
+          });
+      }
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
+  }, [clearLocalSessionState]);
+
+  useEffect(() => {
+    if (!session || adminMode !== "teacher") return;
+    if (autoSelectedYearRef.current !== null && autoSelectedYearRef.current === activeYearId) {
+      autoSelectedYearRef.current = null;
+      return;
+    }
     loadWorkspaceData();
-  }, [session?.user_id, activeYearId, refreshTick]);
+  }, [session?.user_id, adminMode, activeYearId, refreshTick, loadWorkspaceData]);
 
   function handleLoginSuccess(loggedInSession: UserSession) {
     setSession(loggedInSession);
@@ -141,19 +259,21 @@ export function App() {
   const refreshSession = useCallback(async () => {
     try {
       const latest = await api.getCurrentSession(true);
-      if (latest) {
-        setSession(latest);
-        if (
-          activePage === "erapor_live_sync" &&
-          !hasFeatureAccess(latest, "erapor_live_sync")
-        ) {
-          setActivePage("dashboard");
-        }
+      if (!latest) {
+        clearLocalSessionState();
+        return;
+      }
+      setSession(latest);
+      if (
+        activePage === "erapor_live_sync" &&
+        !hasFeatureAccess(latest, "erapor_live_sync")
+      ) {
+        setActivePage("dashboard");
       }
     } catch {
       // Abaikan jika gagal memuat ulang sementara
     }
-  }, [activePage]);
+  }, [activePage, clearLocalSessionState]);
 
   function handleSelectAdminMode(mode: "teacher" | "admin") {
     setHasUnsavedChanges(false);
@@ -376,6 +496,7 @@ export function App() {
             />
           </div>
         )}
+        <Suspense fallback={<RouteSuspenseFallback />}>
         {currentMode === "admin" && isAdminPanelRole(session.role) ? (
           activePage === "admin_features" && isSuperAdminRole(session.role) ? (
             <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
@@ -532,6 +653,7 @@ export function App() {
             )}
           </>
         )}
+        </Suspense>
       </Layout>
 
       <ConfirmDialog

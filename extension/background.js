@@ -52,8 +52,10 @@ function isAuthorizedSender(sender) {
   if (!sender || sender.id !== chrome.runtime.id) return false;
   // Popup / extension page sendiri
   if (!sender.tab) return true;
+  // Hanya top-level frame (tolak iframe tersembunyi)
+  if (typeof sender.frameId === "number" && sender.frameId !== 0) return false;
   // Content script di tab WanDrone resmi
-  return isAllowedWandroneUrl(sender.tab.url || sender.url || "");
+  return isAllowedWandroneUrl(sender.url || sender.tab.url || "");
 }
 
 function shouldProbeCandidateTab(tab) {
@@ -310,10 +312,14 @@ function probeTabDomScript() {
       };
     })
     .filter(
-      (l) =>
-        l.absUrl &&
-        l.absUrl.startsWith(origin) &&
-        !/logout|keluar/i.test(l.pathPart)
+      (l) => {
+        if (!l.absUrl || /logout|keluar/i.test(l.pathPart)) return false;
+        try {
+          return new URL(l.absUrl).origin === origin;
+        } catch {
+          return false;
+        }
+      }
     );
 
   const collectCandidates = (regexList, excludeRegex) => {
@@ -595,7 +601,7 @@ async function inspectTab(tab) {
             func: fetchProfileIdentityScript,
             args: [profileUrls],
           }),
-          1800,
+          3500,
           null
         );
         const prof = profRes?.[0]?.result;
@@ -814,6 +820,20 @@ function fetchResourceInTabScript(url, responseType) {
     const res = await fetch(url, { credentials: "include", redirect: "follow" });
     const latencyMs = Date.now() - started;
     const finalUrl = res.url || url;
+    try {
+      if (new URL(finalUrl).origin !== window.location.origin) {
+        return {
+          ok: false,
+          status: res.status,
+          finalUrl,
+          contentType: "",
+          latencyMs,
+          error: "Diblokir: redirect keluar dari origin server E-Raport Dapodik.",
+        };
+      }
+    } catch {
+      return { ok: false, status: res.status, finalUrl, contentType: "", latencyMs, error: "URL tujuan tidak valid." };
+    }
     const contentType = res.headers.get("content-type") || "";
     const finalPath = (() => {
       try {
@@ -1347,7 +1367,14 @@ function discoverEraporSiteMapScript() {
           const contextText = (row?.textContent || text).replace(/\s+/g, " ").trim().slice(0, 240);
           return { text, href, pathPart, absUrl, contextText };
         })
-        .filter((l) => l.absUrl && l.absUrl.startsWith(origin));
+        .filter((l) => {
+          if (!l.absUrl) return false;
+          try {
+            return new URL(l.absUrl).origin === origin;
+          } catch {
+            return false;
+          }
+        });
 
       const excelLinks = anchors
         .filter(
@@ -1451,7 +1478,14 @@ function discoverEraporSiteMapScript() {
           absUrl,
         };
       })
-      .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar/i.test(l.pathPart));
+      .filter((l) => {
+        if (!l.absUrl || /logout|keluar/i.test(l.pathPart)) return false;
+        try {
+          return new URL(l.absUrl).origin === origin;
+        } catch {
+          return false;
+        }
+      });
 
     const collectMenuUrls = (regexList, excludeRegex) => {
       const out = [];
@@ -1847,6 +1881,13 @@ function fetchTpForSubjectScript(params) {
     const fetchDoc = async (url, options = {}) => {
       const res = await fetch(url, { credentials: "include", redirect: "follow", ...options });
       const finalUrl = res.url || url;
+      try {
+        if (new URL(finalUrl).origin !== origin) {
+          return { error: "Diblokir: redirect keluar dari origin E-Raport Dapodik.", finalUrl };
+        }
+      } catch {
+        return { error: "URL tidak valid.", finalUrl };
+      }
       const fp = pathOf(finalUrl).toLowerCase();
       if ((fp.includes("/login") || fp.includes("/auth") || fp === "/masuk") && !url.toLowerCase().includes("/login")) {
         return { sessionExpired: true };
@@ -1898,7 +1939,14 @@ function fetchTpForSubjectScript(params) {
           const contextText = (row?.textContent || text).replace(/\s+/g, " ").trim().slice(0, 240);
           return { text, href, pathPart, absUrl, contextText };
         })
-        .filter((l) => l.absUrl && l.absUrl.startsWith(origin) && !/logout|keluar|login/i.test(l.pathPart));
+        .filter((l) => {
+          if (!l.absUrl || /logout|keluar|login/i.test(l.pathPart)) return false;
+          try {
+            return new URL(l.absUrl).origin === origin;
+          } catch {
+            return false;
+          }
+        });
 
       const excelLinks = anchors
         .filter((l) =>
@@ -1989,12 +2037,21 @@ function fetchTpForSubjectScript(params) {
         return { href, pathPart, absUrl, text, ctx, sc: scoreSubjectText(`${text} ${pathPart} ${ctx}`) };
       })
       .filter(
-        (l) =>
-          l.absUrl &&
-          l.absUrl.startsWith(origin) &&
-          l.sc >= 45 &&
-          !/logout|keluar|login/i.test(l.pathPart) &&
-          !/\.xlsx|download|export|format|template|f_tp/i.test(`${l.text} ${l.pathPart}`)
+        (l) => {
+          if (
+            !l.absUrl ||
+            l.sc < 45 ||
+            /logout|keluar|login/i.test(l.pathPart) ||
+            /\.xlsx|download|export|format|template|f_tp/i.test(`${l.text} ${l.pathPart}`)
+          ) {
+            return false;
+          }
+          try {
+            return new URL(l.absUrl).origin === origin;
+          } catch {
+            return false;
+          }
+        }
       )
       .sort((a, b) => b.sc - a.sc);
 
@@ -3220,9 +3277,12 @@ function shadowSubmitAttendanceScript(params) {
           .replace(/\s+/g, " ")
           .trim();
       const baseCls = stripCls(className) || norm(className);
+      let classSelectFound = false;
+      let classSelected = false;
       for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
         const hint = `${sel.name || ""} ${sel.id || ""} ${sel.closest("div, td, .form-group")?.textContent || ""}`.toLowerCase();
         if (!/kelas|rombel|rombongan/.test(hint)) continue;
+        classSelectFound = true;
         const opt = Array.from(sel.options).find((o) => {
           if (!o.value) return false;
           const ob = stripCls(o.textContent || "");
@@ -3238,9 +3298,18 @@ function shadowSubmitAttendanceScript(params) {
           } catch {
             // ignore
           }
+          classSelected = true;
           await sleep(1600);
           break;
         }
+      }
+      if (classSelectFound && !classSelected) {
+        return {
+          ok: false,
+          filledCount: 0,
+          needsActiveTabFill: true,
+          error: `Diblokir demi keamanan: Pilihan kelas "${className}" tidak ditemukan di dropdown E-Raport Dapodik (mencegah penimpaan data kelas lain).`,
+        };
       }
     }
 
@@ -3315,26 +3384,39 @@ function shadowSubmitAttendanceScript(params) {
       }
     };
 
+    const getRowMeta = (r) => {
+      const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
+        (c.textContent || "").replace(/\s+/g, " ").trim()
+      );
+      const nisns = [];
+      for (const ct of cells) {
+        const digits = ct.replace(/[^0-9]/g, "");
+        if (digits.length >= 8 && digits.length <= 12) {
+          const nn = normNisn(digits);
+          if (nn) nisns.push(nn);
+        }
+      }
+      return { r, cells, nisns };
+    };
+    const trMetas = trs.map(getRowMeta);
+
     for (const item of rows) {
       const targetNisn = normNisn(item.nisn);
       const targetName = norm(item.name);
-      const tr = trs.find((r) => {
-        if (usedRows.has(r)) return false;
-        const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
-          (c.textContent || "").replace(/\s+/g, " ").trim()
-        );
-        if (targetNisn) {
-          const hit = cells.some((ct) => {
-            const digits = ct.replace(/[^0-9]/g, "");
-            return digits.length >= 8 && normNisn(digits) === targetNisn;
-          });
-          if (hit) return true;
-        }
-        if (targetName) {
-          if (cells.some((ct) => norm(ct) === targetName)) return true;
-        }
-        return false;
-      });
+      // 2-pass matching: Pass 1 NISN di seluruh baris; Pass 2 nama unik tanpa konflik NISN
+      let trMeta = targetNisn
+        ? trMetas.find((m) => !usedRows.has(m.r) && m.nisns.includes(targetNisn))
+        : undefined;
+      if (!trMeta && targetName) {
+        const nameCandidates = trMetas.filter((m) => {
+          if (usedRows.has(m.r)) return false;
+          if (!m.cells.some((ct) => norm(ct) === targetName)) return false;
+          if (targetNisn && m.nisns.length > 0 && !m.nisns.includes(targetNisn)) return false;
+          return true;
+        });
+        if (nameCandidates.length === 1) trMeta = nameCandidates[0];
+      }
+      const tr = trMeta?.r;
       if (!tr) continue;
       usedRows.add(tr);
 
@@ -3375,14 +3457,21 @@ function shadowSubmitAttendanceScript(params) {
     }
 
     const form = best.closest("form");
+    const isSafeSubmitBtn = (b) => {
+      const label = (b.textContent || b.value || "").trim();
+      return (
+        /simpan|save|kirim|proses/i.test(label) &&
+        !/hapus|delete|reset|kembali|batal|final|sinkron|cetak|export/i.test(label)
+      );
+    };
     const submitBtn =
       (form &&
-        form.querySelector(
-          'button[type="submit"], input[type="submit"], button.btn-primary, button.btn-success'
-        )) ||
-      Array.from(document.querySelectorAll('button, input[type="submit"]')).find((b) =>
-        /simpan|save|kirim|proses/i.test((b.textContent || b.value || "").trim())
-      );
+        Array.from(
+          form.querySelectorAll(
+            'button[type="submit"], input[type="submit"], button.btn-primary, button.btn-success'
+          )
+        ).find(isSafeSubmitBtn)) ||
+      Array.from(document.querySelectorAll('button, input[type="submit"]')).find(isSafeSubmitBtn);
 
     if (submitBtn) {
       submitBtn.click();
@@ -3438,7 +3527,7 @@ function waitForTabLoad(tabId, timeoutMs = 15000) {
     chrome.tabs
       .get(tabId)
       .then((t) => {
-        if (t?.status === "complete") {
+        if (t?.status === "complete" && t?.url && t.url !== "about:blank") {
           finish(resolve, true);
         }
       })
@@ -3477,7 +3566,7 @@ function navigateTabAndWait(tabId, url, timeoutMs = 15000) {
       }
     };
     const timer = setTimeout(() => {
-      finish(resolve, true);
+      finish(resolve, false);
     }, timeoutMs);
 
     chrome.tabs.onUpdated.addListener(onUpdated);
@@ -3543,6 +3632,15 @@ async function assertValidTargetTab(tabId, optionalUrlToCheck) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab?.id || !isInspectableHttpUrl(tab.url)) {
     throw new Error("Tab E-Raport Dapodik target tidak valid atau sudah ditutup.");
+  }
+  try {
+    const h = new URL(tab.url).hostname.toLowerCase();
+    if (h === "eraport.wandrone.web.id" || h === "rwandaz.github.io") {
+      throw new Error("Diblokir demi keamanan: Tab target tidak boleh berupa tab E-Raport WanDrone sendiri.");
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Diblokir")) throw e;
+    throw new Error("URL Tab target tidak valid.");
   }
   if (optionalUrlToCheck && !isSameOriginUrl(tab.url, optionalUrlToCheck)) {
     throw new Error("Diblokir demi keamanan: URL tujuan berbeda origin dengan Tab E-Raport Dapodik aktif.");
@@ -3898,11 +3996,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 .replace(/\s+/g, " ")
                 .trim();
             const baseCls = stripCls(className) || norm(className);
+            let classSelectFound = false;
+            let classSelected = false;
             for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
               const hint = `${sel.name || ""} ${sel.id || ""} ${
                 sel.closest("div, td, .form-group")?.textContent || ""
               }`.toLowerCase();
               if (!/kelas|rombel|rombongan/.test(hint)) continue;
+              classSelectFound = true;
               const opt = Array.from(sel.options).find((o) => {
                 if (!o.value) return false;
                 const ob = stripCls(o.textContent || "");
@@ -3913,9 +4014,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               });
               if (opt) {
                 forceTriggerSelect(sel, opt);
+                classSelected = true;
                 await sleep(900);
                 break;
               }
+            }
+            if (classSelectFound && !classSelected) {
+              return {
+                ok: false,
+                filledCount: 0,
+                error: `Diblokir demi keamanan: Kelas "${className}" tidak ditemukan pada dropdown halaman Input Nilai E-Raport Dapodik.`,
+              };
             }
           }
 
@@ -3927,12 +4036,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const subjTokens = normSubj
               .split(" ")
               .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
+            let subjectSelectFound = false;
             let bestSel = null;
             let bestOpt = null;
             let bestSc = 0;
             for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
               const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
               if (/length|entries|kelas|rombel/.test(hint)) continue;
+              if (sel.options.length > 1) subjectSelectFound = true;
               for (const opt of Array.from(sel.options)) {
                 if (!opt.value) continue;
                 const c = norm(opt.textContent || "");
@@ -3953,6 +4064,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (bestSel && bestOpt && bestSc >= 45) {
               forceTriggerSelect(bestSel, bestOpt);
               await sleep(1400);
+            } else if (subjectSelectFound) {
+              return {
+                ok: false,
+                filledCount: 0,
+                error: `Diblokir demi keamanan: Mata pelajaran "${subjectName || subjectCode}" tidak ditemukan pada dropdown Input Nilai E-Raport Dapodik (mencegah salah timpa mapel lain).`,
+              };
             }
           }
 
@@ -3975,29 +4092,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
 
           const trs = Array.from(targetTable.querySelectorAll("tbody tr"));
+          const trMetas = trs.map((r) => {
+            const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
+              (c.textContent || "").replace(/\s+/g, " ").trim()
+            );
+            const nisns = [];
+            for (const ct of cells) {
+              const matches = ct.match(/\d{8,12}/g) || [];
+              for (const d of matches) {
+                const nn = normNisn(d);
+                if (nn) nisns.push(nn);
+              }
+            }
+            return { r, cells, nisns };
+          });
           const usedRows = new Set();
           let filledCount = 0;
 
           for (const item of rows) {
             const targetNisn = normNisn(item.nisn);
             const targetName = norm(item.name);
-            const tr = trs.find((r) => {
-              if (usedRows.has(r)) return false;
-              const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
-                (c.textContent || "").replace(/\s+/g, " ").trim()
-              );
-              if (targetNisn) {
-                const hit = cells.some((ct) => {
-                  const digits = ct.match(/\d{8,12}/g) || [];
-                  return digits.some((d) => normNisn(d) === targetNisn);
-                });
-                if (hit) return true;
-              }
-              if (targetName) {
-                return cells.some((ct) => norm(ct) === targetName);
-              }
-              return false;
-            });
+            let trMeta = targetNisn
+              ? trMetas.find((m) => !usedRows.has(m.r) && m.nisns.includes(targetNisn))
+              : undefined;
+            if (!trMeta && targetName) {
+              const nameCandidates = trMetas.filter((m) => {
+                if (usedRows.has(m.r)) return false;
+                if (!m.cells.some((ct) => norm(ct) === targetName)) return false;
+                if (targetNisn && m.nisns.length > 0 && !m.nisns.includes(targetNisn)) return false;
+                return true;
+              });
+              if (nameCandidates.length === 1) trMeta = nameCandidates[0];
+            }
+            const tr = trMeta?.r;
             if (!tr) continue;
             usedRows.add(tr);
 

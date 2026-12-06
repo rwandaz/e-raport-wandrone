@@ -29,6 +29,8 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [reloadTick, setReloadTick] = useState(0);
+
   const loadStats = useCallback(() => {
     if (!academicYearId) {
       setStats(null);
@@ -40,7 +42,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
     setLoading(true);
     setLoadErr(null);
     api
-      .getDashboardStats(academicYearId, "AKHIR_SEMESTER")
+      .getDashboardStats(academicYearId, "AKHIR_SEMESTER", activeClass?.id ?? null)
       .then((res) => {
         if (!cancelled) setStats(res);
       })
@@ -56,7 +58,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
     return () => {
       cancelled = true;
     };
-  }, [academicYearId, activeClass?.id]);
+  }, [academicYearId, activeClass?.id, reloadTick]);
 
   useEffect(() => {
     return loadStats();
@@ -113,7 +115,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
         />
         <button
           type="button"
-          onClick={loadStats}
+          onClick={() => setReloadTick((x) => x + 1)}
           className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold"
         >
           Muat Ulang Dashboard

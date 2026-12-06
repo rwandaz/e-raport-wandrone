@@ -63,16 +63,37 @@ Deno.serve(async (req) => {
 
     const { data: caller, error: callerErr } = await admin
       .from("users")
-      .select("id, username, role, is_active")
+      .select("id, username, role, is_active, is_protected")
       .eq("id", userData.user.id)
-      .single();
+      .maybeSingle();
 
-    const isSuperAdmin = caller.role === "super_admin";
-    const isAdmin = caller.role === "admin";
-    if (callerErr || !caller || !caller.is_active || (!isSuperAdmin && !isAdmin)) {
+    let resolvedCaller = caller as
+      | { id: string; username: string | null; role: string; is_active: boolean; is_protected?: boolean }
+      | null;
+    if (callerErr && /is_protected/i.test(callerErr.message ?? "")) {
+      const fallback = await admin
+        .from("users")
+        .select("id, username, role, is_active")
+        .eq("id", userData.user.id)
+        .maybeSingle();
+      resolvedCaller = fallback.data;
+    } else if (callerErr) {
+      return jsonResponse({ error: "Gagal memverifikasi hak akses admin." }, 403);
+    }
+
+    if (!resolvedCaller || !resolvedCaller.is_active) {
+      return jsonResponse({ error: "Akses ditolak. Akun tidak aktif atau tidak ditemukan." }, 403);
+    }
+
+    const isSuperAdmin = resolvedCaller.role === "super_admin";
+    const isAdmin = resolvedCaller.role === "admin";
+    if (!isSuperAdmin && !isAdmin) {
       return jsonResponse({ error: "Akses ditolak. Hanya Admin atau Super Admin yang diizinkan." }, 403);
     }
-    const isPrimaryAdmin = String(caller.username ?? "").toLowerCase() === "rwandaz";
+    const isPrimaryAdmin =
+      Boolean(resolvedCaller.is_protected) ||
+      (resolvedCaller.is_protected === undefined &&
+        String(resolvedCaller.username ?? "").toLowerCase() === "rwandaz");
 
     let body: Record<string, unknown>;
     try {
@@ -157,9 +178,9 @@ Deno.serve(async (req) => {
         );
       }
 
-      if (!fullName || password.length < 6 || (!rawEmail && !phone)) {
+      if (!fullName || password.trim().length < 6 || password.length > 72 || (!rawEmail && !phone)) {
         return jsonResponse(
-          { error: "Nama lengkap, email/no. telepon, dan sandi (min 6 karakter) wajib diisi." },
+          { error: "Nama lengkap, email/no. telepon, dan sandi (6–72 karakter) wajib diisi." },
           400
         );
       }
@@ -188,7 +209,9 @@ Deno.serve(async (req) => {
           .update({ role })
           .eq("id", created.user.id);
         if (roleErr) {
-          return jsonResponse({ error: `Akun dibuat tetapi gagal mengatur peran admin: ${roleErr.message}` }, 400);
+          // Rollback agar tidak menyisakan akun yatim dengan peran yang salah
+          await admin.auth.admin.deleteUser(created.user.id).catch(() => {});
+          return jsonResponse({ error: `Gagal mengatur peran admin: ${roleErr.message}` }, 400);
         }
       }
       return jsonResponse({ id: created.user.id, email: authEmail });
@@ -198,17 +221,30 @@ Deno.serve(async (req) => {
       const targetId = String(body.user_id ?? "");
       if (!targetId) return jsonResponse({ error: "user_id wajib diisi" }, 400);
 
-      const { data: targetUser } = await admin
+      let { data: targetUser, error: tgtErr } = await admin
         .from("users")
-        .select("id, username, role, enabled_features")
+        .select("id, username, role, enabled_features, is_protected")
         .eq("id", targetId)
         .maybeSingle();
+      if (tgtErr && /is_protected/i.test(tgtErr.message ?? "")) {
+        const fb = await admin
+          .from("users")
+          .select("id, username, role, enabled_features")
+          .eq("id", targetId)
+          .maybeSingle();
+        targetUser = fb.data as typeof targetUser;
+        tgtErr = fb.error;
+      }
+      if (tgtErr) return jsonResponse({ error: tgtErr.message }, 400);
 
       if (!targetUser) {
         return jsonResponse({ error: "Pengguna tidak ditemukan." }, 404);
       }
 
-      const targetIsPrimary = String(targetUser.username ?? "").toLowerCase() === "rwandaz";
+      const targetIsPrimary =
+        Boolean((targetUser as { is_protected?: boolean }).is_protected) ||
+        ((targetUser as { is_protected?: boolean }).is_protected === undefined &&
+          String(targetUser.username ?? "").toLowerCase() === "rwandaz");
       if (targetIsPrimary && !isPrimaryAdmin) {
         return jsonResponse(
           { error: "Akun utama dilindungi dan tidak dapat diubah oleh admin lain." },
@@ -221,10 +257,10 @@ Deno.serve(async (req) => {
           403
         );
       }
-      if (targetId === caller.id && body.is_active === false) {
+      if (targetId === resolvedCaller.id && body.is_active === false) {
         return jsonResponse({ error: "Tidak dapat menonaktifkan akun Anda sendiri." }, 400);
       }
-      if (targetId === caller.id && body.role !== undefined && body.role !== caller.role) {
+      if (targetId === resolvedCaller.id && body.role !== undefined && body.role !== resolvedCaller.role) {
         return jsonResponse({ error: "Tidak dapat mengubah peran akun Anda sendiri." }, 400);
       }
 
@@ -237,7 +273,14 @@ Deno.serve(async (req) => {
         updates.full_name = trimmedName;
       }
       if (body.phone !== undefined) updates.phone = normalizePhone(body.phone as string | null | undefined);
-      if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
+      let nextActiveVal: boolean | undefined;
+      if (body.is_active !== undefined) {
+        if (typeof body.is_active !== "boolean") {
+          return jsonResponse({ error: "Nilai is_active harus boolean (true/false)." }, 400);
+        }
+        nextActiveVal = body.is_active;
+        updates.is_active = nextActiveVal;
+      }
       if (body.role === "super_admin" || body.role === "admin" || body.role === "user") {
         if (!isSuperAdmin) {
           return jsonResponse(
@@ -267,8 +310,8 @@ Deno.serve(async (req) => {
 
       if (body.new_password !== undefined && String(body.new_password) !== "") {
         const pwStr = String(body.new_password);
-        if (pwStr.length < 6) {
-          return jsonResponse({ error: "Kata sandi baru minimal 6 karakter." }, 400);
+        if (pwStr.trim().length < 6 || pwStr.length > 72) {
+          return jsonResponse({ error: "Kata sandi baru harus 6–72 karakter (tidak boleh hanya spasi)." }, 400);
         }
         const { error: pwErr } = await admin.auth.admin.updateUserById(targetId, {
           password: pwStr,
@@ -276,16 +319,23 @@ Deno.serve(async (req) => {
         if (pwErr) return jsonResponse({ error: pwErr.message }, 400);
       }
 
+      // Sinkronkan status ban di Supabase Auth terlebih dahulu sebelum update public.users agar tidak split-brain
+      if (nextActiveVal !== undefined) {
+        const { error: banErr } = await admin.auth.admin.updateUserById(targetId, {
+          ban_duration: nextActiveVal ? "none" : "876000h",
+        });
+        if (banErr) {
+          return jsonResponse({ error: `Gagal menyinkronkan status Auth: ${banErr.message}` }, 400);
+        }
+        if (nextActiveVal === false) {
+          // Putuskan sesi aktif pengguna yang dinonaktifkan
+          await admin.auth.admin.signOut(targetId).catch(() => {});
+        }
+      }
+
       if (Object.keys(updates).length > 0) {
         const { error: updErr } = await admin.from("users").update(updates).eq("id", targetId);
         if (updErr) return jsonResponse({ error: updErr.message }, 400);
-      }
-
-      // Sinkronkan status ban di Supabase Auth saat menonaktifkan / mengaktifkan akun
-      if (body.is_active !== undefined) {
-        await admin.auth.admin.updateUserById(targetId, {
-          ban_duration: body.is_active ? "none" : "876000h",
-        });
       }
 
       return jsonResponse({ ok: true });
@@ -321,17 +371,30 @@ Deno.serve(async (req) => {
         username: string | null;
         role: string;
         enabled_features: Record<string, boolean> | null;
+        is_protected?: boolean;
       }[] = [];
 
       for (let from = 0; ; from += pageSize) {
         let query = admin
           .from("users")
-          .select("id, username, role, enabled_features")
+          .select("id, username, role, enabled_features, is_protected")
           .range(from, from + pageSize - 1);
         if (targetRole !== "all") {
           query = query.eq("role", targetRole);
         }
-        const { data: chunk, error } = await query;
+        let { data: chunk, error } = await query;
+        if (error && /is_protected/i.test(error.message ?? "")) {
+          let fbQuery = admin
+            .from("users")
+            .select("id, username, role, enabled_features")
+            .range(from, from + pageSize - 1);
+          if (targetRole !== "all") {
+            fbQuery = fbQuery.eq("role", targetRole);
+          }
+          const fb = await fbQuery;
+          chunk = fb.data as typeof chunk;
+          error = fb.error;
+        }
         if (error) return jsonResponse({ error: error.message }, 400);
         if (!chunk || chunk.length === 0) break;
         targets.push(...chunk);
@@ -340,7 +403,9 @@ Deno.serve(async (req) => {
 
       let updatedCount = 0;
       for (const u of targets) {
-        const isPrimaryRow = String(u.username ?? "").toLowerCase() === "rwandaz";
+        const isPrimaryRow =
+          Boolean(u.is_protected) ||
+          (u.is_protected === undefined && String(u.username ?? "").toLowerCase() === "rwandaz");
         if (isPrimaryRow && !isPrimaryAdmin) {
           continue;
         }
@@ -368,33 +433,51 @@ Deno.serve(async (req) => {
       const targetId = String(body.user_id ?? "");
       if (!targetId) return jsonResponse({ error: "user_id wajib diisi" }, 400);
 
-      const { data: targetUser } = await admin
+      let { data: targetUser, error: tgtErr } = await admin
         .from("users")
-        .select("id, username, role")
+        .select("id, username, role, is_protected")
         .eq("id", targetId)
         .maybeSingle();
+      if (tgtErr && /is_protected/i.test(tgtErr.message ?? "")) {
+        const fb = await admin
+          .from("users")
+          .select("id, username, role")
+          .eq("id", targetId)
+          .maybeSingle();
+        targetUser = fb.data as typeof targetUser;
+        tgtErr = fb.error;
+      }
+      if (tgtErr) return jsonResponse({ error: tgtErr.message }, 400);
+      if (!targetUser) {
+        return jsonResponse({ error: "Pengguna tidak ditemukan." }, 404);
+      }
 
-      if (String(targetUser?.username ?? "").toLowerCase() === "rwandaz") {
+      const targetIsPrimary =
+        Boolean((targetUser as { is_protected?: boolean }).is_protected) ||
+        ((targetUser as { is_protected?: boolean }).is_protected === undefined &&
+          String(targetUser.username ?? "").toLowerCase() === "rwandaz");
+      if (targetIsPrimary) {
         return jsonResponse(
           { error: "Akun utama dilindungi dan tidak dapat dihapus." },
           403
         );
       }
-      if (!isSuperAdmin && targetUser?.role !== "user") {
+      if (!isSuperAdmin && targetUser.role !== "user") {
         return jsonResponse(
           { error: "Admin hanya diizinkan menghapus akun Guru, bukan Admin atau Super Admin." },
           403
         );
       }
-      if (targetId === caller.id) {
+      if (targetId === resolvedCaller.id) {
         return jsonResponse({ error: "Tidak dapat menghapus akun yang sedang login." }, 400);
       }
 
-      // Bersihkan report_card_snapshots terlebih dahulu karena FK academic_year_id/student_enrollment_id bersifat RESTRICT
-      const { data: ownedSchools } = await admin
+      // Bersihkan report_card_snapshots terlebih dahulu sebagai fallback bila migrasi 016 belum diterapkan
+      const { data: ownedSchools, error: schLookupErr } = await admin
         .from("schools")
         .select("id")
         .eq("owner_user_id", targetId);
+      if (schLookupErr) return jsonResponse({ error: schLookupErr.message }, 400);
       const ownedSchoolIds = (ownedSchools ?? []).map((s) => s.id);
       if (ownedSchoolIds.length > 0) {
         const { error: snapErr } = await admin

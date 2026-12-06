@@ -27,6 +27,7 @@ export function GradebookPrintView({
   assessments,
   rows,
   tps,
+  allTps,
   config,
   includeFormatif,
   onToggleIncludeFormatif,
@@ -39,6 +40,7 @@ export function GradebookPrintView({
   assessments: AssessmentColumn[];
   rows: GradebookStudentRow[];
   tps: TujuanPembelajaran[];
+  allTps?: TujuanPembelajaran[];
   config: GradeWeightConfig;
   includeFormatif: boolean;
   onToggleIncludeFormatif: (checked: boolean) => void;
@@ -47,8 +49,9 @@ export function GradebookPrintView({
   const printCols = assessments.filter(
     (c) => includeFormatif || c.category !== "FORMATIF"
   );
-  const tpMap = new Map(tps.map((t) => [t.id, t]));
-  const validTpIds = new Set(tps.map((t) => t.id));
+  const calcTps = allTps && allTps.length > 0 ? allTps : tps;
+  const tpMap = new Map(calcTps.map((t) => [t.id, t]));
+  const validTpIds = new Set(calcTps.map((t) => t.id));
   const stats = computeGradebookStats(assessments, rows, config, validTpIds);
 
   const formulaLabel =

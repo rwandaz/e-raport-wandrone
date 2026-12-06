@@ -83,6 +83,7 @@ export function buildSplitDescriptions(
     )
   );
 
+  const isLowScore = score !== null && score !== undefined && score < 70;
   const praisePhrase =
     score === null || score === undefined || score >= 90
       ? "dengan sangat baik"
@@ -98,7 +99,11 @@ export function buildSplitDescriptions(
 
   const highest =
     cleanOpt.length > 0
-      ? cap300(`Mencapai Kompetensi ${praisePhrase} dalam hal ${cleanOpt.join("; ")}.`)
+      ? cap300(
+          isLowScore
+            ? `Menunjukkan penguasaan yang perlu bimbingan dalam hal ${cleanOpt.join("; ")}.`
+            : `Mencapai Kompetensi ${praisePhrase} dalam hal ${cleanOpt.join("; ")}.`
+        )
       : null;
   const lowest =
     cleanImp.length > 0

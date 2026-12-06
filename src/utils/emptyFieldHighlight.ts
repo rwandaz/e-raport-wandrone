@@ -84,29 +84,68 @@ export function initEmptyFieldHighlighter(): () => void {
   initialized = true;
 
   let rafId = 0;
-  const scheduleSyncAll = () => {
-    if (rafId) return;
-    rafId = window.requestAnimationFrame(() => {
-      rafId = 0;
+  const pendingControls = new Set<FormControl>();
+  let fullScanQueued = false;
+
+  const flushPending = () => {
+    rafId = 0;
+    if (fullScanQueued) {
+      fullScanQueued = false;
+      pendingControls.clear();
       syncAllEmptyFields();
+      return;
+    }
+    pendingControls.forEach((el) => {
+      if (el.isConnected) syncEmptyControl(el);
     });
+    pendingControls.clear();
+  };
+
+  const scheduleFlush = () => {
+    if (rafId) return;
+    rafId = window.requestAnimationFrame(flushPending);
+  };
+
+  const queueSubtree = (node: Node) => {
+    if (isFormControl(node)) {
+      pendingControls.add(node);
+      return;
+    }
+    if (node instanceof Element) {
+      node.querySelectorAll<FormControl>("input, textarea, select").forEach((el) => {
+        pendingControls.add(el);
+      });
+    }
+  };
+
+  const scheduleSyncAll = () => {
+    fullScanQueued = true;
+    scheduleFlush();
   };
 
   const onFieldEvent = (e: Event) => {
     if (isFormControl(e.target)) {
       syncEmptyControl(e.target);
     }
-    scheduleSyncAll();
   };
 
   document.addEventListener("input", onFieldEvent, true);
   document.addEventListener("change", onFieldEvent, true);
   document.addEventListener("focusout", onFieldEvent, true);
-  document.addEventListener("click", scheduleSyncAll, true);
   document.addEventListener("reset", scheduleSyncAll, true);
 
-  const observer = new MutationObserver(() => {
-    scheduleSyncAll();
+  const observer = new MutationObserver((mutations) => {
+    let added = false;
+    for (const m of mutations) {
+      if (m.type === "attributes" && isFormControl(m.target)) {
+        pendingControls.add(m.target);
+        added = true;
+      } else if (m.type === "childList" && m.addedNodes.length > 0) {
+        m.addedNodes.forEach((node) => queueSubtree(node));
+        added = true;
+      }
+    }
+    if (added) scheduleFlush();
   });
 
   if (document.body) {
@@ -123,10 +162,10 @@ export function initEmptyFieldHighlighter(): () => void {
   return () => {
     initialized = false;
     if (rafId) window.cancelAnimationFrame(rafId);
+    pendingControls.clear();
     document.removeEventListener("input", onFieldEvent, true);
     document.removeEventListener("change", onFieldEvent, true);
     document.removeEventListener("focusout", onFieldEvent, true);
-    document.removeEventListener("click", scheduleSyncAll, true);
     document.removeEventListener("reset", scheduleSyncAll, true);
     observer.disconnect();
   };

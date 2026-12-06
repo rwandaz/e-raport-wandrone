@@ -130,6 +130,9 @@ export function InputNilaiPage({
       return;
     }
     setLoadingGrades(true);
+    setRows([]);
+    setTps([]);
+    setIsDirty(false);
     try {
       const [gradeRows, tpList, prog] = await Promise.all([
         api.listSubjectGrades(academicYearId, classId, subjectId, "AKHIR_SEMESTER"),
@@ -143,6 +146,8 @@ export function InputNilaiPage({
       setIsDirty(false);
     } catch (e) {
       if (seq === loadSeqRef.current) {
+        setRows([]);
+        setTps([]);
         setErr(e instanceof Error ? e.message : String(e));
       }
     } finally {
@@ -164,24 +169,27 @@ export function InputNilaiPage({
   function getRowTpFlags(r: SubjectGradeRow) {
     const scoreNum = r.final_score ?? null;
     const is100 = scoreNum === 100;
+    const visibleTpIds = new Set(displayedTps.map((t) => t.id));
     const optIds = r.optimal_tp_ids ?? [];
     const impIds = is100 ? [] : r.improvement_tp_ids ?? [];
+    const visibleOptCount = optIds.filter((id) => visibleTpIds.has(id)).length;
+    const visibleImpCount = impIds.filter((id) => visibleTpIds.has(id)).length;
     const isValidErapor =
       scoreNum === null
         ? null
         : displayedTps.length === 0
         ? true
-        : is100
-        ? optIds.length > 0 && impIds.length === 0
         : displayedTps.length === 1
-        ? optIds.length > 0
-        : optIds.length > 0 && impIds.length > 0;
+        ? false
+        : is100
+        ? visibleOptCount > 0 && visibleImpCount === 0
+        : visibleOptCount > 0 && visibleImpCount > 0;
     const tpStatusHint = isValidErapor
       ? "Valid"
+      : displayedTps.length === 1
+      ? "Min. 2 TP"
       : is100
       ? "Pilih ≥1 T"
-      : displayedTps.length === 1
-      ? "Pilih 1 T"
       : "Pilih ≥1 T & R";
     return { scoreNum, is100, optIds, impIds, isValidErapor, tpStatusHint };
   }
@@ -521,7 +529,7 @@ export function InputNilaiPage({
           <ActionButton
             variant="primary"
             size="sm"
-            disabled={isLocked || rows.length === 0}
+            disabled={isLocked || loadingGrades || rows.length === 0}
             loading={saving}
             loadingText="Menyimpan..."
             icon={<Save className="w-3.5 h-3.5" />}
@@ -540,12 +548,22 @@ export function InputNilaiPage({
         />
       )}
 
-      {rows.length > 0 && incompleteTrCount > 0 && (
+      {rows.length > 0 && displayedTps.length === 1 && (
+        <div className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-rose-900">
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+          <span>
+            Mata pelajaran ini baru memiliki <strong>1 TP</strong>. Aturan E-Raport Dapodik tidak
+            membolehkan hanya 1 TP yang terinput—tambahkan minimal <strong>2 TP</strong> di menu
+            CP &amp; TP agar centang Optimal (T) dan Perlu Peningkatan (R) valid.
+          </span>
+        </div>
+      )}
+
+      {rows.length > 0 && displayedTps.length !== 1 && incompleteTrCount > 0 && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-amber-950">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
-            {incompleteTrCount} siswa perlu melengkapi centang TP{" "}
-            {displayedTps.length === 1 ? "Optimal (T)" : "(T & R)"}.
+            {incompleteTrCount} siswa perlu melengkapi centang TP (T &amp; R).
           </span>
         </div>
       )}
@@ -1189,10 +1207,12 @@ export function KokurikulerPage({
 
   useEffect(() => {
     loadMaster();
-  }, [academicYearId, gradeLevelId]);
+  }, [academicYearId, gradeLevelId, classId]);
 
   useEffect(() => {
     const seq = ++loadAssessSeqRef.current;
+    setRows([]);
+    setIsDirty(false);
     if (classId && selectedProj) {
       api
         .listP5Assessments(classId, selectedProj)
@@ -1203,12 +1223,10 @@ export function KokurikulerPage({
         })
         .catch((e) => {
           if (seq === loadAssessSeqRef.current) {
+            setRows([]);
             setErr(e instanceof Error ? e.message : String(e));
           }
         });
-    } else {
-      setRows([]);
-      setIsDirty(false);
     }
   }, [classId, selectedProj]);
 
@@ -1298,6 +1316,7 @@ export function KokurikulerPage({
           process_note: r.process_note ?? null,
         }))
       );
+      setRows((prev) => prev.map((x) => ({ ...x, has_saved_record: true })));
       setIsDirty(false);
       setMsg("Asesmen kokurikuler siswa berhasil disimpan ke rapor.");
       onRefresh();
@@ -1575,6 +1594,17 @@ export function KokurikulerPage({
             </div>
           )}
 
+          {rows.some((r) => r.has_saved_record === false) && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-amber-950">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              <span>
+                {rows.filter((r) => r.has_saved_record === false).length} penilaian masih berstatus{" "}
+                <strong>Belum Disimpan</strong> (menampilkan bawaan BSH). Klik tombol{" "}
+                <strong>Simpan</strong> di atas agar asesmen masuk ke rapor siswa.
+              </span>
+            </div>
+          )}
+
           {rows.length === 0 ? (
             <EmptyStateBanner
               title="Belum Ada Siswa Terdaftar di Kelas Aktif"
@@ -1715,8 +1745,15 @@ export function KokurikulerPage({
                           key={`m-${r.student_enrollment_id}-${r.p5_dimension_id}`}
                           className="p-3.5 space-y-2.5 text-xs bg-white"
                         >
-                          <div className="font-bold text-sm text-wan-ink">
-                            {rIdx + 1}. {r.student_name}
+                          <div className="font-bold text-sm text-wan-ink flex items-center gap-1.5 flex-wrap">
+                            <span>
+                              {rIdx + 1}. {r.student_name}
+                            </span>
+                            {r.has_saved_record === false && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900">
+                                Belum Disimpan
+                              </span>
+                            )}
                           </div>
                           <div>
                             <label className="block font-semibold text-wan-slate mb-1">
@@ -1778,7 +1815,14 @@ export function KokurikulerPage({
                                 {rIdx + 1}
                               </td>
                               <td className="px-3 py-2.5 font-semibold text-wan-ink">
-                                {r.student_name}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span>{r.student_name}</span>
+                                  {r.has_saved_record === false && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-900">
+                                      Belum Disimpan
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-3 py-2.5">
                                 <select
@@ -2477,12 +2521,12 @@ export function EkstrakurikulerPage({
                   </span>
                   <span
                     className={`h-9 inline-flex items-center rounded-lg border px-2.5 text-[11px] font-bold whitespace-nowrap ${
-                      uniqueEkskulStudents >= students.length
+                      draftRows.length > 0 && uniqueEkskulStudents >= draftRows.length
                         ? "bg-emerald-100 border-emerald-300 text-emerald-950"
                         : "bg-amber-100 border-amber-300 text-amber-950"
                     }`}
                   >
-                    Terisi {uniqueEkskulStudents}/{students.length} Siswa · {rows.length} entri
+                    Terisi {uniqueEkskulStudents}/{draftRows.length} Siswa · {rows.length} entri
                   </span>
                 </div>
 
@@ -3119,16 +3163,32 @@ export function KehadiranNotesPage({
   const [isDirty, setIsDirty] = useState(false);
   const classId = activeClass?.id ?? "";
   const isSemester2 = activeYear?.semester === 2;
-  const gradeNum = Number(activeClass?.grade_label?.match(/\d+/)?.[0] ?? 0);
+  const rawGradeLabel = activeClass?.grade_label ?? "";
+  const gradeNum = (() => {
+    const digit = Number(rawGradeLabel.match(/\d+/)?.[0] ?? 0);
+    if (digit >= 1 && digit <= 6) return digit;
+    if (/\bVI\b/i.test(rawGradeLabel)) return 6;
+    if (/\bV\b/i.test(rawGradeLabel)) return 5;
+    if (/\bIV\b/i.test(rawGradeLabel)) return 4;
+    if (/\bIII\b/i.test(rawGradeLabel)) return 3;
+    if (/\bII\b/i.test(rawGradeLabel)) return 2;
+    if (/\bI\b/i.test(rawGradeLabel)) return 1;
+    return activeClass?.grade_level_id && activeClass.grade_level_id >= 1 && activeClass.grade_level_id <= 6
+      ? activeClass.grade_level_id
+      : 0;
+  })();
   const isGrade6 = gradeNum === 6;
   const defaultNextGradeLabel =
     gradeNum >= 1 && gradeNum < 6 ? `Kelas ${gradeNum + 1}` : "";
   const loadSeqRef = useRef(0);
+  const [loadingAtt, setLoadingAtt] = useState(false);
 
   function parseNonNegativeInt(raw: string): number {
-    const n = Number(raw);
+    const digits = raw.replace(/[^0-9]/g, "");
+    if (!digits) return 0;
+    const n = Number(digits);
     if (!Number.isFinite(n) || n < 0) return 0;
-    return Math.floor(n);
+    return Math.min(366, Math.floor(n));
   }
 
   function handlePromotionChange(rowIdx: number, nextStatusRaw: string) {
@@ -3167,7 +3227,10 @@ export function KehadiranNotesPage({
 
   useEffect(() => {
     const seq = ++loadSeqRef.current;
+    setRows([]);
+    setIsDirty(false);
     if (classId) {
+      setLoadingAtt(true);
       api
         .listAttendanceAndNotes(classId, "AKHIR_SEMESTER")
         .then((list) => {
@@ -3177,12 +3240,15 @@ export function KehadiranNotesPage({
         })
         .catch((e) => {
           if (seq === loadSeqRef.current) {
+            setRows([]);
             setErr(e instanceof Error ? e.message : String(e));
           }
+        })
+        .finally(() => {
+          if (seq === loadSeqRef.current) setLoadingAtt(false);
         });
     } else {
-      setRows([]);
-      setIsDirty(false);
+      setLoadingAtt(false);
     }
   }, [classId, academicYearId]);
 
@@ -3238,7 +3304,7 @@ export function KehadiranNotesPage({
           <ActionButton
             variant="primary"
             size="sm"
-            disabled={isLocked || rows.length === 0}
+            disabled={isLocked || loadingAtt || rows.length === 0}
             loading={saving}
             loadingText="Menyimpan..."
             icon={<Save className="w-3.5 h-3.5" />}
@@ -3311,9 +3377,11 @@ export function KehadiranNotesPage({
                       <input
                         type="number"
                         min={0}
+                        max={366}
                         step={1}
                         disabled={isLocked}
                         value={r[item.field]}
+                        onFocus={(e) => e.currentTarget.select()}
                         onChange={(e) => {
                           const parsed = parseNonNegativeInt(e.target.value);
                           setIsDirty(true);
@@ -3445,9 +3513,11 @@ export function KehadiranNotesPage({
                       <input
                         type="number"
                         min={0}
+                        max={366}
                         step={1}
                         disabled={isLocked}
                         value={r[field]}
+                        onFocus={(e) => e.currentTarget.select()}
                         onChange={(e) => {
                           const parsed = parseNonNegativeInt(e.target.value);
                           setIsDirty(true);

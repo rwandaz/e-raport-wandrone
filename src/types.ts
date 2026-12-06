@@ -30,7 +30,7 @@ export interface UserSession {
   email: string;
   full_name: string;
   nip?: string | null;
-  role: string;
+  role: AccountRole | string;
   school_id: string;
   school_name: string;
   education_level_code: string;
@@ -270,6 +270,7 @@ export interface P5AssessmentRow {
   dimension_name: string;
   achievement_level: "MB" | "SB" | "BSH" | "SAB";
   process_note?: string | null;
+  has_saved_record?: boolean;
 }
 
 export interface Extracurricular {

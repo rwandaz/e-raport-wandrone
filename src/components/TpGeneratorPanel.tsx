@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -173,14 +173,22 @@ export function TpGeneratorPanel({
     [cps, cpId]
   );
 
+  const genSeqRef = useRef(0);
+
   // Sinkronisasi awal saat mata pelajaran, kelas, atau preselectedCpId berubah
   useEffect(() => {
+    genSeqRef.current += 1;
     setDrafts([]);
     setSourceInfo(null);
     setStepPage(1);
     setErr(null);
     setInfoMsg(null);
     setCpSearch("");
+    setCpElementInput("");
+    setCpMateriInput("");
+    setCpContextInput("");
+    setCustomManuallyEdited(false);
+    setConfirmDeleteCp(null);
 
     if (preselectedCpId) {
       const target = cps.find((c) => c.id === preselectedCpId);
@@ -383,6 +391,7 @@ export function TpGeneratorPanel({
       return;
     }
 
+    const seq = ++genSeqRef.current;
     setBusy(true);
     try {
       const preview = await api.generateTpFromCp({
@@ -395,6 +404,7 @@ export function TpGeneratorPanel({
         max_chars: maxChars,
         style,
       });
+      if (seq !== genSeqRef.current) return;
       setSourceInfo({
         code: preview.source_cp_code ?? (cpMode === "CUSTOM" ? "CP Mandiri" : selectedCatalogCp?.cp_code ?? "CP Mandiri"),
         element: preview.source_element ?? selectedCatalogCp?.element_name ?? (cpElementInput.trim() || null),
@@ -407,9 +417,13 @@ export function TpGeneratorPanel({
         setStepPage(2);
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      if (seq === genSeqRef.current) {
+        setErr(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (seq === genSeqRef.current) {
+        setBusy(false);
+      }
     }
   }
 
@@ -810,6 +824,7 @@ export function TpGeneratorPanel({
                       C. Konteks / Metode Belajar (Opsional)
                     </label>
                     <select
+                      data-allow-empty="true"
                       value=""
                       onChange={(e) => {
                         if (e.target.value) {

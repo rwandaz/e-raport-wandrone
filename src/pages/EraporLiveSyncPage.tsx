@@ -263,14 +263,25 @@ function buildMatchedEkskulFromWebTable(params: {
       const normEks = eksName.toLowerCase();
       const normStuNisn = normalizeNisn(nisnRaw);
 
-      const wanHit = params.ekskulRows.find((w) => {
-        const stuMatch =
-          (normStuNisn && normalizeNisn(w.nisn) === normStuNisn) ||
-          (normN && normalizeStudentName(w.student_name) === normN);
-        if (!stuMatch) return false;
+      const eksMatches = params.ekskulRows.filter((w) => {
         if (!normEks) return true;
-        return w.extracurricular_name.toLowerCase().includes(normEks) || normEks.includes(w.extracurricular_name.toLowerCase());
+        return (
+          w.extracurricular_name.toLowerCase().includes(normEks) ||
+          normEks.includes(w.extracurricular_name.toLowerCase())
+        );
       });
+      // 2-pass matching: NISN terlebih dahulu; nama hanya jika unik & tidak bentrok NISN
+      let wanHit = normStuNisn
+        ? eksMatches.find((w) => normalizeNisn(w.nisn) === normStuNisn)
+        : undefined;
+      if (!wanHit && normN) {
+        const nameCandidates = eksMatches.filter((w) => {
+          if (normalizeStudentName(w.student_name) !== normN) return false;
+          const wNisn = normalizeNisn(w.nisn);
+          return !normStuNisn || !wNisn || wNisn === normStuNisn;
+        });
+        if (nameCandidates.length === 1) wanHit = nameCandidates[0];
+      }
 
       const shouldFill =
         Boolean(wanHit) &&
@@ -374,7 +385,7 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
       )
   );
   const nisnIdx = findCol((h) => h.includes("nisn"));
-  const nisIdx = findCol((h) => h === "nis" || (h.includes("nis") && !h.includes("nisn")));
+  const nisIdx = findCol((h) => (h === "nis" || /\bnis\b|\bnipd\b/.test(h)) && !h.includes("nisn"));
   const nikIdx = findCol((h) => h === "nik" || h.includes("nik "));
   const jkIdx = findCol((h) => h === "jk" || h === "l/p" || h.includes("kelamin"));
   const noIdx = findCol((h) => h === "no" || h === "no." || h.includes("absen") || h.includes("urut"));
@@ -419,7 +430,8 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
     const r = rows[i];
     const name = (r[nameIdx] || "").trim();
     if (!name || /tidak ada data|no data|keterangan/i.test(name)) continue;
-    const nisn = nisnIdx >= 0 ? (r[nisnIdx] || "").replace(/[^0-9]/g, "").trim() : "";
+    const rawNisnCell = nisnIdx >= 0 ? (r[nisnIdx] || "").trim() : "";
+    const nisn = normalizeNisn(rawNisnCell) || rawNisnCell.replace(/[^0-9]/g, "").trim();
     const nis = nisIdx >= 0 ? (r[nisIdx] || "").trim() : "";
     const nik = nikIdx >= 0 ? (r[nikIdx] || "").replace(/[^0-9]/g, "").trim() : "";
     const jkRaw = jkIdx >= 0 ? (r[jkIdx] || "").toUpperCase().trim() : "";
@@ -1051,10 +1063,25 @@ export function EraporLiveSyncPage({
     controlsLockedRef.current = controlsLocked;
   }, [controlsLocked]);
 
+  // Anti-stale preview interlocks: reset seluruh pratinjau/audit jika kelas atau tahun ajaran berubah
+  useEffect(() => {
+    setPullAnalyzedKind(null);
+    setPushAnalyzedKind(null);
+    setBatchQueue([]);
+    setAuditReport(null);
+    setPullStudentRows([]);
+    setPullOnlyWandrone([]);
+    setPullTpItems([]);
+    setLoadedTemplateBuffer(null);
+    setPushGradeRows([]);
+  }, [academicYearId, activeClass?.id]);
+
   // Anti-stale preview interlocks: reset active preview whenever settings or tab change
   useEffect(() => {
     setPullAnalyzedKind(null);
   }, [
+    academicYearId,
+    activeClass?.id,
     selectedTabId,
     pullKind,
     pullSubjectId,
@@ -1072,6 +1099,8 @@ export function EraporLiveSyncPage({
     setPushAnalyzedKind(null);
     setBatchQueue([]);
   }, [
+    academicYearId,
+    activeClass?.id,
     selectedTabId,
     pushKind,
     selectedSubjectId,
@@ -1912,6 +1941,14 @@ export function EraporLiveSyncPage({
         if (!targetPullSubj || !activeClass) {
           throw new Error("Pilih mata pelajaran terlebih dahulu di panel Ambil Nilai.");
         }
+        const allSubjTps = allTps.filter(
+          (t) =>
+            t.subject_id === targetPullSubj.id &&
+            t.grade_level_id === activeClass.grade_level_id
+        );
+        const semSubjTps = activeYear?.semester
+          ? allSubjTps.filter((t) => t.target_semester === activeYear.semester)
+          : allSubjTps;
         const [freshPullGrades, targetPullTps] = [
           await api.listSubjectGrades(
             academicYearId,
@@ -1919,11 +1956,7 @@ export function EraporLiveSyncPage({
             targetPullSubj.id,
             "AKHIR_SEMESTER"
           ),
-          allTps.filter(
-            (t) =>
-              t.subject_id === targetPullSubj.id &&
-              t.grade_level_id === activeClass.grade_level_id
-          ),
+          semSubjTps.length > 0 ? semSubjTps : allSubjTps,
         ];
         setProgressText(
           `Membaca nilai & T/R ${targetPullSubj.name} (Tanpa Excel / Fallback) di ${
@@ -3925,6 +3958,7 @@ export function EraporLiveSyncPage({
           siteMap?.routeUrls.catatan ||
           siteMap?.pages.catatan?.url ||
           freshTab.detectedRoutes.catatan?.url;
+        let catPushError: string | null = null;
         if (
           catUrl &&
           catUrl !== absUrl &&
@@ -3932,13 +3966,25 @@ export function EraporLiveSyncPage({
           payload.some((p) => (p.note || "").trim().length > 0)
         ) {
           setProgressText("Mengirim Catatan Wali Kelas ke halaman /input_catatan_wali...");
-          await shadowSubmitAttendance({
-            tabId: freshTab.tabId,
-            pageUrl: catUrl,
-            rows: payload,
-            className: activeClass.name,
-            useActiveTab: !useShadowTab,
-          }).catch(() => {});
+          try {
+            const catRes = await shadowSubmitAttendance({
+              tabId: freshTab.tabId,
+              pageUrl: catUrl,
+              rows: payload,
+              className: activeClass.name,
+              useActiveTab: !useShadowTab,
+            });
+            if (!catRes?.ok) {
+              catPushError = catRes?.error || "Catatan wali kelas gagal tersimpan di halaman terpisah.";
+            }
+          } catch (catErr) {
+            catPushError = catErr instanceof Error ? catErr.message : String(catErr);
+          }
+        }
+        if (catPushError) {
+          setBannerErr(
+            `Absensi tersimpan, namun pengiriman Catatan Wali Kelas gagal: ${catPushError}`
+          );
         }
 
         const pts = await appendRestorePoint({

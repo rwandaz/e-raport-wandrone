@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Eye,
   EyeOff,
@@ -49,16 +49,31 @@ export function AdminFeaturesPage({
     onConfirm: () => Promise<void>;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function loadUsers() {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErr(null);
     try {
-      setUsers(await api.adminListUsers());
+      const list = await api.adminListUsers();
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      setUsers(list);
     } catch (e) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 

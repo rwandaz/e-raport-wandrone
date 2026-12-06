@@ -50,7 +50,9 @@ export async function buildAttendanceAndNotesExcel(params: {
   const ws = wb.addWorksheet("Absensi & Catatan Wali Kelas");
 
   ws.addRow([
-    `REKAP KEHADIRAN & CATATAN WALI KELAS - ${params.className} (${params.gradeLabel})`,
+    sanitizeExcelText(
+      `REKAP KEHADIRAN & CATATAN WALI KELAS - ${params.className} (${params.gradeLabel})`
+    ),
   ]);
   ws.getRow(1).font = { bold: true, size: 12 };
   ws.addRow([]);
@@ -78,7 +80,7 @@ export async function buildAttendanceAndNotesExcel(params: {
     const nisn = params.nisnByEnrollmentId?.[r.student_enrollment_id] ?? "";
     ws.addRow([
       r.attendance_number ?? idx + 1,
-      nisn,
+      sanitizeExcelText(nisn),
       sanitizeExcelText(r.student_name),
       r.sick_days,
       r.permission_days,
@@ -134,7 +136,7 @@ export async function buildEkskulRecapExcel(params: {
   const ws = wb.addWorksheet("Rekap Ekstrakurikuler");
 
   ws.addRow([
-    `REKAP NILAI EKSTRAKURIKULER - ${params.className} (${params.gradeLabel})`,
+    sanitizeExcelText(`REKAP NILAI EKSTRAKURIKULER - ${params.className} (${params.gradeLabel})`),
   ]);
   ws.getRow(1).font = { bold: true, size: 12 };
   ws.addRow([]);
@@ -159,7 +161,7 @@ export async function buildEkskulRecapExcel(params: {
   params.rows.forEach((r, idx) => {
     ws.addRow([
       idx + 1,
-      r.nisn ?? "",
+      sanitizeExcelText(r.nisn ?? ""),
       sanitizeExcelText(r.student_name),
       sanitizeExcelText(r.extracurricular_name),
       sanitizeExcelText(r.predicate),
@@ -196,7 +198,9 @@ export async function buildKokurikulerRecapExcel(params: {
   const ws = wb.addWorksheet("Rekap Kokurikuler SD");
 
   ws.addRow([
-    `REKAP ASESMEN KOKURIKULER (8 DIMENSI PROFIL LULUSAN) - ${params.className} (${params.gradeLabel})`,
+    sanitizeExcelText(
+      `REKAP ASESMEN KOKURIKULER (8 DIMENSI PROFIL LULUSAN) - ${params.className} (${params.gradeLabel})`
+    ),
   ]);
   ws.getRow(1).font = { bold: true, size: 12 };
   ws.addRow([]);
@@ -228,7 +232,7 @@ export async function buildKokurikulerRecapExcel(params: {
       const nisn = params.nisnByEnrollmentId?.[r.student_enrollment_id] ?? "";
       ws.addRow([
         no++,
-        nisn,
+        sanitizeExcelText(nisn),
         sanitizeExcelText(r.student_name),
         sanitizeExcelText(proj.project_title),
         sanitizeExcelText(proj.theme_name),

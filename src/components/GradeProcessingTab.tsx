@@ -211,6 +211,11 @@ export const GradeProcessingTab = forwardRef<
       return;
     }
     setLoading(true);
+    setAssessments([]);
+    setRows([]);
+    setTps([]);
+    setDraftScores({});
+    setIsDirty(false);
     try {
       let gb = await api.getGradebookData(
         academicYearId,
@@ -260,9 +265,14 @@ export const GradeProcessingTab = forwardRef<
       setAssessments(gb.assessments);
       setRows(gb.rows);
       setTps(gb.tps);
+      setDraftScores({});
       setIsDirty(false);
     } catch (e) {
       if (seq === loadSeqRef.current) {
+        setAssessments([]);
+        setRows([]);
+        setTps([]);
+        setDraftScores({});
         setErr(e instanceof Error ? e.message : String(e));
       }
     } finally {
@@ -277,6 +287,8 @@ export const GradeProcessingTab = forwardRef<
     loadGradebook();
   }, [loadGradebook]);
 
+  const [draftScores, setDraftScores] = useState<Record<string, string>>({});
+
   function parseRawScore(raw: string): number | null {
     const trimmed = raw.trim();
     if (!trimmed) return null;
@@ -287,6 +299,12 @@ export const GradeProcessingTab = forwardRef<
 
   function updateScore(rowIdx: number, colId: string, rawVal: string) {
     if (isLocked) return;
+    const key = `${rowIdx}:${colId}`;
+    // Izinkan format angka desimal sementara seperti "85." atau "85," saat mengetik
+    if (!/^[0-9]*[.,]?[0-9]{0,2}$/.test(rawVal.trim())) {
+      return;
+    }
+    setDraftScores((prev) => ({ ...prev, [key]: rawVal }));
     const parsed = parseRawScore(rawVal);
     setRows((prev) =>
       prev.map((r, i) =>
@@ -294,6 +312,16 @@ export const GradeProcessingTab = forwardRef<
       )
     );
     setIsDirty(true);
+  }
+
+  function commitScoreBlur(rowIdx: number, colId: string) {
+    const key = `${rowIdx}:${colId}`;
+    setDraftScores((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   }
 
   function updateConfigPatch(patch: Partial<GradeWeightConfig>) {
@@ -304,6 +332,14 @@ export const GradeProcessingTab = forwardRef<
 
   const saveAll = useCallback(async (): Promise<boolean> => {
     if (!classId || !subjectId || isLocked) return false;
+    const wSum =
+      (Number(config.weight_slm) || 0) +
+      (Number(config.weight_sts) || 0) +
+      (Number(config.weight_sas) || 0);
+    if (config.calculation_mode === "WEIGHTED_COMPONENTS" && wSum <= 0) {
+      setErr("Total bobot (SLM + STS + SAS) pada mode Pembobotan tidak boleh 0%.");
+      return false;
+    }
     setSaving(true);
     setErr(null);
     setMsg(null);
@@ -361,6 +397,10 @@ export const GradeProcessingTab = forwardRef<
     setCreatingCol(true);
     setErr(null);
     try {
+      if (isDirty) {
+        const savedOk = await saveAll();
+        if (!savedOk) return;
+      }
       const autoTitle =
         newTitle.trim() ||
         (newCategory === "STS"
@@ -419,6 +459,10 @@ export const GradeProcessingTab = forwardRef<
       ],
       confirmLabel: "Sinkronkan Kolom TP",
       onConfirm: async () => {
+        if (isDirty) {
+          const savedOk = await saveAll();
+          if (!savedOk) return;
+        }
         clearDismissedTpIds();
         const created = await api.generateAssessmentColumnsFromTps(
           academicYearId,
@@ -450,6 +494,10 @@ export const GradeProcessingTab = forwardRef<
       ],
       confirmLabel: "Ya, Hapus Kolom",
       onConfirm: async () => {
+        if (isDirty) {
+          const savedOk = await saveAll();
+          if (!savedOk) return;
+        }
         if (col.category === "SUMATIF_TP" && col.tp_id) {
           addDismissedTpId(col.tp_id);
         }
@@ -531,6 +579,10 @@ export const GradeProcessingTab = forwardRef<
       ],
       confirmLabel: "Pilih File & Impor",
       onConfirm: async () => {
+        if (isDirty) {
+          const savedOk = await saveAll();
+          if (!savedOk) return;
+        }
         setBusyExcel(true);
         try {
           const res = await api.importGradebookExcel(academicYearId, classId, subjectId);
@@ -558,6 +610,7 @@ export const GradeProcessingTab = forwardRef<
         assessments={assessments}
         rows={rows}
         tps={displayedTps}
+        allTps={tps}
         config={config}
         includeFormatif={printIncFormatif}
         onToggleIncludeFormatif={setPrintIncFormatif}
@@ -706,7 +759,7 @@ export const GradeProcessingTab = forwardRef<
           <ActionButton
             variant="soft"
             size="sm"
-            disabled={isLocked || rows.length === 0}
+            disabled={isLocked || loading || rows.length === 0}
             loading={saving}
             loadingText="Menyimpan..."
             title="Simpan Buku Nilai"
@@ -719,7 +772,7 @@ export const GradeProcessingTab = forwardRef<
           <ActionButton
             variant="primary"
             size="sm"
-            disabled={isLocked || saving || rows.length === 0 || assessments.length === 0}
+            disabled={isLocked || loading || saving || rows.length === 0 || assessments.length === 0}
             title="Terapkan nilai olahan dan rekomendasi T/R ke tab Nilai Akhir Rapor"
             onClick={requestApplyToFinal}
           >
@@ -984,14 +1037,13 @@ export const GradeProcessingTab = forwardRef<
                             {col.title} {tp ? `(${tp.tp_code})` : `(${col.category})`}
                           </span>
                           <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.5"
+                            type="text"
+                            inputMode="decimal"
                             disabled={isLocked}
-                            value={val ?? ""}
+                            value={draftScores[`${rIdx}:${col.id}`] ?? (val ?? "")}
                             placeholder="—"
                             onChange={(e) => updateScore(rIdx, col.id, e.target.value)}
+                            onBlur={() => commitScoreBlur(rIdx, col.id)}
                             className="w-full h-9 rounded border border-slate-300 px-2 text-center font-mono font-bold text-xs"
                           />
                         </label>
@@ -1131,14 +1183,13 @@ export const GradeProcessingTab = forwardRef<
                             className="border-b border-slate-200 border-l border-l-slate-200 px-1 py-2 text-center"
                           >
                             <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              step="0.5"
+                              type="text"
+                              inputMode="decimal"
                               disabled={isLocked}
-                              value={val ?? ""}
+                              value={draftScores[`${rIdx}:${col.id}`] ?? (val ?? "")}
                               placeholder="—"
                               onChange={(e) => updateScore(rIdx, col.id, e.target.value)}
+                              onBlur={() => commitScoreBlur(rIdx, col.id)}
                               className={`w-14 h-8 rounded border px-1 text-center font-mono font-bold text-xs focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 ${
                                 isLow
                                   ? "border-amber-400 bg-amber-50 text-amber-900"

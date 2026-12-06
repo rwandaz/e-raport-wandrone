@@ -10,6 +10,26 @@
   window.__WANDRONE_BRIDGE_LOADED__ = true;
 
   const targetOrigin = window.location.origin;
+  const myBridgeToken = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  document.documentElement.dataset.wandroneBridgeToken = myBridgeToken;
+
+  const ALLOWED_ACTIONS = new Set([
+    "SCAN_ERAPOR_TABS",
+    "INSPECT_TAB",
+    "READ_ACTIVE_TABLE",
+    "FETCH_TAB_RESOURCE",
+    "SUBMIT_FORM_UPLOAD",
+    "FILL_ATTENDANCE_PAGE",
+    "SUBMIT_ATTENDANCE_FORM",
+    "FOCUS_TAB",
+    "DISCOVER_ERAPOR_MAP",
+    "FETCH_TP_FOR_SUBJECT",
+    "FILL_ACTIVE_PAGE_INPUTS",
+    "SHADOW_SYNC_EXTRACT",
+    "SHADOW_SUBMIT_ATTENDANCE",
+    "SHADOW_SUBMIT_NILAI_WEB",
+    "DIAGNOSE_ERAPOR_STRUCTURE",
+  ]);
 
   function getManifestSafe() {
     try {
@@ -35,14 +55,18 @@
     });
   }
 
-  window.addEventListener("message", (event) => {
+  function onPageMessage(event) {
     if (event.source !== window || event.origin !== targetOrigin) return;
     const msg = event.data;
     if (!msg || msg.source !== "WANDRONE_APP") return;
 
     const manifest = getManifestSafe();
     if (!manifest) {
-      // Content script lama setelah ekstensi dimuat ulang: beri tahu halaman agar tidak menunggu timeout
+      window.removeEventListener("message", onPageMessage);
+      // Jika bridge versi baru sudah terpasang di halaman ini, diam saja agar tidak membalas lebih dulu
+      if (document.documentElement.dataset.wandroneBridgeToken !== myBridgeToken) {
+        return;
+      }
       postToPage({
         source: "WANDRONE_EXT",
         requestId: msg.requestId,
@@ -67,6 +91,16 @@
       return;
     }
 
+    if (!ALLOWED_ACTIONS.has(String(msg.action || ""))) {
+      postToPage({
+        source: "WANDRONE_EXT",
+        requestId: msg.requestId,
+        ok: false,
+        error: `Aksi ekstensi "${String(msg.action || "-")}" tidak diizinkan.`,
+      });
+      return;
+    }
+
     try {
       chrome.runtime.sendMessage(
         {
@@ -77,6 +111,10 @@
           if (chrome.runtime.lastError) {
             const errMsg = chrome.runtime.lastError.message || "Ekstensi tidak merespons.";
             const isInvalidated = errMsg.toLowerCase().includes("context invalidated");
+            if (isInvalidated) {
+              window.removeEventListener("message", onPageMessage);
+              if (document.documentElement.dataset.wandroneBridgeToken !== myBridgeToken) return;
+            }
             postToPage({
               source: "WANDRONE_EXT",
               requestId: msg.requestId,
@@ -97,17 +135,24 @@
         }
       );
     } catch (err) {
+      const isInvalidated =
+        err instanceof Error && err.message.toLowerCase().includes("context invalidated");
+      if (isInvalidated) {
+        window.removeEventListener("message", onPageMessage);
+        if (document.documentElement.dataset.wandroneBridgeToken !== myBridgeToken) return;
+      }
       postToPage({
         source: "WANDRONE_EXT",
         requestId: msg.requestId,
         ok: false,
-        error:
-          err instanceof Error && err.message.toLowerCase().includes("context invalidated")
-            ? "Ekstensi baru saja dimuat ulang. Silakan Refresh halaman ini lalu coba lagi."
-            : "Gagal mengirim pesan ke ekstensi WanDrone Bridge (E-Raport ↔ E-Raport Dapodik).",
+        error: isInvalidated
+          ? "Ekstensi baru saja dimuat ulang. Silakan Refresh halaman ini lalu coba lagi."
+          : "Gagal mengirim pesan ke ekstensi WanDrone Bridge (E-Raport ↔ E-Raport Dapodik).",
       });
     }
-  });
+  }
+
+  window.addEventListener("message", onPageMessage);
 
   postReady();
 })();

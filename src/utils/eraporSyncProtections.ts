@@ -1221,12 +1221,12 @@ export function analyzePushTps(
 // ============================================================================
 
 const CORE_SUBJECT_KEYWORDS: { key: string; label: string; regex: RegExp }[] = [
-  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /agama\s+kristen|\bpak\b/i },
-  { key: "PAKAT", label: "Pendidikan Agama Katolik", regex: /agama\s+katolik|\bpakat\b/i },
-  { key: "PAH", label: "Pendidikan Agama Hindu", regex: /agama\s+hindu|\bpah\b/i },
-  { key: "PAB", label: "Pendidikan Agama Buddha", regex: /agama\s+buddha|agama\s+budha|\bpab\b/i },
-  { key: "PAKH", label: "Pendidikan Agama Khonghucu", regex: /agama\s+khonghucu|agama\s+konghucu|\bpakh\b/i },
-  { key: "PAI", label: "Pendidikan Agama Islam", regex: /agama\s+islam|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b/i },
+  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /\bkristen\b|\bprotestan\b|\bpak\b/i },
+  { key: "PAKAT", label: "Pendidikan Agama Katolik", regex: /\bkatolik\b|\bpakat\b/i },
+  { key: "PAH", label: "Pendidikan Agama Hindu", regex: /\bhindu\b|\bpah\b/i },
+  { key: "PAB", label: "Pendidikan Agama Buddha", regex: /\bbuddha?\b|\bpab\b/i },
+  { key: "PAKH", label: "Pendidikan Agama Khonghucu", regex: /\bkh?onghucu\b|\bpakh\b/i },
+  { key: "PAI", label: "Pendidikan Agama Islam", regex: /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b/i },
   { key: "PPKN", label: "Pendidikan Pancasila", regex: /\bpancasila\b|\bppkn\b|\bpkn\b/i },
   { key: "BIND", label: "Bahasa Indonesia", regex: /\bbahasa\s+indonesia\b|\bb\.?\s*indo\b|\bbind\b/i },
   { key: "BING", label: "Bahasa Inggris", regex: /\bbahasa\s+inggris\b|\bb\.?\s*ing\b|\bbing\b/i },
@@ -1360,8 +1360,8 @@ export function isExtensionVersionOlder(
   requiredVersion: string
 ): boolean {
   if (!installedVersion) return true;
-  const a = installedVersion.split(".").map((n) => Number(n) || 0);
-  const b = requiredVersion.split(".").map((n) => Number(n) || 0);
+  const a = installedVersion.split(".").map((n) => parseInt(n, 10) || 0);
+  const b = requiredVersion.split(".").map((n) => parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const va = a[i] ?? 0;
     const vb = b[i] ?? 0;
@@ -1576,28 +1576,46 @@ export function analyzePushAttendanceAndNotes(params: {
   const noteCol = lower.findIndex((h) => h.includes("catatan"));
 
   const studentByEnrId = new Map<string, Student>();
-  const studentByName = new Map<string, Student>();
+  const studentsByName = new Map<string, Student[]>();
   for (const s of params.students) {
     if (s.enrollment_id) studentByEnrId.set(s.enrollment_id, s);
-    studentByName.set(normalizeText(s.full_name), s);
+    const key = normalizeText(s.full_name);
+    if (key) {
+      const list = studentsByName.get(key) ?? [];
+      list.push(s);
+      studentsByName.set(key, list);
+    }
   }
 
   return params.wandroneRows.map((wr, idx) => {
+    const nameMatches = studentsByName.get(normalizeText(wr.student_name)) ?? [];
     const stu =
       studentByEnrId.get(wr.student_enrollment_id) ??
-      studentByName.get(normalizeText(wr.student_name));
+      (nameMatches.length === 1 ? nameMatches[0] : undefined);
     const nisn = normalizeNisn(stu?.nisn) || (stu?.nisn?.trim() || "");
     const resolvedNameCol = nameCol;
 
-    const eRow = params.eraporRows.find((r) => {
-      if (nisn && nisnCol >= 0) {
+    // 2-pass matching: NISN lebih dulu di seluruh baris; nama hanya jika unik & tidak ada konflik NISN
+    let eRow: string[] | undefined;
+    if (nisn && nisnCol >= 0) {
+      eRow = params.eraporRows.find((r) => {
         const cellNisn = normalizeNisn(r[nisnCol]);
-        if (cellNisn && cellNisn === nisn) return true;
-      }
-      if (resolvedNameCol < 0) return false;
-      const rName = normalizeText(r[resolvedNameCol]);
-      return Boolean(rName && rName === normalizeText(wr.student_name));
-    });
+        return Boolean(cellNisn && cellNisn === nisn);
+      });
+    }
+    if (!eRow && resolvedNameCol >= 0) {
+      const targetNorm = normalizeText(wr.student_name);
+      const candidates = params.eraporRows.filter((r) => {
+        const rName = normalizeText(r[resolvedNameCol]);
+        if (!rName || rName !== targetNorm) return false;
+        if (nisn && nisnCol >= 0) {
+          const cellNisn = normalizeNisn(r[nisnCol]);
+          if (cellNisn && cellNisn !== nisn) return false;
+        }
+        return true;
+      });
+      if (candidates.length === 1) eRow = candidates[0];
+    }
 
     const parseNum = (v: string | undefined): number | null => {
       if (v === undefined) return null;

@@ -2982,8 +2982,10 @@ export function CpTpPage({
 
   useEffect(() => {
     if (currentSubjectTps.length > 0) {
-      const stillInList = selectedTp && currentSubjectTps.some((t) => t.id === selectedTp.id);
-      if (!stillInList) setSelectedTp(currentSubjectTps[0]);
+      const matched = selectedTp
+        ? currentSubjectTps.find((t) => t.id === selectedTp.id) ?? null
+        : null;
+      setSelectedTp(matched ?? currentSubjectTps[0]);
     } else {
       setSelectedTp(null);
     }

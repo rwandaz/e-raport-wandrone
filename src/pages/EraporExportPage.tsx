@@ -540,22 +540,27 @@ export function EraporExportPage({
   async function handleRemapActiveTemplateSubject(nextSubId: string) {
     setNilaiSubjectId(nextSubId);
     if (!activeNilaiTemplate || !classId) return;
-    const gradeRows = nextSubId
-      ? await api.listSubjectGrades(academicYearId, classId, nextSubId, "AKHIR_SEMESTER")
-      : [];
-    const subTps = nextSubId ? tpsBySubject.get(nextSubId) ?? [] : [];
-    const rematched = matchAndFillEraporNilai({
-      parsed: activeNilaiTemplate.parsed,
-      gradeRows,
-      tps: subTps,
-    });
-    setNilaiTemplates((prev) =>
-      prev.map((t) =>
-        t.id === activeNilaiTemplate.id
-          ? { ...t, matchedSubjectId: nextSubId, rows: rematched }
-          : t
-      )
-    );
+    setErr(null);
+    try {
+      const gradeRows = nextSubId
+        ? await api.listSubjectGrades(academicYearId, classId, nextSubId, "AKHIR_SEMESTER")
+        : [];
+      const subTps = nextSubId ? tpsBySubject.get(nextSubId) ?? [] : [];
+      const rematched = matchAndFillEraporNilai({
+        parsed: activeNilaiTemplate.parsed,
+        gradeRows,
+        tps: subTps,
+      });
+      setNilaiTemplates((prev) =>
+        prev.map((t) =>
+          t.id === activeNilaiTemplate.id
+            ? { ...t, matchedSubjectId: nextSubId, rows: rematched }
+            : t
+        )
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   }
 
   function updateMatchedNilaiScore(idx: number, nextScoreStr: string) {
@@ -676,23 +681,34 @@ export function EraporExportPage({
 
   async function buildAllNilaiZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
     const entries: ZipEntryInput[] = [];
+    const usedPaths = new Set<string>();
     for (const tpl of nilaiTemplates) {
       const matchedSub = subjects.find((s) => s.id === tpl.matchedSubjectId);
-      if (matchedSub) {
-        const subCheck = checkTemplateSubjectMatch(tpl.parsed, matchedSub);
-        if (!subCheck.ok) {
-          throw new Error(
-            `Template "${tpl.fileName}" tidak cocok dengan mapel "${matchedSub.name}". Perbaiki pilihan mapel terlebih dahulu.`
-          );
-        }
+      if (!matchedSub) {
+        throw new Error(
+          `Template "${tpl.fileName}" belum dipetakan ke Mata Pelajaran Sumber Nilai. Pilih mapelnya terlebih dahulu sebelum membuat ZIP.`
+        );
+      }
+      const subCheck = checkTemplateSubjectMatch(tpl.parsed, matchedSub);
+      if (!subCheck.ok) {
+        throw new Error(
+          `Template "${tpl.fileName}" tidak cocok dengan mapel "${matchedSub.name}". Perbaiki pilihan mapel terlebih dahulu.`
+        );
       }
       const outBuf = await injectEraporNilaiExcel({
         templateBuffer: tpl.buffer,
         rows: tpl.rows,
         tpColumns: tpl.parsed.tpColumns,
       });
-      const outName = tpl.fileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx");
-      entries.push({ path: `${prefixDir}${outName}`, data: outBuf });
+      const baseName = tpl.fileName.replace(/(\.xlsx)?$/i, "_SIAP_IMPORT.xlsx");
+      let entryPath = `${prefixDir}${baseName}`;
+      let dupIdx = 2;
+      while (usedPaths.has(entryPath.toLowerCase())) {
+        entryPath = `${prefixDir}${baseName.replace(/\.xlsx$/i, `_${dupIdx}.xlsx`)}`;
+        dupIdx += 1;
+      }
+      usedPaths.add(entryPath.toLowerCase());
+      entries.push({ path: entryPath, data: outBuf });
     }
     return entries;
   }
@@ -706,6 +722,7 @@ export function EraporExportPage({
       const entries = await buildAllNilaiZipEntries();
       const zipName = `Nilai_ERaport_Dapodik_${classSlug}.zip`;
       await downloadEntriesAsZip(entries, zipName);
+      setIsDirty(false);
       setMsg(`Berhasil mengunduh ${zipName} berisi ${entries.length} file nilai siap import.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));

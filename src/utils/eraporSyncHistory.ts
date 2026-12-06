@@ -348,14 +348,34 @@ export function snapshotGradeForRestore(grade: SubjectGradeRow): GradeRestoreSna
 }
 
 export function downloadRestorePointJson(record: RestorePointRecord): void {
+  const redactHidden = (fields?: Record<string, string>) => {
+    if (!fields) return undefined;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = /csrf|_token|xsrf|session/i.test(k) ? "(redacted-token)" : v;
+    }
+    return out;
+  };
   const exportable = {
     ...record,
     eraporRollback: record.eraporRollback
       ? {
           ...record.eraporRollback,
+          hiddenFields: redactHidden(record.eraporRollback.hiddenFields),
           originalTemplateBase64: record.eraporRollback.originalTemplateBase64
             ? "(embedded-template-omitted-in-json-preview)"
             : "",
+        }
+      : undefined,
+    wandroneRollback: record.wandroneRollback
+      ? {
+          ...record.wandroneRollback,
+          updatedStudents: record.wandroneRollback.updatedStudents?.map((s) => ({
+            ...s,
+            nik: s.nik ? "(redacted)" : s.nik,
+            address: s.address ? "(redacted)" : s.address,
+            guardian_phone: s.guardian_phone ? "(redacted)" : s.guardian_phone,
+          })),
         }
       : undefined,
   };

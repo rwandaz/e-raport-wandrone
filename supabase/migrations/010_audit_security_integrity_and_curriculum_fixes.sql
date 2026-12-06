@@ -335,13 +335,29 @@ UPDATE public.p5_dimensions
 SET dimension_name = 'Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa'
 WHERE id = 'DPL-01';
 
---    b) Migrasi aman data asesmen DPL lama: UI sebelumnya hanya menyediakan (MB, BSH, SB=Sangat Berkembang)
+--    b) Migrasi aman satu-kali data asesmen DPL lama: UI sebelumnya hanya menyediakan (MB, BSH, SB=Sangat Berkembang)
 --       sehingga nilai 'SB' pada dimensi DPL-* bermakna 'SAB' (Sangat Berkembang).
---       Setelah ini sistem memakai 4 tingkat standar resmi: MB, SB (Sedang Berkembang), BSH, SAB (Sangat Berkembang).
-UPDATE public.p5_student_assessments
-SET achievement_level = 'SAB'
-WHERE achievement_level = 'SB'
-  AND p5_dimension_id LIKE 'DPL-%';
+--       Dibungkus penanda satu-kali agar aman dijalankan ulang tanpa merusak nilai 'SB' baru.
+CREATE TABLE IF NOT EXISTS private.one_time_migrations (
+    key         TEXT PRIMARY KEY,
+    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM private.one_time_migrations WHERE key = '010_dpl_sb_to_sab'
+    ) THEN
+        UPDATE public.p5_student_assessments
+        SET achievement_level = 'SAB'
+        WHERE achievement_level = 'SB'
+          AND p5_dimension_id LIKE 'DPL-%';
+
+        INSERT INTO private.one_time_migrations (key)
+        VALUES ('010_dpl_sb_to_sab')
+        ON CONFLICT (key) DO NOTHING;
+    END IF;
+END $$;
 
 -- 7. PERBAIKAN TRIGGER DAFTAR BARU: Jangan Auto-Seed IPAS untuk Kelas 1 & 2 (Fase A)
 CREATE OR REPLACE FUNCTION private.handle_new_auth_user()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -43,27 +43,42 @@ export function AdminMaintenancePage() {
   const [setupModalOpen, setSetupModalOpen] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [bannerErr, setBannerErr] = useState<string | null>(null);
+  const scanSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refreshTabs = useCallback(async () => {
+    const seq = ++scanSeqRef.current;
     setScanning(true);
     setBannerErr(null);
     try {
       const st = await pingExtension(1400);
+      if (!mountedRef.current || seq !== scanSeqRef.current) return;
       setExtStatus(st);
       if (st.installed) {
         const found = await scanEraporTabs();
+        if (!mountedRef.current || seq !== scanSeqRef.current) return;
         setTabs(found);
         setSelectedTabId((prev) =>
-          prev && found.some((t) => t.tabId === prev) ? prev : found[0]?.tabId ?? null
+          prev !== null && found.some((t) => t.tabId === prev) ? prev : found[0]?.tabId ?? null
         );
       } else {
         setTabs([]);
         setSelectedTabId(null);
       }
     } catch (e) {
+      if (!mountedRef.current || seq !== scanSeqRef.current) return;
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setScanning(false);
+      if (mountedRef.current && seq === scanSeqRef.current) {
+        setScanning(false);
+      }
     }
   }, []);
 
@@ -223,7 +238,10 @@ export function AdminMaintenancePage() {
               </label>
               <select
                 value={selectedTab?.tabId ?? ""}
-                onChange={(e) => setSelectedTabId(Number(e.target.value) || null)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedTabId(val === "" ? null : Number(val));
+                }}
                 disabled={tabs.length === 0 || scanning || diagBusy}
                 className="w-full h-9 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold text-wan-ink"
               >

@@ -99,7 +99,7 @@ export function RaporCoverBiodataPages({
     <>
       {/* HALAMAN 1: SAMPUL DEPAN RAPOR (210x297mm, margin 2.5cm -> area dalam 160x247mm) */}
       <div className={pageClass}>
-        <div className="border-[3px] border-double border-slate-900 px-10 py-16 min-h-[242mm] print:h-[240mm] flex flex-col justify-between text-center">
+        <div className="border-[3px] border-double border-slate-900 px-10 py-16 min-h-[242mm] print:min-h-[240mm] flex flex-col justify-between text-center">
           <div className="space-y-6 pt-3">
             {logoUrl && (
               <div className="w-28 h-28 mx-auto flex items-center justify-center">

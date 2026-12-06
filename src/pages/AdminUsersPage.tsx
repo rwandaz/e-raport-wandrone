@@ -33,16 +33,31 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     onConfirm: () => Promise<void>;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function loadUsers() {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErr(null);
     try {
-      setUsers(await api.adminListUsers());
+      const list = await api.adminListUsers();
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      setUsers(list);
     } catch (e) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -116,8 +131,8 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
 
   function askResetPassword() {
     if (!resetUser) return;
-    if (newPassword.length < 6) {
-      setErr("Kata sandi baru minimal 6 karakter.");
+    if (newPassword.trim().length < 6) {
+      setErr("Kata sandi baru minimal 6 karakter (tidak boleh hanya spasi).");
       return;
     }
     const target = resetUser;
@@ -182,11 +197,21 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
     if (statusFilter === "INACTIVE" && u.is_active) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
+    const digitsOnly = q.replace(/[^0-9]/g, "");
+    const normPhoneQuery =
+      digitsOnly.length >= 4
+        ? digitsOnly.startsWith("0")
+          ? "62" + digitsOnly.slice(1)
+          : digitsOnly.startsWith("8")
+          ? "62" + digitsOnly
+          : digitsOnly
+        : "";
     return (
       u.full_name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
       (u.username ?? "").toLowerCase().includes(q) ||
       (u.phone ?? "").includes(q) ||
+      (Boolean(normPhoneQuery) && (u.phone ?? "").includes(normPhoneQuery)) ||
       u.school_name.toLowerCase().includes(q)
     );
   });
@@ -371,17 +396,19 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setResetUser(u);
-                        setNewPassword("");
-                        setErr(null);
-                      }}
-                      className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-medium text-slate-800"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" /> Reset Sandi
-                    </button>
+                    {(!isSelf || isSuperAdmin) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetUser(u);
+                          setNewPassword("");
+                          setErr(null);
+                        }}
+                        className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-medium text-slate-800"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" /> Reset Sandi
+                      </button>
+                    )}
                     {!isSelf && (
                       <>
                         {isSuperAdmin && (
@@ -506,18 +533,20 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       </td>
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetUser(u);
-                              setNewPassword("");
-                              setErr(null);
-                            }}
-                            title="Reset Kata Sandi"
-                            className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" /> Reset
-                          </button>
+                          {(!isSelf || isSuperAdmin) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setResetUser(u);
+                                setNewPassword("");
+                                setErr(null);
+                              }}
+                              title="Reset Kata Sandi"
+                              className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" /> Reset
+                            </button>
+                          )}
                           {!isSelf && (
                             <>
                               {isSuperAdmin && (

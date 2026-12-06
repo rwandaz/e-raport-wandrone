@@ -255,7 +255,8 @@ export function normalizeStudentName(name: string | null | undefined): string {
 /** Mencegah formula injection (=, +, -, @) pada teks bebas di sel Excel */
 export function sanitizeExcelText(text: string): string {
   const t = String(text ?? "");
-  if (/^[=+\-@\t\r]/.test(t)) return `'${t}`;
+  if (t.trim() === "-") return t;
+  if (/^\s*[=+\-@\t\r\n]/.test(t)) return `'${t}`;
   return t;
 }
 
@@ -300,13 +301,19 @@ export function normalizeEkskulPredicate(
 
 const EKSKUL_ALIAS_GROUPS: string[][] = [
   ["pramuka", "kepramukaan", "pendidikan kepramukaan", "ekskul pramuka"],
-  ["pmr", "uks", "pmr uks", "palang merah remaja", "usaha kesehatan sekolah"],
+  ["pmr", "palang merah remaja"],
+  ["uks", "usaha kesehatan sekolah", "dokter kecil"],
   ["drumband", "drum band", "marching band"],
-  ["btq", "baca tulis al quran", "baca tulis alquran", "bta", "tahfidz", "tahfiz"],
-  ["futsal", "sepak bola", "sepakbola"],
-  ["pencak silat", "silat", "karate", "taekwondo"],
+  ["btq", "baca tulis al quran", "baca tulis alquran", "bta"],
+  ["tahfidz", "tahfiz", "tahfidz quran", "tahfidzul quran"],
+  ["futsal"],
+  ["sepak bola", "sepakbola"],
+  ["pencak silat", "silat"],
+  ["karate"],
+  ["taekwondo"],
   ["tari", "seni tari", "menari"],
-  ["lukis", "seni lukis", "menggambar", "kaligrafi"],
+  ["lukis", "seni lukis", "menggambar"],
+  ["kaligrafi"],
   ["hadroh", "hadrah", "rebana", "marawis", "qasidah"],
 ];
 
@@ -317,8 +324,8 @@ export function matchEkskulName(a: string | null | undefined, b: string | null |
   if (na === nb) return true;
 
   for (const grp of EKSKUL_ALIAS_GROUPS) {
-    const hitA = grp.some((al) => na === al || na.includes(al) || al.includes(na));
-    const hitB = grp.some((al) => nb === al || nb.includes(al) || al.includes(nb));
+    const hitA = grp.some((al) => na === al || na.includes(al) || (na.length >= 4 && al.includes(na)));
+    const hitB = grp.some((al) => nb === al || nb.includes(al) || (nb.length >= 4 && al.includes(nb)));
     if (hitA && hitB) return true;
   }
 
@@ -720,10 +727,12 @@ export function evaluateEraporValidation(
   const tr = vals.filter((v) => v === "R").length;
   const op = vals.filter((v) => v === "T").length;
   if (score === 100) {
+    if (tpColCount === 1) return "Tidak Valid";
     return tr === 0 && (tpColCount === 0 || op > 0) ? "Valid" : "Tidak Valid";
   }
   if (tpColCount === 0) return "Valid";
-  if (tpColCount === 1) return tr > 0 ? "Valid" : "Tidak Valid";
+  // Aturan wajib: tidak boleh hanya 1 TP yang terinput (minimal 2 TP agar bisa mengisi T & R)
+  if (tpColCount === 1) return "Tidak Valid";
   return tr > 0 && op > 0 ? "Valid" : "Tidak Valid";
 }
 
@@ -737,7 +746,7 @@ export async function parseEraporNilaiTemplate(
   if (!ws) throw new Error("Sheet Worksheet pada template nilai tidak ditemukan.");
 
   const title = cellText(ws.getCell("A1").value);
-  const endColNum = Number(ws.getCell("B1").value) || 15;
+  const endColNum = Number(cellText(ws.getCell("B1").value)) || 15;
   const rawLastRow = Number(ws.getCell("B2").value) || 0;
   const rombelId = cellText(ws.getCell("C2").value);
   const dapodikSubjectCode = cellText(ws.getCell("D2").value);
@@ -784,7 +793,8 @@ export async function parseEraporNilaiTemplate(
     const name = cellText(ws.getCell(r, 6).value);
     const rawNisn = cellText(ws.getCell(r, 5).value);
     const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
-    if (!name || name.toUpperCase().startsWith("KETERANGAN")) break;
+    if (name.toUpperCase().startsWith("KETERANGAN")) break;
+    if (!name) continue;
 
     const gVal = cellText(ws.getCell(r, 7).value).replace(",", ".");
     const parsedScore = gVal !== "" && !Number.isNaN(Number(gVal)) ? Number(gVal) : null;
@@ -844,10 +854,13 @@ export function matchAndFillEraporNilai(params: {
       matchedBy = "NISN";
     } else {
       const candidates = byNameMulti.get(normalizeStudentName(st.studentName)) ?? [];
-      // Hanya cocokkan otomatis berdasarkan nama jika unik (hindari homonim salah siswa!)
+      // Hanya cocokkan berdasarkan nama jika unik dan tidak ada konflik NISN yang berbeda
       if (candidates.length === 1) {
-        matched = candidates[0];
-        matchedBy = "NAMA";
+        const candNisn = normalizeNisn(candidates[0].nisn);
+        if (!stNisn || !candNisn || stNisn === candNisn) {
+          matched = candidates[0];
+          matchedBy = "NAMA";
+        }
       }
     }
 
@@ -923,7 +936,7 @@ export function matchAndFillEraporNilai(params: {
           }
         }
 
-        if (!params.preserveRawTpFlags) {
+        if (!params.preserveRawTpFlags && cols.length >= 2) {
           if (assignedRCount === 0) {
             const unused = cols.find((c) => !used.has(c.colIndex));
             const rCol = unused ? unused.colIndex : cols[cols.length - 1].colIndex;
@@ -931,12 +944,10 @@ export function matchAndFillEraporNilai(params: {
             used.add(rCol);
           }
 
-          if (cols.length >= 2) {
-            const hasT = Object.values(tpStatuses).some((v) => v === "T");
-            if (!hasT) {
-              const firstNonR = cols.find((c) => tpStatuses[c.colIndex] !== "R");
-              if (firstNonR) tpStatuses[firstNonR.colIndex] = "T";
-            }
+          const hasT = Object.values(tpStatuses).some((v) => v === "T");
+          if (!hasT) {
+            const firstNonR = cols.find((c) => tpStatuses[c.colIndex] !== "R");
+            if (firstNonR) tpStatuses[firstNonR.colIndex] = "T";
           }
         }
       }
@@ -996,8 +1007,11 @@ export async function injectEraporNilaiExcel(params: {
       if (!colIdx) return;
       const cell = ws.getCell(row.rowIndex, colIdx);
       const val = cell.value;
-      if (val && typeof val === "object" && "formula" in val) {
-        cell.value = { ...(val as { formula: string }), result: newResult };
+      if (val && typeof val === "object" && ("formula" in val || "sharedFormula" in val)) {
+        cell.value = {
+          ...(val as unknown as Record<string, unknown>),
+          result: newResult,
+        } as typeof cell.value;
       }
     };
 
@@ -1015,7 +1029,7 @@ export async function injectEraporNilaiExcel(params: {
 }
 
 export interface EraporImportedStudent {
-  attendance_number: number;
+  attendance_number?: number;
   nis?: string;
   nisn?: string;
   nik?: string;
@@ -1047,14 +1061,16 @@ export async function parseStudentsFromEraporExcel(
     cellText(ws.getCell("E3").value).toUpperCase() === "NISN" &&
     cellText(ws.getCell("F3").value).toUpperCase().includes("NAMA")
   ) {
-    const rawLast = Number(ws.getCell("B2").value) || ws.rowCount;
+    const rawLast = Number(cellText(ws.getCell("B2").value)) || ws.rowCount;
     for (let r = 7; r <= rawLast; r++) {
       const name = cellText(ws.getCell(r, 6).value);
       const rawNisn = cellText(ws.getCell(r, 5).value);
       const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
-      if (!name || name.toUpperCase().startsWith("KETERANGAN")) break;
+      if (name.toUpperCase().startsWith("KETERANGAN")) break;
+      if (!name) continue;
+      const parsedNo = Number(cellText(ws.getCell(r, 1).value));
       out.push({
-        attendance_number: Number(cellText(ws.getCell(r, 1).value)) || out.length + 1,
+        attendance_number: Number.isFinite(parsedNo) && parsedNo > 0 ? parsedNo : undefined,
         nisn: nisn || undefined,
         full_name: name,
       });
@@ -1091,7 +1107,14 @@ export async function parseStudentsFromEraporExcel(
     );
     if (
       namePos !== -1 &&
-      texts.some((t) => t.includes("nisn") || t === "nis" || t.includes("nis /") || t.includes("nis "))
+      texts.some(
+        (t) =>
+          t.includes("nisn") ||
+          t === "nis" ||
+          t.includes("nis /") ||
+          t.includes("nis ") ||
+          /\bnipd\b/.test(t)
+      )
     ) {
       headerRowIdx = r;
       colIdx.name = namePos + 1;
@@ -1101,7 +1124,9 @@ export async function parseStudentsFromEraporExcel(
       };
       colIdx.no = findCol((t) => t === "no" || t === "no." || t.includes("absen") || t.includes("urut"));
       colIdx.nisn = findCol((t) => t.includes("nisn"));
-      colIdx.nis = findCol((t) => t === "nis" || (t.includes("nis") && !t.includes("nisn")));
+      colIdx.nis = findCol(
+        (t) => (t === "nis" || /\bnis\b|\bnipd\b/.test(t)) && !t.includes("nisn")
+      );
       colIdx.nik = findCol((t) => t === "nik" || t.includes("nik "));
       colIdx.jk = findCol((t) => t === "jk" || t === "l/p" || t.includes("kelamin"));
       colIdx.birthPlace = findCol((t) => t.includes("tempat lahir") || t === "tmp lahir");
@@ -1152,7 +1177,7 @@ export async function parseStudentsFromEraporExcel(
     const noRaw = colIdx.no ? Number(cellText(ws.getCell(r, colIdx.no).value)) : NaN;
 
     out.push({
-      attendance_number: Number.isFinite(noRaw) && noRaw > 0 ? noRaw : out.length + 1,
+      attendance_number: colIdx.no && Number.isFinite(noRaw) && noRaw > 0 ? noRaw : undefined,
       nis: nisRaw || undefined,
       nisn: nisnRaw || undefined,
       nik: nikRaw || undefined,
@@ -1289,16 +1314,27 @@ export async function previewAndInjectEraporEkskul(params: {
     const rawNisn = cellText(ws.getCell(r, 9).value);
     const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
     const eksName = cellText(ws.getCell(r, 11).value);
+    if (stuName.toUpperCase().startsWith("KETERANGAN")) break;
     if (!stuName && !eksName) continue;
 
-    const found = params.ekskulRows.find((e) => {
-      const eNisn = normalizeNisn(e.nisn);
-      const sameStu =
-        (nisn && (eNisn === nisn || e.nisn === rawNisn || e.nis === rawNisn)) ||
-        normalizeStudentName(e.student_name) === normalizeStudentName(stuName);
-      const sameEks = !eksName || matchEkskulName(e.extracurricular_name, eksName);
-      return sameStu && sameEks;
-    });
+    const eksMatches = params.ekskulRows.filter(
+      (e) => !eksName || matchEkskulName(e.extracurricular_name, eksName)
+    );
+    const normStuName = normalizeStudentName(stuName);
+    let found = nisn
+      ? eksMatches.find((e) => {
+          const eNisn = normalizeNisn(e.nisn);
+          return Boolean(eNisn && eNisn === nisn);
+        })
+      : undefined;
+    if (!found && normStuName) {
+      const nameHits = eksMatches.filter((e) => {
+        if (normalizeStudentName(e.student_name) !== normStuName) return false;
+        const eNisn = normalizeNisn(e.nisn);
+        return !nisn || !eNisn || eNisn === nisn;
+      });
+      if (nameHits.length === 1) found = nameHits[0];
+    }
 
     const eraporPred = cellText(ws.getCell(r, 12).value);
     const eraporDesc = cellText(ws.getCell(r, 13).value);
