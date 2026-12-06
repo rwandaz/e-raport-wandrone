@@ -39,6 +39,21 @@ const KOKURIKULER_LABEL: Record<string, string> = {
   SAB: "Sangat Berkembang",
 };
 
+function formatClassPhaseLabel(
+  className: string | null | undefined,
+  gradeLabel: string | null | undefined,
+  phaseCode: string | null | undefined
+): string {
+  const cls = toTitleCase(className, "");
+  const grade = toTitleCase(gradeLabel, "");
+  const phase = (phaseCode ?? "").trim().toUpperCase();
+  const base =
+    !grade || cls.toLowerCase() === grade.toLowerCase()
+      ? cls || grade || "-"
+      : `${cls} (${grade})`;
+  return phase ? `${base} · Fase ${phase}` : base;
+}
+
 function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
   const promotionText =
     card.academic_year.semester === 2 && card.promotion_status
@@ -73,8 +88,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
             <td className="py-0.5 text-slate-700 align-top">Kelas / Fase</td>
             <td className="py-0.5 text-center align-top">:</td>
             <td className="py-0.5 font-semibold align-top">
-              {toTitleCase(card.class_name)} ({toTitleCase(card.grade_label)} · Fase{" "}
-              {card.phase_code.toUpperCase()})
+              {formatClassPhaseLabel(card.class_name, card.grade_label, card.phase_code)}
             </td>
           </tr>
           <tr>
@@ -1045,9 +1059,12 @@ export function RekapNilaiPage({
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] border border-slate-800 bg-slate-50 px-3 py-1.5">
               <span>
-                <strong>Kelas / Fase:</strong> {toTitleCase(activeClass.name)} (
-                {toTitleCase(activeClass.grade_label)} · Fase{" "}
-                {(activeClass.phase_code ?? "").toUpperCase()})
+                <strong>Kelas / Fase:</strong>{" "}
+                {formatClassPhaseLabel(
+                  activeClass.name,
+                  activeClass.grade_label,
+                  activeClass.phase_code
+                )}
               </span>
               <span>
                 <strong>Wali Kelas:</strong> {toTitleCase(homeroomName)}
