@@ -66,13 +66,14 @@ export const PAGE_HELP_GUIDES: Record<
     tip: "Jika Anda memilih CP dari Fase yang berbeda dengan kelas aktif Anda, aplikasi akan memberi peringatan konfirmasi terlebih dahulu.",
   },
   input_nilai: {
-    title: "Panduan Input Nilai Intrakurikuler",
-    summary: "Masukkan nilai rapor siswa dan tandai TP Tercapai Optimal (T) serta TP Perlu Peningkatan (R).",
+    title: "Panduan Input & Pengolahan Nilai Intrakurikuler",
+    summary: "Masukkan nilai rapor siswa secara langsung di tab Nilai Akhir Rapor, atau olah terlebih dahulu dari nilai harian/sumatif di tab Olah Nilai Sumatif (opsional).",
     steps: [
-      "Pilih Mata Pelajaran pada baris kontrol di atas, lalu pantau indikator jumlah siswa yang sudah diisi dan valid.",
-      "Isi nilai 0–100 dan centang minimal 1 TP Optimal (T) dan 1 TP Perlu Peningkatan (R) untuk nilai < 100 (khusus nilai 100 cukup centang T tanpa R).",
-      "Klik Simpan Semua Nilai; deskripsi rapor otomatis terangkai dan status Valid E-Daport Dapodik diperbarui.",
+      "Tab Nilai Akhir Rapor (Default): Pilih mata pelajaran, isi nilai 0–100, centang TP Optimal (T) dan TP Perlu Peningkatan (R) (nilai 100 cukup T tanpa R), lalu klik Simpan Semua Nilai.",
+      "Tab Olah Nilai Sumatif (Opsional): Klik 'Buat Kolom dari TP' atau 'Tambah Penilaian' untuk mengisi nilai SLM (per TP), STS, SAS, maupun Formatif (hanya pantauan, tidak masuk angka rapor).",
+      "Atur rumus (Rata-rata Sumatif atau Pembobotan) dan acuan interval KKTP, lalu klik 'Terapkan ke Nilai Akhir Rapor' agar nilai akhir & rekomendasi T/R terisi otomatis. Anda juga dapat mencetak Daftar Nilai A4 atau mengunduh Excel Buku Nilai.",
     ],
+    tip: "Keterangan singkatan: TP = Tujuan Pembelajaran, SLM = Sumatif Lingkup Materi, STS = Sumatif Tengah Semester, SAS = Sumatif Akhir Semester, KKTP = Kriteria Ketercapaian TP, T = Tercapai Optimal, R = Perlu Peningkatan.",
   },
   kokurikuler: {
     title: "Panduan Kokurikuler SD (8 Dimensi)",

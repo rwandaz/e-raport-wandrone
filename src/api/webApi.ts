@@ -1,6 +1,8 @@
 import type {
   AcademicYear,
   AdminUserRecord,
+  AssessmentCategory,
+  AssessmentColumn,
   AttendanceAndNoteRow,
   BukuIndukRecord,
   CapaianPembelajaran,
@@ -13,6 +15,9 @@ import type {
   FeatureKey,
   GeneratedTpPreview,
   GradeLevel,
+  GradeWeightConfig,
+  GradebookData,
+  GradebookStudentRow,
   P5AssessmentRow,
   P5Dimension,
   P5Project,
@@ -27,6 +32,12 @@ import type {
   TujuanPembelajaran,
   UserSession,
 } from "../types";
+import {
+  computeGradebookRow,
+  computeGradebookStats,
+  computePredicateDescriptor,
+  createDefaultGradeWeightConfig,
+} from "../utils/gradeProcessing";
 import {
   buildEraporTpExcel,
   cellText,
@@ -4671,6 +4682,708 @@ export const webApi = {
       fileName
     );
     return fileName;
+  },
+
+  async getGradebookData(
+    academicYearId: string,
+    classGroupId: string,
+    subjectId: string,
+    gradeLevelId?: number
+  ): Promise<GradebookData> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+
+    const [{ data: enrollments, error: eErr }, { data: configRow, error: cErr }, { data: asmRows, error: aErr }, tps] =
+      await Promise.all([
+        sb
+          .from("student_enrollments")
+          .select("id, attendance_number, students(nis, nisn, full_name, status)")
+          .eq("school_id", session.school_id)
+          .eq("academic_year_id", academicYearId)
+          .eq("class_group_id", classGroupId)
+          .order("attendance_number", { ascending: true }),
+        sb
+          .from("grade_weight_configs")
+          .select("*")
+          .eq("school_id", session.school_id)
+          .eq("academic_year_id", academicYearId)
+          .eq("class_group_id", classGroupId)
+          .eq("subject_id", subjectId)
+          .maybeSingle(),
+        sb
+          .from("assessments")
+          .select("*, tujuan_pembelajaran(tp_code, description)")
+          .eq("school_id", session.school_id)
+          .eq("academic_year_id", academicYearId)
+          .eq("class_group_id", classGroupId)
+          .eq("subject_id", subjectId)
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true }),
+        webApi.listTujuanPembelajaran(academicYearId, subjectId, gradeLevelId),
+      ]);
+
+    if (eErr) throw new Error(eErr.message);
+    if (cErr) throw new Error(cErr.message);
+    if (aErr) throw new Error(aErr.message);
+
+    const assessments: AssessmentColumn[] = (asmRows ?? []).map((row) => {
+      const tp = unwrapOne(
+        row.tujuan_pembelajaran as unknown as
+          | { tp_code?: string; description?: string }
+          | { tp_code?: string; description?: string }[]
+          | null
+      );
+      return {
+        id: row.id,
+        school_id: row.school_id,
+        academic_year_id: row.academic_year_id,
+        class_group_id: row.class_group_id,
+        subject_id: row.subject_id,
+        tp_id: row.tp_id ?? null,
+        tp_code: tp?.tp_code ?? null,
+        tp_description: tp?.description ?? null,
+        category: row.category as AssessmentCategory,
+        title: row.title,
+        assessment_date: row.assessment_date ?? null,
+        sort_order: row.sort_order ?? 1,
+      };
+    });
+
+    const asmIds = assessments.map((a) => a.id);
+    const enrIds = (enrollments ?? []).map((e) => e.id);
+    const scoreLookup = new Map<string, number | null>();
+
+    if (asmIds.length > 0 && enrIds.length > 0) {
+      const { data: scoreRows, error: sErr } = await sb
+        .from("assessment_scores")
+        .select("assessment_id, student_enrollment_id, score")
+        .eq("school_id", session.school_id)
+        .in("assessment_id", asmIds)
+        .in("student_enrollment_id", enrIds);
+      if (sErr) throw new Error(sErr.message);
+      for (const sc of scoreRows ?? []) {
+        const parsed =
+          sc.score !== null && sc.score !== undefined ? Number(sc.score) : null;
+        scoreLookup.set(
+          `${sc.student_enrollment_id}:${sc.assessment_id}`,
+          parsed !== null && Number.isFinite(parsed) ? parsed : null
+        );
+      }
+    }
+
+    const rows: GradebookStudentRow[] = (enrollments ?? [])
+      .filter((enr) => {
+        const st = unwrapOne(
+          enr.students as unknown as { status?: string | null } | null
+        );
+        return !st?.status || st.status === "AKTIF";
+      })
+      .map((enr) => {
+        const st = unwrapOne(
+          enr.students as unknown as {
+            nis?: string;
+            nisn?: string;
+            full_name: string;
+          } | null
+        );
+        const scores: Record<string, number | null> = {};
+        for (const a of assessments) {
+          scores[a.id] = scoreLookup.get(`${enr.id}:${a.id}`) ?? null;
+        }
+        return {
+          student_enrollment_id: enr.id,
+          attendance_number: enr.attendance_number,
+          nis: st?.nis ?? null,
+          nisn: st?.nisn ?? null,
+          student_name: st?.full_name ?? "-",
+          scores,
+        };
+      });
+
+    const defCfg = createDefaultGradeWeightConfig(academicYearId, classGroupId, subjectId);
+    const config: GradeWeightConfig = configRow
+      ? {
+          id: configRow.id,
+          school_id: configRow.school_id,
+          academic_year_id: configRow.academic_year_id,
+          class_group_id: configRow.class_group_id,
+          subject_id: configRow.subject_id,
+          calculation_mode: configRow.calculation_mode,
+          weight_slm: Number(configRow.weight_slm ?? 60),
+          weight_sts: Number(configRow.weight_sts ?? 20),
+          weight_sas: Number(configRow.weight_sas ?? 20),
+          kktp_threshold: Number(configRow.kktp_threshold ?? 75),
+          rounding_mode: configRow.rounding_mode ?? "ROUND",
+        }
+      : defCfg;
+
+    return { config, assessments, rows, tps };
+  },
+
+  async saveGradeWeightConfig(config: GradeWeightConfig): Promise<GradeWeightConfig> {
+    const session = await requireWebSession();
+    await assertAcademicYearUnlocked(config.academic_year_id);
+    const sb = getSupabase();
+
+    const payload = {
+      school_id: session.school_id,
+      academic_year_id: config.academic_year_id,
+      class_group_id: config.class_group_id,
+      subject_id: config.subject_id,
+      calculation_mode: config.calculation_mode,
+      weight_slm: Math.max(0, Math.min(100, Math.round(config.weight_slm))),
+      weight_sts: Math.max(0, Math.min(100, Math.round(config.weight_sts))),
+      weight_sas: Math.max(0, Math.min(100, Math.round(config.weight_sas))),
+      kktp_threshold: Math.max(0, Math.min(100, Math.round(config.kktp_threshold))),
+      rounding_mode: config.rounding_mode,
+      updated_by_user_id: session.user_id,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data, error } = await sb
+      .from("grade_weight_configs")
+      .upsert(payload, {
+        onConflict: "school_id,academic_year_id,class_group_id,subject_id",
+      })
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return {
+      ...config,
+      id: data.id,
+      school_id: data.school_id,
+    };
+  },
+
+  async createAssessmentColumn(input: {
+    academic_year_id: string;
+    class_group_id: string;
+    subject_id: string;
+    category: AssessmentCategory;
+    tp_id?: string | null;
+    title: string;
+    assessment_date?: string | null;
+    sort_order?: number;
+  }): Promise<AssessmentColumn> {
+    const session = await requireWebSession();
+    await assertAcademicYearUnlocked(input.academic_year_id);
+    const sb = getSupabase();
+
+    const title = input.title.trim();
+    if (!title) throw new Error("Judul kolom penilaian tidak boleh kosong.");
+    if (input.category === "SUMATIF_TP" && !input.tp_id) {
+      throw new Error("Pilih Tujuan Pembelajaran (TP) untuk Sumatif Lingkup Materi (SLM).");
+    }
+
+    const { data, error } = await sb
+      .from("assessments")
+      .insert({
+        school_id: session.school_id,
+        academic_year_id: input.academic_year_id,
+        class_group_id: input.class_group_id,
+        subject_id: input.subject_id,
+        category: input.category,
+        tp_id: input.category === "SUMATIF_TP" ? input.tp_id ?? null : null,
+        title: title.slice(0, 120),
+        assessment_date: input.assessment_date || null,
+        sort_order: input.sort_order ?? 1,
+        created_by_user_id: session.user_id,
+      })
+      .select("*, tujuan_pembelajaran(tp_code, description)")
+      .single();
+    if (error) throw new Error(error.message);
+    const tp = unwrapOne(
+      data.tujuan_pembelajaran as unknown as
+        | { tp_code?: string; description?: string }
+        | { tp_code?: string; description?: string }[]
+        | null
+    );
+    return {
+      id: data.id,
+      school_id: data.school_id,
+      academic_year_id: data.academic_year_id,
+      class_group_id: data.class_group_id,
+      subject_id: data.subject_id,
+      tp_id: data.tp_id ?? null,
+      tp_code: tp?.tp_code ?? null,
+      tp_description: tp?.description ?? null,
+      category: data.category as AssessmentCategory,
+      title: data.title,
+      assessment_date: data.assessment_date ?? null,
+      sort_order: data.sort_order ?? 1,
+    };
+  },
+
+  async deleteAssessmentColumn(academicYearId: string, assessmentId: string): Promise<void> {
+    const session = await requireWebSession();
+    await assertAcademicYearUnlocked(academicYearId);
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("assessments")
+      .delete()
+      .eq("school_id", session.school_id)
+      .eq("id", assessmentId);
+    if (error) throw new Error(error.message);
+  },
+
+  async generateAssessmentColumnsFromTps(
+    academicYearId: string,
+    classGroupId: string,
+    subjectId: string,
+    tps: TujuanPembelajaran[],
+    includeSas = true
+  ): Promise<number> {
+    const session = await requireWebSession();
+    await assertAcademicYearUnlocked(academicYearId);
+    const sb = getSupabase();
+
+    const { data: existing, error: exErr } = await sb
+      .from("assessments")
+      .select("id, category, tp_id, sort_order")
+      .eq("school_id", session.school_id)
+      .eq("academic_year_id", academicYearId)
+      .eq("class_group_id", classGroupId)
+      .eq("subject_id", subjectId);
+    if (exErr) throw new Error(exErr.message);
+
+    const existingTpIds = new Set(
+      (existing ?? [])
+        .filter((a) => a.category === "SUMATIF_TP" && a.tp_id)
+        .map((a) => a.tp_id as string)
+    );
+    const hasSas = (existing ?? []).some((a) => a.category === "SAS");
+    let nextOrder =
+      (existing ?? []).reduce((max, a) => Math.max(max, Number(a.sort_order ?? 0)), 0) + 1;
+
+    const toInsert: {
+      school_id: string;
+      academic_year_id: string;
+      class_group_id: string;
+      subject_id: string;
+      category: AssessmentCategory;
+      tp_id: string | null;
+      title: string;
+      sort_order: number;
+      created_by_user_id: string;
+    }[] = [];
+
+    tps.forEach((tp, idx) => {
+      if (!existingTpIds.has(tp.id)) {
+        toInsert.push({
+          school_id: session.school_id,
+          academic_year_id: academicYearId,
+          class_group_id: classGroupId,
+          subject_id: subjectId,
+          category: "SUMATIF_TP",
+          tp_id: tp.id,
+          title: `SLM ${idx + 1}`,
+          sort_order: nextOrder++,
+          created_by_user_id: session.user_id,
+        });
+      }
+    });
+
+    if (includeSas && !hasSas) {
+      toInsert.push({
+        school_id: session.school_id,
+        academic_year_id: academicYearId,
+        class_group_id: classGroupId,
+        subject_id: subjectId,
+        category: "SAS",
+        tp_id: null,
+        title: "SAS",
+        sort_order: nextOrder++,
+        created_by_user_id: session.user_id,
+      });
+    }
+
+    if (toInsert.length === 0) return 0;
+    const { error } = await sb.from("assessments").insert(toInsert);
+    if (error) throw new Error(error.message);
+    return toInsert.length;
+  },
+
+  async saveAssessmentScores(
+    academicYearId: string,
+    entries: {
+      assessment_id: string;
+      student_enrollment_id: string;
+      score: number | null;
+    }[]
+  ): Promise<number> {
+    const session = await requireWebSession();
+    await assertAcademicYearUnlocked(academicYearId);
+    if (entries.length === 0) return 0;
+
+    const dedup = new Map<string, (typeof entries)[number]>();
+    for (const e of entries) {
+      if (e.assessment_id && e.student_enrollment_id) {
+        dedup.set(`${e.assessment_id}:${e.student_enrollment_id}`, e);
+      }
+    }
+    const unique = Array.from(dedup.values());
+    if (unique.length === 0) return 0;
+
+    const nowIso = new Date().toISOString();
+    const payload = unique.map((e) => {
+      let score: number | null = null;
+      if (e.score !== null && e.score !== undefined) {
+        const n = Number(e.score);
+        if (!Number.isFinite(n) || n < 0 || n > 100) {
+          throw new Error(`Skor penilaian tidak valid (${e.score}). Harus antara 0 sampai 100.`);
+        }
+        score = Math.round(n * 100) / 100;
+      }
+      return {
+        school_id: session.school_id,
+        assessment_id: e.assessment_id,
+        student_enrollment_id: e.student_enrollment_id,
+        score,
+        updated_by_user_id: session.user_id,
+        updated_at: nowIso,
+      };
+    });
+
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("assessment_scores")
+      .upsert(payload, { onConflict: "assessment_id,student_enrollment_id" });
+    if (error) throw new Error(error.message);
+    return payload.length;
+  },
+
+  async exportGradebookExcel(
+    academicYearId: string,
+    classGroupId: string,
+    subjectId: string,
+    gradeLevelId?: number,
+    includeFormatif = true
+  ): Promise<string | null> {
+    const session = await requireWebSession();
+    const [gb, subjects, classes] = await Promise.all([
+      webApi.getGradebookData(academicYearId, classGroupId, subjectId, gradeLevelId),
+      webApi.listSubjects(),
+      webApi.listClassGroups(academicYearId),
+    ]);
+    const sub = subjects.find((s) => s.id === subjectId);
+    const cls = classes.find((c) => c.id === classGroupId);
+    const cols = gb.assessments.filter(
+      (a) => includeFormatif || a.category !== "FORMATIF"
+    );
+    const tpMap = new Map(gb.tps.map((t) => [t.id, t]));
+    const validTpIds = new Set(gb.tps.map((t) => t.id));
+
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "E-RAPORT By WanDrone APP";
+    const ws = wb.addWorksheet("Buku Nilai Sumatif", {
+      views: [{ state: "frozen", xSplit: 5, ySplit: 4 }],
+      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+    });
+
+    const totalCols = 5 + cols.length + 4;
+    const lastColLetter = ws.getColumn(totalCols).letter;
+
+    const thinBorder = {
+      top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+      right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+    };
+
+    ws.mergeCells(`A1:${lastColLetter}1`);
+    ws.getCell("A1").value = `BUKU NILAI & PENGOLAHAN ASESMEN — ${sub?.name?.toUpperCase() ?? "MAPEL"} (${cls?.name ?? ""})`;
+    ws.getCell("A1").font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+    ws.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(1).height = 26;
+
+    const formulaDesc =
+      gb.config.calculation_mode === "WEIGHTED_COMPONENTS"
+        ? `Pembobotan (${gb.config.weight_slm}% SLM + ${gb.config.weight_sts}% STS + ${gb.config.weight_sas}% SAS)`
+        : "Rata-rata Sumatif (SLM per TP + STS + SAS)";
+    ws.mergeCells(`A2:${lastColLetter}2`);
+    ws.getCell("A2").value = `${session.school_name} | Rumus: ${formulaDesc} | Acuan Interval KKTP: ${gb.config.kktp_threshold}`;
+    ws.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF0F766E" } };
+    ws.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
+    ws.getCell("A2").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    ws.getRow(2).height = 22;
+
+    // Baris 3 tersembunyi menyimpan assessment_id untuk impor balik akurat
+    const metaRow = ws.addRow([
+      "__META_IDS__",
+      "",
+      "",
+      "",
+      "",
+      ...cols.map((c) => c.id),
+      "__FINAL__",
+      "__CAPAIAN__",
+      "__T__",
+      "__R__",
+    ]);
+    metaRow.hidden = true;
+
+    const headerRow = ws.addRow([
+      "Enrollment ID",
+      "No",
+      "NIS",
+      "NISN",
+      "Nama Siswa",
+      ...cols.map((c) => {
+        const tpCode = c.tp_id ? tpMap.get(c.tp_id)?.tp_code ?? c.tp_code : null;
+        return tpCode ? `${c.title}\n(${tpCode})` : `${c.title}\n(${c.category})`;
+      }),
+      "Nilai Akhir\n(Otomatis)",
+      "Capaian",
+      "TP Optimal (T)",
+      "TP Perlu Peningkatan (R)",
+    ]);
+    headerRow.height = 30;
+    headerRow.eachCell((cell) => {
+      cell.font = { bold: true, size: 9.5, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = thinBorder;
+    });
+
+    gb.rows.forEach((r, idx) => {
+      const comp = computeGradebookRow(gb.assessments, r.scores, gb.config, validTpIds);
+      const tText = comp.optimalTpIds
+        .map((id) => tpMap.get(id)?.tp_code)
+        .filter(Boolean)
+        .join(", ");
+      const rText = comp.improvementTpIds
+        .map((id) => tpMap.get(id)?.tp_code)
+        .filter(Boolean)
+        .join(", ");
+
+      const dataRow = ws.addRow([
+        r.student_enrollment_id,
+        r.attendance_number ?? idx + 1,
+        sanitizeExcelText(r.nis ?? ""),
+        sanitizeExcelText(r.nisn ?? ""),
+        sanitizeExcelText(r.student_name),
+        ...cols.map((c) => r.scores[c.id] ?? ""),
+        comp.finalScore ?? "",
+        computePredicateDescriptor(comp.finalScore),
+        tText || "-",
+        rText || "-",
+      ]);
+      dataRow.height = 22;
+      const zebra = idx % 2 === 1;
+      dataRow.eachCell((cell, colIdx) => {
+        cell.border = thinBorder;
+        if (zebra) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+        }
+        const isScoreCol = colIdx >= 6 && colIdx <= 5 + cols.length;
+        const isFinalCol = colIdx === 6 + cols.length;
+        cell.alignment = {
+          vertical: "middle",
+          horizontal:
+            colIdx === 2 || isScoreCol || isFinalCol || colIdx === 7 + cols.length
+              ? "center"
+              : "left",
+        };
+        if (colIdx === 1) cell.font = { size: 8, color: { argb: "FF94A3B8" } };
+        if (isScoreCol) {
+          cell.dataValidation = {
+            type: "decimal",
+            operator: "between",
+            allowBlank: true,
+            formulae: [0, 100],
+          };
+        }
+        if (isFinalCol) {
+          cell.font = { bold: true, color: { argb: "FF0F766E" } };
+        }
+      });
+    });
+
+    // Baris Ringkasan Statistik
+    const stats = computeGradebookStats(gb.assessments, gb.rows, gb.config, validTpIds);
+    const avgRow = ws.addRow([
+      "",
+      "",
+      "",
+      "",
+      "Rata-rata Kelas",
+      ...cols.map((c) => {
+        const s = stats.colStats[c.id];
+        return s?.avg !== null && s?.avg !== undefined ? Number(s.avg.toFixed(1)) : "-";
+      }),
+      stats.finalStats.avg !== null ? Number(stats.finalStats.avg.toFixed(1)) : "-",
+      "",
+      "",
+      "",
+    ]);
+    avgRow.eachCell((cell) => {
+      cell.border = thinBorder;
+      cell.font = { bold: true, size: 9.5 };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+      cell.alignment = { vertical: "middle", horizontal: "center" };
+    });
+
+    ws.getColumn(1).width = 36;
+    ws.getColumn(2).width = 6;
+    ws.getColumn(3).width = 13;
+    ws.getColumn(4).width = 14;
+    ws.getColumn(5).width = 28;
+    cols.forEach((_, idx) => {
+      ws.getColumn(6 + idx).width = 13;
+    });
+    ws.getColumn(6 + cols.length).width = 14;
+    ws.getColumn(7 + cols.length).width = 18;
+    ws.getColumn(8 + cols.length).width = 18;
+    ws.getColumn(9 + cols.length).width = 22;
+
+    const buf = await wb.xlsx.writeBuffer();
+    const safeCode = (sub?.code || "mapel").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const safeCls = (cls?.name || "kelas").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const fileName = `buku_nilai_${safeCode}_${safeCls}.xlsx`;
+    downloadBlob(
+      new Blob([buf], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      fileName
+    );
+    return fileName;
+  },
+
+  async importGradebookExcel(
+    academicYearId: string,
+    classGroupId: string,
+    subjectId: string
+  ): Promise<ExcelImportResult | null> {
+    await assertAcademicYearUnlocked(academicYearId);
+    const file = await pickExcelFileFromBrowser();
+    if (!file) return null;
+
+    const buf = await file.arrayBuffer();
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const ws = wb.worksheets[0];
+    if (!ws) throw new Error("Sheet Excel tidak ditemukan.");
+
+    const gb = await webApi.getGradebookData(academicYearId, classGroupId, subjectId);
+    if (gb.assessments.length === 0) {
+      throw new Error("Belum ada kolom penilaian pada mapel ini. Buat kolom terlebih dahulu.");
+    }
+
+    const asmById = new Map(gb.assessments.map((a) => [a.id, a]));
+    const asmByTitle = new Map(
+      gb.assessments.map((a) => [a.title.trim().toLowerCase(), a])
+    );
+
+    // Cari baris header ("Nama Siswa") & baris metadata ID jika tersedia
+    let headerRowIdx = 4;
+    for (let r = 1; r <= Math.min(10, ws.rowCount); r++) {
+      const val5 = cellText(ws.getRow(r).getCell(5).value).toLowerCase();
+      if (val5.includes("nama")) {
+        headerRowIdx = r;
+        break;
+      }
+    }
+    const metaRow = headerRowIdx > 1 ? ws.getRow(headerRowIdx - 1) : null;
+    const headerRow = ws.getRow(headerRowIdx);
+
+    const colMappings: { colIdx: number; assessment: AssessmentColumn }[] = [];
+    for (let c = 1; c <= headerRow.cellCount; c++) {
+      const metaVal = metaRow ? cellText(metaRow.getCell(c).value).trim() : "";
+      const headRaw = cellText(headerRow.getCell(c).value).split("\n")[0].trim().toLowerCase();
+      const matchedAsm =
+        (metaVal ? asmById.get(metaVal) : undefined) ??
+        (headRaw ? asmByTitle.get(headRaw) : undefined);
+      if (matchedAsm) {
+        colMappings.push({ colIdx: c, assessment: matchedAsm });
+      }
+    }
+
+    if (colMappings.length === 0) {
+      throw new Error(
+        "Tidak ada kolom penilaian yang cocok dengan Buku Nilai saat ini. Unduh ulang template Excel Buku Nilai terlebih dahulu."
+      );
+    }
+
+    const rowByEnrId = new Map(gb.rows.map((r) => [r.student_enrollment_id, r]));
+    const rowByNisn = new Map(
+      gb.rows
+        .filter((r) => normalizeNisn(r.nisn))
+        .map((r) => [normalizeNisn(r.nisn), r])
+    );
+
+    const entries: {
+      assessment_id: string;
+      student_enrollment_id: string;
+      score: number | null;
+    }[] = [];
+    const errors: string[] = [];
+    let totalRows = 0;
+    let successRows = 0;
+
+    for (let rIdx = headerRowIdx + 1; rIdx <= ws.rowCount; rIdx++) {
+      const row = ws.getRow(rIdx);
+      const colA = cellText(row.getCell(1).value).trim();
+      const colNisn = normalizeNisn(cellText(row.getCell(4).value));
+      const colName = cellText(row.getCell(5).value).trim();
+      if (!colA && !colNisn && (!colName || colName.toLowerCase().includes("rata-rata"))) {
+        continue;
+      }
+
+      totalRows++;
+      const matched =
+        (colA ? rowByEnrId.get(colA) : undefined) ??
+        (colNisn ? rowByNisn.get(colNisn) : undefined);
+      if (!matched) {
+        errors.push(`Baris ${rIdx} (${colName || "-"}): Siswa tidak ditemukan di kelas aktif.`);
+        continue;
+      }
+
+      let rowHasError = false;
+      const rowEntries: typeof entries = [];
+      for (const m of colMappings) {
+        const rawText = cellText(row.getCell(m.colIdx).value).trim();
+        if (!rawText || rawText === "-") {
+          rowEntries.push({
+            assessment_id: m.assessment.id,
+            student_enrollment_id: matched.student_enrollment_id,
+            score: null,
+          });
+          continue;
+        }
+        const num = Number(rawText.replace(",", "."));
+        if (!Number.isFinite(num) || num < 0 || num > 100) {
+          errors.push(
+            `Baris ${rIdx} (${matched.student_name}) kolom ${m.assessment.title}: Nilai "${rawText}" tidak valid (0–100).`
+          );
+          rowHasError = true;
+          break;
+        }
+        rowEntries.push({
+          assessment_id: m.assessment.id,
+          student_enrollment_id: matched.student_enrollment_id,
+          score: Math.round(num * 100) / 100,
+        });
+      }
+
+      if (!rowHasError) {
+        entries.push(...rowEntries);
+        successRows++;
+      }
+    }
+
+    if (entries.length > 0) {
+      await webApi.saveAssessmentScores(academicYearId, entries);
+    }
+
+    return {
+      total_rows: totalRows,
+      success_rows: successRows,
+      failed_rows: errors.length,
+      errors,
+    };
   },
 
   async exportSchoolBackupJson(): Promise<string | null> {

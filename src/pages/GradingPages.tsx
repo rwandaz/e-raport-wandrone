@@ -1,9 +1,15 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Download, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Calculator, ClipboardCheck, Download, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { GradeGlossaryFooter } from "../components/GradeGlossaryFooter";
+import {
+  AppliedFinalGradePayload,
+  GradeProcessingTab,
+  GradeProcessingTabHandle,
+} from "../components/GradeProcessingTab";
 import { ActionLoadingBar } from "../components/LoadingScreen";
 import { ModalDialog } from "../components/ModalDialog";
 import type {
@@ -45,8 +51,11 @@ export function InputNilaiPage({
   const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
+  const [activeTab, setActiveTab] = useState<"final" | "process">("final");
   const [isDirty, setIsDirty] = useState(false);
+  const [processDirty, setProcessDirty] = useState(false);
   const [pendingSubjectId, setPendingSubjectId] = useState<string | null>(null);
+  const [pendingTab, setPendingTab] = useState<"final" | "process" | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingGrades, setLoadingGrades] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
@@ -57,6 +66,8 @@ export function InputNilaiPage({
   const classId = activeClass?.id ?? "";
   const isLocked = Boolean(activeYear?.is_final_locked);
   const loadSeqRef = useRef(0);
+  const processTabRef = useRef<GradeProcessingTabHandle | null>(null);
+  const currentTabDirty = activeTab === "final" ? isDirty : processDirty;
 
   function parseScoreInput(raw: string): number | null {
     const trimmed = raw.trim();
@@ -67,19 +78,19 @@ export function InputNilaiPage({
   }
 
   useEffect(() => {
-    onDirtyChange?.(isDirty);
+    onDirtyChange?.(currentTabDirty);
     return () => onDirtyChange?.(false);
-  }, [isDirty, onDirtyChange]);
+  }, [currentTabDirty, onDirtyChange]);
 
   useEffect(() => {
-    if (!isDirty) return;
+    if (!currentTabDirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [isDirty]);
+  }, [currentTabDirty]);
 
   const displayedTps = useMemo(() => {
     if (showAllSemTps || !activeYear?.semester) return tps;
@@ -201,11 +212,47 @@ export function InputNilaiPage({
 
   function handleSelectSubject(nextId: string) {
     if (nextId === subjectId) return;
-    if (isDirty && !isLocked) {
+    if (currentTabDirty && !isLocked) {
       setPendingSubjectId(nextId);
       return;
     }
     setSubjectId(nextId);
+  }
+
+  function handleSelectTab(nextTab: "final" | "process") {
+    if (nextTab === activeTab) return;
+    if (currentTabDirty && !isLocked) {
+      setPendingTab(nextTab);
+      return;
+    }
+    setActiveTab(nextTab);
+  }
+
+  function handleApplyFromGradebook(items: AppliedFinalGradePayload[]) {
+    const map = new Map(items.map((x) => [x.student_enrollment_id, x]));
+    setRows((prev) =>
+      prev.map((r) => {
+        const applied = map.get(r.student_enrollment_id);
+        if (!applied) return r;
+        const optIds = applied.optimal_tp_ids;
+        const impIds = applied.final_score === 100 ? [] : applied.improvement_tp_ids;
+        return {
+          ...r,
+          final_score: applied.final_score,
+          optimal_tp_ids: optIds,
+          improvement_tp_ids: impIds,
+          highest_tp_id: optIds[0] ?? null,
+          lowest_tp_id: impIds[0] ?? null,
+          is_manual_override: false,
+          final_description: applied.final_score === null ? null : r.final_description,
+        };
+      })
+    );
+    setIsDirty(true);
+    setActiveTab("final");
+    setMsg(
+      "Hasil Olah Nilai Sumatif berhasil diterapkan ke Tab Nilai Akhir Rapor. Silakan tinjau angka & centang T/R, lalu klik Simpan Semua Nilai."
+    );
   }
 
   async function handleSave(): Promise<boolean> {
@@ -332,6 +379,58 @@ export function InputNilaiPage({
 
   return (
     <div className="space-y-3 w-full">
+      {/* Switcher 2 Tab: Nilai Akhir Rapor & Olah Nilai Sumatif */}
+      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-wan-mist border border-wan-line p-1">
+          <button
+            type="button"
+            onClick={() => handleSelectTab("final")}
+            className={`h-8 inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-bold transition-colors ${
+              activeTab === "final"
+                ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+                : "text-wan-slate hover:text-wan-ink"
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Nilai Akhir Rapor</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectTab("process")}
+            className={`h-8 inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-bold transition-colors ${
+              activeTab === "process"
+                ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+                : "text-wan-slate hover:text-wan-ink"
+            }`}
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            <span>Olah Nilai Sumatif (Opsional)</span>
+          </button>
+        </div>
+        <span className="text-[11px] text-slate-500 px-1">
+          {activeTab === "final"
+            ? "Isi langsung nilai akhir rapor atau gunakan hasil olahan dari tab Olah Nilai Sumatif."
+            : "Hitung nilai akhir dari SLM per TP, STS, & SAS lalu terapkan ke Nilai Akhir Rapor."}
+        </span>
+      </div>
+
+      {activeTab === "process" ? (
+        <GradeProcessingTab
+          ref={processTabRef}
+          academicYearId={academicYearId}
+          activeClass={activeClass}
+          activeYear={activeYear}
+          subjects={subjects}
+          subjectId={subjectId}
+          subjectProgress={subjectProgress}
+          totalStudentCount={rows.length}
+          onSelectSubject={handleSelectSubject}
+          onApplyToFinal={handleApplyFromGradebook}
+          onDirtyChange={setProcessDirty}
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <>
       {/* Toolbar */}
       <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -852,34 +951,6 @@ export function InputNilaiPage({
       )}
 
       <ConfirmDialog
-        open={Boolean(pendingSubjectId)}
-        title="Perubahan Nilai Belum Disimpan"
-        message="Anda telah mengubah nilai pada mata pelajaran saat ini tetapi belum menyimpannya. Pilih tindakan sebelum berpindah mata pelajaran:"
-        details={[
-          "Simpan & Pindah: menyimpan seluruh nilai saat ini lalu membuka mata pelajaran tujuan.",
-          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah.",
-        ]}
-        confirmLabel="Simpan & Pindah"
-        altLabel="Buang Perubahan"
-        altTone="danger"
-        tone="warning"
-        busy={saving}
-        onConfirm={async () => {
-          const nextId = pendingSubjectId;
-          const ok = await handleSave();
-          setPendingSubjectId(null);
-          if (ok && nextId) setSubjectId(nextId);
-        }}
-        onAlt={() => {
-          const nextId = pendingSubjectId;
-          setIsDirty(false);
-          setPendingSubjectId(null);
-          if (nextId) setSubjectId(nextId);
-        }}
-        onCancel={() => setPendingSubjectId(null)}
-      />
-
-      <ConfirmDialog
         open={confirmImport}
         title="Import Nilai dari Excel (.xlsx)"
         message={`Unggah nilai dari file Excel untuk mata pelajaran ${subjects.find((s) => s.id === subjectId)?.name ?? "terpilih"}?`}
@@ -895,6 +966,82 @@ export function InputNilaiPage({
           await handleImportExcel();
         }}
         onCancel={() => setConfirmImport(false)}
+      />
+        </>
+      )}
+
+      <GradeGlossaryFooter />
+
+      <ConfirmDialog
+        open={Boolean(pendingSubjectId)}
+        title="Perubahan Nilai Belum Disimpan"
+        message="Anda telah mengubah nilai pada mata pelajaran saat ini tetapi belum menyimpannya. Pilih tindakan sebelum berpindah mata pelajaran:"
+        details={[
+          "Simpan & Pindah: menyimpan seluruh nilai saat ini lalu membuka mata pelajaran tujuan.",
+          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah.",
+        ]}
+        confirmLabel="Simpan & Pindah"
+        altLabel="Buang Perubahan"
+        altTone="danger"
+        tone="warning"
+        busy={saving}
+        onConfirm={async () => {
+          const nextId = pendingSubjectId;
+          const ok =
+            activeTab === "final"
+              ? await handleSave()
+              : (await processTabRef.current?.saveAll()) ?? false;
+          setPendingSubjectId(null);
+          if (ok && nextId) setSubjectId(nextId);
+        }}
+        onAlt={() => {
+          const nextId = pendingSubjectId;
+          if (activeTab === "final") {
+            setIsDirty(false);
+          } else {
+            processTabRef.current?.discardChanges();
+          }
+          setPendingSubjectId(null);
+          if (nextId) setSubjectId(nextId);
+        }}
+        onCancel={() => setPendingSubjectId(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingTab)}
+        title="Perubahan Nilai Belum Disimpan"
+        message={`Anda memiliki perubahan yang belum disimpan pada tab ${
+          activeTab === "final" ? "Nilai Akhir Rapor" : "Olah Nilai Sumatif"
+        }. Pilih tindakan sebelum berpindah tab:`}
+        details={[
+          "Simpan & Pindah: menyimpan seluruh perubahan saat ini lalu membuka tab tujuan.",
+          "Buang Perubahan: mengabaikan perubahan yang belum disimpan dan langsung berpindah tab.",
+        ]}
+        confirmLabel="Simpan & Pindah"
+        altLabel="Buang Perubahan"
+        altTone="danger"
+        tone="warning"
+        busy={saving}
+        onConfirm={async () => {
+          const nextTab = pendingTab;
+          const ok =
+            activeTab === "final"
+              ? await handleSave()
+              : (await processTabRef.current?.saveAll()) ?? false;
+          setPendingTab(null);
+          if (ok && nextTab) setActiveTab(nextTab);
+        }}
+        onAlt={() => {
+          const nextTab = pendingTab;
+          if (activeTab === "final") {
+            setIsDirty(false);
+          } else {
+            processTabRef.current?.discardChanges();
+          }
+          setPendingTab(null);
+          if (nextTab) setActiveTab(nextTab);
+        }}
+        onCancel={() => setPendingTab(null)}
       />
     </div>
   );

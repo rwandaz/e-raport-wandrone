@@ -422,3 +422,72 @@ export interface AdminUserRecord {
   last_login_at?: string | null;
   created_at: string;
 }
+
+export type CalculationMode = "AVERAGE_SUMATIF" | "WEIGHTED_COMPONENTS";
+
+export type GradeRoundingMode = "ROUND" | "CEIL" | "FLOOR";
+
+export type AssessmentCategory = "FORMATIF" | "SUMATIF_TP" | "STS" | "SAS";
+
+export interface GradeWeightConfig {
+  id?: string | null;
+  school_id?: string;
+  academic_year_id: string;
+  class_group_id: string;
+  subject_id: string;
+  calculation_mode: CalculationMode;
+  weight_slm: number;
+  weight_sts: number;
+  weight_sas: number;
+  kktp_threshold: number;
+  rounding_mode: GradeRoundingMode;
+}
+
+export interface AssessmentColumn {
+  id: string;
+  school_id: string;
+  academic_year_id: string;
+  class_group_id: string;
+  subject_id: string;
+  tp_id?: string | null;
+  tp_code?: string | null;
+  tp_description?: string | null;
+  category: AssessmentCategory;
+  title: string;
+  assessment_date?: string | null;
+  sort_order: number;
+}
+
+export interface AssessmentScoreCell {
+  score: number | null;
+  is_remedial?: boolean;
+  note?: string | null;
+}
+
+export interface GradebookStudentRow {
+  student_enrollment_id: string;
+  attendance_number?: number | null;
+  nis?: string | null;
+  nisn?: string | null;
+  student_name: string;
+  scores: Record<string, number | null>;
+}
+
+export interface GradebookData {
+  config: GradeWeightConfig;
+  assessments: AssessmentColumn[];
+  rows: GradebookStudentRow[];
+  tps: TujuanPembelajaran[];
+}
+
+export interface ComputedGradeSummary {
+  finalScore: number | null;
+  predicate: string | null;
+  optimalTpIds: string[];
+  improvementTpIds: string[];
+  missingSumatifCount: number;
+  slmAverage: number | null;
+  stsAverage: number | null;
+  sasAverage: number | null;
+}
+
