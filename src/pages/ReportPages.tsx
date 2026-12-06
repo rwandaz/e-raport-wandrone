@@ -126,9 +126,9 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
         <table className="w-full table-fixed border-collapse border border-slate-800 text-[10.5px]">
           <colgroup>
             <col className="w-[5%]" />
-            <col className="w-[25%]" />
-            <col className="w-[11%]" />
-            <col className="w-[59%]" />
+            <col className="w-[33%]" />
+            <col className="w-[9%]" />
+            <col className="w-[53%]" />
           </colgroup>
           <thead>
             <tr className="bg-slate-100">
