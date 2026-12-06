@@ -17,7 +17,7 @@ import {
   computeGradebookStats,
 } from "../utils/gradeProcessing";
 import { toTitleCase } from "../utils/textFormat";
-import { A4PreviewCanvas, DocumentSchoolKop } from "./A4DocumentShell";
+import { A4PreviewCanvas } from "./A4DocumentShell";
 
 export function GradebookPrintView({
   school,
@@ -119,12 +119,17 @@ export function GradebookPrintView({
         label={`${subject?.name ?? "Mata Pelajaran"} · ${activeClass.name} · ${rows.length} Siswa`}
       >
         <div className="space-y-2.5 text-slate-900">
-          <DocumentSchoolKop
-            school={school}
-            documentTitle="DAFTAR NILAI & PENGOLAHAN ASESMEN SUMATIF"
-            documentSubtitle={yearSubtitle}
-            compact
-          />
+          <div className="text-center border-b border-slate-800 pb-2 space-y-0.5">
+            <h2 className="font-bold text-[12px] tracking-wide uppercase text-slate-900">
+              DAFTAR NILAI &amp; PENGOLAHAN ASESMEN SUMATIF
+            </h2>
+            <div className="font-bold text-[11px] text-slate-900 uppercase">
+              {school?.name?.trim() || "-"}
+            </div>
+            {yearSubtitle && (
+              <div className="text-[9.5px] font-medium text-slate-700">{yearSubtitle}</div>
+            )}
+          </div>
 
           <div className="grid grid-cols-3 gap-x-4 gap-y-1 text-[9.5px] border border-slate-800 bg-slate-50 px-3 py-1.5">
             <div>
@@ -303,64 +308,66 @@ export function GradebookPrintView({
             </tbody>
           </table>
 
-          <div className="grid grid-cols-2 gap-3 border border-slate-400 rounded p-2 bg-slate-50 text-[8.5px]">
-            <div className="space-y-0.5">
-              <div className="font-bold text-slate-900">Uraian Tujuan Pembelajaran (TP):</div>
-              {tps.length === 0 ? (
-                <div className="text-slate-600">Belum ada TP terdaftar.</div>
-              ) : (
-                tps.map((tp) => (
-                  <div key={tp.id} className="leading-snug">
-                    <strong className="font-mono">{tp.tp_code}:</strong> {tp.description}
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="space-y-0.5 leading-snug">
-              <div className="font-bold text-slate-900">Keterangan Singkatan:</div>
-              <div>
-                <strong>SLM:</strong> Sumatif Lingkup Materi · <strong>STS:</strong> Sumatif Tengah
-                Semester · <strong>SAS:</strong> Sumatif Akhir Semester
+          <div className="grid grid-cols-12 gap-4 pt-1.5 items-start break-inside-avoid">
+            <div className="col-span-7 border border-slate-400 rounded p-2 bg-slate-50 text-[8px] space-y-1.5 leading-snug">
+              <div className="space-y-0.5">
+                <div className="font-bold text-slate-900">Uraian Tujuan Pembelajaran (TP):</div>
+                {tps.length === 0 ? (
+                  <div className="text-slate-600">Belum ada TP terdaftar.</div>
+                ) : (
+                  tps.map((tp) => (
+                    <div key={tp.id}>
+                      <strong className="font-mono">{tp.tp_code}:</strong> {tp.description}
+                    </div>
+                  ))
+                )}
               </div>
-              <div>
-                <strong>KKTP:</strong> Kriteria Ketercapaian TP · <strong>T:</strong> TP Tercapai
-                Optimal · <strong>R:</strong> TP Perlu Peningkatan
-              </div>
-              <div>
-                <strong>NISN:</strong> Nomor Induk Siswa Nasional ·{" "}
-                <em>Asesmen Formatif hanya pantauan proses dan tidak dihitung ke Nilai Akhir.</em>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-8 pt-2 text-[9.5px] break-inside-avoid">
-            <div className="text-center space-y-12">
-              <div>
-                <div>Mengetahui,</div>
-                <div className="font-semibold">Kepala Sekolah</div>
-              </div>
-              <div>
-                <div className="font-bold underline">
-                  {school?.principal_name?.trim() || "...................................."}
-                </div>
-                <div className="font-mono text-[8.5px]">
-                  NIP. {school?.principal_nip?.trim() || "-"}
-                </div>
-              </div>
-            </div>
-            <div className="text-center space-y-12">
-              <div>
+              <div className="border-t border-slate-300 pt-1 space-y-0.5">
+                <div className="font-bold text-slate-900">Keterangan Singkatan:</div>
                 <div>
-                  {placeCity}, {reportDateLabel}
+                  <strong>SLM:</strong> Sumatif Lingkup Materi · <strong>STS:</strong> Sumatif Tengah
+                  Semester · <strong>SAS:</strong> Sumatif Akhir Semester
                 </div>
-                <div className="font-semibold">Wali Kelas / Guru Mata Pelajaran</div>
+                <div>
+                  <strong>KKTP:</strong> Kriteria Ketercapaian TP · <strong>T:</strong> TP Tercapai
+                  Optimal · <strong>R:</strong> TP Perlu Peningkatan
+                </div>
+                <div>
+                  <strong>NISN:</strong> Nomor Induk Siswa Nasional ·{" "}
+                  <em>Asesmen Formatif hanya pantauan proses dan tidak dihitung ke Nilai Akhir.</em>
+                </div>
               </div>
-              <div>
-                <div className="font-bold underline">
-                  {toTitleCase(activeClass.homeroom_teacher_name || "") ||
-                    "...................................."}
+            </div>
+
+            <div className="col-span-5 grid grid-cols-2 gap-4 pt-0.5 text-[9px]">
+              <div className="text-center space-y-11">
+                <div>
+                  <div>Mengetahui,</div>
+                  <div className="font-semibold">Kepala Sekolah</div>
                 </div>
-                <div className="font-mono text-[8.5px]">NIP. -</div>
+                <div>
+                  <div className="font-bold underline">
+                    {school?.principal_name?.trim() || "...................................."}
+                  </div>
+                  <div className="font-mono text-[8px]">
+                    NIP. {school?.principal_nip?.trim() || "-"}
+                  </div>
+                </div>
+              </div>
+              <div className="text-center space-y-11">
+                <div>
+                  <div>
+                    {placeCity}, {reportDateLabel}
+                  </div>
+                  <div className="font-semibold">Wali Kelas / Guru Mata Pelajaran</div>
+                </div>
+                <div>
+                  <div className="font-bold underline">
+                    {toTitleCase(activeClass.homeroom_teacher_name || "") ||
+                      "...................................."}
+                  </div>
+                  <div className="font-mono text-[8px]">NIP. -</div>
+                </div>
               </div>
             </div>
           </div>
