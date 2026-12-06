@@ -482,10 +482,10 @@ export function SchoolAndClassPage({
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold text-wan-ink">
-                  Logo Sekolah untuk Sampul &amp; Biodata Rapor (Opsional)
+                  Logo Sekolah untuk Sampul Rapor (Opsional)
                 </div>
                 <p className="text-[11px] text-wan-slate leading-snug">
-                  Ditampilkan pada halaman Sampul Rapor, Identitas Sekolah, dan Biodata Siswa di menu Rapor Semester. Format PNG/JPG/WebP otomatis diperkecil agar tajam dan ringan saat cetak PDF.
+                  Ditampilkan khusus pada halaman Sampul Depan Rapor (A4) di menu Rapor Semester. Format PNG/JPG/WebP otomatis diperkecil agar tajam dan ringan saat cetak PDF.
                 </p>
               </div>
             </div>

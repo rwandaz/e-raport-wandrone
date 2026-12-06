@@ -21,37 +21,23 @@ function formatSchoolRegion(school: School): string {
   return parts.join(", ");
 }
 
-function formatSchoolLogoHeader(school: School, subtitle: string) {
-  const logoUrl = school.logo_url?.trim() || "";
+function renderDocumentTitleHeader(subtitle: string, extraTopLine = "RAPOR PESERTA DIDIK SEKOLAH DASAR (SD)") {
   return (
-    <div className="flex items-center justify-between gap-4 border-b-2 border-slate-900 pb-3 mb-5">
-      {logoUrl ? (
-        <div className="w-14 h-14 shrink-0 flex items-center justify-center">
-          <img
-            src={logoUrl}
-            alt={`Logo ${school.name}`}
-            className="max-w-full max-h-full object-contain"
-          />
-        </div>
-      ) : (
-        <div className="w-14 shrink-0" aria-hidden="true" />
-      )}
-      <div className="text-center flex-1 min-w-0">
-        <div className="text-[14px] font-bold uppercase tracking-wide text-slate-950">
-          RAPOR PESERTA DIDIK SEKOLAH DASAR (SD)
-        </div>
-        <div className="text-[12px] font-bold uppercase tracking-wide text-slate-700 mt-0.5">
-          {subtitle}
-        </div>
+    <div className="text-center border-b-2 border-slate-900 pb-3.5 mb-6">
+      <div className="text-[14px] font-bold uppercase tracking-wider text-slate-950 leading-snug">
+        {extraTopLine}
       </div>
-      <div className="w-14 shrink-0" aria-hidden="true" />
+      <div className="text-[12.5px] font-semibold uppercase tracking-wide text-slate-700 mt-1">
+        {subtitle}
+      </div>
     </div>
   );
 }
 
 /**
  * Merender 3 lembar A4 Portrait (Sampul Depan, Identitas Satuan Pendidikan,
- * dan Biodata Peserta Didik) langsung dari data School dan Student yang sudah ada.
+ * dan Biodata Peserta Didik) dengan margin cetak 2,5 cm di seluruh sisi.
+ * Logo sekolah hanya ditampilkan pada halaman Sampul Depan.
  */
 export function RaporCoverBiodataPages({
   school,
@@ -104,14 +90,14 @@ export function RaporCoverBiodataPages({
   ];
 
   const pageClass =
-    "print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait print-page-break flex flex-col justify-between";
+    "print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-25mm print-page-break flex flex-col justify-between";
 
   return (
     <>
-      {/* HALAMAN 1: SAMPUL DEPAN RAPOR */}
+      {/* HALAMAN 1: SAMPUL DEPAN RAPOR (210x297mm, margin 2.5cm -> area dalam 160x247mm) */}
       <div className={pageClass}>
-        <div className="border-[3px] border-double border-slate-900 px-8 py-10 min-h-[268mm] print:h-[268mm] flex flex-col justify-between text-center">
-          <div className="space-y-5 pt-4">
+        <div className="border-[3px] border-double border-slate-900 px-8 py-12 min-h-[242mm] print:h-[240mm] flex flex-col justify-between text-center">
+          <div className="space-y-6 pt-2">
             {logoUrl && (
               <div className="w-28 h-28 mx-auto flex items-center justify-center">
                 <img
@@ -121,44 +107,44 @@ export function RaporCoverBiodataPages({
                 />
               </div>
             )}
-            <div className="space-y-1.5 pt-1">
-              <div className="text-[20px] font-bold uppercase tracking-widest text-slate-950">
+            <div className="space-y-2">
+              <div className="text-[22px] font-bold uppercase tracking-[0.14em] text-slate-950 leading-tight">
                 RAPOR PESERTA DIDIK
               </div>
-              <div className="text-[15px] font-bold uppercase tracking-wider text-slate-800">
+              <div className="text-[15px] font-semibold uppercase tracking-[0.1em] text-slate-800">
                 SEKOLAH DASAR (SD)
               </div>
             </div>
           </div>
 
-          <div className="my-8 space-y-5 max-w-[430px] mx-auto w-full">
+          <div className="my-6 space-y-5 max-w-[390px] mx-auto w-full">
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-700">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">
                 Nama Peserta Didik
               </div>
-              <div className="border-2 border-slate-900 rounded-sm py-3 px-4 text-[15px] font-bold uppercase tracking-wide text-slate-950">
+              <div className="border-[1.5px] border-slate-900 rounded-sm py-3 px-4 text-[15px] font-bold uppercase tracking-wide text-slate-950 leading-snug">
                 {toTitleCase(student.full_name)}
               </div>
             </div>
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-700">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">
                 NIS / NISN
               </div>
-              <div className="border-2 border-slate-900 rounded-sm py-2.5 px-4 text-[13px] font-bold tracking-wider text-slate-950">
+              <div className="border-[1.5px] border-slate-900 rounded-sm py-2.5 px-4 text-[13.5px] font-bold tracking-wider text-slate-950">
                 {nisNisnCover}
               </div>
             </div>
           </div>
 
-          <div className="space-y-1.5 pb-4">
-            <div className="text-[14px] font-bold uppercase tracking-wide text-slate-950">
+          <div className="space-y-1.5 pb-2">
+            <div className="text-[14.5px] font-bold uppercase tracking-wide text-slate-950 leading-snug">
               {school.name}
             </div>
             {schoolRegion && (
-              <div className="text-[12px] font-semibold text-slate-700">{schoolRegion}</div>
+              <div className="text-[12.5px] font-semibold text-slate-700">{schoolRegion}</div>
             )}
             {yearLabel && (
-              <div className="text-[12px] font-medium text-slate-600">
+              <div className="text-[12px] font-medium text-slate-600 pt-0.5">
                 Tahun Ajaran {yearLabel}
               </div>
             )}
@@ -166,17 +152,17 @@ export function RaporCoverBiodataPages({
         </div>
       </div>
 
-      {/* HALAMAN 2: IDENTITAS SATUAN PENDIDIKAN */}
-      <div className={`${pageClass} min-h-[268mm]`}>
+      {/* HALAMAN 2: IDENTITAS SATUAN PENDIDIKAN (Tanpa Logo) */}
+      <div className={pageClass}>
         <div>
-          {formatSchoolLogoHeader(school, "IDENTITAS SATUAN PENDIDIKAN")}
-          <table className="w-full text-[11.5px] leading-relaxed border-collapse">
+          {renderDocumentTitleHeader("IDENTITAS SATUAN PENDIDIKAN")}
+          <table className="w-full text-[12px] leading-[1.6] border-collapse">
             <tbody>
               {schoolIdentityRows.map(([label, value], idx) => (
-                <tr key={label} className="border-b border-slate-200">
-                  <td className="py-2 pr-2 w-8 text-slate-500 align-top">{idx + 1}.</td>
-                  <td className="py-2 pr-3 w-48 font-medium text-slate-700 align-top">{label}</td>
-                  <td className="py-2 px-2 w-4 text-center align-top">:</td>
+                <tr key={label} className="border-b border-slate-200/80">
+                  <td className="py-2 pr-2 w-7 text-slate-500 align-top">{idx + 1}.</td>
+                  <td className="py-2 pr-3 w-44 text-slate-700 align-top">{label}</td>
+                  <td className="py-2 px-1.5 w-4 text-center align-top">:</td>
                   <td className="py-2 font-semibold text-slate-950 align-top">{value}</td>
                 </tr>
               ))}
@@ -184,38 +170,38 @@ export function RaporCoverBiodataPages({
           </table>
         </div>
 
-        <div className="text-[10px] text-slate-500 pt-4 flex justify-between border-t border-slate-200">
+        <div className="text-[10.5px] text-slate-500 pt-4 mt-6 flex justify-between border-t border-slate-200">
           <span>{school.name}</span>
           <span>Identitas Satuan Pendidikan</span>
         </div>
       </div>
 
-      {/* HALAMAN 3: BIODATA PESERTA DIDIK */}
-      <div className={`${pageClass} min-h-[268mm]`}>
+      {/* HALAMAN 3: BIODATA PESERTA DIDIK (Tanpa Logo) */}
+      <div className={pageClass}>
         <div>
-          {formatSchoolLogoHeader(school, "IDENTITAS PESERTA DIDIK")}
-          <table className="w-full text-[11.5px] leading-relaxed border-collapse">
+          {renderDocumentTitleHeader(cleanText(school.name), "IDENTITAS PESERTA DIDIK")}
+          <table className="w-full text-[12px] leading-[1.6] border-collapse">
             <tbody>
               {studentBiodataRows.map(([label, value], idx) => (
-                <tr key={label} className="border-b border-slate-200">
-                  <td className="py-2 pr-2 w-8 text-slate-500 align-top">{idx + 1}.</td>
-                  <td className="py-2 pr-3 w-52 font-medium text-slate-700 align-top">{label}</td>
-                  <td className="py-2 px-2 w-4 text-center align-top">:</td>
+                <tr key={label} className="border-b border-slate-200/80">
+                  <td className="py-2 pr-2 w-7 text-slate-500 align-top">{idx + 1}.</td>
+                  <td className="py-2 pr-3 w-48 text-slate-700 align-top">{label}</td>
+                  <td className="py-2 px-1.5 w-4 text-center align-top">:</td>
                   <td className="py-2 font-semibold text-slate-950 align-top">{value}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <div className="mt-10 flex items-end justify-between gap-6 pt-4 print-avoid-break">
-            <div className="ml-8">
-              <div className="w-[96px] h-[126px] border-2 border-slate-800 flex flex-col items-center justify-center text-[10.5px] text-slate-600 text-center px-2">
+          <div className="mt-12 flex items-end justify-between gap-6 pt-2 print-avoid-break">
+            <div className="ml-4">
+              <div className="w-[3cm] h-[4cm] border-[1.5px] border-slate-800 flex flex-col items-center justify-center text-[11px] text-slate-600 text-center px-2">
                 <span className="font-semibold">Pas Foto</span>
                 <span>3 × 4 cm</span>
               </div>
             </div>
 
-            <div className="text-[11px] leading-relaxed min-w-[230px] text-slate-900">
+            <div className="text-[11.5px] leading-relaxed min-w-[210px] text-slate-900">
               <div>
                 {cleanText(school.city) !== "-" ? cleanText(school.city) : "...................."},{" "}
                 {reportDate !== "-" ? reportDate : "...................."}
@@ -223,12 +209,12 @@ export function RaporCoverBiodataPages({
               <div>Kepala Sekolah,</div>
               <div className="h-16" />
               <div className="font-bold underline">{cleanText(school.principal_name)}</div>
-              <div>NIP. {cleanText(school.principal_nip)}</div>
+              <div className="text-[11px]">NIP. {cleanText(school.principal_nip)}</div>
             </div>
           </div>
         </div>
 
-        <div className="text-[10px] text-slate-500 pt-4 flex justify-between border-t border-slate-200">
+        <div className="text-[10.5px] text-slate-500 pt-4 mt-6 flex justify-between border-t border-slate-200">
           <span>
             {toTitleCase(student.full_name)} · {className}
           </span>

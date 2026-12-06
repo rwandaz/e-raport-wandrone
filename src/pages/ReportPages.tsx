@@ -875,8 +875,9 @@ export function RaporViewPage({
         batchCoverStudents && batchCoverStudents.length > 0 && resolvedSchool ? (
           <A4PreviewCanvas
             orientation="portrait"
+            portraitMargin="2.5cm"
             multiPage
-            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 3} Hal.)`}
+            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 3} Hal. · Margin 2,5 cm)`}
           >
             {batchCoverStudents.map((stu) => (
               <RaporCoverBiodataPages
@@ -893,8 +894,9 @@ export function RaporViewPage({
           resolvedSchool && (
             <A4PreviewCanvas
               orientation="portrait"
+              portraitMargin="2.5cm"
               multiPage
-              label={`Sampul, Identitas Sekolah & Biodata · ${currentStudent.full_name}`}
+              label={`Sampul, Identitas Sekolah & Biodata · ${currentStudent.full_name} (Margin 2,5 cm)`}
             >
               <RaporCoverBiodataPages
                 school={resolvedSchool}

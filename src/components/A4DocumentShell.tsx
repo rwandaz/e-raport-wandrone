@@ -28,11 +28,13 @@ export function A4PreviewCanvas({
   label,
   children,
   multiPage = false,
+  portraitMargin = "1cm",
 }: {
   orientation: "portrait" | "landscape";
   label?: string;
   children: ReactNode;
   multiPage?: boolean;
+  portraitMargin?: "1cm" | "2.5cm";
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -66,16 +68,19 @@ export function A4PreviewCanvas({
   }, [children, orientation]);
 
   useEffect(() => {
-    if (orientation !== "landscape") return;
+    if (orientation !== "landscape" && portraitMargin !== "2.5cm") return;
     const styleEl = document.createElement("style");
-    styleEl.setAttribute("data-a4-orientation", "landscape");
+    styleEl.setAttribute("data-a4-orientation", orientation);
     styleEl.media = "print";
-    styleEl.textContent = "@page { size: A4 landscape; margin: 1cm; }";
+    styleEl.textContent =
+      orientation === "landscape"
+        ? "@page { size: A4 landscape; margin: 1cm; }"
+        : "@page { size: A4 portrait; margin: 2.5cm; }";
     document.head.appendChild(styleEl);
     return () => {
       styleEl.remove();
     };
-  }, [orientation]);
+  }, [orientation, portraitMargin]);
 
   const scale =
     zoomMode === "100"
