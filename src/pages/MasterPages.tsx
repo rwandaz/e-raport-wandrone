@@ -21,11 +21,15 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
+import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { ActionButton } from "../components/LoadingButton";
 import { ActionLoadingBar, PageLoadingCard } from "../components/LoadingScreen";
+import { LockBanner } from "../components/LockBanner";
 import { ModalDialog } from "../components/ModalDialog";
+import { PageHeaderCard } from "../components/PageHeaderCard";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
 import type {
   AcademicYear,
@@ -221,15 +225,11 @@ export function SchoolAndClassPage({
 
   if (loadErr) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <AlertBanner tone="error" message={loadErr} onClose={() => setLoadErr(null)} />
-        <button
-          type="button"
-          onClick={onRefresh}
-          className="h-9 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold"
-        >
+        <ActionButton variant="dark" onClick={onRefresh}>
           Muat Ulang
-        </button>
+        </ActionButton>
       </div>
     );
   }
@@ -244,7 +244,7 @@ export function SchoolAndClassPage({
   }
 
   return (
-    <form onSubmit={handleSave} className="w-full space-y-3">
+    <form onSubmit={handleSave} className="w-full space-y-4">
       <ActionLoadingBar active={saving} label="Menyimpan profil guru, sekolah, dan kelas aktif..." />
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
@@ -254,19 +254,21 @@ export function SchoolAndClassPage({
             <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
             Ada perubahan pada profil guru/sekolah yang belum disimpan.
           </span>
-          <button
+          <ActionButton
             type="submit"
-            disabled={saving}
-            className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-3.5 font-bold transition-colors disabled:bg-slate-200 disabled:text-slate-500"
+            variant="dark"
+            loading={saving}
+            loadingText="Menyimpan..."
+            icon={<Save className="w-3.5 h-3.5" />}
+            className="w-full sm:w-auto"
           >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
-          </button>
+            Simpan Perubahan
+          </ActionButton>
         </div>
       )}
 
       {/* Bagian 1: Identitas Guru & Kelas Aktif */}
-      <div className="bg-white rounded-lg border border-wan-line p-3.5 sm:p-4 space-y-3">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-wan-line">
           <div>
             <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink">
@@ -730,31 +732,27 @@ export function AcademicYearsPage({
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-      <div className="bg-white rounded-lg border border-wan-line px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div>
-          <h3 className="font-display font-bold text-sm text-wan-ink">
-            Paket Tahun Ajaran (Semester 1 &amp; Semester 2)
-          </h3>
-          <p className="text-xs text-wan-slate">
-            Data peserta didik &amp; daftar Tujuan Pembelajaran otomatis tersinkron dalam 1 paket Tahun Ajaran yang sama.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setCreatePkgErr(null);
-            setCreatePkgOpen(true);
-          }}
-          className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Buat Paket Tahun Ajaran</span>
-        </button>
-      </div>
+      <PageHeaderCard
+        title="Paket Tahun Ajaran (Semester 1 & Semester 2)"
+        subtitle="Data peserta didik & daftar Tujuan Pembelajaran otomatis tersinkron dalam 1 paket Tahun Ajaran yang sama."
+        actions={
+          <ActionButton
+            variant="primary"
+            icon={<Plus className="w-4 h-4" />}
+            onClick={() => {
+              setCreatePkgErr(null);
+              setCreatePkgOpen(true);
+            }}
+            className="w-full sm:w-auto"
+          >
+            Buat Paket Tahun Ajaran
+          </ActionButton>
+        }
+      />
 
       <div className="space-y-3">
         {groupedYears.map((pkg) => (
-          <div key={pkg.label} className="bg-white rounded-lg border border-wan-line overflow-hidden">
+          <div key={pkg.label} className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden">
             <div className="px-4 py-2.5 bg-wan-mist border-b border-wan-line flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#0F766E]" />
@@ -1392,91 +1390,82 @@ export function StudentsPage({
   }
 
   return (
-    <div className="space-y-5 w-full">
-      {/* Header Bar + Excel Actions */}
-      <div className="bg-white rounded-lg border border-slate-300 shadow-sm p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-display font-bold text-base text-slate-900">
-            Peserta Didik · {activeClass.name} ({activeClass.grade_label} · Fase{" "}
-            {activeClass.phase_code})
-          </h3>
-          <p className="text-xs text-slate-600 mt-0.5">
-            Tambahkan siswa satu per satu atau unggah massal melalui file Excel (.xlsx).
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() => openStudentDetailModal(null)}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tambah Siswa</span>
-          </button>
-          <button
-            type="button"
-            disabled={isLocked || importing}
-            onClick={() => setConfirmImportMode("erapor")}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3.5 text-xs font-bold text-[#0A0E16] disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {importSourceBusy === "erapor" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
-            ) : (
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
-            )}
-            <span>{importSourceBusy === "erapor" ? "Mengimpor..." : "Impor dari File E-Daport Dapodik"}</span>
-          </button>
-          <button
-            type="button"
-            disabled={students.length === 0 || exportingStudentsBusy !== null}
-            onClick={handleExportStudentsData}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-100 disabled:text-slate-400"
-          >
-            {exportingStudentsBusy === "data" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
-            ) : (
-              <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-            )}
-            <span>{exportingStudentsBusy === "data" ? "Menyiapkan..." : "Ekspor Siswa (.xlsx)"}</span>
-          </button>
-          <button
-            type="button"
-            disabled={exportingStudentsBusy !== null}
-            onClick={handleDownloadTemplate}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist px-3 text-xs font-bold text-[#0A0E16] disabled:bg-slate-100 disabled:text-slate-400"
-          >
-            {exportingStudentsBusy === "template" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" />
-            ) : (
-              <Download className="w-3.5 h-3.5 text-slate-600" />
-            )}
-            <span>{exportingStudentsBusy === "template" ? "Mengunduh..." : "Template Kosong"}</span>
-          </button>
-          <button
-            type="button"
-            disabled={isLocked || importing}
-            onClick={() => setConfirmImportMode("excel")}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {importSourceBusy === "excel" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-            ) : (
-              <Upload className="w-3.5 h-3.5 text-[#2DD4BF]" />
-            )}
-            <span>{importSourceBusy === "excel" ? "Mengimpor..." : "Impor Excel (.xlsx)"}</span>
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4 w-full">
+      <PageHeaderCard
+        title={`Peserta Didik · ${activeClass.name} (${activeClass.grade_label} · Fase ${activeClass.phase_code})`}
+        subtitle="Tambahkan siswa satu per satu atau kelola impor/ekspor massal melalui file Excel (.xlsx)."
+        actions={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <ActionButton
+              variant="primary"
+              disabled={isLocked}
+              onClick={() => openStudentDetailModal(null)}
+              icon={<Plus className="w-3.5 h-3.5" />}
+              className="flex-1 sm:flex-none"
+            >
+              Tambah Siswa
+            </ActionButton>
+            <ActionDropdown
+              label={
+                importSourceBusy
+                  ? "Mengimpor..."
+                  : exportingStudentsBusy
+                  ? "Menyiapkan..."
+                  : "Impor / Ekspor"
+              }
+              icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
+              busy={importing || exportingStudentsBusy !== null}
+              menuWidthClass="w-72"
+              items={[
+                { type: "header", label: "Impor Massal" },
+                {
+                  key: "import-erapor",
+                  label: "Impor dari E-Daport Dapodik (.xlsx)",
+                  description: "Cocok untuk file f_nilai_*.xlsx atau ekspor siswa Dapodik",
+                  icon: <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />,
+                  disabled: isLocked || importing,
+                  loading: importSourceBusy === "erapor",
+                  tone: "accent",
+                  onClick: () => setConfirmImportMode("erapor"),
+                },
+                {
+                  key: "import-excel",
+                  label: "Impor Excel Template (.xlsx)",
+                  description: "Unggah file dari template aplikasi atau hasil ekspor siswa",
+                  icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
+                  disabled: isLocked || importing,
+                  loading: importSourceBusy === "excel",
+                  onClick: () => setConfirmImportMode("excel"),
+                },
+                { type: "divider" },
+                { type: "header", label: "Ekspor & Template" },
+                {
+                  key: "export-data",
+                  label: "Ekspor Data Siswa (.xlsx)",
+                  icon: <Download className="w-3.5 h-3.5 text-[#0F766E]" />,
+                  disabled: students.length === 0 || exportingStudentsBusy !== null,
+                  loading: exportingStudentsBusy === "data",
+                  onClick: handleExportStudentsData,
+                },
+                {
+                  key: "download-template",
+                  label: "Unduh Template Kosong (.xlsx)",
+                  icon: <Download className="w-3.5 h-3.5 text-slate-600" />,
+                  disabled: exportingStudentsBusy !== null,
+                  loading: exportingStudentsBusy === "template",
+                  onClick: handleDownloadTemplate,
+                },
+              ]}
+            />
+          </div>
+        }
+      />
 
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Semester Terkunci:</strong> Perubahan data siswa (tambah, ubah, impor, dan hapus) dikunci pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}. Buka kunci di menu Tahun Ajaran bila perlu mengedit.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Perubahan data siswa (tambah, ubah, impor, dan hapus)"
+        />
       )}
 
       {/* Ringkasan Progres Data Siswa */}
@@ -1543,10 +1532,10 @@ export function StudentsPage({
         <EmptyStateBanner
           tone="info"
           title="Daftar Siswa Masih Kosong"
-          description="Klik tombol Tambah Siswa atau gunakan tombol Template Kosong lalu Impor Excel (.xlsx) / Impor dari File E-Daport Dapodik untuk mengisi daftar siswa dengan cepat."
+          description="Klik Tambah Siswa untuk input manual, atau buka menu Impor / Ekspor di kanan atas untuk mengunduh Template Kosong maupun mengimpor langsung dari file E-Daport Dapodik."
         />
       ) : (
-        <div className="bg-white rounded border border-wan-line overflow-hidden">
+        <div className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-wan-ink inline-flex items-center gap-2">
               <FileSpreadsheet className="w-4 h-4 text-wan-tealDeep" />
@@ -1727,7 +1716,7 @@ export function StudentsPage({
         title={
           confirmImportMode === "erapor"
             ? "Impor Siswa dari File E-Daport Dapodik"
-            : "Import Daftar Siswa dari Excel"
+            : "Impor Daftar Siswa dari Excel"
         }
         message={
           confirmImportMode === "erapor"
@@ -1739,6 +1728,16 @@ export function StudentsPage({
           "Siswa yang sudah terdaftar akan diperbarui nama/no. absennya tanpa menghapus nilai yang sudah diinput.",
           "Siswa baru akan langsung didaftarkan ke kelas pada semester aktif ini.",
         ]}
+        altLabel={confirmImportMode === "excel" ? "Unduh Template Kosong" : undefined}
+        altTone="primary"
+        onAlt={
+          confirmImportMode === "excel"
+            ? async () => {
+                setConfirmImportMode(null);
+                await handleDownloadTemplate();
+              }
+            : undefined
+        }
         confirmLabel="Pilih File & Impor"
         tone="primary"
         busy={importing}
@@ -1751,34 +1750,22 @@ export function StudentsPage({
         onCancel={() => setConfirmImportMode(null)}
       />
 
-      {studentModalOpen && (
-        <div className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-xl border border-wan-line shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="bg-[#0A0E16] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
-              <div>
-                <h4 className="font-display font-bold text-sm">
-                  {editingStudent
-                    ? `Detail Lengkap Siswa · ${editingStudent.full_name}`
-                    : `Tambah Peserta Didik Lengkap · ${activeClass?.name ?? ""}`}
-                </h4>
-                <p className="text-[11px] text-slate-300">
-                  Lengkapi biodata peserta didik sesuai data E-Daport Dapodik
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setStudentModalOpen(false);
-                  setEditingStudent(null);
-                  setModalErr(null);
-                }}
-                className="text-slate-300 hover:text-white p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveStudentModal} className="p-5 overflow-y-auto space-y-4 text-xs">
+      <ModalDialog
+        open={studentModalOpen}
+        title={
+          editingStudent
+            ? `Detail Lengkap Siswa · ${editingStudent.full_name}`
+            : `Tambah Peserta Didik Lengkap · ${activeClass?.name ?? ""}`
+        }
+        subtitle="Lengkapi biodata peserta didik sesuai data E-Daport Dapodik"
+        busy={savingModal}
+        onClose={() => {
+          setStudentModalOpen(false);
+          setEditingStudent(null);
+          setModalErr(null);
+        }}
+      >
+        <form onSubmit={handleSaveStudentModal} className="space-y-4 text-xs">
               {modalErr && (
                 <AlertBanner tone="error" message={modalErr} onClose={() => setModalErr(null)} />
               )}
@@ -1940,29 +1927,29 @@ export function StudentsPage({
               </div>
 
               <div className="flex items-center justify-end gap-2 border-t border-wan-line pt-3">
-                <button
-                  type="button"
+                <ActionButton
+                  variant="secondary-white"
+                  disabled={savingModal}
                   onClick={() => {
                     setStudentModalOpen(false);
                     setEditingStudent(null);
+                    setModalErr(null);
                   }}
-                  className="h-9 rounded-lg border border-wan-line px-4 font-semibold text-slate-700 hover:bg-wan-mist"
                 >
                   Batal
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   type="submit"
-                  disabled={savingModal || isLocked}
-                  className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 font-bold disabled:opacity-50"
+                  variant="dark"
+                  loading={savingModal}
+                  loadingText="Menyimpan..."
+                  disabled={isLocked}
                 >
-                  {savingModal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{savingModal ? "Menyimpan..." : "Simpan Data Lengkap"}</span>
-                </button>
+                  Simpan Data Lengkap
+                </ActionButton>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </ModalDialog>
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}
@@ -2362,7 +2349,7 @@ export function SubjectsPage({
   const activeSubjectCount = subjects.filter((s) => s.is_active).length;
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="space-y-4 w-full">
       <ActionLoadingBar
         active={savingSubject || Boolean(addingTplCode) || deleting}
         label={
@@ -2376,44 +2363,49 @@ export function SubjectsPage({
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-      {/* Indikator Kelengkapan Mapel + Tombol Aksi */}
-      <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-            {activeSubjectCount} Aktif · {subjects.length} Total Mata Pelajaran
-          </span>
-          {availableTemplates.length > 0 ? (
-            <span className="text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-md font-semibold">
-              {availableTemplates.length} template mata pelajaran SD tersedia
+      <PageHeaderCard
+        title="Daftar Mata Pelajaran"
+        subtitle="Kelola daftar mata pelajaran aktif kelas Anda lengkap dengan kode Dapodik."
+        badges={
+          <>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-md">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+              {activeSubjectCount} Aktif · {subjects.length} Total
             </span>
-          ) : (
-            <span className="text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-1 rounded-md font-semibold">
-              Semua template mata pelajaran SD standar sudah terdaftar
-            </span>
-          )}
-        </div>
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-          {availableTemplates.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setTemplateModalOpen(true)}
-              className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors"
+            {availableTemplates.length > 0 ? (
+              <span className="text-xs text-amber-950 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-md font-semibold">
+                {availableTemplates.length} template SD tersedia
+              </span>
+            ) : (
+              <span className="text-xs text-[#0A0E16] bg-[#CCFBF1] border border-[#0F766E] px-2.5 py-0.5 rounded-md font-semibold">
+                Semua template SD terdaftar
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            {availableTemplates.length > 0 && (
+              <ActionButton
+                variant="soft"
+                icon={<Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />}
+                onClick={() => setTemplateModalOpen(true)}
+                className="flex-1 sm:flex-none"
+              >
+                Template Cepat SD ({availableTemplates.length})
+              </ActionButton>
+            )}
+            <ActionButton
+              variant="primary"
+              icon={<Plus className="w-3.5 h-3.5" />}
+              onClick={openCreateSubjectModal}
+              className="flex-1 sm:flex-none"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />
-              <span>Template Cepat SD ({availableTemplates.length})</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={openCreateSubjectModal}
-            className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tambah Mata Pelajaran</span>
-          </button>
-        </div>
-      </div>
+              Tambah Mata Pelajaran
+            </ActionButton>
+          </div>
+        }
+      />
 
       {subjects.length === 0 ? (
         <EmptyStateBanner
@@ -2423,7 +2415,7 @@ export function SubjectsPage({
           onAction={openCreateSubjectModal}
         />
       ) : (
-        <div className="bg-white rounded-lg border border-wan-line overflow-hidden">
+        <div className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden">
           <div className="md:hidden divide-y divide-wan-line">
             {subjects.map((s, idx) => (
               <div
@@ -3273,13 +3265,10 @@ export function CpTpPage({
       </div>
 
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Semester Terkunci:</strong> Penambahan, penyuntingan, dan penghapusan TP dikunci pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Penambahan, penyuntingan, dan penghapusan TP"
+        />
       )}
 
       <ActionLoadingBar
@@ -3299,8 +3288,8 @@ export function CpTpPage({
       {/* TAB 1: DAFTAR TP TERSIMPAN */}
       {activeTab === "LIST" && (
         <div className="space-y-4">
-          <div className="bg-white rounded border border-wan-line overflow-hidden">
-            <div className="px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white rounded-lg border border-wan-line shadow-sm">
+            <div className="px-4 py-3 border-b border-wan-line bg-wan-mist rounded-t-lg flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="text-xs font-bold text-wan-ink">
                   TP Aktif · {activeSubject.name} ({currentSubjectTps.length} TP)
@@ -3328,44 +3317,45 @@ export function CpTpPage({
                   ))}
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
-                <button
-                  type="button"
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <ActionButton
+                  variant="primary"
+                  size="sm"
                   disabled={isLocked}
+                  icon={<Plus className="w-3.5 h-3.5" />}
                   onClick={() => {
                     setManualModalErr(null);
                     setShowManualForm(true);
                   }}
-                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded border border-wan-line bg-white hover:bg-wan-mist px-3 font-semibold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+                  className="flex-1 sm:flex-none"
                 >
-                  <Plus className="w-3.5 h-3.5" /> 1 TP Cepat
-                </button>
-                <button
-                  type="button"
-                  disabled={isLocked || busyTpAction}
-                  onClick={handleImportEraporTp}
-                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-wan-mist text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                >
-                  {busyTpAction ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
-                  ) : (
-                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                  )}{" "}
-                  Impor TP (.xlsx E-Daport Dapodik)
-                </button>
-                <button
-                  type="button"
-                  disabled={currentSubjectTps.length === 0 || busyTpAction}
-                  onClick={handleDownloadEraporTp}
-                  className="w-full sm:w-auto h-9 sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                >
-                  {busyTpAction ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-                  )}{" "}
-                  Unduh Format TP E-Daport Dapodik
-                </button>
+                  Tambah TP
+                </ActionButton>
+                <ActionDropdown
+                  label={busyTpAction ? "Memproses..." : "Excel TP"}
+                  size="sm"
+                  variant="secondary-white"
+                  icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
+                  busy={busyTpAction}
+                  menuWidthClass="w-64"
+                  items={[
+                    {
+                      key: "import-tp",
+                      label: "Impor TP E-Daport Dapodik (.xlsx)",
+                      icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
+                      disabled: isLocked || busyTpAction,
+                      tone: "accent",
+                      onClick: handleImportEraporTp,
+                    },
+                    {
+                      key: "download-tp",
+                      label: "Unduh Format TP E-Daport (.xlsx)",
+                      icon: <Download className="w-3.5 h-3.5 text-[#0F766E]" />,
+                      disabled: currentSubjectTps.length === 0 || busyTpAction,
+                      onClick: handleDownloadEraporTp,
+                    },
+                  ]}
+                />
               </div>
             </div>
 

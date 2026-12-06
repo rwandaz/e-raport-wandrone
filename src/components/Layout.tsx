@@ -439,7 +439,7 @@ export function Layout({
               type="button"
               onClick={() => setDesktopSidebarOpen((v) => !v)}
               title={desktopSidebarOpen ? "Sembunyikan panel samping" : "Tampilkan panel samping"}
-              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded border border-wan-line bg-white hover:bg-slate-50 text-slate-600 shrink-0"
+              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-wan-line bg-white hover:bg-wan-mist text-slate-600 shrink-0 transition-colors"
             >
               {desktopSidebarOpen ? (
                 <PanelLeftClose className="w-4 h-4" />

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Calculator, ChevronDown, ClipboardCheck, Download, FileSpreadsheet, Info, Layers, Loader2, Lock, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Calculator, ClipboardCheck, Download, FileSpreadsheet, Info, Layers, Loader2, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
+import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
@@ -10,8 +11,11 @@ import {
   GradeProcessingTab,
   GradeProcessingTabHandle,
 } from "../components/GradeProcessingTab";
+import { ActionButton } from "../components/LoadingButton";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { LockBanner } from "../components/LockBanner";
 import { ModalDialog } from "../components/ModalDialog";
+import { PageHeaderCard } from "../components/PageHeaderCard";
 import { WanTooltip } from "../components/WanTooltip";
 import { buildSplitDescriptions } from "../utils/gradeProcessing";
 import type {
@@ -64,32 +68,12 @@ export function InputNilaiPage({
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [importRes, setImportRes] = useState<ExcelImportResult | null>(null);
-  const [excelMenuOpen, setExcelMenuOpen] = useState(false);
 
   const classId = activeClass?.id ?? "";
   const isLocked = Boolean(activeYear?.is_final_locked);
   const loadSeqRef = useRef(0);
   const processTabRef = useRef<GradeProcessingTabHandle | null>(null);
-  const excelMenuRef = useRef<HTMLDivElement | null>(null);
   const currentTabDirty = activeTab === "final" ? isDirty : processDirty;
-
-  useEffect(() => {
-    if (!excelMenuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (excelMenuRef.current && !excelMenuRef.current.contains(e.target as Node)) {
-        setExcelMenuOpen(false);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExcelMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onEsc);
-    };
-  }, [excelMenuOpen]);
 
   function parseScoreInput(raw: string): number | null {
     const trimmed = raw.trim();
@@ -500,82 +484,56 @@ export function InputNilaiPage({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
-          <div ref={excelMenuRef} className="relative">
-            <button
-              type="button"
-              disabled={rows.length === 0 || importingExcel}
-              onClick={() => setExcelMenuOpen((v) => !v)}
-              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {importingExcel ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
-              )}
-              <span>{importingExcel ? "Memproses Excel..." : "Excel Nilai"}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-            </button>
+        <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
+          <ActionDropdown
+            label={importingExcel ? "Memproses Excel..." : "Excel Nilai"}
+            icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
+            busy={importingExcel}
+            disabled={rows.length === 0 || importingExcel}
+            menuWidthClass="w-56"
+            items={[
+              {
+                key: "export-excel",
+                label: "Unduh Template Excel (.xlsx)",
+                icon: <Download className="w-3.5 h-3.5 text-slate-600" />,
+                disabled: rows.length === 0 || importingExcel,
+                onClick: () => void handleExportExcel(),
+              },
+              {
+                key: "import-excel",
+                label: "Impor Nilai dari Excel (.xlsx)",
+                icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
+                disabled: isLocked || rows.length === 0 || importingExcel,
+                tone: "accent",
+                onClick: () => setConfirmImport(true),
+              },
+            ]}
+          />
 
-            {excelMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-wan-line bg-white shadow-xl py-1.5 z-30 text-xs">
-                <button
-                  type="button"
-                  disabled={rows.length === 0 || importingExcel}
-                  onClick={() => {
-                    setExcelMenuOpen(false);
-                    void handleExportExcel();
-                  }}
-                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Unduh Template Excel</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isLocked || rows.length === 0 || importingExcel}
-                  onClick={() => {
-                    setExcelMenuOpen(false);
-                    setConfirmImport(true);
-                  }}
-                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Impor Nilai dari Excel</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={isLocked || saving || rows.length === 0}
+          <ActionButton
+            variant="primary"
+            disabled={isLocked || rows.length === 0}
+            loading={saving}
+            loadingText="Menyimpan..."
+            icon={<Save className="w-3.5 h-3.5" />}
             onClick={handleSave}
-            className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="flex-1 sm:flex-none"
           >
-            {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Save className="w-3.5 h-3.5" />
-            )}{" "}
-            {saving ? "Menyimpan..." : "Simpan Semua Nilai"}
-          </button>
+            Simpan Semua Nilai
+          </ActionButton>
         </div>
       </div>
 
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Nilai Akhir Semester Terkunci:</strong> Penyimpanan nilai dan impor Excel dinonaktifkan pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}. Buka kunci di menu Tahun Ajaran untuk mengubah nilai.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Penyimpanan nilai dan impor Excel"
+        />
       )}
 
       {/* Indikator Progres Nilai */}
       {rows.length > 0 && (
-        <div className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
+        <div className="rounded-lg border border-wan-line bg-white shadow-sm px-3.5 py-2 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold text-emerald-950 bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 rounded-md">
             Sudah Dinilai: {gradedCount}/{rows.length} Siswa
           </span>
@@ -1466,36 +1424,32 @@ export function KokurikulerPage({
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Semester Terkunci:</strong> Pembuatan/penghapusan kegiatan dan asesmen kokurikuler dikunci pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Pembuatan/penghapusan kegiatan dan asesmen kokurikuler"
+        />
       )}
 
-      {/* Header Ringkas + Tombol Tambah Kegiatan Kokurikuler */}
-      <div className="bg-white rounded-lg border border-wan-line px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-display font-bold text-sm text-wan-ink flex items-center gap-2">
-            <Layers className="w-4 h-4 text-wan-tealDeep" />
-            <span>Kegiatan Kokurikuler ({activeClass.name} · {activeClass.grade_label})</span>
-          </h3>
+      <PageHeaderCard
+        title={`Kegiatan Kokurikuler (${activeClass.name} · ${activeClass.grade_label})`}
+        icon={<Layers className="w-4 h-4 text-[#2DD4BF]" />}
+        badges={
           <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
             {projects.length} Kegiatan
           </span>
-        </div>
-        <button
-          type="button"
-          disabled={isLocked}
-          onClick={openCreateModal}
-          className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Tambah Kegiatan Kokurikuler</span>
-        </button>
-      </div>
+        }
+        actions={
+          <ActionButton
+            variant="primary"
+            disabled={isLocked}
+            icon={<Plus className="w-3.5 h-3.5" />}
+            onClick={openCreateModal}
+            className="w-full sm:w-auto"
+          >
+            Tambah Kegiatan Kokurikuler
+          </ActionButton>
+        }
+      />
 
       {/* Asesmen Siswa */}
       {projects.length === 0 ? (
@@ -2377,15 +2331,12 @@ export function EkstrakurikulerPage({
   const emptyInDraftCount = draftRows.length - filledInDraftCount;
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="space-y-4 w-full">
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Semester Terkunci:</strong> Penambahan dan penghapusan jenis maupun nilai ekstrakurikuler dikunci pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Penambahan dan penghapusan jenis maupun nilai ekstrakurikuler"
+        />
       )}
       <ActionLoadingBar
         active={saving || deleting || deletingEkskul}
@@ -3231,42 +3182,36 @@ export function KehadiranNotesPage({
 
   return (
     <div className="space-y-3 w-full">
-      <div className="bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-display font-bold text-sm text-wan-ink">
-              Kehadiran &amp; Catatan Wali Kelas · {activeClass.name}
-            </h3>
-            {rows.length > 0 && (
-              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-semibold text-[#0A0E16]">
-                Terisi Catatan: {filledNotesCount}/{rows.length}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-wan-slate">
-            Isi rekap Sakit, Izin, Tanpa Keterangan (Alpa), Catatan Wali Kelas, serta Status Kenaikan
-            Kelas / Kelulusan.
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={isLocked || saving || rows.length === 0}
-          onClick={handleSave}
-          className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-        >
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-          <span>{saving ? "Menyimpan..." : "Simpan Kehadiran & Catatan"}</span>
-        </button>
-      </div>
+      <PageHeaderCard
+        title={`Kehadiran & Catatan Wali Kelas · ${activeClass.name}`}
+        subtitle="Isi rekap Sakit, Izin, Tanpa Keterangan (Alpa), Catatan Wali Kelas, serta Status Kenaikan Kelas / Kelulusan."
+        badges={
+          rows.length > 0 ? (
+            <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-semibold text-[#0A0E16]">
+              Terisi Catatan: {filledNotesCount}/{rows.length}
+            </span>
+          ) : undefined
+        }
+        actions={
+          <ActionButton
+            variant="primary"
+            disabled={isLocked || rows.length === 0}
+            loading={saving}
+            loadingText="Menyimpan..."
+            icon={<Save className="w-3.5 h-3.5" />}
+            onClick={handleSave}
+            className="w-full sm:w-auto"
+          >
+            Simpan Kehadiran &amp; Catatan
+          </ActionButton>
+        }
+      />
 
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Semester Terkunci:</strong> Kehadiran, catatan wali kelas, dan status kenaikan kelas dikunci pada{" "}
-            {activeYear?.year_label} Semester {activeYear?.semester}.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Kehadiran, catatan wali kelas, dan status kenaikan kelas"
+        />
       )}
 
       {activeYear && (

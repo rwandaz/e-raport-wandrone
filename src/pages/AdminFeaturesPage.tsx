@@ -12,6 +12,7 @@ import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { PageHeaderCard } from "../components/PageHeaderCard";
 import type { AccountRole, AdminUserRecord, FeatureKey, UserSession } from "../types";
 import {
   CONTROLLED_FEATURES,
@@ -207,36 +208,28 @@ export function AdminFeaturesPage({
   }
 
   return (
-    <div className="space-y-3 w-full">
-      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-[#0A0E16] flex items-center justify-center shrink-0">
-            <SlidersHorizontal className="w-5 h-5 text-[#2DD4BF]" />
+    <div className="space-y-4 w-full">
+      <PageHeaderCard
+        title="Manajemen Rilis Fitur Aplikasi"
+        subtitle="Rilis atau sembunyikan fitur uji coba untuk Super Admin, Admin, maupun Pengguna (Guru). Semua fitur uji coba otomatis disembunyikan hingga Anda tambahkan di sini."
+        icon={<SlidersHorizontal className="w-5 h-5 text-[#2DD4BF]" />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
+              Dirilis: <strong>{enabledTotal}</strong> / {users.length}
+            </span>
+            <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
+              Super Admin: <strong>{enabledSuperAdmins}</strong>/{superAdminTotal}
+            </span>
+            <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+              Admin: <strong>{enabledAdmins}</strong>/{adminTotal}
+            </span>
+            <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
+              Pengguna: <strong>{enabledUsers}</strong>/{userTotal}
+            </span>
           </div>
-          <div>
-            <h3 className="font-display font-bold text-sm text-wan-ink">
-              Manajemen Rilis Fitur Aplikasi
-            </h3>
-            <p className="text-xs text-wan-slate">
-              Rilis atau sembunyikan fitur uji coba untuk Super Admin, Admin, maupun Pengguna (Guru). Semua fitur uji coba otomatis disembunyikan hingga Anda tambahkan di sini.
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
-            Dirilis: <strong>{enabledTotal}</strong> / {users.length}
-          </span>
-          <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
-            Super Admin: <strong>{enabledSuperAdmins}</strong>/{superAdminTotal}
-          </span>
-          <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
-            Admin: <strong>{enabledAdmins}</strong>/{adminTotal}
-          </span>
-          <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
-            Pengguna: <strong>{enabledUsers}</strong>/{userTotal}
-          </span>
-        </div>
-      </div>
+        }
+      />
 
       <ActionLoadingBar
         active={loading || confirmBusy}
@@ -247,7 +240,7 @@ export function AdminFeaturesPage({
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {/* Pilih Fitur Terkontrol */}
-      <div className="bg-white rounded border border-wan-line p-4 space-y-3">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-4 space-y-3">
         <div className="text-xs font-bold text-wan-ink">1. Pilih Fitur yang Dikelola</div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {CONTROLLED_FEATURES.map((feat) => {
@@ -341,7 +334,7 @@ export function AdminFeaturesPage({
       </div>
 
       {/* Daftar Penerima Per Individu */}
-      <div className="bg-white rounded border border-wan-line overflow-hidden">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden">
         <div className="px-3.5 sm:px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-col md:flex-row md:flex-wrap md:items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-wan-ink md:mr-auto">
             <Users className="w-4 h-4 text-[#0F766E]" />

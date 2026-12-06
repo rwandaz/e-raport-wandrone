@@ -42,8 +42,8 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan Daftar Peserta Didik",
     summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file E-Daport Dapodik.",
     steps: [
-      "Untuk sinkron cepat dari Dapodik, klik 'Impor dari File E-Daport Dapodik' dan unggah file f_nilai_*.xlsx atau ekspor Excel Data Siswa.",
-      "Anda juga dapat mengunduh Template Excel lalu mengunggahnya via Impor Excel (.xlsx), atau mengisi 1 per 1.",
+      "Klik '+ Tambah Siswa' untuk mengisi biodata siswa satu per satu.",
+      "Untuk impor atau ekspor massal, buka menu 'Impor / Ekspor' di kanan atas untuk memilih 'Impor dari E-Daport Dapodik (.xlsx)', 'Impor Excel Template (.xlsx)', 'Ekspor Data Siswa', atau 'Unduh Template Kosong'.",
       "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Daport Dapodik berjalan otomatis.",
     ],
   },
@@ -106,8 +106,8 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Pratinjau, finalisasi arsip, dan cetak rapor PDF siap tanda tangan 3 pihak.",
     steps: [
       "Pilih nama siswa pada dropdown untuk meninjau seluruh bagian A–E rapor.",
-      "Klik Finalisasi Rapor jika seluruh nilai & catatan siswa sudah benar untuk mengunci arsip di Buku Induk.",
-      "Klik Cetak / PDF untuk mencetak atau menyimpan sebagai PDF A4.",
+      "Buka menu 'Finalisasi & Massal' untuk memfinalisasi arsip siswa aktif, memfinalisasi seluruh siswa, atau mencetak semua rapor sekaligus.",
+      "Klik 'Cetak / PDF' untuk mencetak atau menyimpan rapor siswa yang sedang tampil sebagai PDF A4.",
     ],
   },
   rekap_nilai: {

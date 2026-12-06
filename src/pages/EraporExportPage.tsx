@@ -24,6 +24,7 @@ import {
 import { api, triggerExcelDownload } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { ActionButton } from "../components/LoadingButton";
 import { ActionLoadingBar } from "../components/LoadingScreen";
 import type {
   AcademicYear,
@@ -1024,41 +1025,32 @@ export function EraporExportPage({
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full lg:w-auto">
-            <button
-              type="button"
+          <div className="flex items-center gap-2 w-full lg:w-auto">
+            <ActionButton
+              variant="primary"
               disabled={zipBusy !== null}
+              loading={zipBusy === "all"}
+              loadingText="Membuat ZIP..."
+              icon={<Archive className="w-3.5 h-3.5" />}
               onClick={handleDownloadFullBundleZip}
-              className="h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+              className="flex-1 sm:flex-none"
             >
-              {zipBusy === "all" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Archive className="w-3.5 h-3.5" />
-              )}
-              <span>{zipBusy === "all" ? "Membuat ZIP..." : "Unduh Semua (.zip)"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setAllSections(!allSectionsOpen)}
-              className={`h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 font-semibold transition-colors ${
-                allSectionsOpen
-                  ? "border-wan-line bg-wan-mist hover:bg-slate-200 text-wan-ink"
-                  : "border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16]"
-              }`}
-            >
-              {allSectionsOpen ? (
-                <>
+              Unduh Semua (.zip)
+            </ActionButton>
+            <ActionButton
+              variant={allSectionsOpen ? "secondary" : "soft"}
+              icon={
+                allSectionsOpen ? (
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>Sembunyikan Semua</span>
-                </>
-              ) : (
-                <>
+                ) : (
                   <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Tampilkan Semua</span>
-                </>
-              )}
-            </button>
+                )
+              }
+              onClick={() => setAllSections(!allSectionsOpen)}
+              className="flex-1 sm:flex-none"
+            >
+              {allSectionsOpen ? "Sembunyikan Semua" : "Tampilkan Semua"}
+            </ActionButton>
           </div>
         </div>
 

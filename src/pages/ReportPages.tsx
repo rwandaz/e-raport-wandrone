@@ -5,17 +5,19 @@ import {
   ChevronRight,
   Download,
   FileCheck,
-  Loader2,
   Lock,
   Printer,
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
 import { A4PreviewCanvas } from "../components/A4DocumentShell";
+import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
+import { ActionButton } from "../components/LoadingButton";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { PageHeaderCard } from "../components/PageHeaderCard";
 import type {
   AcademicYear,
   BukuIndukRecord,
@@ -633,68 +635,68 @@ export function RaporViewPage({
               Terarsip: {finalizedCount}/{students.length} Siswa
             </span>
           )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           {card?.is_finalized && !batchCards && (
             <span className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 px-3 text-xs font-bold">
               <Lock className="w-3.5 h-3.5" /> Arsip Terkunci
             </span>
           )}
-          <button
-            type="button"
-            disabled={students.length === 0 || finalizing || loadingBatch}
-            onClick={() => setShowConfirmFinalizeAll(true)}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#2DD4BF] text-[#0A0E16] px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {finalizing && finalizeMode === "all" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            )}
-            {batchProgress || "Finalisasi Semua"}
-          </button>
-          <button
-            type="button"
-            disabled={!card || finalizing || loadingBatch}
-            onClick={() => setShowConfirmFinalize(true)}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {finalizing && finalizeMode === "single" ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <FileCheck className="w-3.5 h-3.5" />
-            )}
-            {finalizing && finalizeMode === "single"
-              ? "Memfinalisasi..."
-              : card?.is_finalized
-              ? "Perbarui Arsip"
-              : "Finalisasi Rapor"}
-          </button>
-          <button
-            type="button"
-            disabled={students.length === 0 || finalizing || loadingBatch}
-            onClick={handlePrintAllStudents}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-white hover:bg-slate-100 text-slate-900 px-3 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {loadingBatch ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Printer className="w-3.5 h-3.5" />
-            )}
-            {batchLoadProgress || `Cetak Semua (${students.length})`}
-          </button>
-          <button
-            type="button"
+        </div>
+
+        <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
+          <ActionDropdown
+            label={
+              batchProgress ||
+              batchLoadProgress ||
+              (finalizing
+                ? finalizeMode === "all"
+                  ? "Memfinalisasi Semua..."
+                  : "Memfinalisasi..."
+                : loadingBatch
+                ? "Menyiapkan..."
+                : "Finalisasi & Massal")
+            }
+            icon={<FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />}
+            busy={finalizing || loadingBatch}
+            menuWidthClass="w-64"
+            items={[
+              {
+                key: "finalize-single",
+                label: card?.is_finalized ? "Perbarui Arsip Rapor Siswa Ini" : "Finalisasi Rapor Siswa Ini",
+                icon: <FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />,
+                disabled: !card || finalizing || loadingBatch,
+                tone: "accent",
+                onClick: () => setShowConfirmFinalize(true),
+              },
+              { type: "divider" },
+              {
+                key: "finalize-all",
+                label: `Finalisasi Semua (${students.length} Siswa)`,
+                icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E]" />,
+                disabled: students.length === 0 || finalizing || loadingBatch,
+                onClick: () => setShowConfirmFinalizeAll(true),
+              },
+              {
+                key: "print-all",
+                label: `Cetak Semua Rapor (${students.length} Siswa)`,
+                icon: <Printer className="w-3.5 h-3.5 text-slate-700" />,
+                disabled: students.length === 0 || finalizing || loadingBatch,
+                onClick: handlePrintAllStudents,
+              },
+            ]}
+          />
+
+          <ActionButton
+            variant="dark"
             disabled={!card || loadingBatch}
+            icon={<Printer className="w-3.5 h-3.5" />}
             onClick={() => {
               setBatchCards(null);
               window.setTimeout(() => window.print(), 60);
             }}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            className="flex-1 sm:flex-none"
           >
-            <Printer className="w-3.5 h-3.5" /> Cetak / PDF
-          </button>
+            Cetak / PDF
+          </ActionButton>
         </div>
       </div>
 
@@ -979,40 +981,36 @@ export function RekapNilaiPage({
   const colPct = (px: number) => `${((px / totalTablePx) * 100).toFixed(3)}%`;
 
   return (
-    <div className="space-y-3 w-full print:space-y-0">
-      <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div>
-          <h3 className="font-display font-bold text-sm text-wan-ink">
-            Leger &amp; Rekapitulasi Nilai · {activeClass.name} ({activeClass.grade_label})
-          </h3>
-          <p className="text-xs text-wan-slate">
-            Menampilkan seluruh nilai akhir per mata pelajaran, rata-rata kelas, nilai tertinggi/terendah, dan peringkat siswa.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-          <button
-            type="button"
-            disabled={rows.length === 0 || exporting}
-            onClick={handleExportExcel}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 text-xs font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-          >
-            {exporting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E]" />
-            ) : (
-              <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-            )}{" "}
-            {exporting ? "Menyiapkan..." : "Unduh Excel Leger"}
-          </button>
-          <button
-            type="button"
-            disabled={rows.length === 0}
-            onClick={() => window.print()}
-            className="w-full sm:w-auto h-10 sm:h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-          >
-            <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak Leger A4
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4 w-full print:space-y-0">
+      <PageHeaderCard
+        className="no-print"
+        title={`Leger & Rekapitulasi Nilai · ${activeClass.name} (${activeClass.grade_label})`}
+        subtitle="Menampilkan seluruh nilai akhir per mata pelajaran, rata-rata kelas, nilai tertinggi/terendah, dan peringkat siswa."
+        actions={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <ActionButton
+              variant="soft"
+              disabled={rows.length === 0}
+              loading={exporting}
+              loadingText="Menyiapkan..."
+              icon={<Download className="w-3.5 h-3.5 text-[#0F766E]" />}
+              onClick={handleExportExcel}
+              className="flex-1 sm:flex-none"
+            >
+              Unduh Excel Leger
+            </ActionButton>
+            <ActionButton
+              variant="dark"
+              disabled={rows.length === 0}
+              icon={<Printer className="w-3.5 h-3.5" />}
+              onClick={() => window.print()}
+              className="flex-1 sm:flex-none"
+            >
+              Cetak Leger A4
+            </ActionButton>
+          </div>
+        }
+      />
 
       <div className="no-print">
         <ActionLoadingBar
@@ -1394,44 +1392,41 @@ export function BukuIndukPage({
   }, [record]);
 
   return (
-    <div className="space-y-3 w-full print:space-y-0">
-      <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div>
-          <h3 className="font-display font-bold text-sm text-wan-ink">
-            Buku Induk &amp; Riwayat Rapor Peserta Didik
-          </h3>
-          <p className="text-xs text-wan-slate">
-            Rekam jejak biodata, nilai per mata pelajaran lintas semester, keputusan kenaikan/kelulusan, dan ketidakhadiran (termasuk alumni/mutasi).
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <select
-            value={studentId}
-            onChange={(e) => setStudentId(e.target.value)}
-            disabled={students.length === 0}
-            className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[260px]"
-          >
-            {students.length === 0 ? (
-              <option value="">-- Belum Ada Siswa --</option>
-            ) : (
-              students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
-                  {s.status && s.status !== "AKTIF" ? ` · ${s.status}` : ""}
-                </option>
-              ))
-            )}
-          </select>
-          <button
-            type="button"
-            disabled={!record}
-            onClick={() => window.print()}
-            className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-4 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-          >
-            <Printer className="w-3.5 h-3.5" /> Cetak Buku Induk A4
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4 w-full print:space-y-0">
+      <PageHeaderCard
+        className="no-print"
+        title="Buku Induk & Riwayat Rapor Peserta Didik"
+        subtitle="Rekam jejak biodata, nilai per mata pelajaran lintas semester, keputusan kenaikan/kelulusan, dan ketidakhadiran (termasuk alumni/mutasi)."
+        actions={
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <select
+              value={studentId}
+              onChange={(e) => setStudentId(e.target.value)}
+              disabled={students.length === 0}
+              className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold flex-1 sm:flex-none sm:min-w-[260px]"
+            >
+              {students.length === 0 ? (
+                <option value="">-- Belum Ada Siswa --</option>
+              ) : (
+                students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
+                    {s.status && s.status !== "AKTIF" ? ` · ${s.status}` : ""}
+                  </option>
+                ))
+              )}
+            </select>
+            <ActionButton
+              variant="dark"
+              disabled={!record}
+              icon={<Printer className="w-3.5 h-3.5" />}
+              onClick={() => window.print()}
+            >
+              Cetak Buku Induk A4
+            </ActionButton>
+          </div>
+        }
+      />
 
       <div className="no-print">
         <ActionLoadingBar

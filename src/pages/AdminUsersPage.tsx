@@ -4,6 +4,7 @@ import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { PageHeaderCard } from "../components/PageHeaderCard";
 import type { AccountRole, AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
 import { formatRoleLabel, isSuperAdminRole, roleBadgeClass } from "../utils/featureFlags";
@@ -195,42 +196,36 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
   const adminOnlyCount = users.filter((u) => u.role === "admin").length;
 
   return (
-    <div className="space-y-3 w-full">
-      <div className="bg-white rounded border border-wan-line p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded bg-[#0A0E16] flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5 text-[#2DD4BF]" />
+    <div className="space-y-4 w-full">
+      <PageHeaderCard
+        title={isSuperAdmin ? "Manajemen Akun Pengguna Web (Super Admin)" : "Manajemen Akun Guru (Admin)"}
+        subtitle={
+          isSuperAdmin
+            ? "Kelola akun Guru, Admin, dan Super Admin termasuk peran, sandi, status aktif, dan penghapusan."
+            : "Kelola akun Guru: cari akun, reset kata sandi, aktif/nonaktifkan, atau hapus akun Guru."
+        }
+        icon={<ShieldCheck className="w-5 h-5 text-[#2DD4BF]" />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
+              {isSuperAdmin ? "Total:" : "Total Guru:"} <strong>{users.length}</strong>
+            </span>
+            <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
+              Aktif: <strong>{activeCount}</strong>
+            </span>
+            {isSuperAdmin && (
+              <>
+                <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
+                  Admin: <strong>{adminOnlyCount}</strong>
+                </span>
+                <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
+                  Super Admin: <strong>{superAdminCount}</strong>
+                </span>
+              </>
+            )}
           </div>
-          <div>
-            <h3 className="font-display font-bold text-sm text-wan-ink">
-              {isSuperAdmin ? "Manajemen Akun Pengguna Web (Super Admin)" : "Manajemen Akun Guru (Admin)"}
-            </h3>
-            <p className="text-xs text-wan-slate">
-              {isSuperAdmin
-                ? "Kelola akun Guru, Admin, dan Super Admin termasuk peran, sandi, status aktif, dan penghapusan."
-                : "Kelola akun Guru: cari akun, reset kata sandi, aktif/nonaktifkan, atau hapus akun Guru."}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
-            {isSuperAdmin ? "Total:" : "Total Guru:"} <strong>{users.length}</strong>
-          </span>
-          <span className="rounded-md bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900">
-            Aktif: <strong>{activeCount}</strong>
-          </span>
-          {isSuperAdmin && (
-            <>
-              <span className="rounded-md bg-indigo-100 border border-indigo-300 px-3 py-1.5 font-semibold text-indigo-900">
-                Admin: <strong>{adminOnlyCount}</strong>
-              </span>
-              <span className="rounded-md bg-[#0A0E16] border border-[#0A0E16] px-3 py-1.5 font-semibold text-[#2DD4BF]">
-                Super Admin: <strong>{superAdminCount}</strong>
-              </span>
-            </>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       <ActionLoadingBar
         active={loading || confirmBusy}
@@ -277,7 +272,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
         </div>
       )}
 
-      <div className="bg-white rounded border border-wan-line overflow-hidden">
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden">
         {/* Filter Bar */}
         <div className="px-3.5 sm:px-4 py-3 border-b border-wan-line bg-wan-mist flex flex-col md:flex-row md:flex-wrap md:items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-wan-ink md:mr-auto">

@@ -10,11 +10,9 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
-  ChevronDown,
   Download,
   FileSpreadsheet,
   Loader2,
-  Lock,
   Plus,
   Printer,
   RefreshCw,
@@ -43,11 +41,14 @@ import {
   computeGradebookRow,
   createDefaultGradeWeightConfig,
 } from "../utils/gradeProcessing";
+import { ActionDropdown } from "./ActionDropdown";
 import { AlertBanner } from "./AlertBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyStateBanner } from "./EmptyStateBanner";
 import { GradebookPrintView } from "./GradebookPrintView";
+import { ActionButton } from "./LoadingButton";
 import { ActionLoadingBar } from "./LoadingScreen";
+import { LockBanner } from "./LockBanner";
 import { ModalDialog } from "./ModalDialog";
 import { WanTooltip } from "./WanTooltip";
 
@@ -139,26 +140,6 @@ export const GradeProcessingTab = forwardRef<
   // Confirmation dialog state
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onEsc);
-    };
-  }, [menuOpen]);
 
   useEffect(() => {
     onDirtyChange(isDirty);
@@ -644,19 +625,19 @@ export const GradeProcessingTab = forwardRef<
             })}
           </select>
 
-          <button
-            type="button"
+          <ActionButton
+            variant="secondary-white"
             disabled={isLocked || loading}
+            icon={<Plus className="w-3.5 h-3.5 text-[#0F766E]" />}
             onClick={() => {
               setNewCategory("SUMATIF_TP");
               setNewTpId(displayedTps[0]?.id ?? tps[0]?.id ?? "");
               setNewTitle("");
               setShowAddModal(true);
             }}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-white hover:bg-wan-mist px-3 text-xs font-bold text-wan-ink disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Plus className="w-3.5 h-3.5 text-[#0F766E]" /> Tambah Penilaian
-          </button>
+            Tambah Penilaian
+          </ActionButton>
 
           {otherSemTpCount > 0 && (
             <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
@@ -672,103 +653,73 @@ export const GradeProcessingTab = forwardRef<
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
-          {/* Dropdown Menu Sekunder: Buat Kolom TP, Excel, & Cetak A4 */}
-          <div ref={menuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />
-              <span>Excel &amp; Cetak</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-            </button>
+          <ActionDropdown
+            label={busyExcel ? "Memproses Excel..." : "Excel & Cetak"}
+            icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />}
+            busy={busyExcel}
+            menuWidthClass="w-60"
+            items={[
+              {
+                key: "generate-cols",
+                label: "Buat Kolom Otomatis dari TP",
+                icon: <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />,
+                disabled: isLocked || loading || displayedTps.length === 0,
+                onClick: requestGenerateFromTps,
+              },
+              { type: "divider" },
+              {
+                key: "export-excel",
+                label: "Unduh Excel Buku Nilai",
+                icon: <Download className="w-3.5 h-3.5 text-slate-600" />,
+                disabled: rows.length === 0 || busyExcel,
+                onClick: () => void handleExportExcel(),
+              },
+              {
+                key: "import-excel",
+                label: "Impor Excel Buku Nilai",
+                icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
+                disabled: isLocked || rows.length === 0 || assessments.length === 0 || busyExcel,
+                onClick: requestImportExcel,
+              },
+              { type: "divider" },
+              {
+                key: "print-a4",
+                label: "Cetak Daftar Nilai A4",
+                icon: <Printer className="w-3.5 h-3.5 text-[#0F766E]" />,
+                disabled: rows.length === 0 || assessments.length === 0,
+                tone: "accent",
+                onClick: () => setShowPrint(true),
+              },
+            ]}
+          />
 
-            {menuOpen && (
-              <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-wan-line bg-white shadow-xl py-1.5 z-30 text-xs">
-                <button
-                  type="button"
-                  disabled={isLocked || loading || displayedTps.length === 0}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    requestGenerateFromTps();
-                  }}
-                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Buat Kolom Otomatis dari TP</span>
-                </button>
-                <div className="my-1 border-t border-wan-line" />
-                <button
-                  type="button"
-                  disabled={rows.length === 0 || busyExcel}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    void handleExportExcel();
-                  }}
-                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Unduh Excel Buku Nilai</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isLocked || rows.length === 0 || assessments.length === 0 || busyExcel}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    requestImportExcel();
-                  }}
-                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-wan-ink hover:bg-wan-mist disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Impor Excel Buku Nilai</span>
-                </button>
-                <div className="my-1 border-t border-wan-line" />
-                <button
-                  type="button"
-                  disabled={rows.length === 0 || assessments.length === 0}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShowPrint(true);
-                  }}
-                  className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-bold text-[#0A0E16] hover:bg-[#CCFBF1]/50 disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Printer className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Cetak Daftar Nilai A4</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={isLocked || saving || rows.length === 0}
+          <ActionButton
+            variant="soft"
+            disabled={isLocked || rows.length === 0}
+            loading={saving}
+            loadingText="Menyimpan..."
+            icon={<Save className="w-3.5 h-3.5 text-[#0F766E]" />}
             onClick={() => void saveAll()}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-white hover:bg-[#CCFBF1] px-3 text-xs font-bold text-[#0F766E] disabled:opacity-50"
           >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             Simpan Buku Nilai
-          </button>
+          </ActionButton>
 
-          <button
-            type="button"
+          <ActionButton
+            variant="primary"
             disabled={isLocked || saving || rows.length === 0 || assessments.length === 0}
             onClick={requestApplyToFinal}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
           >
             <span>Terapkan ke Nilai Akhir</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          </ActionButton>
         </div>
       </div>
 
       {isLocked && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>
-            <strong>Nilai Akhir Semester Terkunci:</strong> Perubahan skor dan rumus dinonaktifkan, namun Anda tetap dapat mencetak Daftar Nilai A4 atau mengunduh Excel.
-          </span>
-        </div>
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Perubahan skor dan rumus buku nilai"
+        />
       )}
 
       {/* Pengaturan Rumus & Acuan Interval KKTP (Ringkas & Dapat Dibuka/Tutup) */}
