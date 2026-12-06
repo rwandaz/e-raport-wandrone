@@ -932,6 +932,17 @@ export function RekapNilaiPage({
     : "";
   const denseMode = subjects.length >= 11;
 
+  // Hitung proporsi lebar kolom A4 Landscape (~1040px area cetak) agar kolom Nilai pas dan Nama/Tempat Lahir terkunci rapi
+  const nSub = subjects.length;
+  const subColPx =
+    nSub === 0 ? 0 : nSub <= 8 ? 44 : nSub <= 10 ? 40 : Math.max(30, Math.floor(420 / nSub));
+  const fixedOtherPx = 24 + 48 + 66 + 40 + 60 + 38 + 30;
+  const remainingPx = Math.max(220, 1040 - fixedOtherPx - subColPx * nSub);
+  const nameColPx = Math.round(remainingPx * 0.64);
+  const birthPlaceColPx = remainingPx - nameColPx;
+  const totalTablePx = fixedOtherPx + nameColPx + birthPlaceColPx + subColPx * nSub;
+  const colPct = (px: number) => `${((px / totalTablePx) * 100).toFixed(3)}%`;
+
   return (
     <div className="space-y-3 w-full">
       <div className="no-print bg-white rounded-lg border border-wan-line p-3.5 flex flex-wrap items-center justify-between gap-2.5">
@@ -1026,18 +1037,18 @@ export function RekapNilaiPage({
               }`}
             >
               <colgroup>
-                <col className="w-[22px]" />
-                <col className="w-[44px]" />
-                <col className="w-[60px]" />
-                <col className="w-[118px]" />
-                <col className="w-[44px]" />
-                <col className="w-[68px]" />
-                <col className="w-[58px]" />
+                <col style={{ width: colPct(24) }} />
+                <col style={{ width: colPct(48) }} />
+                <col style={{ width: colPct(66) }} />
+                <col style={{ width: colPct(nameColPx) }} />
+                <col style={{ width: colPct(40) }} />
+                <col style={{ width: colPct(birthPlaceColPx) }} />
+                <col style={{ width: colPct(60) }} />
                 {subjects.map((s) => (
-                  <col key={s.id} />
+                  <col key={s.id} style={{ width: colPct(subColPx) }} />
                 ))}
-                <col className="w-[36px]" />
-                <col className="w-[28px]" />
+                <col style={{ width: colPct(38) }} />
+                <col style={{ width: colPct(30) }} />
               </colgroup>
               <thead>
                 <tr className="bg-slate-100">
@@ -1110,7 +1121,7 @@ export function RekapNilaiPage({
                       <th
                         key={s.id}
                         title={toTitleCase(s.name)}
-                        className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words leading-tight"
+                        className="border border-slate-800 px-0.5 py-1 text-center font-bold break-words leading-tight overflow-hidden"
                       >
                         {toTitleCase(s.short_name || s.code)}
                       </th>
@@ -1130,13 +1141,13 @@ export function RekapNilaiPage({
                     <td className="border border-slate-800 px-1 py-1 text-center font-mono truncate">
                       {r.nisn || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words">
+                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.student_name)}
                     </td>
                     <td className="border border-slate-800 px-1 py-1 text-center font-semibold">
                       {r.gender === "L" || r.gender === "P" ? r.gender : "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 leading-tight break-words">
+                    <td className="border border-slate-800 px-1.5 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.birth_place)}
                     </td>
                     <td className="border border-slate-800 px-1 py-1 text-center font-mono">

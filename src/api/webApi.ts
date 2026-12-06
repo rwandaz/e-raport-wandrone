@@ -4599,19 +4599,22 @@ export const webApi = {
     }
 
     rows.forEach((r, idx) => {
+      const formattedName = sanitizeExcelText(toTitleCase(r.student_name));
+      const formattedPlace = sanitizeExcelText(toTitleCase(r.birth_place));
       const dataRow = ws.addRow([
         r.attendance_number ?? idx + 1,
         sanitizeExcelText(r.nis ?? "-"),
         sanitizeExcelText(r.nisn ?? "-"),
-        sanitizeExcelText(toTitleCase(r.student_name)),
+        formattedName,
         r.gender === "L" || r.gender === "P" ? r.gender : "-",
-        sanitizeExcelText(toTitleCase(r.birth_place)),
+        formattedPlace,
         sanitizeExcelText(formatDateShortId(r.birth_date)),
         ...subjects.map((s) => r.scores[s.code] ?? "-"),
         Object.keys(r.scores).length > 0 ? r.average_score : "-",
         r.rank > 0 ? r.rank : "-",
       ]);
-      dataRow.height = 21;
+      const needsExtraHeight = formattedName.length > 26 || formattedPlace.length > 16;
+      dataRow.height = needsExtraHeight ? 28 : 21;
       const zebra = idx % 2 === 1;
       dataRow.eachCell((cell, colIdx) => {
         cell.border = thinBorder;
@@ -4621,22 +4624,24 @@ export const webApi = {
         cell.alignment = {
           vertical: "middle",
           horizontal: colIdx === 4 || colIdx === 6 ? "left" : "center",
+          wrapText: colIdx === 4 || colIdx === 6,
         };
       });
     });
 
-    ws.getColumn(1).width = 6;
-    ws.getColumn(2).width = 14;
-    ws.getColumn(3).width = 16;
-    ws.getColumn(4).width = 28;
-    ws.getColumn(5).width = 12;
-    ws.getColumn(6).width = 18;
-    ws.getColumn(7).width = 14;
+    ws.getColumn(1).width = 5;
+    ws.getColumn(2).width = 11;
+    ws.getColumn(3).width = 13;
+    ws.getColumn(4).width = 27;
+    ws.getColumn(5).width = 8;
+    ws.getColumn(6).width = 17;
+    ws.getColumn(7).width = 12;
+    const excelSubWidth = subjects.length <= 8 ? 8 : 7;
     subjects.forEach((_, i) => {
-      ws.getColumn(8 + i).width = 10;
+      ws.getColumn(8 + i).width = excelSubWidth;
     });
-    ws.getColumn(8 + subjects.length).width = 12;
-    ws.getColumn(9 + subjects.length).width = 12;
+    ws.getColumn(8 + subjects.length).width = 9.5;
+    ws.getColumn(9 + subjects.length).width = 9;
 
     const buf = await wb.xlsx.writeBuffer();
     const safeCls = className.toLowerCase().replace(/[^a-z0-9]+/g, "_");
