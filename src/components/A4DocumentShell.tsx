@@ -34,7 +34,7 @@ export function A4PreviewCanvas({
   label?: string;
   children: ReactNode;
   multiPage?: boolean;
-  portraitMargin?: "1cm" | "2.5cm";
+  portraitMargin?: "1cm" | "2cm" | "2.5cm";
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -68,19 +68,26 @@ export function A4PreviewCanvas({
   }, [children, orientation]);
 
   useEffect(() => {
-    if (orientation !== "landscape" && portraitMargin !== "2.5cm") return;
+    if (orientation !== "landscape" && portraitMargin === "1cm") return;
     const styleEl = document.createElement("style");
     styleEl.setAttribute("data-a4-orientation", orientation);
     styleEl.media = "print";
     styleEl.textContent =
       orientation === "landscape"
         ? "@page { size: A4 landscape; margin: 1cm; }"
-        : "@page { size: A4 portrait; margin: 2.5cm; }";
+        : `@page { size: A4 portrait; margin: ${portraitMargin}; }`;
     document.head.appendChild(styleEl);
     return () => {
       styleEl.remove();
     };
   }, [orientation, portraitMargin]);
+
+  const portraitPaperClass =
+    portraitMargin === "2.5cm"
+      ? "a4-paper-portrait-25mm"
+      : portraitMargin === "2cm"
+      ? "a4-paper-portrait-20mm"
+      : "a4-paper-portrait";
 
   const scale =
     zoomMode === "100"
@@ -96,16 +103,16 @@ export function A4PreviewCanvas({
     <div className="space-y-2 print:space-y-0">
       <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-wan-line bg-white px-3 py-2 text-xs">
         <div className="flex items-center gap-2 text-wan-slate font-medium">
-          <span className="inline-flex items-center rounded bg-[#CCFBF1] border border-[#2DD4BF] px-2 py-0.5 text-[11px] font-bold text-[#0F766E]">
+          <span className="h-8 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-[11px] font-bold text-[#0F766E]">
             {orientation === "portrait" ? "A4 Portrait (210 × 297 mm)" : "A4 Landscape (297 × 210 mm)"}
           </span>
           {label && <span className="hidden sm:inline text-[11px]">{label}</span>}
         </div>
-        <div className="inline-flex items-center gap-1 rounded-lg bg-wan-mist p-0.5 border border-wan-line">
+        <div className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist p-0.5 border border-wan-line">
           <button
             type="button"
             onClick={() => setZoomMode("fit")}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+            className={`h-full inline-flex items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
               zoomMode === "fit"
                 ? "bg-[#0A0E16] text-[#2DD4BF]"
                 : "text-wan-slate hover:text-wan-ink"
@@ -116,7 +123,7 @@ export function A4PreviewCanvas({
           <button
             type="button"
             onClick={() => setZoomMode("75")}
-            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+            className={`h-full inline-flex items-center rounded-md px-2 text-[11px] font-semibold transition-colors ${
               zoomMode === "75"
                 ? "bg-[#0A0E16] text-[#2DD4BF]"
                 : "text-wan-slate hover:text-wan-ink"
@@ -127,7 +134,7 @@ export function A4PreviewCanvas({
           <button
             type="button"
             onClick={() => setZoomMode("100")}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+            className={`h-full inline-flex items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors ${
               zoomMode === "100"
                 ? "bg-[#0A0E16] text-[#2DD4BF]"
                 : "text-wan-slate hover:text-wan-ink"
@@ -162,7 +169,7 @@ export function A4PreviewCanvas({
             ) : (
               <div
                 className={`print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md ${
-                  orientation === "portrait" ? "a4-paper-portrait" : "a4-paper-landscape"
+                  orientation === "portrait" ? portraitPaperClass : "a4-paper-landscape"
                 }`}
               >
                 {children}

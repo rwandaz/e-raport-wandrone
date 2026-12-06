@@ -577,7 +577,7 @@ async function inspectTab(tab) {
   let info = res && res[0] ? res[0].result : null;
   if (!info || info.isWandrone) return null;
 
-  // Jika login aktif di E-Daport Dapodik tetapi NPSN atau nama sekolah belum tampil di halaman aktif,
+  // Jika login aktif di E-Raport Dapodik tetapi NPSN atau nama sekolah belum tampil di halaman aktif,
   // intip halaman Profil Sekolah / Dashboard untuk mengambil identitas sekolah asli.
   if (info.loggedIn && info.looksLikeErapor && (!info.npsn || !info.schoolName)) {
     const profileUrls = [];
@@ -845,7 +845,7 @@ function fetchResourceInTabScript(url, responseType) {
         contentType,
         latencyMs,
         sessionExpired: true,
-        error: "Sesi login guru di tab E-Daport Dapodik sudah habis (dialihkan ke halaman login).",
+        error: "Sesi login guru di tab E-Raport Dapodik sudah habis (dialihkan ke halaman login).",
       };
     }
 
@@ -877,7 +877,7 @@ function fetchResourceInTabScript(url, responseType) {
             contentType,
             latencyMs,
             sessionExpired: true,
-            error: "Sesi login guru di tab E-Daport Dapodik sudah habis saat mengunduh file Excel.",
+            error: "Sesi login guru di tab E-Raport Dapodik sudah habis saat mengunduh file Excel.",
           };
         }
         return {
@@ -886,7 +886,7 @@ function fetchResourceInTabScript(url, responseType) {
           finalUrl,
           contentType,
           latencyMs,
-          error: "Server E-Daport Dapodik mengembalikan halaman HTML bukan file Excel (.xlsx).",
+          error: "Server E-Raport Dapodik mengembalikan halaman HTML bukan file Excel (.xlsx).",
         };
       }
 
@@ -914,7 +914,7 @@ function fetchResourceInTabScript(url, responseType) {
         contentType,
         latencyMs,
         sessionExpired: true,
-        error: "Sesi login guru di tab E-Daport Dapodik sudah habis (halaman login terdeteksi).",
+        error: "Sesi login guru di tab E-Raport Dapodik sudah habis (halaman login terdeteksi).",
       };
     }
     return {
@@ -1018,7 +1018,7 @@ function submitFormUploadInTabScript(params) {
         status: 401,
         sessionExpired: true,
         latencyMs,
-        error: "Sesi login guru di tab E-Daport Dapodik habis saat mengirim data.",
+        error: "Sesi login guru di tab E-Raport Dapodik habis saat mengirim data.",
       };
     }
 
@@ -1029,7 +1029,7 @@ function submitFormUploadInTabScript(params) {
         finalUrl,
         latencyMs,
         bodySnippet: snippet,
-        error: `Server E-Daport Dapodik menolak permintaan (HTTP ${res.status}).`,
+        error: `Server E-Raport Dapodik menolak permintaan (HTTP ${res.status}).`,
       };
     }
 
@@ -1050,7 +1050,7 @@ function submitFormUploadInTabScript(params) {
             parsed.message ||
             parsed.msg ||
             (typeof parsed.error === "string" ? parsed.error : "") ||
-            "Server E-Daport Dapodik melaporkan gagal memproses file unggahan.";
+            "Server E-Raport Dapodik melaporkan gagal memproses file unggahan.";
           return {
             ok: false,
             status: res.status,
@@ -1079,7 +1079,7 @@ function submitFormUploadInTabScript(params) {
           finalUrl,
           latencyMs,
           bodySnippet: snippet,
-          error: `E-Daport Dapodik menolak unggahan: ${dangerText.slice(0, 220)}`,
+          error: `E-Raport Dapodik menolak unggahan: ${dangerText.slice(0, 220)}`,
         };
       }
     } catch {
@@ -1097,7 +1097,7 @@ function submitFormUploadInTabScript(params) {
         finalUrl,
         latencyMs,
         bodySnippet: snippet,
-        error: `E-Daport Dapodik melaporkan kendala unggahan: ${snippet.slice(0, 220)}`,
+        error: `E-Raport Dapodik melaporkan kendala unggahan: ${snippet.slice(0, 220)}`,
       };
     }
 
@@ -1118,7 +1118,7 @@ function fillActivePageInputsScript(rowsToFill) {
       ok: false,
       filledCount: 0,
       unmatched: [],
-      error: "Tidak ditemukan tabel input pada halaman tab E-Daport Dapodik yang terbuka.",
+      error: "Tidak ditemukan tabel input pada halaman tab E-Raport Dapodik yang terbuka.",
     };
   }
 
@@ -1149,7 +1149,7 @@ function fillActivePageInputsScript(rowsToFill) {
       ok: false,
       filledCount: 0,
       unmatched: [],
-      error: "Tidak ditemukan tabel input nilai pada halaman tab E-Daport Dapodik yang terbuka. Buka halaman Input Nilai terlebih dahulu.",
+      error: "Tidak ditemukan tabel input nilai pada halaman tab E-Raport Dapodik yang terbuka. Buka halaman Input Nilai terlebih dahulu.",
     };
   }
 
@@ -1176,7 +1176,7 @@ function fillActivePageInputsScript(rowsToFill) {
       if (targetNisn) {
         const hitNisn = cellTexts.some((ct) => {
           const digits = ct.replace(/[^0-9]/g, "");
-          return digits.length >= 8 && normalizeNisn(digits) === targetNisn;
+          return digits.length >= 7 && normalizeNisn(digits) === targetNisn;
         });
         if (hitNisn) return true;
       }
@@ -1611,7 +1611,7 @@ function discoverEraporSiteMapScript() {
           return {
             ok: false,
             sessionExpired: true,
-            error: "Sesi login guru habis saat memindai menu E-Daport Dapodik.",
+            error: "Sesi login guru habis saat memindai menu E-Raport Dapodik.",
           };
         }
         if (parsed) {
@@ -1966,12 +1966,12 @@ function fetchTpForSubjectScript(params) {
 
     const firstRes = await fetchDoc(baseUrl);
     if (firstRes.sessionExpired) {
-      return { ok: false, sessionExpired: true, error: "Sesi login guru di Tab E-Daport Dapodik sudah habis." };
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di Tab E-Raport Dapodik sudah habis." };
     }
     if (firstRes.error || !firstRes.doc) {
       return {
         ok: false,
-        error: firstRes.error || "Gagal membaca halaman Tujuan Pembelajaran di E-Daport Dapodik.",
+        error: firstRes.error || "Gagal membaca halaman Tujuan Pembelajaran di E-Raport Dapodik.",
       };
     }
 
@@ -2093,7 +2093,7 @@ function fillAttendancePageScript(rows) {
     return {
       ok: false,
       filledCount: 0,
-      error: "Tidak ditemukan tabel input absensi/catatan pada halaman Tab E-Daport Dapodik.",
+      error: "Tidak ditemukan tabel input absensi/catatan pada halaman Tab E-Raport Dapodik.",
     };
   }
 
@@ -2152,7 +2152,7 @@ function fillAttendancePageScript(rows) {
       if (targetNisn) {
         const hitNisn = cellTexts.some((ct) => {
           const digits = ct.replace(/[^0-9]/g, "");
-          return digits.length >= 8 && normalizeNisn(digits) === targetNisn;
+          return digits.length >= 7 && normalizeNisn(digits) === targetNisn;
         });
         if (hitNisn) return true;
       }
@@ -2210,7 +2210,7 @@ function fillAttendancePageScript(rows) {
     filledCount: matchedCount,
     error:
       matchedCount === 0
-        ? "Tidak ditemukan baris siswa yang cocok pada tabel absensi/catatan di Tab E-Daport Dapodik."
+        ? "Tidak ditemukan baris siswa yang cocok pada tabel absensi/catatan di Tab E-Raport Dapodik."
         : undefined,
   };
 }
@@ -2239,7 +2239,7 @@ function submitAttendanceFormScript(params) {
       return {
         ok: false,
         sessionExpired: true,
-        error: "Sesi login guru di Tab E-Daport Dapodik sudah habis.",
+        error: "Sesi login guru di Tab E-Raport Dapodik sudah habis.",
       };
     }
 
@@ -2251,7 +2251,7 @@ function submitAttendanceFormScript(params) {
       return {
         ok: false,
         sessionExpired: true,
-        error: "Sesi login guru di Tab E-Daport Dapodik sudah habis.",
+        error: "Sesi login guru di Tab E-Raport Dapodik sudah habis.",
       };
     }
 
@@ -2399,7 +2399,7 @@ function submitAttendanceFormScript(params) {
         ok: false,
         needsActiveTabFill: true,
         error:
-          "Halaman absensi memakai form dinamis/AJAX; buka Tab E-Daport Dapodik menu Kehadiran lalu klik Isi Langsung.",
+          "Halaman absensi memakai form dinamis/AJAX; buka Tab E-Raport Dapodik menu Kehadiran lalu klik Isi Langsung.",
       };
     }
 
@@ -2460,7 +2460,7 @@ function submitAttendanceFormScript(params) {
         ok: false,
         filledCount: matchedCount,
         latencyMs: Date.now() - started,
-        error: `Server E-Daport Dapodik menolak simpan absensi (HTTP ${postRes.status}).`,
+        error: `Server E-Raport Dapodik menolak simpan absensi (HTTP ${postRes.status}).`,
       };
     }
 
@@ -2533,7 +2533,7 @@ function shadowExtractPageScript(params) {
       return {
         ok: false,
         sessionExpired: true,
-        error: "Sesi login guru di E-Daport Dapodik telah habis.",
+        error: "Sesi login guru di E-Raport Dapodik telah habis.",
       };
     }
 
@@ -2622,14 +2622,24 @@ function shadowExtractPageScript(params) {
         sc += Math.round((hits / subjTokens.length) * 60);
       }
       const aliases = {
-        pai: /agama\s+islam/i,
+        pai: /agama\s+islam|\bpabp\b/i,
+        pak: /agama\s+kristen/i,
+        pakat: /agama\s+katolik/i,
+        pah: /agama\s+hindu/i,
+        pab: /agama\s+buddha|agama\s+budha/i,
+        pakh: /agama\s+khonghucu|konghucu/i,
         pjok: /jasmani|olahraga/i,
         ipas: /alam\s+dan\s+sosial/i,
         ppkn: /pancasila/i,
         mtk: /matematika/i,
         sbdp: /seni/i,
+        sbd: /seni/i,
         bindo: /bahasa\s+indonesia/i,
+        bind: /bahasa\s+indonesia/i,
         bing: /bahasa\s+inggris/i,
+        kka: /koding|kecerdasan\s+artifisial/i,
+        mulok: /muatan\s+lokal/i,
+        pbp: /berbasis\s+projek/i,
       };
       for (const [abbr, pat] of Object.entries(aliases)) {
         if ((pat.test(normSubj) || normSubj.includes(abbr)) && new RegExp(`\\b${abbr}\\b`, "i").test(c)) {
@@ -2781,7 +2791,7 @@ function shadowExtractPageScript(params) {
       return {
         ok: false,
         sessionExpired: true,
-        error: "Sesi login guru di E-Daport Dapodik habis saat memilih filter.",
+        error: "Sesi login guru di E-Raport Dapodik habis saat memilih filter.",
       };
     }
 
@@ -3199,7 +3209,7 @@ function shadowSubmitAttendanceScript(params) {
       document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
     );
     if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
-      return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Daport Dapodik habis." };
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik habis." };
     }
 
     // Pilih dropdown kelas jika tersedia (cocokkan "Kelas 6B" <-> "6B" & paksa trigger change untuk AJAX)
@@ -3360,7 +3370,7 @@ function shadowSubmitAttendanceScript(params) {
         ok: false,
         filledCount: 0,
         needsActiveTabFill: true,
-        error: "Tidak ada baris siswa yang cocok di tabel absensi/catatan E-Daport Dapodik.",
+        error: "Tidak ada baris siswa yang cocok di tabel absensi/catatan E-Raport Dapodik.",
       };
     }
 
@@ -3532,10 +3542,10 @@ async function runInShadowTab(sourceTabId, targetUrl, runnerFunc, runnerArgs = [
 async function assertValidTargetTab(tabId, optionalUrlToCheck) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab?.id || !isInspectableHttpUrl(tab.url)) {
-    throw new Error("Tab E-Daport Dapodik target tidak valid atau sudah ditutup.");
+    throw new Error("Tab E-Raport Dapodik target tidak valid atau sudah ditutup.");
   }
   if (optionalUrlToCheck && !isSameOriginUrl(tab.url, optionalUrlToCheck)) {
-    throw new Error("Diblokir demi keamanan: URL tujuan berbeda origin dengan Tab E-Daport Dapodik aktif.");
+    throw new Error("Diblokir demi keamanan: URL tujuan berbeda origin dengan Tab E-Raport Dapodik aktif.");
   }
   return tab;
 }
@@ -3544,7 +3554,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!isAuthorizedSender(sender)) {
     sendResponse({
       ok: false,
-      error: "Origin pengirim tidak diizinkan mengakses WanDrone Bridge (E-Raport ↔ E-Daport).",
+      error: "Origin pengirim tidak diizinkan mengakses WanDrone Bridge (E-Raport ↔ E-Raport Dapodik).",
     });
     return false;
   }
@@ -3592,7 +3602,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         args: [payload.url, payload.responseType || "text"],
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal mengambil sumber daya dari Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal mengambil sumber daya dari Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3604,7 +3614,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         args: [payload],
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal mengirim form unggahan ke Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal mengirim form unggahan ke Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3616,7 +3626,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         args: [payload.rows || []],
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal mengisi input pada halaman aktif Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal mengisi input pada halaman aktif Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3627,7 +3637,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         func: discoverEraporSiteMapScript,
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal memindai peta menu Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal memindai peta menu Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3639,7 +3649,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         args: [payload],
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal membaca halaman TP pada Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal membaca halaman TP pada Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3651,7 +3661,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         args: [payload.rows || []],
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal mengisi tabel absensi pada Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal mengisi tabel absensi pada Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3663,7 +3673,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         args: [payload],
       });
       const out = res[0]?.result;
-      if (!out) return { ok: false, error: "Gagal mengirim form absensi ke Tab E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal mengirim form absensi ke Tab E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -3760,7 +3770,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             { useActiveTab: true }
           );
         }
-        if (!out) return { ok: false, error: "Gagal membaca halaman target di Tab E-Daport Dapodik." };
+        if (!out) return { ok: false, error: "Gagal membaca halaman target di Tab E-Raport Dapodik." };
         return { ok: true, data: { ...out, visitedUrls: [finalTargetUrl] } };
       }
 
@@ -3836,6 +3846,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const norm = (s) =>
             String(s || "")
               .toLowerCase()
+              .replace(/[.,'`’‘-]+/g, "")
               .replace(/[^a-z0-9\s]/g, " ")
               .replace(/\s+/g, " ")
               .trim();
@@ -3857,7 +3868,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
           );
           if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
-            return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Daport Dapodik habis." };
+            return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik habis." };
           }
 
           const forceTriggerSelect = (sel, opt) => {
@@ -3959,7 +3970,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return {
               ok: false,
               filledCount: 0,
-              error: "Tabel input nilai web (/input_nil_rapor) tidak muncul di halaman E-Daport Dapodik.",
+              error: "Tabel input nilai web (/input_nil_rapor) tidak muncul di halaman E-Raport Dapodik.",
             };
           }
 
@@ -4036,7 +4047,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return {
               ok: false,
               filledCount: 0,
-              error: "Tidak ada siswa yang cocok di tabel Input Nilai Rapor E-Daport Dapodik.",
+              error: "Tidak ada siswa yang cocok di tabel Input Nilai Rapor E-Raport Dapodik.",
             };
           }
 
@@ -4063,7 +4074,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return {
             ok: false,
             filledCount,
-            error: "Tombol Simpan Data Nilai tidak ditemukan pada halaman Input Nilai E-Daport Dapodik.",
+            error: "Tombol Simpan Data Nilai tidak ditemukan pada halaman Input Nilai E-Raport Dapodik.",
           };
         })();
       };
@@ -4083,7 +4094,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ],
         { useActiveTab: Boolean(payload.useActiveTab) }
       );
-      if (!out) return { ok: false, error: "Gagal mengirim nilai langsung via form web E-Daport Dapodik." };
+      if (!out) return { ok: false, error: "Gagal mengirim nilai langsung via form web E-Raport Dapodik." };
       return { ok: true, data: out };
     }
 
@@ -4144,6 +4155,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const norm = (s) =>
             String(s || "")
               .toLowerCase()
+              .replace(/[.,'`’‘-]+/g, "")
               .replace(/[^a-z0-9\s]/g, " ")
               .replace(/\s+/g, " ")
               .trim();
@@ -4376,7 +4388,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
       const menuData = menuRes?.[0]?.result;
       if (!menuData) {
-        return { ok: false, error: "Gagal membaca daftar menu Tab E-Daport Dapodik." };
+        return { ok: false, error: "Gagal membaca daftar menu Tab E-Raport Dapodik." };
       }
 
       const activeSnapRes = await executeScriptInTab(

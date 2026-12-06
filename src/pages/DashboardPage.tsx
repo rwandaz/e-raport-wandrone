@@ -154,7 +154,7 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
       target: "ekstrakurikuler" as PageId,
     },
     {
-      label: "Kehadiran & Catatan Guru",
+      label: "Kehadiran & Catatan Wali Kelas",
       metric: stats.kehadiran,
       icon: Users,
       accent: "text-white bg-emerald-600 border-emerald-700",
@@ -181,8 +181,8 @@ export function DashboardPage({ academicYearId, activeClass, onNavigate }: Dashb
         <EmptyStateBanner
           tone="info"
           title="Susun Tujuan Pembelajaran (TP) Terlebih Dahulu"
-          description="Anda sudah memiliki daftar siswa. Sekarang buka menu Tujuan Pembelajaran untuk menyusun TP per mata pelajaran dari database CP resmi SD."
-          actionLabel="Buka Tujuan Pembelajaran"
+          description="Anda sudah memiliki daftar siswa. Sekarang buka menu CP & TP untuk menyusun TP per mata pelajaran dari database CP resmi SD."
+          actionLabel="Buka CP & TP"
           targetPage="cp_tp"
           onNavigate={onNavigate}
         />

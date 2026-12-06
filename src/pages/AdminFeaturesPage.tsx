@@ -146,8 +146,8 @@ export function AdminFeaturesPage({
         : bulkTargetRole === "admin"
         ? "Semua Admin"
         : bulkTargetRole === "user"
-        ? "Semua Pengguna (Guru)"
-        : "Semua Akun (Super Admin, Admin & Pengguna)";
+        ? "Semua Guru (Pengguna)"
+        : "Semua Akun (Super Admin, Admin & Guru)";
     const affectedCount = users.filter(
       (u) => bulkTargetRole === "all" || u.role === bulkTargetRole
     ).length;
@@ -211,7 +211,7 @@ export function AdminFeaturesPage({
     <div className="space-y-4 w-full">
       <PageHeaderCard
         title="Manajemen Rilis Fitur Aplikasi"
-        subtitle="Rilis atau sembunyikan fitur uji coba untuk Super Admin, Admin, maupun Pengguna (Guru). Semua fitur uji coba otomatis disembunyikan hingga Anda tambahkan di sini."
+        subtitle="Rilis atau sembunyikan fitur uji coba untuk Super Admin, Admin, maupun Guru (Pengguna). Semua fitur uji coba otomatis disembunyikan hingga Anda tambahkan di sini."
         icon={<SlidersHorizontal className="w-5 h-5 text-[#2DD4BF]" />}
         actions={
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -225,7 +225,7 @@ export function AdminFeaturesPage({
               Admin: <strong>{enabledAdmins}</strong>/{adminTotal}
             </span>
             <span className="rounded-md bg-slate-100 border border-slate-300 px-3 py-1.5 font-semibold text-slate-800">
-              Pengguna: <strong>{enabledUsers}</strong>/{userTotal}
+              Guru: <strong>{enabledUsers}</strong>/{userTotal}
             </span>
           </div>
         }
@@ -297,7 +297,7 @@ export function AdminFeaturesPage({
               >
                 <option value="super_admin">Super Admin ({superAdminTotal} akun)</option>
                 <option value="admin">Admin ({adminTotal} akun)</option>
-                <option value="user">Pengguna / Guru ({userTotal} akun)</option>
+                <option value="user">Guru (Pengguna) ({userTotal} akun)</option>
                 <option value="all">Semua Akun ({users.length} akun)</option>
               </select>
             </div>
@@ -352,7 +352,7 @@ export function AdminFeaturesPage({
               <option value="ALL">Semua Peran</option>
               <option value="super_admin">Super Admin</option>
               <option value="admin">Admin</option>
-              <option value="user">Pengguna / Guru</option>
+              <option value="user">Guru (Pengguna)</option>
             </select>
 
             <select
@@ -417,7 +417,7 @@ export function AdminFeaturesPage({
                         u.role
                       )}`}
                     >
-                      {formatRoleLabel(u.role, "Pengguna")}
+                      {formatRoleLabel(u.role, "Guru")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
@@ -466,7 +466,7 @@ export function AdminFeaturesPage({
           <table className="w-full text-xs">
             <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
               <tr>
-                <th className="px-3.5 py-2.5 text-left">Pengguna</th>
+                <th className="px-3.5 py-2.5 text-left">Guru / Akun</th>
                 <th className="px-3.5 py-2.5 text-left">Sekolah</th>
                 <th className="px-3.5 py-2.5 text-left">Peran</th>
                 <th className="px-3.5 py-2.5 text-left">Status Fitur ({activeFeature.shortLabel})</th>
@@ -521,7 +521,7 @@ export function AdminFeaturesPage({
                             u.role
                           )}`}
                         >
-                          {formatRoleLabel(u.role, "Pengguna")}
+                          {formatRoleLabel(u.role, "Guru")}
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5">

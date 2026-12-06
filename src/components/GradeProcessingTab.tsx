@@ -647,7 +647,7 @@ export const GradeProcessingTab = forwardRef<
 
           {otherSemTpCount > 0 && (
             <label
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2 h-8 whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-lg px-2.5 h-8 whitespace-nowrap"
               title={`Tampilkan ${otherSemTpCount} TP dari semester lain`}
             >
               <input

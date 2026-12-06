@@ -80,7 +80,7 @@ export function AdminMaintenancePage() {
 
   async function handleRunDiagnostics() {
     if (!selectedTab) {
-      setBannerErr("Pilih atau buka Tab E-Daport Dapodik terlebih dahulu sebelum menjalankan diagnosa.");
+      setBannerErr("Pilih atau buka Tab E-Raport Dapodik terlebih dahulu sebelum menjalankan diagnosa.");
       return;
     }
     setDiagBusy(true);
@@ -93,11 +93,11 @@ export function AdminMaintenancePage() {
         subjectName: subjectNameHint.trim(),
       });
       if (!res?.ok) {
-        throw new Error(res?.error || "Gagal membaca struktur halaman E-Daport Dapodik.");
+        throw new Error(res?.error || "Gagal membaca struktur halaman E-Raport Dapodik.");
       }
       setDiagReport(res);
       setBannerMsg(
-        `Diagnostik selesai: ${res.menuLinks.length} link menu dan ${res.pages.length} halaman E-Daport Dapodik berhasil dipetakan.`
+        `Diagnostik selesai: ${res.menuLinks.length} link menu dan ${res.pages.length} halaman E-Raport Dapodik berhasil dipetakan.`
       );
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
@@ -131,13 +131,13 @@ export function AdminMaintenancePage() {
         <div className="space-y-1 max-w-2xl">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[#161F2E] border border-[#232B38] px-2.5 py-0.5 text-[11px] font-bold text-[#2DD4BF]">
             <Wrench className="w-3.5 h-3.5" />
-            PEMELIHARAAN SISTEM · KHUSUS ADMIN
+            PEMELIHARAAN SISTEM · KHUSUS SUPER ADMIN
           </div>
           <h2 className="font-display font-bold text-lg text-white">
-            Diagnostik Struktur E-Daport Dapodik
+            Diagnostik Struktur E-Raport Dapodik
           </h2>
           <p className="text-xs text-[#9FB0C4] leading-relaxed">
-            Alat teknis untuk memetakan rute menu, dropdown, kolom tabel, form input, serta endpoint AJAX pada server E-Daport Dapodik tanpa mengambil password atau data nilai sensitif siswa.
+            Alat teknis untuk memetakan rute menu, dropdown, kolom tabel, form input, serta endpoint AJAX pada server E-Raport Dapodik tanpa mengambil password atau data nilai sensitif siswa.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -160,8 +160,8 @@ export function AdminMaintenancePage() {
         active={scanning || diagBusy}
         label={
           diagBusy
-            ? "Memetakan struktur menu, form, dan kolom E-Daport Dapodik lewat Tab Bayangan..."
-            : "Memindai tab E-Daport Dapodik aktif..."
+            ? "Memetakan struktur menu, form, dan kolom E-Raport Dapodik lewat Tab Bayangan..."
+            : "Memindai tab E-Raport Dapodik aktif..."
         }
         tone="dark"
       />
@@ -169,7 +169,7 @@ export function AdminMaintenancePage() {
       {!extStatus.installed ? (
         <div className="rounded-xl bg-white border border-amber-300 p-5 space-y-3">
           <p className="text-xs text-wan-slate leading-relaxed">
-            Pasang atau aktifkan Ekstensi Bridge (<strong>v{REQUIRED_EXTENSION_VERSION}</strong>) terlebih dahulu agar menu Pemeliharaan dapat memindai struktur Tab E-Daport Dapodik.
+            Pasang atau aktifkan Ekstensi Bridge (<strong>v{REQUIRED_EXTENSION_VERSION}</strong>) terlebih dahulu agar menu Pemeliharaan dapat memindai struktur Tab E-Raport Dapodik.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <a
@@ -219,7 +219,7 @@ export function AdminMaintenancePage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="space-y-1">
               <label className="block text-[11px] font-bold text-wan-slate uppercase">
-                Tab Target E-Daport Dapodik
+                Tab Target E-Raport Dapodik
               </label>
               <select
                 value={selectedTab?.tabId ?? ""}
@@ -228,7 +228,7 @@ export function AdminMaintenancePage() {
                 className="w-full h-9 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold text-wan-ink"
               >
                 {tabs.length === 0 ? (
-                  <option value="">Belum ada tab E-Daport Dapodik terbuka</option>
+                  <option value="">Belum ada tab E-Raport Dapodik terbuka</option>
                 ) : (
                   tabs.map((t) => (
                     <option key={t.tabId} value={t.tabId}>
@@ -278,7 +278,7 @@ export function AdminMaintenancePage() {
               ) : (
                 <SearchCode className="w-3.5 h-3.5" />
               )}
-              {diagBusy ? "Memetakan Struktur..." : "Jalankan Diagnosa E-Daport Dapodik"}
+              {diagBusy ? "Memetakan Struktur..." : "Jalankan Diagnosa E-Raport Dapodik"}
             </button>
             <button
               type="button"
@@ -296,7 +296,7 @@ export function AdminMaintenancePage() {
                 className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-[#D6DCE5] bg-[#F3F5F8] hover:bg-slate-200 px-3 text-xs font-semibold text-wan-ink"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                Lihat Tab E-Daport Dapodik
+                Lihat Tab E-Raport Dapodik
               </button>
             )}
           </div>
@@ -309,11 +309,11 @@ export function AdminMaintenancePage() {
             <div>
               <h3 className="font-display font-bold text-sm text-indigo-950 flex items-center gap-2">
                 <SearchCode className="w-4 h-4 text-indigo-600" />
-                Hasil Diagnostik Struktur E-Daport Dapodik ({diagReport.menuLinks.length} menu ·{" "}
+                Hasil Diagnostik Struktur E-Raport Dapodik ({diagReport.menuLinks.length} menu ·{" "}
                 {diagReport.pages.length} halaman)
               </h3>
               <p className="text-xs text-wan-slate">
-                Salin JSON di bawah untuk pemeliharaan atau penyesuaian integrasi E-Daport Dapodik.
+                Salin JSON di bawah untuk pemeliharaan atau penyesuaian integrasi E-Raport Dapodik.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -344,6 +344,7 @@ export function AdminMaintenancePage() {
         open={setupModalOpen}
         extStatus={extStatus}
         checking={scanning}
+        returnPage="admin_maintenance"
         onRecheck={refreshTabs}
         onClose={() => setSetupModalOpen(false)}
         onDetected={(st) => {

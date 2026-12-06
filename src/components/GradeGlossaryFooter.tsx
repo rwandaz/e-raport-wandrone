@@ -11,8 +11,8 @@ const GLOSSARY_ITEMS: { code: string; tone?: "opt" | "imp"; title: string; desc:
   { code: "T", tone: "opt", title: "TP Tercapai Optimal", desc: "kompetensi yang paling dikuasai siswa" },
   { code: "R", tone: "imp", title: "TP Perlu Peningkatan", desc: "kompetensi yang perlu pendampingan" },
   { code: "PPA", title: "Panduan Pembelajaran & Asesmen", desc: "regulasi asesmen Kemendikdasmen" },
-  { code: "NISN", title: "Nomor Induk Siswa Nasional", desc: "kunci pencocokan data E-Daport" },
-  { code: "E-Daport", title: "e-Rapor SD Dapodik", desc: "aplikasi rapor resmi Kemendikdasmen" },
+  { code: "NISN", title: "Nomor Induk Siswa Nasional", desc: "kunci pencocokan data E-Raport Dapodik" },
+  { code: "E-Raport Dapodik", title: "e-Rapor SD Dapodik", desc: "aplikasi rapor resmi Kemendikdasmen" },
 ];
 
 /**

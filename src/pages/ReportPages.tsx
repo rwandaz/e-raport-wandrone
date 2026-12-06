@@ -9,6 +9,7 @@ import {
   FileText,
   Lock,
   Printer,
+  Unlock,
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
@@ -373,12 +374,15 @@ export function RaporViewPage({
   activeClass,
   activeYear,
   onNavigate,
+  onRefresh,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   onNavigate: (page: PageId) => void;
+  onRefresh?: () => void;
 }) {
+  const isLocked = Boolean(activeYear?.is_final_locked);
   const [students, setStudents] = useState<Student[]>([]);
   const [schoolProfile, setSchoolProfile] = useState<School | null>(null);
   const [selectedEnr, setSelectedEnr] = useState("");
@@ -395,6 +399,8 @@ export function RaporViewPage({
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const [showConfirmFinalize, setShowConfirmFinalize] = useState(false);
   const [showConfirmFinalizeAll, setShowConfirmFinalizeAll] = useState(false);
+  const [showConfirmUnfinalize, setShowConfirmUnfinalize] = useState(false);
+  const [showConfirmUnfinalizeAll, setShowConfirmUnfinalizeAll] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -502,6 +508,7 @@ export function RaporViewPage({
       setFinalizedIds((prev) => new Set(prev).add(targetEnr));
       setShowConfirmFinalize(false);
       setMsg(`Rapor "${res.student.full_name}" telah difinalisasi dan dikunci sebagai arsip resmi.`);
+      onRefresh?.();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setShowConfirmFinalize(false);
@@ -530,6 +537,7 @@ export function RaporViewPage({
       }
       setShowConfirmFinalizeAll(false);
       setMsg(`Seluruh ${targets.length} rapor siswa berhasil difinalisasi sebagai arsip resmi.`);
+      onRefresh?.();
     } catch (e) {
       const baseErr = e instanceof Error ? e.message : String(e);
       setErr(
@@ -538,6 +546,79 @@ export function RaporViewPage({
           : baseErr
       );
       setShowConfirmFinalizeAll(false);
+    } finally {
+      setBatchProgress(null);
+      setFinalizing(false);
+      setFinalizeMode(null);
+    }
+  }
+
+  async function handleConfirmUnfinalize() {
+    const targetEnr = card?.student_enrollment_id || selectedEnr;
+    if (!targetEnr) return;
+    setFinalizing(true);
+    setFinalizeMode("single");
+    setErr(null);
+    try {
+      await api.unfinalizeReportCardSnapshot(targetEnr, "AKHIR_SEMESTER");
+      const liveCard = await api.getStudentReportCard(targetEnr, "AKHIR_SEMESTER");
+      if (targetEnr === selectedEnr) {
+        setCard(liveCard);
+      }
+      setFinalizedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(targetEnr);
+        return next;
+      });
+      setShowConfirmUnfinalize(false);
+      setMsg(`Finalisasi rapor "${liveCard.student.full_name}" dibatalkan. Pratinjau kembali memakai data live.`);
+      onRefresh?.();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setShowConfirmUnfinalize(false);
+    } finally {
+      setFinalizing(false);
+      setFinalizeMode(null);
+    }
+  }
+
+  async function handleConfirmUnfinalizeAll() {
+    const targets = students.filter(
+      (s) => s.enrollment_id && finalizedIds.has(s.enrollment_id)
+    );
+    if (targets.length === 0) return;
+    setFinalizing(true);
+    setFinalizeMode("all");
+    setErr(null);
+    setMsg(null);
+    let succeededCount = 0;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const enrId = targets[i].enrollment_id!;
+        setBatchProgress(`Membuka arsip ${i + 1}/${targets.length}...`);
+        await api.unfinalizeReportCardSnapshot(enrId, "AKHIR_SEMESTER");
+        succeededCount += 1;
+        setFinalizedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(enrId);
+          return next;
+        });
+      }
+      if (selectedEnr) {
+        const liveCard = await api.getStudentReportCard(selectedEnr, "AKHIR_SEMESTER");
+        setCard(liveCard);
+      }
+      setShowConfirmUnfinalizeAll(false);
+      setMsg(`Finalisasi ${targets.length} arsip rapor siswa berhasil dibatalkan (kembali ke data live).`);
+      onRefresh?.();
+    } catch (e) {
+      const baseErr = e instanceof Error ? e.message : String(e);
+      setErr(
+        succeededCount > 0
+          ? `${succeededCount}/${targets.length} arsip berhasil dibuka sebelum terjadi galat: ${baseErr}`
+          : baseErr
+      );
+      setShowConfirmUnfinalizeAll(false);
     } finally {
       setBatchProgress(null);
       setFinalizing(false);
@@ -737,18 +818,40 @@ export function RaporViewPage({
                     key: "finalize-single",
                     label: card?.is_finalized ? "Perbarui Arsip Rapor Siswa Ini" : "Finalisasi Rapor Siswa Ini",
                     icon: <FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />,
-                    disabled: !card || finalizing || loadingBatch,
+                    disabled: isLocked || !card || finalizing || loadingBatch,
                     tone: "accent",
                     onClick: () => setShowConfirmFinalize(true),
                   },
+                  ...(card?.is_finalized
+                    ? [
+                        {
+                          key: "unfinalize-single",
+                          label: "Batalkan Finalisasi (Buka Arsip)",
+                          icon: <Unlock className="w-3.5 h-3.5 text-amber-700" />,
+                          disabled: isLocked || finalizing || loadingBatch,
+                          onClick: () => setShowConfirmUnfinalize(true),
+                        },
+                      ]
+                    : []),
                   { type: "divider" },
                   {
                     key: "finalize-all",
                     label: `Finalisasi Semua (${students.length} Siswa)`,
                     icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E]" />,
-                    disabled: students.length === 0 || finalizing || loadingBatch,
+                    disabled: isLocked || students.length === 0 || finalizing || loadingBatch,
                     onClick: () => setShowConfirmFinalizeAll(true),
                   },
+                  ...(finalizedCount > 0
+                    ? [
+                        {
+                          key: "unfinalize-all",
+                          label: `Batalkan Semua Finalisasi (${finalizedCount} Siswa)`,
+                          icon: <Unlock className="w-3.5 h-3.5 text-amber-700" />,
+                          disabled: isLocked || finalizing || loadingBatch,
+                          onClick: () => setShowConfirmUnfinalizeAll(true),
+                        },
+                      ]
+                    : []),
                   {
                     key: "print-all",
                     label: `Cetak Semua Rapor (${students.length} Siswa)`,
@@ -833,7 +936,8 @@ export function RaporViewPage({
           <Lock className="w-4 h-4 text-amber-700 shrink-0" />
           <span>
             Tahun Ajaran {activeYear.year_label} Semester {activeYear.semester} berstatus{" "}
-            <strong>Terkunci</strong>. Anda tetap bisa mencetak PDF atau mengarsipkan snapshot rapor resmi.
+            <strong>Terkunci</strong>. Cetak PDF tetap tersedia; buka kunci di menu Tahun Ajaran
+            jika ingin memfinalisasi, memperbarui, atau membatalkan arsip rapor.
           </span>
         </div>
       )}
@@ -910,13 +1014,14 @@ export function RaporViewPage({
       ) : batchCards && batchCards.length > 0 ? (
         <A4PreviewCanvas
           orientation="portrait"
+          portraitMargin="2cm"
           multiPage
-          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name}`}
+          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (Margin 2 cm)`}
         >
           {batchCards.map((c) => (
             <div
               key={c.student_enrollment_id}
-              className="print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait print-page-break"
+              className="print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-20mm print-page-break"
             >
               <ReportCardDocumentBody card={c} />
             </div>
@@ -926,7 +1031,8 @@ export function RaporViewPage({
         card && (
           <A4PreviewCanvas
             orientation="portrait"
-            label={`${card.student.full_name} · ${card.class_name}`}
+            portraitMargin="2cm"
+            label={`${card.student.full_name} · ${card.class_name} (Margin 2 cm)`}
           >
             <ReportCardDocumentBody card={card} />
           </A4PreviewCanvas>
@@ -966,6 +1072,38 @@ export function RaporViewPage({
         busy={finalizing}
         onConfirm={handleConfirmFinalize}
         onCancel={() => setShowConfirmFinalize(false)}
+      />
+
+      <ConfirmDialog
+        open={showConfirmUnfinalize}
+        title="Batalkan Finalisasi (Buka Arsip Rapor)"
+        message={`Buka kembali arsip rapor "${card?.student.full_name ?? ""}" pada ${
+          card?.academic_year.year_label ?? ""
+        } Semester ${card?.academic_year.semester ?? ""}?`}
+        details={[
+          "Status arsip finalisasi akan dilepas sehingga pratinjau rapor & Buku Induk kembali mengikuti data nilai, kehadiran, dan profil sekolah terkini (live).",
+          "Anda dapat memfinalisasi ulang rapor siswa ini kapan saja setelah revisi selesai.",
+        ]}
+        confirmLabel="Ya, Batalkan Finalisasi"
+        tone="warning"
+        busy={finalizing}
+        onConfirm={handleConfirmUnfinalize}
+        onCancel={() => setShowConfirmUnfinalize(false)}
+      />
+
+      <ConfirmDialog
+        open={showConfirmUnfinalizeAll}
+        title="Batalkan Semua Finalisasi Rapor"
+        message={`Buka kembali ${finalizedCount} arsip rapor siswa yang sudah difinalisasi di kelas ${activeClass.name}?`}
+        details={[
+          "Seluruh snapshot arsip rapor siswa pada semester ini akan kembali ke mode data live.",
+          "Gunakan opsi ini jika ada pembaruan massal nilai, tanggal rapor, atau identitas sekolah sebelum dicetak ulang.",
+        ]}
+        confirmLabel={batchProgress || `Ya, Buka ${finalizedCount} Arsip`}
+        tone="warning"
+        busy={finalizing}
+        onConfirm={handleConfirmUnfinalizeAll}
+        onCancel={() => setShowConfirmUnfinalizeAll(false)}
       />
     </div>
   );
@@ -1080,7 +1218,7 @@ export function RekapNilaiPage({
   }
 
   const homeroomName = activeClass.homeroom_teacher_name || session?.full_name || "Guru Kelas";
-  const homeroomNip = session?.nip || "-";
+  const homeroomNip = activeClass.homeroom_teacher_nip || session?.nip || "-";
   const yearDesc = activeYear
     ? `Tahun Ajaran ${activeYear.year_label} · Semester ${activeYear.semester} (${
         activeYear.semester === 1 ? "Ganjil" : "Genap"
@@ -1176,10 +1314,10 @@ export function RekapNilaiPage({
       {!loadingRecap && rows.length === 0 ? (
         <div className="no-print">
           <EmptyStateBanner
-            title="Belum Ada Siswa atau Nilai pada Kelas Ini"
-            description="Tambahkan peserta didik dan input nilai intrakurikuler terlebih dahulu agar rekapitulasi leger kelas dapat ditampilkan."
-            actionLabel="Input Nilai"
-            targetPage="input_nilai"
+            title="Belum Ada Siswa pada Kelas Ini"
+            description="Tambahkan peserta didik terlebih dahulu agar rekapitulasi leger kelas dapat ditampilkan."
+            actionLabel="Kelola Data Siswa"
+            targetPage="students"
             onNavigate={onNavigate}
           />
         </div>
@@ -1609,7 +1747,8 @@ export function BukuIndukPage({
       {record && (
         <A4PreviewCanvas
           orientation="portrait"
-          label={`${record.student.full_name} · ${record.history.length} Semester`}
+          portraitMargin="2cm"
+          label={`${record.student.full_name} · ${record.history.length} Semester (Margin 2 cm)`}
         >
           <div className="space-y-4 text-slate-900">
             <div className="text-center space-y-0.5 pb-1">

@@ -51,15 +51,18 @@ export function SchoolAndClassPage({
   session,
   academicYearId,
   activeClass,
+  activeYear,
   onRefresh,
   onDirtyChange,
 }: {
   session: UserSession;
   academicYearId: string;
   activeClass: ClassGroup | null;
+  activeYear?: AcademicYear | null;
   onRefresh: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
+  const isLocked = Boolean(activeYear?.is_final_locked);
   const [school, setSchool] = useState<School | null>(null);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
   const [teacherName, setTeacherName] = useState(session.full_name);
@@ -187,7 +190,7 @@ export function SchoolAndClassPage({
       await api.updateTeacherAccount(teacherName, teacherNip);
       const updated = await api.updateSchoolProfile({ ...school, education_level_code: "SD" });
       setSchool(updated);
-      if (academicYearId && gradeId) {
+      if (!isLocked && academicYearId && gradeId) {
         await api.updateActiveClass({
           id: activeClass?.id,
           academic_year_id: academicYearId,
@@ -204,7 +207,11 @@ export function SchoolAndClassPage({
           className,
         })
       );
-      setMsg("Profil guru, satuan pendidikan SD, dan kelas aktif berhasil disimpan.");
+      setMsg(
+        isLocked
+          ? "Profil guru & satuan pendidikan SD berhasil disimpan (kelas aktif tetap terkunci karena semester terkunci)."
+          : "Profil guru, satuan pendidikan SD, dan kelas aktif berhasil disimpan."
+      );
       onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -249,6 +256,12 @@ export function SchoolAndClassPage({
       <ActionLoadingBar active={saving} label="Menyimpan profil guru, sekolah, dan kelas aktif..." />
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
+      {isLocked && (
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Perubahan tingkat/nama kelas aktif"
+        />
+      )}
       {isDirty && (
         <div className="sticky top-0 z-20 rounded-lg border-2 border-amber-400 bg-amber-100 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs shadow-sm">
           <span className="font-bold text-amber-950 flex items-center gap-1.5">
@@ -314,6 +327,7 @@ export function SchoolAndClassPage({
             </label>
             <select
               value={gradeId}
+              disabled={isLocked}
               onChange={(e) => {
                 const nextId = Number(e.target.value);
                 setGradeId(nextId);
@@ -322,7 +336,7 @@ export function SchoolAndClassPage({
                   setClassName(found.label);
                 }
               }}
-              className="w-full h-10 rounded border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none"
+              className="w-full h-10 rounded border border-wan-line px-3 text-sm bg-white focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
               {grades.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -337,9 +351,10 @@ export function SchoolAndClassPage({
             </label>
             <input
               value={className}
+              disabled={isLocked}
               onChange={(e) => setClassName(e.target.value)}
               placeholder="Misalnya: 4A atau Kelas 4"
-              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm focus:border-wan-tealDeep focus:outline-none"
+              className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
               required
             />
           </div>
@@ -556,9 +571,11 @@ export function SchoolAndClassPage({
 export function AcademicYearsPage({
   onRefresh,
   onActivatedYear,
+  onDirtyChange,
 }: {
   onRefresh: () => void;
   onActivatedYear?: (id: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const defaultBaseYear = (() => {
     const now = new Date();
@@ -595,8 +612,24 @@ export function AcademicYearsPage({
   }
 
   useEffect(() => {
-    load();
+    load().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, []);
+
+  const isDateDirty = editingDateId !== null;
+  useEffect(() => {
+    onDirtyChange?.(isDateDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDateDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDateDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDateDirty]);
 
   const groupedYears = useMemo(() => {
     const map = new Map<string, AcademicYear[]>();
@@ -890,12 +923,17 @@ export function AcademicYearsPage({
                               </span>
                               <button
                                 type="button"
+                                disabled={y.is_final_locked}
                                 onClick={() => {
                                   setEditingDateId(y.id);
                                   setEditDateVal(y.final_report_date ?? "");
                                 }}
-                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2 py-0.5 text-[11px] font-semibold"
-                                title="Ubah tanggal pembagian rapor"
+                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2 py-0.5 text-[11px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
+                                title={
+                                  y.is_final_locked
+                                    ? "Semester sedang terkunci — buka kunci terlebih dahulu"
+                                    : "Ubah tanggal pembagian rapor"
+                                }
                               >
                                 <Edit3 className="w-3 h-3" /> Edit Tanggal
                               </button>
@@ -929,7 +967,7 @@ export function AcademicYearsPage({
                                     ]
                                   : [
                                       "Seluruh menu Input Nilai, CP & TP, Siswa, Kokurikuler, Ekstrakurikuler, dan Absensi akan terkunci (hanya baca) pada semester ini.",
-                                      "Cetak Rapor PDF, Buku Induk, dan Ekspor Excel E-Daport Dapodik tetap bisa digunakan.",
+                                      "Cetak Rapor PDF, Buku Induk, dan Ekspor Excel E-Raport Dapodik tetap bisa digunakan.",
                                     ],
                                 confirmLabel: y.is_final_locked ? "Ya, Buka Kunci" : "Ya, Kunci Nilai",
                                 tone: "warning",
@@ -964,7 +1002,7 @@ export function AcademicYearsPage({
                                     message: `Pindahkan workspace aktif ke ${y.year_label} Semester ${y.semester}?`,
                                     details: [
                                       "Daftar siswa dan kelas rombongan belajar pada paket Tahun Ajaran yang sama akan disinkronkan otomatis.",
-                                      "Filter TP pada menu Input Nilai dan Ekspor E-Daport Dapodik otomatis menyesuaikan Semester aktif yang dipilih.",
+                                      "Filter TP pada menu Input Nilai dan Ekspor E-Raport Dapodik otomatis menyesuaikan Semester aktif yang dipilih.",
                                     ],
                                     confirmLabel: "Ya, Aktifkan",
                                     tone: "primary",
@@ -1186,7 +1224,10 @@ export function StudentsPage({
   }
 
   useEffect(() => {
-    loadAll();
+    setSearch("");
+    setImportResult(null);
+    setStudentModalOpen(false);
+    loadAll().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, [academicYearId, classGroupId]);
 
   function openStudentDetailModal(s: Student | null) {
@@ -1322,7 +1363,7 @@ export function StudentsPage({
       if (res) {
         setImportResult(res);
         setMsg(
-          `Sinkron siswa dari file E-Daport Dapodik selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil dimuat.`
+          `Sinkron siswa dari file E-Raport Dapodik selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil dimuat.`
         );
         await loadAll();
         onRefresh();
@@ -1460,7 +1501,7 @@ export function StudentsPage({
               { type: "header", label: "Impor Massal" },
               {
                 key: "import-erapor",
-                label: "Impor dari E-Daport Dapodik (.xlsx)",
+                label: "Impor dari E-Raport Dapodik (.xlsx)",
                 description: "Cocok untuk file f_nilai_*.xlsx atau ekspor siswa Dapodik",
                 icon: <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />,
                 disabled: isLocked || importing,
@@ -1538,7 +1579,7 @@ export function StudentsPage({
         <EmptyStateBanner
           tone="info"
           title="Daftar Siswa Masih Kosong"
-          description="Klik Tambah Siswa untuk input manual, atau buka menu Impor / Ekspor di kanan atas untuk mengunduh Template Kosong maupun mengimpor langsung dari file E-Daport Dapodik."
+          description="Klik Tambah Siswa untuk input manual, atau buka menu Impor / Ekspor di kanan atas untuk mengunduh Template Kosong maupun mengimpor langsung dari file E-Raport Dapodik."
         />
       ) : (
         <div className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden">
@@ -1658,11 +1699,11 @@ export function StudentsPage({
                         <div>{s.full_name}</div>
                         {fullProfileComplete ? (
                           <span className="inline-block mt-0.5 text-[10px] font-medium text-emerald-700">
-                            Profil E-Daport Dapodik lengkap
+                            Profil E-Raport Dapodik lengkap
                           </span>
                         ) : (
                           <span className="inline-block mt-0.5 text-[10px] font-medium text-amber-700">
-                            Klik Edit untuk melengkapi biodata E-Daport Dapodik
+                            Klik Edit untuk melengkapi biodata E-Raport Dapodik
                           </span>
                         )}
                       </td>
@@ -1706,12 +1747,12 @@ export function StudentsPage({
         open={Boolean(confirmImportMode)}
         title={
           confirmImportMode === "erapor"
-            ? "Impor Siswa dari File E-Daport Dapodik"
+            ? "Impor Siswa dari File E-Raport Dapodik"
             : "Impor Daftar Siswa dari Excel"
         }
         message={
           confirmImportMode === "erapor"
-            ? `Muat daftar peserta didik dari file Excel E-Daport Dapodik ke ${activeClass?.name ?? "kelas aktif"}?`
+            ? `Muat daftar peserta didik dari file Excel E-Raport Dapodik ke ${activeClass?.name ?? "kelas aktif"}?`
             : `Unggah file Excel daftar peserta didik ke ${activeClass?.name ?? "kelas aktif"}?`
         }
         details={[
@@ -1748,7 +1789,7 @@ export function StudentsPage({
             ? `Detail Lengkap Siswa · ${editingStudent.full_name}`
             : `Tambah Peserta Didik Lengkap · ${activeClass?.name ?? ""}`
         }
-        subtitle="Lengkapi biodata peserta didik sesuai data E-Daport Dapodik"
+        subtitle="Lengkapi biodata peserta didik sesuai data E-Raport Dapodik"
         busy={savingModal}
         onClose={() => {
           setStudentModalOpen(false);
@@ -2136,9 +2177,11 @@ const SD_SUBJECT_TEMPLATES: Array<{
 export function SubjectsPage({
   activeYear,
   onRefresh,
+  onNavigate,
 }: {
   activeYear?: AcademicYear | null;
   onRefresh: () => void;
+  onNavigate?: (page: PageId) => void;
 }) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
@@ -2353,6 +2396,12 @@ export function SubjectsPage({
       />
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
+      {isLocked && (
+        <LockBanner
+          activeYear={activeYear}
+          subjectLabel="Penambahan, pengubahan, dan penghapusan mata pelajaran"
+        />
+      )}
 
       <PageHeaderCard
         title="Mata Pelajaran"
@@ -2378,6 +2427,7 @@ export function SubjectsPage({
             {availableTemplates.length > 0 && (
               <ActionButton
                 variant="soft"
+                disabled={isLocked}
                 icon={<Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />}
                 onClick={() => setTemplateModalOpen(true)}
                 className="flex-1 sm:flex-none"
@@ -2387,12 +2437,22 @@ export function SubjectsPage({
             )}
             <ActionButton
               variant="primary"
+              disabled={isLocked}
               icon={<Plus className="w-3.5 h-3.5" />}
               onClick={openCreateSubjectModal}
               className="flex-1 sm:flex-none"
             >
               Tambah Mapel
             </ActionButton>
+            {onNavigate && subjects.length > 0 && (
+              <ActionButton
+                variant="dark"
+                onClick={() => onNavigate("cp_tp")}
+                className="flex-1 sm:flex-none"
+              >
+                Susun CP &amp; TP →
+              </ActionButton>
+            )}
           </div>
         }
       />
@@ -2402,6 +2462,7 @@ export function SubjectsPage({
           title="Belum Ada Mata Pelajaran"
           description="Pilih salah satu Template Cepat Mata Pelajaran SD atau tambahkan mata pelajaran sendiri sebelum menyusun CP & TP dan menginput nilai."
           actionLabel="+ Tambah Mata Pelajaran"
+          actionDisabled={isLocked}
           onAction={openCreateSubjectModal}
         />
       ) : (
@@ -2448,7 +2509,7 @@ export function SubjectsPage({
                 <div className="grid grid-cols-3 gap-1.5 pt-1">
                   <button
                     type="button"
-                    disabled={savingSubject}
+                    disabled={savingSubject || isLocked}
                     onClick={() => handleToggleActive(s)}
                     className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
                   >
@@ -2457,8 +2518,9 @@ export function SubjectsPage({
                   </button>
                   <button
                     type="button"
+                    disabled={isLocked}
                     onClick={() => startEditSubject(s)}
-                    className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold"
+                    className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold disabled:opacity-50"
                   >
                     <Edit3 className="w-3.5 h-3.5" /> Edit
                   </button>
@@ -2517,14 +2579,18 @@ export function SubjectsPage({
                   <td className="px-4 py-3 text-center">
                     <button
                       type="button"
-                      disabled={savingSubject}
+                      disabled={savingSubject || isLocked}
                       onClick={() => handleToggleActive(s)}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold transition-colors disabled:opacity-50 ${
                         s.is_active
                           ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                           : "bg-slate-200 text-slate-600 hover:bg-slate-300"
                       }`}
-                      title="Klik untuk mengubah status aktif mata pelajaran"
+                      title={
+                        isLocked
+                          ? "Semester aktif sedang terkunci"
+                          : "Klik untuk mengubah status aktif mata pelajaran"
+                      }
                     >
                       {togglingSubjectId === s.id && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>{s.is_active ? "Aktif" : "Non-aktif"}</span>
@@ -2533,9 +2599,10 @@ export function SubjectsPage({
                   <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                     <button
                       type="button"
+                      disabled={isLocked}
                       onClick={() => startEditSubject(s)}
-                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 font-medium"
-                      title="Edit mata pelajaran"
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isLocked ? "Semester aktif sedang terkunci" : "Edit mata pelajaran"}
                     >
                       <Edit3 className="w-3.5 h-3.5" /> Edit
                     </button>
@@ -2583,7 +2650,7 @@ export function SubjectsPage({
           )}
           {editingSubject && (
             <div className="rounded-lg border border-[#0F766E] bg-[#CCFBF1] px-3 py-2 text-[11px] text-[#0A0E16] leading-relaxed">
-              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor E-Daport Dapodik) tanpa menghapus nilai yang sudah tersimpan.
+              Mengubah Nama, Kode Singkat, atau Kode Dapodik akan memperbarui tampilan di seluruh menu (CP &amp; TP, Input Nilai, Rapor PDF, dan Ekspor E-Raport Dapodik) tanpa menghapus nilai yang sudah tersimpan.
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2783,12 +2850,14 @@ export function CpTpPage({
   activeYear,
   onRefresh,
   onNavigate,
+  onDirtyChange,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
   activeYear?: AcademicYear | null;
   onRefresh: () => void;
   onNavigate: (page: PageId) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [cps, setCps] = useState<CapaianPembelajaran[]>([]);
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
@@ -2831,8 +2900,27 @@ export function CpTpPage({
   const [deletingCp, setDeletingCp] = useState(false);
   const [busyTpAction, setBusyTpAction] = useState(false);
   const [manualModalErr, setManualModalErr] = useState<string | null>(null);
+  const [composeDirty, setComposeDirty] = useState(false);
+
+  const isDirty = editingId !== null || showManualForm || composeDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
   async function load() {
+    if (!academicYearId) return;
     const [cList, tList, sList, gList] = await Promise.all([
       api.listCapaianPembelajaran(),
       api.listTujuanPembelajaran(academicYearId),
@@ -2852,8 +2940,8 @@ export function CpTpPage({
   }
 
   useEffect(() => {
-    load();
-  }, [academicYearId]);
+    load().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  }, [academicYearId, activeClass?.id]);
 
   const activeGrade = useMemo(() => {
     if (!grades.length) return null;
@@ -2939,7 +3027,7 @@ export function CpTpPage({
         activeGrade,
       });
       setMsg(
-        `Format TP E-Daport Dapodik diunduh: ${res.fileName} (${res.exportedCount} TP${
+        `Format TP E-Raport Dapodik diunduh: ${res.fileName} (${res.exportedCount} TP${
           res.truncatedCount > 0 ? `, ${res.truncatedCount} dipadatkan ≤100 karakter` : ""
         }).`
       );
@@ -3099,12 +3187,25 @@ export function CpTpPage({
       setMsg(`CP Mandiri "${confirmDeleteCp.cp_code}" berhasil dihapus.`);
       setConfirmDeleteCp(null);
       await load();
+      onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
       setConfirmDeleteCp(null);
     } finally {
       setDeletingCp(false);
     }
+  }
+
+  if (!activeClass) {
+    return (
+      <EmptyStateBanner
+        title="Kelas Aktif Belum Diatur"
+        description="Atur tingkat kelas dan nama kelas Anda terlebih dahulu pada menu Profil Guru & Kelas sebelum menyusun Tujuan Pembelajaran."
+        actionLabel="Buka Profil Guru & Kelas"
+        targetPage="school"
+        onNavigate={onNavigate}
+      />
+    );
   }
 
   if (subjects.length === 0) {
@@ -3324,7 +3425,7 @@ export function CpTpPage({
                   items={[
                     {
                       key: "import-tp",
-                      label: "Impor TP E-Daport Dapodik (.xlsx)",
+                      label: "Impor TP E-Raport Dapodik (.xlsx)",
                       icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
                       disabled: isLocked || busyTpAction,
                       tone: "accent",
@@ -3332,7 +3433,7 @@ export function CpTpPage({
                     },
                     {
                       key: "download-tp",
-                      label: "Unduh Format TP E-Daport (.xlsx)",
+                      label: "Unduh Format TP E-Raport Dapodik (.xlsx)",
                       icon: <Download className="w-3.5 h-3.5 text-[#0F766E]" />,
                       disabled: currentSubjectTps.length === 0 || busyTpAction,
                       onClick: handleDownloadEraporTp,
@@ -3347,7 +3448,7 @@ export function CpTpPage({
                 <EmptyStateBanner
                   tone="info"
                   title={`Belum Ada TP untuk ${activeSubject.name}`}
-                  description={`Klik tab "Susun TP dari CP" untuk membuat Tujuan Pembelajaran otomatis (≤ 100 karakter) dari Capaian Pembelajaran Fase ${activeGrade.phase_code}.`}
+                  description={`Klik tab "Susun TP" untuk membuat Tujuan Pembelajaran otomatis (≤ 100 karakter) dari Capaian Pembelajaran Fase ${activeGrade.phase_code}.`}
                 />
               </div>
             ) : (
@@ -3441,7 +3542,7 @@ export function CpTpPage({
                                   len <= 100 ? "text-emerald-700" : "text-amber-700"
                                 }`}
                               >
-                                {len}/100 karakter {len <= 100 ? "· Siap E-Daport Dapodik" : "· >100 karakter"}
+                                {len}/100 karakter {len <= 100 ? "· Siap E-Raport Dapodik" : "· >100 karakter"}
                               </div>
                               <div
                                 className="grid grid-cols-2 gap-2 pt-0.5"
@@ -3544,7 +3645,7 @@ export function CpTpPage({
                                       len <= 100 ? "text-emerald-700" : "text-amber-700"
                                     }`}
                                   >
-                                    {len}/100 karakter {len <= 100 ? "· Siap E-Daport Dapodik" : "· >100 karakter"}
+                                    {len}/100 karakter {len <= 100 ? "· Siap E-Raport Dapodik" : "· >100 karakter"}
                                   </div>
                                 </>
                               )}
@@ -3566,7 +3667,7 @@ export function CpTpPage({
                                 <>
                                   <button
                                     type="button"
-                                    disabled={savingEdit}
+                                    disabled={savingEdit || isLocked}
                                     onClick={() => saveEditTp(tp)}
                                     className="p-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] disabled:opacity-50"
                                     title="Simpan"
@@ -3686,6 +3787,7 @@ export function CpTpPage({
           preselectedCpId={preselectedCpId}
           activeSemester={activeYear?.semester}
           locked={isLocked}
+          onDirtyChange={setComposeDirty}
           onCpsChanged={async () => {
             await load();
           }}
@@ -3946,7 +4048,7 @@ export function CpTpPage({
                 value={desc}
                 disabled={busyTpAction}
                 onChange={(e) => setDesc(e.target.value)}
-                placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap E-Daport Dapodik)..."
+                placeholder="Deskripsi TP (disarankan ≤ 100 karakter agar siap E-Raport Dapodik)..."
                 className="w-full rounded-lg border border-wan-line p-2.5 bg-white"
                 required
               />

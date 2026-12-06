@@ -94,7 +94,7 @@ export function GradebookPrintView({
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Olah Nilai
           </button>
-          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-lg px-3 py-1.5">
+          <label className="h-9 inline-flex items-center gap-1.5 text-xs font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-lg px-3">
             <input
               type="checkbox"
               checked={includeFormatif}
@@ -366,7 +366,9 @@ export function GradebookPrintView({
                     {toTitleCase(activeClass.homeroom_teacher_name || "") ||
                       "...................................."}
                   </div>
-                  <div className="font-mono text-[8px]">NIP. -</div>
+                  <div className="font-mono text-[8px]">
+                    NIP. {activeClass.homeroom_teacher_nip?.trim() || "-"}
+                  </div>
                 </div>
               </div>
             </div>

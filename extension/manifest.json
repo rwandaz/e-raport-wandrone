@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "WanDrone Bridge (E-Raport ↔ E-Daport)",
+  "name": "WanDrone Bridge (E-Raport ↔ E-Raport Dapodik)",
   "version": "1.0.12",
-  "description": "Jembatan sinkronisasi 2-tab yang aman antara E-Raport WanDrone dan E-Daport Dapodik (localhost / Radmin VPN / HTTPS).",
+  "description": "Jembatan sinkronisasi 2-tab yang aman antara E-Raport WanDrone dan E-Raport Dapodik (localhost / LAN / Radmin VPN / HTTPS).",
   "icons": {
     "16": "icon.png",
     "48": "icon.png",
@@ -10,7 +10,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "WanDrone Bridge (E-Raport ↔ E-Daport)"
+    "default_title": "WanDrone Bridge (E-Raport ↔ E-Raport Dapodik)"
   },
   "permissions": [
     "tabs",
@@ -32,7 +32,8 @@
         "http://127.0.0.1/*",
         "http://[::1]/*",
         "https://localhost/*",
-        "https://127.0.0.1/*"
+        "https://127.0.0.1/*",
+        "https://[::1]/*"
       ],
       "js": [
         "wandrone-bridge.js"

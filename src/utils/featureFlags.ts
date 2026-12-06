@@ -37,11 +37,11 @@ export interface ControlledFeatureMeta {
 export const CONTROLLED_FEATURES: readonly ControlledFeatureMeta[] = [
   {
     key: "erapor_live_sync",
-    label: "Sinkronisasi Live E-Daport Dapodik",
+    label: "Sinkronisasi Live E-Raport Dapodik",
     shortLabel: "Live Sync",
     badge: "UJI COBA",
     description:
-      "Sinkronisasi langsung 2-tab & Tab Bayangan dengan aplikasi E-Daport Dapodik melalui Ekstensi Chrome Bridge.",
+      "Sinkronisasi langsung 2-tab & Tab Bayangan dengan aplikasi E-Raport Dapodik melalui Ekstensi Chrome Bridge.",
   },
 ] as const;
 

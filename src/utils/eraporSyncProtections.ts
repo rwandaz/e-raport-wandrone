@@ -276,7 +276,7 @@ export function evaluatePreflightChecks(params: {
       fixHint: `Unduh ZIP Ekstensi v${REQUIRED_EXTENSION_VERSION}, muat lewat chrome://extensions, lalu Refresh halaman ini.`,
       hardBlock: true,
     });
-    hardBlocks.push("Ekstensi WanDrone Bridge (E-Raport ↔ E-Daport) belum terdeteksi.");
+    hardBlocks.push("Ekstensi WanDrone Bridge (E-Raport ↔ E-Raport Dapodik) belum terdeteksi.");
   } else if (isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
     indicators.push({
       key: "extension",
@@ -302,19 +302,19 @@ export function evaluatePreflightChecks(params: {
     });
   }
 
-  // 2. Tab E-Daport Dapodik Terbuka & Valid (Wajib)
+  // 2. Tab E-Raport Dapodik Terbuka & Valid (Wajib)
   if (!selectedTab) {
     indicators.push({
       key: "tab",
-      label: "Tab E-Daport Dapodik",
+      label: "Tab E-Raport Dapodik",
       tone: "error",
-      detail: "Belum ada tab E-Daport Dapodik (localhost / Radmin VPN / LAN) yang terbuka.",
+      detail: "Belum ada tab E-Raport Dapodik (localhost / LAN / Radmin VPN / HTTPS) yang terbuka.",
       required: true,
       passed: false,
-      fixHint: "Buka aplikasi E-Daport Dapodik di tab browser sebelah lalu klik Pindai Ulang.",
+      fixHint: "Buka aplikasi E-Raport Dapodik di tab browser sebelah lalu klik Pindai Ulang.",
       hardBlock: true,
     });
-    hardBlocks.push("Tab E-Daport Dapodik belum terbuka di tab sebelah.");
+    hardBlocks.push("Tab E-Raport Dapodik belum terbuka di tab sebelah.");
   } else {
     const pingNote =
       selectedTab.latencyMs > 1200
@@ -327,21 +327,21 @@ export function evaluatePreflightChecks(params: {
     if (!selectedTab.looksLikeErapor) {
       indicators.push({
         key: "tab",
-        label: "Tab E-Daport Dapodik",
+        label: "Tab E-Raport Dapodik",
         tone: "error",
-        detail: `${hostNote} — halaman ini tidak dikenali sebagai aplikasi E-Daport Dapodik.`,
+        detail: `${hostNote} — halaman ini tidak dikenali sebagai aplikasi E-Raport Dapodik.`,
         required: true,
         passed: false,
-        fixHint: "Pilih tab E-Daport Dapodik yang benar di daftar tab lalu klik Pindai Ulang.",
+        fixHint: "Pilih tab E-Raport Dapodik yang benar di daftar tab lalu klik Pindai Ulang.",
         hardBlock: true,
       });
       hardBlocks.push(
-        "Tab terpilih bukan halaman E-Daport Dapodik yang valid — diblokir agar tidak menyentuh situs lain."
+        "Tab terpilih bukan halaman E-Raport Dapodik yang valid — diblokir agar tidak menyentuh situs lain."
       );
     } else {
       indicators.push({
         key: "tab",
-        label: "Tab E-Daport Dapodik",
+        label: "Tab E-Raport Dapodik",
         tone: "ok",
         detail: hostNote,
         required: true,
@@ -354,26 +354,26 @@ export function evaluatePreflightChecks(params: {
   if (!selectedTab) {
     indicators.push({
       key: "session",
-      label: "Login Guru di E-Daport Dapodik",
+      label: "Login Guru di E-Raport Dapodik",
       tone: "error",
-      detail: "Menunggu Tab E-Daport Dapodik terbuka.",
+      detail: "Menunggu Tab E-Raport Dapodik terbuka.",
       required: true,
       passed: false,
-      fixHint: "Buka dan login dengan akun Wali Kelas / Guru di Tab E-Daport Dapodik.",
+      fixHint: "Buka dan login dengan akun Wali Kelas / Guru di Tab E-Raport Dapodik.",
       hardBlock: true,
     });
   } else if (!selectedTab.loggedIn) {
     indicators.push({
       key: "session",
-      label: "Login Guru di E-Daport Dapodik",
+      label: "Login Guru di E-Raport Dapodik",
       tone: "error",
       detail: "Sesi login belum aktif atau habis (masih di halaman login).",
       required: true,
       passed: false,
-      fixHint: "Masuk (login) dulu di Tab E-Daport Dapodik sebelah lalu klik Pindai Ulang.",
+      fixHint: "Masuk (login) dulu di Tab E-Raport Dapodik sebelah lalu klik Pindai Ulang.",
       hardBlock: true,
     });
-    hardBlocks.push("Guru belum login di Tab E-Daport Dapodik (atau sesi login habis).");
+    hardBlocks.push("Guru belum login di Tab E-Raport Dapodik (atau sesi login habis).");
   } else {
     const tabTeacher = (selectedTab.teacherName || "").trim();
     const wanTeacher = (teacherFullName || "").trim();
@@ -383,22 +383,22 @@ export function evaluatePreflightChecks(params: {
     if (teacherMismatch) {
       indicators.push({
         key: "session",
-        label: "Login Guru di E-Daport Dapodik",
+        label: "Login Guru di E-Raport Dapodik",
         tone: "warn",
-        detail: `E-Daport Dapodik: "${tabTeacher}" vs E-Raport WanDrone: "${wanTeacher}" — nama akun guru berbeda.`,
+        detail: `E-Raport Dapodik: "${tabTeacher}" vs E-Raport WanDrone: "${wanTeacher}" — nama akun guru berbeda.`,
         required: true,
         passed: true,
       });
       warnings.push(
-        `Peringatan Keras Akun Guru Berbeda: Login di Tab E-Daport Dapodik tercatat "${tabTeacher}", sedangkan akun E-Raport WanDrone "${wanTeacher}". Pastikan Anda tidak salah akun wali kelas.`
+        `Peringatan Keras Akun Guru Berbeda: Login di Tab E-Raport Dapodik tercatat "${tabTeacher}", sedangkan akun E-Raport WanDrone "${wanTeacher}". Pastikan Anda tidak salah akun wali kelas.`
       );
     } else {
       const who = tabTeacher
         ? `Login aktif: ${tabTeacher}`
-        : "Sesi login guru aktif di tab E-Daport Dapodik";
+        : "Sesi login guru aktif di tab E-Raport Dapodik";
       indicators.push({
         key: "session",
-        label: "Login Guru di E-Daport Dapodik",
+        label: "Login Guru di E-Raport Dapodik",
         tone: "ok",
         detail: who,
         required: true,
@@ -414,11 +414,11 @@ export function evaluatePreflightChecks(params: {
       label: "Kecocokan Sekolah / NPSN",
       tone: "idle",
       detail: school?.name
-        ? `E-Raport WanDrone: ${school.name}${school.npsn ? ` (${school.npsn})` : ""} — menunggu login tab E-Daport Dapodik.`
-        : "Menunggu profil sekolah & login tab E-Daport Dapodik.",
+        ? `E-Raport WanDrone: ${school.name}${school.npsn ? ` (${school.npsn})` : ""} — menunggu login tab E-Raport Dapodik.`
+        : "Menunggu profil sekolah & login tab E-Raport Dapodik.",
       required: true,
       passed: false,
-      fixHint: "Pastikan Profil Sekolah (NPSN & Nama Sekolah) di E-Raport WanDrone sesuai dengan E-Daport Dapodik.",
+      fixHint: "Pastikan Profil Sekolah (NPSN & Nama Sekolah) di E-Raport WanDrone sesuai dengan E-Raport Dapodik.",
     });
   } else {
     const wanNpsn = (school?.npsn || "").replace(/[^0-9]/g, "");
@@ -438,14 +438,14 @@ export function evaluatePreflightChecks(params: {
         key: "school_match",
         label: "Kecocokan Sekolah / NPSN",
         tone: "error",
-        detail: `NPSN tidak cocok: E-Raport WanDrone (${wanNpsn}) vs E-Daport Dapodik (${tabNpsn}).`,
+        detail: `NPSN tidak cocok: E-Raport WanDrone (${wanNpsn}) vs E-Raport Dapodik (${tabNpsn}).`,
         required: true,
         passed: false,
-        fixHint: "Samakan NPSN di Profil Sekolah E-Raport WanDrone atau pastikan Tab E-Daport Dapodik milik sekolah yang benar.",
+        fixHint: "Samakan NPSN di Profil Sekolah E-Raport WanDrone atau pastikan Tab E-Raport Dapodik milik sekolah yang benar.",
         hardBlock: true,
       });
       hardBlocks.push(
-        `NPSN berbeda (E-Raport WanDrone ${wanNpsn} vs E-Daport Dapodik ${tabNpsn}) — diblokir agar tidak salah sekolah.`
+        `NPSN berbeda (E-Raport WanDrone ${wanNpsn} vs E-Raport Dapodik ${tabNpsn}) — diblokir agar tidak salah sekolah.`
       );
     } else if (
       !npsnExactMatch &&
@@ -457,10 +457,10 @@ export function evaluatePreflightChecks(params: {
         key: "school_match",
         label: "Kecocokan Sekolah / NPSN",
         tone: "error",
-        detail: `Sekolah tidak cocok: E-Raport WanDrone "${school.name}" vs E-Daport Dapodik "${tabSchoolNameRaw}".`,
+        detail: `Sekolah tidak cocok: E-Raport WanDrone "${school.name}" vs E-Raport Dapodik "${tabSchoolNameRaw}".`,
         required: true,
         passed: false,
-        fixHint: "Pastikan akun E-Raport WanDrone dan Tab E-Daport Dapodik berasal dari sekolah yang sama.",
+        fixHint: "Pastikan akun E-Raport WanDrone dan Tab E-Raport Dapodik berasal dari sekolah yang sama.",
         hardBlock: true,
       });
       hardBlocks.push(
@@ -485,14 +485,14 @@ export function evaluatePreflightChecks(params: {
         key: "school_match",
         label: "Kecocokan Sekolah / NPSN",
         tone: "error",
-        detail: `Identitas sekolah / NPSN pada Tab E-Daport Dapodik belum terbaca (E-Raport WanDrone: ${school?.name || "?"} · ${wanNpsn}).`,
+        detail: `Identitas sekolah / NPSN pada Tab E-Raport Dapodik belum terbaca (E-Raport WanDrone: ${school?.name || "?"} · ${wanNpsn}).`,
         required: true,
         passed: false,
-        fixHint: "Buka halaman Profil Sekolah atau Dashboard pada Tab E-Daport Dapodik lalu klik Pindai Ulang.",
+        fixHint: "Buka halaman Profil Sekolah atau Dashboard pada Tab E-Raport Dapodik lalu klik Pindai Ulang.",
         hardBlock: true,
       });
       hardBlocks.push(
-        "Identitas sekolah / NPSN di Tab E-Daport Dapodik belum terbaca — buka Profil Sekolah atau Dashboard E-Daport Dapodik lalu klik Pindai Ulang."
+        "Identitas sekolah / NPSN di Tab E-Raport Dapodik belum terbaca — buka Profil Sekolah atau Dashboard E-Raport Dapodik lalu klik Pindai Ulang."
       );
     } else {
       indicators.push({
@@ -526,10 +526,10 @@ export function evaluatePreflightChecks(params: {
       key: "semester",
       label: "Tahun Ajaran & Semester",
       tone: "idle",
-      detail: `E-Raport WanDrone: ${activeYear.year_label} Sem ${activeYear.semester} — menunggu tab E-Daport Dapodik.`,
+      detail: `E-Raport WanDrone: ${activeYear.year_label} Sem ${activeYear.semester} — menunggu tab E-Raport Dapodik.`,
       required: true,
       passed: false,
-      fixHint: "Buka Tab E-Daport Dapodik pada tahun ajaran & semester yang sama.",
+      fixHint: "Buka Tab E-Raport Dapodik pada tahun ajaran & semester yang sama.",
     });
   } else {
     const tabYear = (selectedTab.yearLabel || "").replace(/\s+/g, "");
@@ -546,14 +546,14 @@ export function evaluatePreflightChecks(params: {
         key: "semester",
         label: "Tahun Ajaran & Semester",
         tone: "error",
-        detail: `TIDAK COCOK! E-Raport WanDrone (${wanDesc}) vs E-Daport Dapodik (${tabDesc}).`,
+        detail: `TIDAK COCOK! E-Raport WanDrone (${wanDesc}) vs E-Raport Dapodik (${tabDesc}).`,
         required: true,
         passed: false,
-        fixHint: "Samakan Tahun Ajaran & Semester aktif di E-Raport WanDrone dan E-Daport Dapodik.",
+        fixHint: "Samakan Tahun Ajaran & Semester aktif di E-Raport WanDrone dan E-Raport Dapodik.",
         hardBlock: true,
       });
       hardBlocks.push(
-        `Tahun Ajaran/Semester tidak cocok: E-Raport WanDrone ${wanDesc} vs E-Daport Dapodik ${tabDesc}.`
+        `Tahun Ajaran/Semester tidak cocok: E-Raport WanDrone ${wanDesc} vs E-Raport Dapodik ${tabDesc}.`
       );
     } else if (tabYear || selectedTab.semester) {
       indicators.push({
@@ -573,7 +573,7 @@ export function evaluatePreflightChecks(params: {
         required: true,
         passed: true,
       });
-      warnings.push("Label semester tidak tampak di halaman tab E-Daport Dapodik saat ini; pastikan sudah sesuai.");
+      warnings.push("Label semester tidak tampak di halaman tab E-Raport Dapodik saat ini; pastikan sudah sesuai.");
     }
   }
 
@@ -735,10 +735,13 @@ export function analyzePullStudents(
   matchedRatio: number;
 } {
   const byNisn = new Map<string, Student>();
+  const byNis = new Map<string, Student>();
   const byNameMulti = new Map<string, Student[]>();
   for (const s of existingStudents) {
     const nNisn = normalizeNisn(s.nisn);
     if (nNisn) byNisn.set(nNisn, s);
+    const nNis = (s.nis ?? "").replace(/\s+/g, "").toLowerCase();
+    if (nNis) byNis.set(nNis, s);
     const nName = normalizeText(s.full_name);
     if (nName) {
       const arr = byNameMulti.get(nName) ?? [];
@@ -751,10 +754,13 @@ export function analyzePullStudents(
   const rows: PullStudentAnalysisRow[] = incomingList.map((inc, idx) => {
     const nisn = normalizeNisn(inc.nisn) || (inc.nisn?.trim() || "");
     const normNisnKey = normalizeNisn(inc.nisn);
+    const normNisKey = (inc.nis ?? "").replace(/\s+/g, "").toLowerCase();
     const normName = normalizeText(inc.full_name);
 
-    if (normNisnKey && byNisn.has(normNisnKey)) {
-      const stu = byNisn.get(normNisnKey)!;
+    const matchedByNis = !normNisnKey && normNisKey ? byNis.get(normNisKey) : undefined;
+
+    if ((normNisnKey && byNisn.has(normNisnKey)) || matchedByNis) {
+      const stu = (normNisnKey ? byNisn.get(normNisnKey) : undefined) ?? matchedByNis!;
       matchedExistingIds.add(stu.id);
       const { diffFields, onlyFillsEmpty } = collectStudentDiffs(stu, inc);
       const hasConflictDiff = diffFields.length > 0;
@@ -795,7 +801,7 @@ export function analyzePullStudents(
           matchedStudent: null,
           ambiguousCandidates: [stu],
           hasConflictDiff: true,
-          conflictNote: `Nama sama, tapi NISN berbeda (E-Daport Dapodik: ${nisn} vs E-Raport WanDrone: ${stuNisn}).`,
+          conflictNote: `Nama sama, tapi NISN berbeda (E-Raport Dapodik: ${nisn} vs E-Raport WanDrone: ${stuNisn}).`,
           decision: "skip",
         };
       }
@@ -840,7 +846,7 @@ export function analyzePullStudents(
       matchedStudent: null,
       ambiguousCandidates: [],
       hasConflictDiff: false,
-      conflictNote: "Siswa baru ditemukan di E-Daport Dapodik, belum ada di E-Raport WanDrone.",
+      conflictNote: "Siswa baru ditemukan di E-Raport Dapodik, belum ada di E-Raport WanDrone.",
       decision: "import_new",
     };
   });
@@ -1001,7 +1007,7 @@ export function analyzePushGrades(params: {
           wandroneTpSummary: wanTpSum,
           validStatus: filled.validStatus,
           category: "SAME",
-          reason: "Nilai di E-Raport WanDrone & E-Daport Dapodik sama-sama kosong.",
+          reason: "Nilai di E-Raport WanDrone & E-Raport Dapodik sama-sama kosong.",
           choice: "keep_erapor",
         };
       }
@@ -1023,7 +1029,7 @@ export function analyzePushGrades(params: {
         category: "BLOCKED",
         reason:
           eraporScore === null
-            ? "Nilai di E-Raport WanDrone & E-Daport Dapodik sama-sama kosong."
+            ? "Nilai di E-Raport WanDrone & E-Raport Dapodik sama-sama kosong."
             : "Nilai di E-Raport WanDrone masih kosong.",
         choice: "keep_erapor",
       };
@@ -1047,7 +1053,7 @@ export function analyzePushGrades(params: {
         validStatus: filled.validStatus,
         category: "BLOCKED",
         reason:
-          "Status T/R di E-Raport WanDrone belum valid aturan E-Daport Dapodik (nilai <100 wajib minimal 1 R).",
+          "Status T/R di E-Raport WanDrone belum valid aturan E-Raport Dapodik (nilai <100 wajib minimal 1 R).",
         choice: "keep_erapor",
       };
     }
@@ -1079,8 +1085,8 @@ export function analyzePushGrades(params: {
         trWarning,
         category: "READY_NEW",
         reason: trWarning
-          ? "Nilai di E-Daport Dapodik masih kosong, siap diisi (dengan catatan T/R)."
-          : "Nilai di E-Daport Dapodik masih kosong, siap diisi.",
+          ? "Nilai di E-Raport Dapodik masih kosong, siap diisi (dengan catatan T/R)."
+          : "Nilai di E-Raport Dapodik masih kosong, siap diisi.",
         choice: "overwrite_erapor",
       };
     }
@@ -1128,8 +1134,8 @@ export function analyzePushGrades(params: {
       trWarning,
       category: "CONFLICT",
       reason: !sameScore
-        ? `Nilai berbeda (E-Daport Dapodik: ${eraporScore} vs E-Raport WanDrone: ${wanScore}).`
-        : `Penanda TP T/R berbeda (E-Daport Dapodik: ${eraporTpSum} vs E-Raport WanDrone: ${wanTpSum}).`,
+        ? `Nilai berbeda (E-Raport Dapodik: ${eraporScore} vs E-Raport WanDrone: ${wanScore}).`
+        : `Penanda TP T/R berbeda (E-Raport Dapodik: ${eraporTpSum} vs E-Raport WanDrone: ${wanTpSum}).`,
       choice: "keep_erapor",
     };
   });
@@ -1211,67 +1217,6 @@ export function analyzePushTps(
 }
 
 // ============================================================================
-// SNAPSHOT / UNDO BACKUP LOG
-// ============================================================================
-
-const SNAPSHOT_STORAGE_KEY = "wandrone_erapor_sync_snapshots_v1";
-
-export interface SyncSnapshotRecord {
-  id: string;
-  createdAt: string;
-  direction: "pull" | "push";
-  dataType: "siswa" | "tp" | "nilai" | "ekskul";
-  subjectName?: string;
-  className: string;
-  academicYearLabel: string;
-  eraporOrigin: string;
-  overwrittenCount: number;
-  summary: string;
-  previousValues: {
-    studentName: string;
-    nisn: string;
-    oldValue: string;
-    newValue: string;
-  }[];
-}
-
-export function loadSyncSnapshotHistory(): SyncSnapshotRecord[] {
-  try {
-    const raw = window.localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SyncSnapshotRecord[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveSyncSnapshotRecord(record: SyncSnapshotRecord): SyncSnapshotRecord[] {
-  const list = loadSyncSnapshotHistory();
-  const next = [record, ...list].slice(0, 20);
-  try {
-    window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota errors
-  }
-  return next;
-}
-
-export function downloadSyncSnapshotJson(record: SyncSnapshotRecord): void {
-  const blob = new Blob([JSON.stringify(record, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `cadangan_sync_${record.dataType}_${record.createdAt.slice(0, 19).replace(/[:T]/g, "-")}.json`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// ============================================================================
 // SUBJECT TEMPLATE MISMATCH GUARD & T/R FLAG REVERSE MAPPING
 // ============================================================================
 
@@ -1298,12 +1243,16 @@ const CORE_SUBJECT_KEYWORDS: { key: string; label: string; regex: RegExp }[] = [
   { key: "PBP", label: "Pembelajaran Berbasis Projek", regex: /berbasis\s+projek|\bpbp\b/i },
 ];
 
-function isCompatibleSubjectKeys(keyA: string, keyB: string): boolean {
+export function isCompatibleSubjectKeys(keyA: string, keyB: string): boolean {
   if (keyA === keyB) return true;
   // Mapel generik SBD ("Seni dan Budaya") boleh cocok dengan salah satu cabang seni spesifik (Rupa/Musik/Tari/Teater)
   if (keyA === "SBD" && keyB.startsWith("SBD_")) return true;
   if (keyB === "SBD" && keyA.startsWith("SBD_")) return true;
   return false;
+}
+
+export function inferCoreSubjectKey(text: string): string | null {
+  return CORE_SUBJECT_KEYWORDS.find((c) => c.regex.test(text))?.key ?? null;
 }
 
 export function checkTemplateSubjectMatch(
@@ -1321,9 +1270,9 @@ export function checkTemplateSubjectMatch(
     if (!(tplCore && subjCore && isCompatibleSubjectKeys(tplCore.key, subjCore.key))) {
       return {
         ok: false,
-        reason: `DIBLOKIR: Template di Tab E-Daport Dapodik adalah kode mapel ${tplCode} ("${
+        reason: `DIBLOKIR: Template di Tab E-Raport Dapodik adalah kode mapel ${tplCode} ("${
           parsed.title || "Template Lain"
-        }"), sedangkan Anda memilih ${subject.name} (kode ${subjCode}). Pastikan Anda membuka halaman Import Nilai ${subject.name} di Tab E-Daport Dapodik.`,
+        }"), sedangkan Anda memilih ${subject.name} (kode ${subjCode}). Pastikan Anda membuka halaman Import Nilai ${subject.name} di Tab E-Raport Dapodik.`,
       };
     }
   }
@@ -1331,13 +1280,13 @@ export function checkTemplateSubjectMatch(
   if (tplCore && subjCore && !isCompatibleSubjectKeys(tplCore.key, subjCore.key)) {
     return {
       ok: false,
-      reason: `DIBLOKIR: Template di Tab E-Daport Dapodik terbaca untuk "${tplCore.label}", bukan "${subject.name}". Buka halaman ${subject.name} di Tab E-Daport Dapodik terlebih dahulu.`,
+      reason: `DIBLOKIR: Template di Tab E-Raport Dapodik terbaca untuk "${tplCore.label}", bukan "${subject.name}". Buka halaman ${subject.name} di Tab E-Raport Dapodik terlebih dahulu.`,
     };
   }
   if (tplCore && !subjCore) {
     return {
       ok: false,
-      reason: `DIBLOKIR: Template di Tab E-Daport Dapodik milik "${tplCore.label}", sedangkan Anda memilih "${subject.name}". Pastikan memilih mapel yang sama.`,
+      reason: `DIBLOKIR: Template di Tab E-Raport Dapodik milik "${tplCore.label}", sedangkan Anda memilih "${subject.name}". Pastikan memilih mapel yang sama.`,
     };
   }
 
@@ -1355,7 +1304,7 @@ export function checkTpSubjectContextMatch(
     return {
       ok: false,
       detectedLabel: detectedCore.label,
-      reason: `DIBLOKIR: Halaman/tabel TP yang terbaca dari E-Daport Dapodik milik "${detectedCore.label}", bukan "${subject.name}". Pastikan sub-menu atau filter "${subject.name}" tersedia di E-Daport Dapodik lalu klik Pindai Ulang.`,
+      reason: `DIBLOKIR: Halaman/tabel TP yang terbaca dari E-Raport Dapodik milik "${detectedCore.label}", bukan "${subject.name}". Pastikan sub-menu atau filter "${subject.name}" tersedia di E-Raport Dapodik lalu klik Pindai Ulang.`,
     };
   }
   if (detectedCore && !subjCore) {
@@ -1604,10 +1553,12 @@ export function analyzePushAttendanceAndNotes(params: {
   eraporRows: string[][];
   wandroneRows: AttendanceAndNoteRow[];
   students: Student[];
+  scope?: "both" | "all" | "attendance_only" | "note_only";
 }): PushAttendanceDiffRow[] {
+  const scope = params.scope ?? "both";
   if (params.eraporRows.length > 0 && !isValidAttendanceTableHeaders(params.eraporHeaders)) {
     throw new Error(
-      "Tabel yang terbaca bukan tabel Kehadiran/Catatan Wali Kelas E-Daport Dapodik (kemungkinan tab masih di halaman Dashboard/menu lain). Buka menu Kehadiran / Catatan Wali Kelas di Tab E-Daport Dapodik lalu klik Pindai Ulang."
+      "Tabel yang terbaca bukan tabel Kehadiran/Catatan Wali Kelas E-Raport Dapodik (kemungkinan tab masih di halaman Dashboard/menu lain). Buka menu Kehadiran / Catatan Wali Kelas di Tab E-Raport Dapodik lalu klik Pindai Ulang."
     );
   }
   const lower = params.eraporHeaders.map((h) => h.toLowerCase());
@@ -1680,7 +1631,7 @@ export function analyzePushAttendanceAndNotes(params: {
         wandroneNote: wNote,
         wandronePromotion: wPromo,
         category: "BLOCKED",
-        reason: "Siswa tidak ditemukan pada tabel absensi Tab E-Daport Dapodik.",
+        reason: "Siswa tidak ditemukan pada tabel absensi Tab E-Raport Dapodik.",
         choice: "keep_erapor",
       };
     }
@@ -1705,18 +1656,21 @@ export function analyzePushAttendanceAndNotes(params: {
         category: "READY_NEW",
         reason:
           params.eraporRows.length === 0
-            ? "Tabel absensi E-Daport Dapodik belum terbaca/dinamis — siap diisi saat eksekusi."
-            : "Data absensi/catatan E-Daport Dapodik masih kosong — siap diisi.",
+            ? "Tabel absensi E-Raport Dapodik belum terbaca/dinamis — siap diisi saat eksekusi."
+            : "Data absensi/catatan E-Raport Dapodik masih kosong — siap diisi.",
         choice: "overwrite_erapor",
       };
     }
 
+    const checkAttendance = scope !== "note_only";
+    const checkNote = scope !== "attendance_only";
     const sameCounts =
-      (eSick ?? 0) === wr.sick_days &&
-      (eIzin ?? 0) === wr.permission_days &&
-      (eAlpa ?? 0) === wr.absent_days;
+      !checkAttendance ||
+      ((eSick ?? 0) === wr.sick_days &&
+        (eIzin ?? 0) === wr.permission_days &&
+        (eAlpa ?? 0) === wr.absent_days);
     // Perbaikan bug kritis: gunakan noteCol < 0 (bukan !noteCol yang bernilai false saat -1!)
-    const sameNote = noteCol < 0 || normalizeText(eNote) === normalizeText(wNote);
+    const sameNote = !checkNote || noteCol < 0 || normalizeText(eNote) === normalizeText(wNote);
     if (sameCounts && sameNote) {
       return {
         rowKey: `att_${idx}`,
@@ -1754,8 +1708,8 @@ export function analyzePushAttendanceAndNotes(params: {
       wandronePromotion: wPromo,
       category: "CONFLICT",
       reason: !sameCounts
-        ? `Kehadiran berbeda (E-Daport Dapodik S/I/A: ${eSick ?? 0}/${eIzin ?? 0}/${eAlpa ?? 0} vs E-Raport WanDrone: ${wr.sick_days}/${wr.permission_days}/${wr.absent_days}).`
-        : "Catatan wali kelas di E-Daport Dapodik berbeda dengan E-Raport WanDrone.",
+        ? `Kehadiran berbeda (E-Raport Dapodik S/I/A: ${eSick ?? 0}/${eIzin ?? 0}/${eAlpa ?? 0} vs E-Raport WanDrone: ${wr.sick_days}/${wr.permission_days}/${wr.absent_days}).`
+        : "Catatan wali kelas di E-Raport Dapodik berbeda dengan E-Raport WanDrone.",
       choice: "keep_erapor",
     };
   });

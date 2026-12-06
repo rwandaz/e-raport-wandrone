@@ -398,6 +398,7 @@ export function App() {
                 session={session}
                 academicYearId={activeYearId}
                 activeClass={syncedActiveClass}
+                activeYear={activeAcademicYear}
                 onRefresh={refresh}
                 onDirtyChange={setHasUnsavedChanges}
               />
@@ -405,6 +406,7 @@ export function App() {
             {activePage === "academic_years" && (
               <AcademicYearsPage
                 onRefresh={refresh}
+                onDirtyChange={setHasUnsavedChanges}
                 onActivatedYear={(id) => {
                   setActiveClass(null);
                   if (id === activeYearId) {
@@ -425,7 +427,11 @@ export function App() {
               />
             )}
             {activePage === "subjects" && (
-              <SubjectsPage activeYear={activeAcademicYear} onRefresh={refresh} />
+              <SubjectsPage
+                activeYear={activeAcademicYear}
+                onRefresh={refresh}
+                onNavigate={requestNavigate}
+              />
             )}
             {activePage === "cp_tp" && (
               <CpTpPage
@@ -434,6 +440,7 @@ export function App() {
                 activeYear={activeAcademicYear}
                 onRefresh={refresh}
                 onNavigate={requestNavigate}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "erapor_live_sync" &&
@@ -455,6 +462,7 @@ export function App() {
                 activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
+                onDirtyChange={setHasUnsavedChanges}
               />
             )}
             {activePage === "input_nilai" && (
@@ -503,6 +511,7 @@ export function App() {
                 activeClass={syncedActiveClass}
                 activeYear={activeAcademicYear}
                 onNavigate={requestNavigate}
+                onRefresh={refresh}
               />
             )}
             {activePage === "rekap_nilai" && (
@@ -539,7 +548,7 @@ export function App() {
       <ConfirmDialog
         open={showLogoutConfirm}
         title="Keluar dari Aplikasi"
-        message="Yakin ingin keluar dari akun E-Raport WanDrone Anda? Pastikan seluruh perubahan nilai yang belum tersimpan telah disimpan."
+        message="Yakin ingin keluar dari akun E-Raport WanDrone Anda? Pastikan seluruh perubahan yang belum tersimpan telah disimpan."
         confirmLabel="Ya, Keluar"
         tone="warning"
         onConfirm={handleConfirmLogout}

@@ -104,7 +104,7 @@
         error:
           err instanceof Error && err.message.toLowerCase().includes("context invalidated")
             ? "Ekstensi baru saja dimuat ulang. Silakan Refresh halaman ini lalu coba lagi."
-            : "Gagal mengirim pesan ke ekstensi WanDrone Bridge (E-Raport ↔ E-Daport).",
+            : "Gagal mengirim pesan ke ekstensi WanDrone Bridge (E-Raport ↔ E-Raport Dapodik).",
       });
     }
   });

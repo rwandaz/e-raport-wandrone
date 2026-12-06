@@ -15,7 +15,7 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan Dashboard Rapor Guru SD",
     summary: "Pantau progres kelengkapan data kelas, nilai, kokurikuler, ekstrakurikuler, hingga arsip rapor semester dalam satu layar.",
     steps: [
-      "Pastikan Profil Guru & Kelas serta Data Siswa sudah terisi pada kartu ringkasan.",
+      "Pastikan kartu ringkasan Kelas Aktif, Peserta Didik, Mata Pelajaran, dan Tujuan Pembelajaran sudah terisi.",
       "Ikuti daftar Panduan Alur Penyusunan Rapor dari nomor 1 sampai 5 secara berurutan.",
       "Klik tombol Kerjakan pada langkah mana pun untuk langsung menuju menu terkait.",
     ],
@@ -24,54 +24,54 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan Profil Guru, Sekolah & Kelas Aktif",
     summary: "Atur identitas Anda sebagai wali kelas dan kop sekolah dasar untuk cetakan rapor.",
     steps: [
-      "Isi Nama Wali Kelas, NIP (jika ada), lalu pilih Tingkat Kelas SD (1–6) dan Label Kelas (misal: 6B).",
+      "Isi Nama Wali Kelas / Guru, NIP (jika ada), lalu pilih Tingkat Kelas SD (1–6) dan Nama Kelas / Rombongan Belajar (misal: 6B).",
       "Lengkapi Nama Sekolah, NPSN, Alamat, dan Nama/NIP Kepala Sekolah untuk tanda tangan rapor.",
-      "Klik Simpan; Fase A/B/C akan terdeteksi otomatis di menu CP & TP serta Input Nilai.",
+      "Klik Simpan Profil Guru & Sekolah; Fase A/B/C akan terdeteksi otomatis di menu CP & TP serta Input Nilai.",
     ],
   },
   academic_years: {
     title: "Panduan Tahun Ajaran & Kunci Rapor",
     summary: "Kelola paket tahun ajaran (Semester 1 & 2), semester aktif, tanggal pembagian rapor, dan penguncian nilai.",
     steps: [
-      "Gunakan form di atas untuk menambah Paket 1 Tahun Ajaran (otomatis membuat Semester 1 & Semester 2) lalu aktifkan semester berjalan.",
-      "Gunakan tombol Kunci Nilai jika seluruh nilai sudah final agar tidak berubah saat cetak.",
-      "Tahun ajaran atau semester non-aktif dapat dihapus menggunakan ikon tempat sampah jika sudah tidak dipakai.",
+      "Klik tombol Buat Paket untuk menambah Paket 1 Tahun Ajaran (otomatis membuat Semester 1 & Semester 2) lalu aktifkan semester berjalan.",
+      "Klik tombol Terbuka/Terkunci pada kolom Kunci Nilai Semester jika seluruh nilai sudah final agar tidak berubah saat cetak (bisa dibuka kembali kapan saja).",
+      "Tahun ajaran atau semester non-aktif dapat dihapus menggunakan tombol Hapus jika sudah tidak dipakai.",
     ],
   },
   students: {
     title: "Panduan Daftar Peserta Didik",
-    summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file E-Daport Dapodik.",
+    summary: "Kelola daftar siswa di kelas aktif Anda secara manual, Template Excel, atau langsung dari file E-Raport Dapodik.",
     steps: [
       "Klik '+ Tambah Siswa' untuk mengisi biodata siswa satu per satu.",
-      "Untuk impor atau ekspor massal, buka menu 'Impor / Ekspor' di kanan atas untuk memilih 'Impor dari E-Daport Dapodik (.xlsx)', 'Impor Excel Template (.xlsx)', 'Ekspor Data Siswa', atau 'Unduh Template Kosong'.",
-      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Daport Dapodik berjalan otomatis.",
+      "Untuk impor atau ekspor massal, buka menu 'Impor / Ekspor' di kanan atas untuk memilih 'Impor dari E-Raport Dapodik (.xlsx)', 'Impor Excel Template (.xlsx)', 'Ekspor Data Siswa', atau 'Unduh Template Kosong'.",
+      "Pastikan NISN terisi akurat agar pencocokan nilai saat ekspor ke E-Raport Dapodik berjalan otomatis.",
     ],
   },
   subjects: {
     title: "Panduan Mata Pelajaran",
     summary: "Atur daftar mata pelajaran yang diajarkan di kelas Anda lengkap dengan kode Dapodik.",
     steps: [
-      "Gunakan panel Template Mata Pelajaran SD di samping kanan untuk menambahkan mata pelajaran umum/projek dalam 1 klik (template otomatis hilang bila mata pelajaran sudah ada).",
-      "Atau ketik Kode, Kode Dapodik (opsional), Nama Mata Pelajaran, dan Kelompok pada form di sebelah kiri.",
+      "Klik tombol Template untuk menambahkan mata pelajaran SD umum dalam 1 klik (tombol otomatis hilang bila seluruh template sudah ditambahkan).",
+      "Atau klik Tambah Mapel untuk mengisi Kode, Kode Dapodik (opsional), Nama Mata Pelajaran, dan Kelompok, serta gunakan toggle status Aktif/Non-aktif pada tabel.",
     ],
   },
   cp_tp: {
-    title: "Panduan CP & TP (Satu Arah)",
-    summary: "Susun Tujuan Pembelajaran (TP) dari Capaian Pembelajaran resmi maupun CP mandiri, maksimal 100 karakter agar kompatibel dengan E-Daport Dapodik.",
+    title: "Panduan CP & TP",
+    summary: "Susun Tujuan Pembelajaran (TP) dari Capaian Pembelajaran resmi maupun CP mandiri, maksimal 100 karakter agar kompatibel dengan E-Raport Dapodik.",
     steps: [
-      "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator progres mata pelajaran mana yang sudah/belum memiliki TP.",
-      "Masuk ke tab 'Susun TP dari CP' (atau jelajahi terlebih dahulu di 'Eksplorasi Katalog CP'), pilih/buat CP lalu klik Buat Draf TP dan Simpan.",
-      "Klik baris TP di 'Daftar TP Tersimpan' untuk melihat rumusan TP beserta CP asalnya, atau ubah dan hapus langsung dari tabel.",
+      "Pilih Mata Pelajaran melalui dropdown di atas. Pantau indikator mapel mana yang belum memiliki TP.",
+      "Buka tab Susun TP (atau jelajahi terlebih dahulu di Katalog CP), pilih/buat CP lalu klik Buat Draf TP & Lanjut ke Tahap 2, kemudian Simpan TP ke Daftar.",
+      "Klik baris TP di Daftar TP untuk melihat rumusan TP beserta CP asalnya, atau ubah dan hapus langsung dari tabel.",
     ],
     tip: "Jika Anda memilih CP dari Fase yang berbeda dengan kelas aktif Anda, aplikasi akan memberi peringatan konfirmasi terlebih dahulu.",
   },
   input_nilai: {
     title: "Panduan Input & Pengolahan Nilai Intrakurikuler",
-    summary: "Masukkan nilai rapor siswa secara langsung di tab Nilai Akhir Rapor, atau olah terlebih dahulu dari nilai harian/sumatif di tab Olah Nilai Sumatif (opsional).",
+    summary: "Masukkan nilai rapor siswa secara langsung di tab Nilai Akhir, atau olah terlebih dahulu dari nilai harian/sumatif di tab Olah Sumatif (opsional).",
     steps: [
-      "Tab Nilai Akhir Rapor (Default): Pilih mata pelajaran, isi nilai 0–100, centang TP Optimal (T) dan TP Perlu Peningkatan (R) (nilai 100 cukup T tanpa R), lalu klik Simpan Semua Nilai.",
-      "Tab Olah Nilai Sumatif (Opsional): Klik 'Buat Kolom dari TP' atau 'Tambah Penilaian' untuk mengisi nilai SLM (per TP), STS, SAS, maupun Formatif (hanya pantauan, tidak masuk angka rapor).",
-      "Atur rumus (Rata-rata Sumatif atau Pembobotan) dan acuan interval KKTP, lalu klik 'Terapkan ke Nilai Akhir Rapor' agar nilai akhir & rekomendasi T/R terisi otomatis. Anda juga dapat mencetak Daftar Nilai A4 atau mengunduh Excel Buku Nilai.",
+      "Tab Nilai Akhir (Default): Pilih mata pelajaran, isi nilai 0–100, centang TP Optimal (T) dan TP Perlu Peningkatan (R) (nilai 100 cukup T tanpa R), lalu klik Simpan.",
+      "Tab Olah Sumatif (Opsional): Klik Penilaian (atau Buat Kolom Otomatis dari TP di menu Excel & Cetak) untuk mengisi nilai SLM (per TP), STS, SAS, maupun Formatif (hanya pantauan, tidak masuk angka rapor).",
+      "Atur rumus (Rata-rata Sumatif atau Pembobotan) dan acuan interval KKTP, lalu klik Terapkan ke Nilai Akhir dan tekan Simpan. Anda juga dapat mencetak Daftar Nilai A4 atau mengunduh Excel Buku Nilai.",
     ],
     tip: "Keterangan singkatan: TP = Tujuan Pembelajaran, SLM = Sumatif Lingkup Materi, STS = Sumatif Tengah Semester, SAS = Sumatif Akhir Semester, KKTP = Kriteria Ketercapaian TP, T = Tercapai Optimal, R = Perlu Peningkatan.",
   },
@@ -86,10 +86,10 @@ export const PAGE_HELP_GUIDES: Record<
   },
   ekstrakurikuler: {
     title: "Panduan Nilai Ekstrakurikuler",
-    summary: "Kelola master kegiatan ekstrakurikuler sekolah dan catat predikat keaktifan siswa.",
+    summary: "Kelola master kegiatan ekstrakurikuler sekolah dan catat predikat keaktifan siswa secara massal.",
     steps: [
-      "Tambahkan nama ekstrakurikuler jika belum ada pada panel Master Ekstrakurikuler.",
-      "Pilih Nama Siswa, Ekstrakurikuler, Predikat, dan Keterangan lalu klik Simpan Nilai Ekstrakurikuler.",
+      "Jika jenis ekstrakurikuler belum ada, buka menu Ekskul lalu pilih Tambah Jenis Ekskul.",
+      "Pilih jenis ekstrakurikuler, isi Predikat dan Keterangan tiap siswa pada tabel (atau gunakan isi massal di bagian atas tabel), lalu klik Simpan.",
     ],
   },
   kehadiran: {
@@ -102,11 +102,11 @@ export const PAGE_HELP_GUIDES: Record<
     ],
   },
   rapor_semester: {
-    title: "Panduan Rapor Akhir Semester (SAS)",
+    title: "Panduan Rapor Akhir Semester",
     summary: "Pratinjau, finalisasi arsip, dan cetak rapor PDF siap tanda tangan 3 pihak.",
     steps: [
-      "Pilih nama siswa pada dropdown untuk meninjau seluruh bagian A–E rapor.",
-      "Buka menu 'Finalisasi & Massal' untuk memfinalisasi arsip siswa aktif, memfinalisasi seluruh siswa, atau mencetak semua rapor sekaligus.",
+      "Pilih nama siswa pada dropdown untuk meninjau Rapor Nilai maupun Sampul & Biodata.",
+      "Buka menu 'Finalisasi & Massal' untuk memfinalisasi arsip siswa aktif, memfinalisasi seluruh siswa, mencetak semua rapor, serta memperbarui atau membatalkan arsip finalisasi (selama Kunci Semester dalam keadaan terbuka).",
       "Klik 'Cetak / PDF' untuk mencetak atau menyimpan rapor siswa yang sedang tampil sebagai PDF A4.",
     ],
   },
@@ -115,7 +115,7 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Lihat perbandingan nilai seluruh mata pelajaran, rata-rata kelas, dan peringkat otomatis siswa.",
     steps: [
       "Siswa yang belum memiliki nilai sama sekali ditandai '-' dan belum masuk peringkat.",
-      "Klik Unduh Excel Leger untuk menyimpan rekap bergaris rapi, atau Cetak Leger.",
+      "Klik Unduh Excel untuk menyimpan rekap bergaris rapi, atau Cetak A4 untuk mencetak leger.",
     ],
   },
   buku_induk: {
@@ -127,20 +127,20 @@ export const PAGE_HELP_GUIDES: Record<
   },
   erapor_live_sync: {
     title: "Panduan Sinkronisasi Live 2-Tab",
-    summary: "Tarik dan kirim data langsung antara E-Raport WanDrone dan Tab E-Daport Dapodik (localhost atau Radmin VPN) di latar belakang dengan proteksi konflik & riwayat 20 langkah.",
+    summary: "Tarik dan kirim data langsung antara E-Raport WanDrone dan Tab E-Raport Dapodik (localhost, LAN, Radmin VPN, atau HTTPS) di latar belakang dengan proteksi konflik & riwayat 20 langkah.",
     steps: [
-      "Pasang Ekstensi WanDrone Bridge (.zip) 1 kali melalui tombol Panduan Pasang lalu klik Refresh.",
-      "Login 1 kali di Tab E-Daport Dapodik sebelah (boleh tetap di dashboard tanpa bolak-balik pindah menu).",
+      "Pasang Ekstensi WanDrone Bridge (.zip) 1 kali melalui tombol Lihat Panduan Pasang lalu klik Refresh Halaman Ini.",
+      "Login 1 kali di Tab E-Raport Dapodik sebelah (boleh tetap di dashboard tanpa bolak-balik pindah menu).",
       "Di E-Raport WanDrone, pilih tab Ambil Data, Kirim Data, atau Cek Kesesuaian Data, pilih jenis data (dan mapel jika TP/Nilai), lalu periksa pratinjau sebelum Simpan/Kirim.",
     ],
     tip: "Semua prasyarat seperti kunci semester, sesi tab, kecocokan mapel, dan kelengkapan siswa saling mengunci otomatis agar data aman dari salah kirim.",
   },
   erapor_export: {
-    title: "Panduan E-Daport Dapodik (Ekspor Siap Unggah)",
-    summary: "Unduh file Excel TP, Nilai, Ekstrakurikuler, Kehadiran, dan Rekap Kokurikuler yang kompatibel 100% dengan E-Daport Dapodik Kemendikdasmen.",
+    title: "Panduan E-Raport Dapodik (Ekspor Siap Unggah)",
+    summary: "Unduh file Excel TP, Nilai, Ekstrakurikuler, Kehadiran, dan Rekap Kokurikuler yang kompatibel 100% dengan E-Raport Dapodik Kemendikdasmen.",
     steps: [
       "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",
-      "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai E-Daport Dapodik, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
+      "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai E-Raport Dapodik, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
       "Bagian 3–5 (Ekstrakurikuler, Absensi/Catatan, & Kokurikuler SD): Unduh Excel/ZIP atau gunakan tombol Salin 1-klik untuk memindahkan data dengan cepat.",
     ],
   },
@@ -148,8 +148,8 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan Manajemen Akun Pengguna",
     summary: "Kelola akun pengguna web E-Raport WanDrone (Admin mengelola akun Guru; Super Admin mengelola Guru, Admin, dan Super Admin).",
     steps: [
-      "Gunakan filter Peran (Guru / Admin / Super Admin untuk Super Admin) dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
-      "Admin dapat mereset sandi, menonaktifkan/mengaktifkan, atau menghapus akun Guru. Super Admin juga dapat menambah Admin/Super Admin atau mengubah peran akun (kecuali Super Admin utama dan akun sendiri).",
+      "Gunakan filter Peran dan Status (Aktif / Non-aktif) untuk menyaring daftar akun.",
+      "Admin dapat mereset sandi, menonaktifkan/mengaktifkan, atau menghapus akun Guru. Super Admin juga dapat mengubah peran akun antara Guru, Admin, atau Super Admin (kecuali Super Admin utama dan akun sendiri).",
     ],
   },
   admin_features: {
@@ -162,10 +162,10 @@ export const PAGE_HELP_GUIDES: Record<
   },
   admin_maintenance: {
     title: "Panduan Pemeliharaan & Diagnostik Sistem (Super Admin)",
-    summary: "Alat khusus Super Admin untuk memetakan struktur menu, form, input, dan endpoint E-Daport Dapodik.",
+    summary: "Alat khusus Super Admin untuk memetakan struktur menu, form, input, dan endpoint E-Raport Dapodik.",
     steps: [
-      "Pastikan Tab E-Daport Dapodik terbuka dan login di browser yang sama.",
-      "Klik Jalankan Diagnosa E-Daport Dapodik untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",
+      "Pastikan Tab E-Raport Dapodik terbuka dan login di browser yang sama.",
+      "Klik Jalankan Diagnosa E-Raport Dapodik untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",
     ],
   },
 };

@@ -28,11 +28,13 @@ import {
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
 import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
+import type { PageId } from "../types";
 
 interface ExtensionSetupModalProps {
   open: boolean;
   extStatus: ExtensionStatus;
   checking?: boolean;
+  returnPage?: PageId;
   onRecheck: () => void | Promise<void>;
   onDetected?: (status: ExtensionStatus) => void;
   onClose: () => void;
@@ -42,6 +44,7 @@ export function ExtensionSetupModal({
   open,
   extStatus,
   checking = false,
+  returnPage = "erapor_live_sync",
   onRecheck,
   onDetected,
   onClose,
@@ -243,7 +246,7 @@ export function ExtensionSetupModal({
                     Ekstensi v{extStatus.version} Berhasil Terdeteksi!
                   </div>
                   <div className="text-[11px] text-emerald-900 mt-0.5">
-                    Penghubung aktif (respons {lastPingMs ?? 1} ms). Koneksi ke tab E-Daport Dapodik
+                    Penghubung aktif (respons {lastPingMs ?? 1} ms). Koneksi ke tab E-Raport Dapodik
                     siap digunakan.
                   </div>
                 </div>
@@ -272,8 +275,8 @@ export function ExtensionSetupModal({
               </div>
               <p className="text-[11px] text-amber-900 leading-relaxed">
                 Pembaruan <strong>v{REQUIRED_EXTENSION_VERSION}</strong> meningkatkan akurasi
-                deteksi tab, nama sekolah, dan sinkronisasi dengan E-Daport Dapodik.
-                Data nilai Anda di E-Raport WanDrone maupun di E-Daport Dapodik{" "}
+                deteksi tab, nama sekolah, dan sinkronisasi dengan E-Raport Dapodik.
+                Data nilai Anda di E-Raport WanDrone maupun di E-Raport Dapodik{" "}
                 <strong>tetap aman</strong> saat memperbarui ekstensi.
               </p>
             </div>
@@ -462,7 +465,7 @@ export function ExtensionSetupModal({
               <ul className="list-disc list-inside space-y-1 leading-relaxed">
                 <li>
                   <strong>Jika menimpa folder lama:</strong> Cari kartu{" "}
-                  <strong>WanDrone Bridge (E-Raport ↔ E-Daport)</strong> → klik ikon{" "}
+                  <strong>WanDrone Bridge (E-Raport ↔ E-Raport Dapodik)</strong> → klik ikon{" "}
                   <strong>Refresh (↻)</strong>.
                 </li>
                 <li>
@@ -536,7 +539,7 @@ export function ExtensionSetupModal({
                 </div>
               </div>
               <div className="rounded border border-[#D6DCE5] bg-white p-2">
-                <div className="font-bold text-wan-ink">3. Tab E-Daport Dapodik</div>
+                <div className="font-bold text-wan-ink">3. Tab E-Raport Dapodik</div>
                 {firstEraporTab ? (
                   <div className="flex items-center justify-between gap-1 text-emerald-700 font-semibold">
                     <span className="truncate">
@@ -546,7 +549,7 @@ export function ExtensionSetupModal({
                     <button
                       type="button"
                       onClick={() => focusEraporTab(firstEraporTab.tabId)}
-                      title="Lihat Tab E-Daport Dapodik"
+                      title="Lihat Tab E-Raport Dapodik"
                       className="text-[#0F766E] hover:underline shrink-0"
                     >
                       <ExternalLink className="w-3 h-3" />
@@ -569,16 +572,17 @@ export function ExtensionSetupModal({
             </div>
             <ol className="list-decimal list-inside space-y-1 text-wan-ink leading-relaxed">
               <li>
-                Buka <strong>E-Daport Dapodik</strong> (<code>localhost</code> atau IP{" "}
-                <strong>Radmin VPN</strong>) di tab browser sebelah lalu{" "}
+                Buka <strong>E-Raport Dapodik</strong> (<code>localhost</code>, <code>LAN</code>,{" "}
+                <strong>Radmin VPN</strong>, atau <code>HTTPS</code>) di tab browser sebelah lalu{" "}
                 <strong>Login sebagai Guru</strong>.
               </li>
               <li>
                 Kembali ke tab <strong>E-Raport WanDrone</strong>, pastikan semua{" "}
-                <strong>5 Lampu Indikator Kesiapan</strong> berwarna hijau.
+                <strong>6 Lampu Indikator Kesiapan</strong> berwarna hijau.
               </li>
               <li>
-                Jalankan <strong>Ambil Data</strong> atau <strong>Kirim TP → Nilai → Ekskul</strong>.
+                Jalankan <strong>Ambil Data</strong> atau{" "}
+                <strong>Kirim TP → Nilai → Ekskul → Kehadiran &amp; Catatan</strong>.
               </li>
             </ol>
           </div>
@@ -589,7 +593,7 @@ export function ExtensionSetupModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => reloadReturningToPage("erapor_live_sync")}
+              onClick={() => reloadReturningToPage(returnPage)}
               className="inline-flex items-center gap-1.5 h-9 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 text-xs font-bold transition-colors shadow-sm"
             >
               <RotateCw className="w-3.5 h-3.5" />

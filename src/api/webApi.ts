@@ -23,7 +23,6 @@ import type {
   P5Project,
   PeriodType,
   School,
-  StaffMember,
   Student,
   StudentExtracurricularRow,
   StudentReportCard,
@@ -641,18 +640,6 @@ export const webApi = {
     return data.users ?? [];
   },
 
-  async adminCreateUser(input: {
-    full_name: string;
-    email?: string;
-    phone?: string;
-    password: string;
-    school_name: string;
-    education_level_code: string;
-    role: "user" | "admin" | "super_admin";
-  }): Promise<{ id: string; email: string }> {
-    return invokeAdminUsers<{ id: string; email: string }>({ action: "create", ...input });
-  },
-
   async adminUpdateUser(input: {
     user_id: string;
     full_name?: string;
@@ -715,24 +702,33 @@ export const webApi = {
 
     const emptyRowsRes = Promise.resolve({ data: [] as { student_enrollment_id: string }[] });
 
-    const [clsRes, activeSubsRes, tpRes, p5Res, eksRes, attRes, schRes, snapRes] =
+    const { data: clsData } = await sb
+      .from("class_groups")
+      .select("id, grade_level_id")
+      .eq("school_id", sid)
+      .eq("academic_year_id", academicYearId)
+      .order("created_at", { ascending: true });
+    const classRows = clsData ?? [];
+    const activeGradeLevelId = classRows[0]?.grade_level_id ?? null;
+
+    let tpQuery = sb
+      .from("tujuan_pembelajaran")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", sid)
+      .in("academic_year_id", tpFilter)
+      .eq("is_active", true);
+    if (activeGradeLevelId) {
+      tpQuery = tpQuery.eq("grade_level_id", activeGradeLevelId);
+    }
+
+    const [activeSubsRes, tpRes, p5Res, eksRes, attRes, schRes, snapRes] =
       await Promise.all([
-        sb
-          .from("class_groups")
-          .select("id", { count: "exact", head: true })
-          .eq("school_id", sid)
-          .eq("academic_year_id", academicYearId),
         sb
           .from("subjects")
           .select("id, code, name, subject_group")
           .eq("school_id", sid)
           .eq("is_active", true),
-        sb
-          .from("tujuan_pembelajaran")
-          .select("id", { count: "exact", head: true })
-          .eq("school_id", sid)
-          .in("academic_year_id", tpFilter)
-          .eq("is_active", true),
+        tpQuery,
         activeEnrIdList.length > 0
           ? sb
               .from("p5_student_assessments")
@@ -760,13 +756,16 @@ export const webApi = {
           .select("npsn, principal_name")
           .eq("id", sid)
           .single(),
-        sb
-          .from("report_card_snapshots")
-          .select("id", { count: "exact", head: true })
-          .eq("school_id", sid)
-          .eq("academic_year_id", academicYearId)
-          .eq("report_type", periodType)
-          .eq("is_finalized", true),
+        activeEnrIdList.length > 0
+          ? sb
+              .from("report_card_snapshots")
+              .select("id", { count: "exact", head: true })
+              .eq("school_id", sid)
+              .eq("academic_year_id", academicYearId)
+              .eq("report_type", periodType)
+              .eq("is_finalized", true)
+              .in("student_enrollment_id", activeEnrIdList)
+          : Promise.resolve({ count: 0 }),
       ]);
 
     const activeSubjects = (activeSubsRes.data ?? []) as {
@@ -792,7 +791,7 @@ export const webApi = {
     }
 
     const studentCount = activeEnrIds.size;
-    const classCount = clsRes.count ?? 0;
+    const classCount = classRows.length;
     const subjectCount = activeSubjects.length;
     const tpCount = tpRes.count ?? 0;
     // Hitung denominator intrakurikuler berdasarkan mapel yang berlaku untuk agama tiap siswa
@@ -848,7 +847,7 @@ export const webApi = {
           title: "Atur Mata Pelajaran & Susun Tujuan Pembelajaran (TP)",
           description: `${subjectCount} mata pelajaran aktif, ${tpCount} tujuan pembelajaran`,
           completed: subjectCount > 0 && tpCount > 0,
-          target_page: "cp_tp",
+          target_page: subjectCount === 0 ? "subjects" : "cp_tp",
         },
         {
           key: "grades",
@@ -861,8 +860,10 @@ export const webApi = {
           key: "extras",
           title: "Lengkapi Kokurikuler (8 Dimensi), Ekstrakurikuler & Kehadiran",
           description: `Kokurikuler: ${p5Filled}/${studentCount}, Ekstrakurikuler: ${eksFilled}/${studentCount}, Kehadiran: ${hadirFilled}/${studentCount}`,
-          completed: studentCount > 0 && hadirFilled >= studentCount && p5Filled > 0,
-          target_page: "kehadiran",
+          completed:
+            studentCount > 0 && hadirFilled >= studentCount && p5Filled > 0 && eksFilled > 0,
+          target_page:
+            p5Filled === 0 ? "kokurikuler" : eksFilled === 0 ? "ekstrakurikuler" : "kehadiran",
         },
         {
           key: "reports",
@@ -1806,25 +1807,6 @@ export const webApi = {
     }
   },
 
-  async listStaffMembers(): Promise<StaffMember[]> {
-    const session = await requireWebSession();
-    return [
-      {
-        user_id: session.user_id,
-        username: session.username,
-        email: session.email,
-        full_name: session.full_name,
-        nip: session.nip,
-        role: session.role,
-        is_active: true,
-      },
-    ];
-  },
-
-  async createStaffMember(): Promise<StaffMember> {
-    throw new Error("Penambahan akun dilakukan oleh Admin di menu Manajemen Akun.");
-  },
-
   async listClassGroups(academicYearId: string): Promise<ClassGroup[]> {
     const session = await requireWebSession();
     const sb = getSupabase();
@@ -1850,14 +1832,16 @@ export const webApi = {
           .filter((id): id is string => Boolean(id))
       )
     );
-    const teacherNameMap = new Map<string, string>();
+    const teacherMap = new Map<string, { full_name: string; nip: string | null }>();
     if (teacherIds.length > 0) {
       const { data: teachers } = await sb
         .from("users")
-        .select("id, full_name")
+        .select("id, full_name, nip")
         .in("id", teacherIds);
       for (const t of teachers ?? []) {
-        if (t.id && t.full_name) teacherNameMap.set(t.id, t.full_name);
+        if (t.id && t.full_name) {
+          teacherMap.set(t.id, { full_name: t.full_name, nip: t.nip ?? null });
+        }
       }
     }
 
@@ -1867,6 +1851,7 @@ export const webApi = {
     }
     return (classes ?? []).map((c) => {
       const gl = unwrapOne(c.grade_levels as { label?: string; phase_code?: string } | null);
+      const tInfo = c.homeroom_teacher_id ? teacherMap.get(c.homeroom_teacher_id) : undefined;
       return {
         id: c.id,
         school_id: c.school_id,
@@ -1876,9 +1861,8 @@ export const webApi = {
         phase_code: gl?.phase_code ?? null,
         name: c.name,
         homeroom_teacher_id: c.homeroom_teacher_id,
-        homeroom_teacher_name:
-          (c.homeroom_teacher_id ? teacherNameMap.get(c.homeroom_teacher_id) : undefined) ??
-          session.full_name,
+        homeroom_teacher_name: tInfo?.full_name ?? session.full_name,
+        homeroom_teacher_nip: tInfo?.nip ?? session.nip ?? null,
         capacity: c.capacity ?? 36,
         student_count: counts.get(c.id) ?? 0,
       };
@@ -2859,10 +2843,12 @@ export const webApi = {
         score !== null
           ? buildSplitDescriptions(optDescs, impDescs, score)
           : { highest: null, lowest: null };
+      const splitAuto = [split.highest, split.lowest].filter(Boolean).join(" ").trim();
 
       const autoDesc =
         score !== null
-          ? generateAutoDescription(
+          ? splitAuto ||
+            generateAutoDescription(
               stuNameMap.get(r.student_enrollment_id) ?? "Siswa",
               optDescs[0] ?? null,
               impDescs[0] ?? null,
@@ -3615,6 +3601,11 @@ export const webApi = {
         promotion_status?: string | null;
         next_grade_label?: string | null;
         extracurriculars?: StudentReportCard["extracurriculars"];
+        class_meta?: {
+          class_name?: string;
+          grade_label?: string;
+          phase_code?: string;
+        };
       };
       principal_name?: string | null;
       principal_nip?: string | null;
@@ -3640,9 +3631,9 @@ export const webApi = {
       return {
         school: frozenSchool,
         academic_year: frozenAy,
-        class_name: cg?.name ?? "-",
-        grade_label: cgGrade?.label ?? "-",
-        phase_code: cgGrade?.phase_code ?? "-",
+        class_name: attSnap.class_meta?.class_name ?? cg?.name ?? "-",
+        grade_label: attSnap.class_meta?.grade_label ?? cgGrade?.label ?? "-",
+        phase_code: attSnap.class_meta?.phase_code ?? cgGrade?.phase_code ?? "-",
         homeroom_teacher_name: snap.homeroom_teacher_name ?? resolvedHomeroomName,
         homeroom_teacher_nip: snap.homeroom_teacher_nip ?? resolvedHomeroomNip,
         student: snap.student_snapshot ?? liveStudent,
@@ -3782,6 +3773,11 @@ export const webApi = {
           promotion_status: card.promotion_status,
           next_grade_label: card.next_grade_label,
           extracurriculars: card.extracurriculars,
+          class_meta: {
+            class_name: card.class_name,
+            grade_label: card.grade_label,
+            phase_code: card.phase_code,
+          },
         },
         principal_name: card.school.principal_name ?? null,
         principal_nip: card.school.principal_nip ?? null,
@@ -3797,6 +3793,26 @@ export const webApi = {
     );
     if (error) throw new Error(error.message);
     return { ...card, is_finalized: true, finalized_at: now };
+  },
+
+  async unfinalizeReportCardSnapshot(
+    studentEnrollmentId: string,
+    reportType: PeriodType
+  ): Promise<void> {
+    const session = await requireWebSession();
+    await assertEnrollmentUnlocked(studentEnrollmentId);
+    const sb = getSupabase();
+    const { error } = await sb
+      .from("report_card_snapshots")
+      .update({
+        is_finalized: false,
+        finalized_at: null,
+        finalized_by_user_id: null,
+      })
+      .eq("school_id", session.school_id)
+      .eq("student_enrollment_id", studentEnrollmentId)
+      .eq("report_type", reportType);
+    if (error) throw new Error(error.message);
   },
 
   async getClassRecap(

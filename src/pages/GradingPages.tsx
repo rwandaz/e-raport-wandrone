@@ -268,7 +268,7 @@ export function InputNilaiPage({
     setIsDirty(true);
     setActiveTab("final");
     setMsg(
-      "Hasil Olah Nilai Sumatif berhasil diterapkan. Nilai, centang T/R, dan pratinjau deskripsi sudah terisi — klik Simpan Semua Nilai agar tersimpan dan siap sinkron ke E-Daport Dapodik."
+      "Hasil Olah Sumatif berhasil diterapkan. Nilai, centang T/R, dan pratinjau deskripsi sudah terisi — klik Simpan agar tersimpan dan siap sinkron ke E-Raport Dapodik."
     );
   }
 
@@ -395,11 +395,11 @@ export function InputNilaiPage({
   const incompleteTrCount = rows.filter((r) => getRowTpFlags(r).isValidErapor === false).length;
 
   const tabSwitcher = (
-    <div className="no-print inline-flex items-center gap-1 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0">
+    <div className="no-print h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0">
       <button
         type="button"
         onClick={() => handleSelectTab("final")}
-        className={`h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition-colors ${
+        className={`h-full inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition-colors ${
           activeTab === "final"
             ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
             : "text-wan-slate hover:text-wan-ink"
@@ -411,7 +411,7 @@ export function InputNilaiPage({
       <button
         type="button"
         onClick={() => handleSelectTab("process")}
-        className={`h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition-colors ${
+        className={`h-full inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs font-bold transition-colors ${
           activeTab === "process"
             ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
             : "text-wan-slate hover:text-wan-ink"
@@ -469,7 +469,7 @@ export function InputNilaiPage({
           </select>
           {rows.length > 0 && (
             <span
-              className={`text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+              className={`h-8 inline-flex items-center text-[11px] font-bold px-2.5 rounded-lg border shrink-0 whitespace-nowrap ${
                 ungradedCount === 0
                   ? "text-emerald-950 bg-emerald-100 border-emerald-300"
                   : "text-amber-950 bg-amber-100 border-amber-300"
@@ -479,7 +479,7 @@ export function InputNilaiPage({
             </span>
           )}
           {otherSemTpCount > 0 && (
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-md px-2.5 py-1.5">
+            <label className="h-8 inline-flex items-center gap-1.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-lg px-2.5 whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={showAllSemTps}
@@ -779,7 +779,7 @@ export function InputNilaiPage({
                   Nama Siswa
                 </th>
                 <th className="border-b-2 border-slate-300 px-2 py-3 text-center w-[88px] min-w-[88px] bg-[#CCFBF1] text-[#0A0E16]">
-                  Nilai (0–100)
+                  Nilai Rapor (0–100)
                 </th>
                 <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[225px] bg-emerald-100 text-emerald-950">
                   TP Tercapai Optimal (T)
@@ -834,7 +834,7 @@ export function InputNilaiPage({
                             isValidErapor ? "text-emerald-700" : "text-amber-700"
                           }`}
                         >
-                          {isValidErapor ? "Valid E-Daport" : tpStatusHint}
+                          {isValidErapor ? "Valid E-Raport Dapodik" : tpStatusHint}
                         </div>
                       )}
                     </td>
@@ -1041,7 +1041,7 @@ export function InputNilaiPage({
         open={Boolean(pendingTab)}
         title="Perubahan Nilai Belum Disimpan"
         message={`Anda memiliki perubahan yang belum disimpan pada tab ${
-          activeTab === "final" ? "Nilai Akhir Rapor" : "Olah Nilai Sumatif"
+          activeTab === "final" ? "Nilai Akhir" : "Olah Sumatif"
         }. Pilih tindakan sebelum berpindah tab:`}
         details={[
           "Simpan & Pindah: menyimpan seluruh perubahan saat ini lalu membuka tab tujuan.",
@@ -1135,6 +1135,7 @@ export function KokurikulerPage({
   const [creatingProj, setCreatingProj] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createModalErr, setCreateModalErr] = useState<string | null>(null);
+  const [hasStudents, setHasStudents] = useState(true);
 
   const classId = activeClass?.id ?? "";
   const gradeLevelId = activeClass?.grade_level_id;
@@ -1159,11 +1160,13 @@ export function KokurikulerPage({
   async function loadMaster() {
     const seq = ++loadMasterSeqRef.current;
     try {
-      const [d, p] = await Promise.all([
+      const [d, p, stuList] = await Promise.all([
         api.listP5Dimensions(),
         api.listP5Projects(academicYearId, gradeLevelId),
+        classId ? api.listStudents(academicYearId, classId) : Promise.resolve([]),
       ]);
       if (seq !== loadMasterSeqRef.current) return;
+      setHasStudents(stuList.length > 0);
       setDims(d);
       setProjects(p);
       setTargetDims((prev) =>
@@ -1253,6 +1256,7 @@ export function KokurikulerPage({
       setCreateModalOpen(false);
       setMsg(`Program kokurikuler "${created.project_title}" berhasil ditambahkan.`);
       await loadMaster();
+      onRefresh();
       if (!isDirty) setSelectedProj(created.id);
     } catch (e) {
       setCreateModalErr(e instanceof Error ? e.message : String(e));
@@ -1426,7 +1430,7 @@ export function KokurikulerPage({
 
       <ActionLoadingBar
         active={saving || deletingProj}
-        label={saving ? "Menyimpan asesmen kokurikuler..." : "Menghapus projek kokurikuler..."}
+        label={saving ? "Menyimpan asesmen kokurikuler..." : "Menghapus kegiatan kokurikuler..."}
       />
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
@@ -1439,7 +1443,15 @@ export function KokurikulerPage({
         />
       )}
 
-      {projects.length === 0 ? (
+      {!hasStudents ? (
+        <EmptyStateBanner
+          title="Belum Ada Siswa di Kelas Aktif"
+          description="Tambahkan peserta didik kelas terlebih dahulu sebelum menyusun kegiatan dan menilai kokurikuler siswa."
+          actionLabel="Kelola Data Siswa"
+          targetPage="students"
+          onNavigate={onNavigate}
+        />
+      ) : projects.length === 0 ? (
         <>
           <PageHeaderCard
             title="Kegiatan Kokurikuler"
@@ -1485,12 +1497,12 @@ export function KokurikulerPage({
                   </option>
                 ))}
               </select>
-              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+              <span className="h-9 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-[11px] font-bold text-[#0A0E16] whitespace-nowrap">
                 {projects.length} Kegiatan
               </span>
               {rows.length > 0 && (
                 <span
-                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                  className={`h-9 inline-flex items-center rounded-lg border px-2.5 text-[11px] font-bold whitespace-nowrap ${
                     filledKokurikulerNotes === rows.length
                       ? "bg-emerald-100 border-emerald-300 text-emerald-950"
                       : "bg-amber-100 border-amber-300 text-amber-950"
@@ -1583,7 +1595,7 @@ export function KokurikulerPage({
                         key={g.dimensionId}
                         type="button"
                         onClick={() => setActiveDimId(g.dimensionId)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
                           isActive
                             ? "bg-[#0F766E] border-[#0F766E] text-white"
                             : "bg-slate-50 border-wan-line text-wan-ink hover:bg-slate-100"
@@ -1593,7 +1605,7 @@ export function KokurikulerPage({
                           {gIdx + 1}. {g.dimensionName}
                         </span>
                         <span
-                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
                             isActive
                               ? "bg-white/20 text-white"
                               : "bg-slate-200 text-slate-700"
@@ -1607,7 +1619,7 @@ export function KokurikulerPage({
                   <button
                     type="button"
                     onClick={() => setActiveDimId("__ALL__")}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
                       activeDimId === "__ALL__"
                         ? "bg-[#0A0E16] border-[#0A0E16] text-white"
                         : "bg-white border-wan-line text-wan-slate hover:bg-slate-50"
@@ -2247,6 +2259,7 @@ export function EkstrakurikulerPage({
       if (!isDirty) setEksId(created.id);
       setMsg(`Ekstrakurikuler "${created.name}" ditambahkan.`);
       await loadAll();
+      onRefresh();
     } catch (e) {
       setAddMasterModalErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -2459,11 +2472,11 @@ export function EkstrakurikulerPage({
                       </option>
                     ))}
                   </select>
-                  <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-[#0A0E16]">
+                  <span className="h-9 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-[11px] font-bold text-[#0A0E16] whitespace-nowrap">
                     {ekskuls.length} Ekskul
                   </span>
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                    className={`h-9 inline-flex items-center rounded-lg border px-2.5 text-[11px] font-bold whitespace-nowrap ${
                       uniqueEkskulStudents >= students.length
                         ? "bg-emerald-100 border-emerald-300 text-emerald-950"
                         : "bg-amber-100 border-amber-300 text-amber-950"
@@ -2529,7 +2542,7 @@ export function EkstrakurikulerPage({
                   <span className="font-bold text-wan-ink">
                     Isi Cepat Massal ({activeEkskul?.name ?? "Ekstrakurikuler"})
                   </span>
-                  <div className="inline-flex rounded-md border border-wan-line bg-white p-0.5 text-[11px]">
+                  <div className="h-8 inline-flex items-center rounded-md border border-wan-line bg-white p-0.5 text-[11px]">
                     {(
                       [
                         { id: "all", label: `Semua (${draftRows.length})` },
@@ -2541,7 +2554,7 @@ export function EkstrakurikulerPage({
                         key={tab.id}
                         type="button"
                         onClick={() => setFilterMode(tab.id)}
-                        className={`px-2.5 py-1 rounded font-semibold transition-colors ${
+                        className={`h-full inline-flex items-center px-2.5 rounded font-semibold transition-colors ${
                           filterMode === tab.id
                             ? "bg-[#0F766E] text-white"
                             : "text-wan-slate hover:text-wan-ink"
@@ -3070,7 +3083,7 @@ export function EkstrakurikulerPage({
         title="Hapus Nilai Ekstrakurikuler"
         message={`Hapus catatan ekstrakurikuler "${confirmDelete?.extracurricular_name ?? ""}" milik ${confirmDelete?.student_name ?? ""}?`}
         details={[
-          "Data predikat dan keterangan ekstrakurikuler tersebut akan dihapus dari Rapor PDF & lampiran Ekspor E-Daport Dapodik semester ini.",
+          "Data predikat dan keterangan ekstrakurikuler tersebut akan dihapus dari Rapor PDF & lampiran Ekspor E-Raport Dapodik semester ini.",
         ]}
         confirmLabel="Ya, Hapus"
         tone="danger"

@@ -50,6 +50,7 @@ interface TpGeneratorPanelProps {
   preselectedCpId?: string | null;
   activeSemester?: number;
   locked?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onCpsChanged?: () => Promise<void> | void;
   onSaved: (summary?: TpSaveSummary) => Promise<void> | void;
 }
@@ -103,6 +104,7 @@ export function TpGeneratorPanel({
   preselectedCpId,
   activeSemester,
   locked = false,
+  onDirtyChange,
   onCpsChanged,
   onSaved,
 }: TpGeneratorPanelProps) {
@@ -136,6 +138,16 @@ export function TpGeneratorPanel({
   const [saving, setSaving] = useState(false);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const isDirty =
+    drafts.length > 0 ||
+    (cpMode === "CUSTOM" &&
+      (customManuallyEdited || cpMateriInput.trim().length > 0 || cpElementInput.trim().length > 0));
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   // Filter CP ketat sesuai fase & mata pelajaran aktif (tanpa fallback lintas mata pelajaran)
   const subjectPhaseCps = useMemo(() => {
@@ -971,7 +983,7 @@ export function TpGeneratorPanel({
                       onChange={(e) => setMaxChars(Number(e.target.value))}
                       className="w-full h-9 rounded border border-wan-line bg-white px-2.5"
                     >
-                      <option value={100}>100 karakter (Standar E-Daport Dapodik)</option>
+                      <option value={100}>100 karakter (Standar E-Raport Dapodik)</option>
                       <option value={150}>150 karakter (Standar)</option>
                       <option value={220}>220 karakter (Lengkap)</option>
                     </select>
@@ -1237,8 +1249,8 @@ export function TpGeneratorPanel({
 
                     {overEraporLimit && (
                       <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
-                        Catatan ekspor E-Daport Dapodik: panjang {d.char_count} karakter (&gt;100) akan
-                        dipadatkan otomatis ke ≤100 karakter saat unduh/kirim ke E-Daport Dapodik.
+                        Catatan ekspor E-Raport Dapodik: panjang {d.char_count} karakter (&gt;100) akan
+                        dipadatkan otomatis ke ≤100 karakter saat unduh/kirim ke E-Raport Dapodik.
                       </div>
                     )}
 

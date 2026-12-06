@@ -165,20 +165,9 @@ export interface ClassGroup {
   name: string;
   homeroom_teacher_id?: string | null;
   homeroom_teacher_name?: string | null;
+  homeroom_teacher_nip?: string | null;
   capacity: number;
   student_count: number;
-}
-
-export interface StaffMember {
-  user_id: string;
-  username?: string | null;
-  email: string;
-  full_name: string;
-  nip?: string | null;
-  nuptk?: string | null;
-  phone?: string | null;
-  role: string;
-  is_active: boolean;
 }
 
 export interface Student {
@@ -457,12 +446,6 @@ export interface AssessmentColumn {
   title: string;
   assessment_date?: string | null;
   sort_order: number;
-}
-
-export interface AssessmentScoreCell {
-  score: number | null;
-  is_remedial?: boolean;
-  note?: string | null;
 }
 
 export interface GradebookStudentRow {

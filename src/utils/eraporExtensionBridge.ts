@@ -282,7 +282,7 @@ export function onExtensionReady(callback: (status: ExtensionStatus) => void): (
 }
 
 export function scanEraporTabs(): Promise<EraporTabInfo[]> {
-  return sendBridgeRequest<EraporTabInfo[]>("SCAN_ERAPOR_TABS", {}, 10000);
+  return sendBridgeRequest<EraporTabInfo[]>("SCAN_ERAPOR_TABS", {}, 18000);
 }
 
 export function inspectEraporTab(tabId: number): Promise<EraporTabInfo> {
@@ -295,7 +295,16 @@ export function focusEraporTab(tabId: number): Promise<{ focused: boolean }> {
 
 export function readActiveTable(
   tabId: number,
-  preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi"
+  preferredKind?:
+    | "siswa"
+    | "tp"
+    | "nilai"
+    | "ekskul"
+    | "absensi"
+    | "catatan"
+    | "kenaikan"
+    | "kokurikuler"
+    | "profil"
 ): Promise<ActiveTableData> {
   return sendBridgeRequest<ActiveTableData>(
     "READ_ACTIVE_TABLE",
@@ -459,7 +468,7 @@ export function shadowSyncExtract(params: {
   dapodikCode?: string;
   useActiveTab?: boolean;
 }): Promise<ShadowExtractResult> {
-  return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 45000);
+  return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 75000);
 }
 
 export interface ShadowNilaiWebSubmitRow {
@@ -559,7 +568,7 @@ export function diagnoseEraporStructure(
   return sendBridgeRequest<EraporStructureDiagnostics>(
     "DIAGNOSE_ERAPOR_STRUCTURE",
     { tabId, className: options?.className || "", subjectName: options?.subjectName || "" },
-    65000
+    100000
   );
 }
 

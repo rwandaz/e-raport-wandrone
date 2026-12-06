@@ -106,7 +106,7 @@ export function SyncHistoryConsole({
           <strong>📥 Tarik ke E-Raport WanDrone:</strong> Mengubah data di E-Raport WanDrone; bisa dikembalikan 1-klik.
         </span>
         <span>
-          <strong>📤 Kirim ke E-Daport Dapodik:</strong> Mengirim data ke Tab E-Daport Dapodik; nilai lama tersimpan untuk pemulihan.
+          <strong>📤 Kirim ke E-Raport Dapodik:</strong> Mengirim data ke Tab E-Raport Dapodik; nilai lama tersimpan untuk pemulihan.
         </span>
         <span>
           <strong>↩️ Rollback:</strong> Catatan pemulihan yang pernah dijalankan.
@@ -146,7 +146,7 @@ export function SyncHistoryConsole({
               rec.direction === "pull"
                 ? "📥 Tarik ke E-Raport WanDrone"
                 : rec.direction === "push"
-                ? "📤 Kirim ke E-Daport Dapodik"
+                ? "📤 Kirim ke E-Raport Dapodik"
                 : "↩️ Rollback";
 
             return (
@@ -335,8 +335,8 @@ export function SyncHistoryConsole({
                 pendingRollback.record.direction === "pull"
                   ? "Data di aplikasi E-Raport WanDrone (siswa/TP/nilai/kehadiran yang diubah atau ditambah pada langkah tersebut) akan dikembalikan ke kondisi sebelumnya."
                   : pendingRollback.record.dataType === "ekskul"
-                  ? "Salinan template Ekstrakurikuler E-Daport Dapodik lama sebelum ditimpa akan dikirim ulang ke Tab E-Daport Dapodik (pastikan Tab E-Daport Dapodik sedang login dan berada pada halaman Import Ekstrakurikuler)."
-                  : "Salinan template Nilai E-Daport Dapodik lama sebelum ditimpa akan dikirim ulang ke Tab E-Daport Dapodik (pastikan Tab E-Daport Dapodik sedang login pada halaman Import Nilai mapel terkait).",
+                  ? "Salinan template Ekstrakurikuler E-Raport Dapodik lama sebelum ditimpa akan dikirim ulang ke Tab E-Raport Dapodik (pastikan Tab E-Raport Dapodik sedang login dan berada pada halaman Import Ekstrakurikuler)."
+                  : "Salinan template Nilai E-Raport Dapodik lama sebelum ditimpa akan dikirim ulang ke Tab E-Raport Dapodik (pastikan Tab E-Raport Dapodik sedang login pada halaman Import Nilai mapel terkait).",
                 ...(activeClassId &&
                 pendingRollback.record.classId &&
                 pendingRollback.record.classId !== activeClassId
@@ -372,7 +372,7 @@ export function SyncHistoryConsole({
         title="Bersihkan Semua Riwayat Langkah"
         message="Yakin ingin menghapus seluruh daftar 20 titik pemulihan dari browser ini?"
         details={[
-          "Menghapus riwayat tidak mengubah nilai di E-Raport WanDrone maupun di E-Daport Dapodik, tetapi Anda tidak lagi bisa melakukan 1-klik rollback untuk langkah-langkah sebelumnya.",
+          "Menghapus riwayat tidak mengubah nilai di E-Raport WanDrone maupun di E-Raport Dapodik, tetapi Anda tidak lagi bisa melakukan 1-klik rollback untuk langkah-langkah sebelumnya.",
         ]}
         confirmLabel="Ya, Bersihkan Riwayat"
         cancelLabel="Batal"

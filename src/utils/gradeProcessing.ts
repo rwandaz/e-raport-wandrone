@@ -84,9 +84,9 @@ export function buildSplitDescriptions(
   );
 
   const praisePhrase =
-    score === null || score === undefined || score >= 85
+    score === null || score === undefined || score >= 90
       ? "dengan sangat baik"
-      : score >= 75
+      : score >= 80
       ? "dengan baik"
       : "dengan cukup baik";
 
@@ -185,7 +185,7 @@ export function recommendTpFlags(
     improvementTpIds = sorted.slice(1).map((item) => item.tpId);
   }
 
-  // E-Daport Dapodik mewajibkan >= 1 T dan >= 1 R apabila nilai < 100 dan ada >= 2 TP
+  // E-Raport Dapodik mewajibkan >= 1 T dan >= 1 R apabila nilai < 100 dan ada >= 2 TP
   if (improvementTpIds.length === 0 && sorted.length >= 2) {
     const lowestTpId = sorted[sorted.length - 1].tpId;
     improvementTpIds = [lowestTpId];
