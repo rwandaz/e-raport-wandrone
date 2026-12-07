@@ -2105,12 +2105,14 @@ export function EraporLiveSyncPage({
         const distinctRombels = Array.from(
           new Set(incoming.map((s) => s.rombel?.trim()).filter((x): x is string => Boolean(x)))
         ).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
-        const rombelMatch = matchRombelToClassName(distinctRombels, activeClass?.name);
+        const rombelMatch = activeClass
+          ? matchRombelToClassName(distinctRombels, activeClass.name, activeGrade?.grade_number)
+          : null;
         const initialRombelFilter =
           distinctRombels.length === 1
             ? distinctRombels[0]
             : distinctRombels.length > 1
-            ? rombelMatch.matched ?? ""
+            ? rombelMatch ?? ""
             : "__ALL__";
         setPullStudentRombelFilter(initialRombelFilter);
         setPullStudentRombelConfirmAll(false);
@@ -2138,7 +2140,7 @@ export function EraporLiveSyncPage({
               )
             : analysis.rows;
         const matchedStuCnt = scopedForWarn.filter((r) => Boolean(r.matchedStudent)).length;
-        if (distinctRombels.length > 1 && !rombelMatch.matched) {
+        if (distinctRombels.length > 1 && !rombelMatch) {
           setBannerErr(
             `Terdeteksi ${distinctRombels.length} kelas/rombel (${incoming.length} siswa 1 sekolah). Pilih dulu kelas/rombel target di filter Langkah 3 sebelum menyimpan!`
           );
