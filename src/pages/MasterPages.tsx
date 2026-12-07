@@ -33,6 +33,7 @@ import { ModalDialog } from "../components/ModalDialog";
 import { PageHeaderCard } from "../components/PageHeaderCard";
 import { StudentImportPreviewModal } from "../components/StudentImportPreviewModal";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
+import { TpImportPreviewModal } from "../components/TpImportPreviewModal";
 import type {
   AcademicYear,
   CapaianPembelajaran,
@@ -43,6 +44,8 @@ import type {
   School,
   Student,
   Subject,
+  TpImportPreviewData,
+  TpImportPreviewRow,
   TujuanPembelajaran,
   UserSession,
 } from "../types";
@@ -2949,6 +2952,8 @@ export function CpTpPage({
   const [deletingTp, setDeletingTp] = useState(false);
   const [deletingCp, setDeletingCp] = useState(false);
   const [busyTpAction, setBusyTpAction] = useState(false);
+  const [tpImportPreview, setTpImportPreview] = useState<TpImportPreviewData | null>(null);
+  const [tpImportSaving, setTpImportSaving] = useState(false);
   const [manualModalErr, setManualModalErr] = useState<string | null>(null);
   const [composeDirty, setComposeDirty] = useState(false);
 
@@ -3096,20 +3101,49 @@ export function CpTpPage({
     setMsg(null);
     setBusyTpAction(true);
     try {
-      const res = await api.importEraporTpExcel(academicYearId, activeSubject.id, activeGrade);
-      if (res) {
-        setMsg(
-          `Impor TP dari Excel selesai: ${res.importedCount} TP baru ditambahkan${
-            res.skippedDuplicates > 0 ? `, ${res.skippedDuplicates} duplikat dilewati` : ""
-          }.`
-        );
-        await load();
-        onRefresh();
+      const preview = await api.pickAndParseEraporTpExcel(
+        academicYearId,
+        activeSubject.id,
+        activeGrade
+      );
+      if (preview) {
+        if (preview.rows.length === 0) {
+          setErr(`File "${preview.fileName}" tidak memuat baris Tujuan Pembelajaran yang valid.`);
+        } else {
+          setTpImportPreview(preview);
+        }
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyTpAction(false);
+    }
+  }
+
+  async function handleConfirmTpImport(selectedRows: TpImportPreviewRow[]) {
+    if (!activeSubject || !activeGrade) return;
+    setErr(null);
+    setMsg(null);
+    setTpImportSaving(true);
+    try {
+      const res = await api.applyEraporTpImportPlan({
+        academicYearId,
+        subjectId: activeSubject.id,
+        gradeLevelId: activeGrade.id,
+        rows: selectedRows,
+      });
+      setTpImportPreview(null);
+      setMsg(
+        `Impor TP dari Excel selesai: ${res.importedCount} TP baru ditambahkan${
+          res.skippedDuplicates > 0 ? `, ${res.skippedDuplicates} duplikat dilewati` : ""
+        }.`
+      );
+      await load();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTpImportSaving(false);
     }
   }
 
@@ -4180,6 +4214,20 @@ export function CpTpPage({
         busy={deletingTp}
         onConfirm={handleDeleteTp}
         onCancel={() => setConfirmDeleteTp(null)}
+      />
+
+      <TpImportPreviewModal
+        open={Boolean(tpImportPreview)}
+        preview={tpImportPreview}
+        subjectName={activeSubject?.name ?? "Mata Pelajaran"}
+        gradeLabel={activeClass?.name ?? activeGrade.label}
+        targetGradeNumber={activeGrade.grade_number}
+        activeSemester={activeYear?.semester ?? 1}
+        busy={tpImportSaving}
+        onClose={() => {
+          if (!tpImportSaving) setTpImportPreview(null);
+        }}
+        onConfirm={handleConfirmTpImport}
       />
     </div>
   );

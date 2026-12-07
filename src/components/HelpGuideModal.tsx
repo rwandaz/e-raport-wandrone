@@ -144,6 +144,15 @@ export const PAGE_HELP_GUIDES: Record<
       "Bagian 3–5 (Ekstrakurikuler, Absensi/Catatan, & Kokurikuler SD): Unduh Excel/ZIP atau gunakan tombol Salin 1-klik untuk memindahkan data dengan cepat.",
     ],
   },
+  account_settings: {
+    title: "Panduan Pengaturan Akun",
+    summary: "Kelola identitas login (Username, Email, No. HP), kata sandi, sesi perangkat lain, dan status akun Anda.",
+    steps: [
+      "Pada tab Identitas Login, ubah Username, Email, atau Nomor HP lalu klik Simpan Identitas Akun (minimal Email atau Nomor HP harus terisi).",
+      "Pada tab Keamanan & Sesi, ganti kata sandi secara berkala atau keluarkan sesi login di perangkat/browser lain.",
+      "Pada tab Status & Hapus Akun, Anda dapat mengunduh cadangan data sekolah (.json), menonaktifkan akun sementara, atau menghapus akun secara permanen.",
+    ],
+  },
   admin_users: {
     title: "Panduan Manajemen Akun Pengguna",
     summary: "Kelola akun pengguna web E-Raport WanDrone (Admin mengelola akun Guru; Super Admin mengelola Guru, Admin, dan Super Admin).",

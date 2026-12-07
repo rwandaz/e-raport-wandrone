@@ -15,20 +15,28 @@ import type {
   Extracurricular,
   FeatureKey,
   GeneratedTpPreview,
+  GradeImportPreviewData,
+  GradeImportPreviewRow,
   GradeLevel,
   GradeWeightConfig,
   GradebookData,
+  GradebookImportPreviewData,
+  GradebookImportPreviewRow,
+  GradebookImportScoreDiff,
   GradebookStudentRow,
   P5AssessmentRow,
   P5Dimension,
   P5Project,
   PeriodType,
   School,
+  SelfAccountProfile,
   Student,
   StudentExtracurricularRow,
   StudentReportCard,
   Subject,
   SubjectGradeRow,
+  TpImportPreviewData,
+  TpImportPreviewRow,
   TujuanPembelajaran,
   UserSession,
 } from "../types";
@@ -49,9 +57,7 @@ import {
   normalizeNisn,
   normalizeStudentName,
   parseEraporNilaiTemplate,
-  parseFlexibleDateToIso,
   parseStudentsExcelWithMeta,
-  parseStudentsFromEraporExcel,
   parseTpsFromEraporExcel,
   sanitizeExcelText,
   sortSubjectsDapodikOrder,
@@ -198,79 +204,10 @@ async function fetchAllSchoolStudents(schoolId: string): Promise<Student[]> {
   return all;
 }
 
-interface StudentLookupMaps {
-  byNisn: Map<string, Student>;
-  byNis: Map<string, Student>;
-  byUniqueName: Map<string, Student>;
-  ambiguousNames: Set<string>;
-}
-
-function buildStudentLookupMaps(students: Student[]): StudentLookupMaps {
-  const byNisn = new Map<string, Student>();
-  const byNis = new Map<string, Student>();
-  const nameCounts = new Map<string, number>();
-  for (const s of students) {
-    const normNisn = normalizeNisn(s.nisn);
-    if (normNisn) byNisn.set(normNisn, s);
-    if (s.nis?.trim()) byNis.set(s.nis.trim(), s);
-    const normName = normalizeStudentName(s.full_name);
-    if (normName) nameCounts.set(normName, (nameCounts.get(normName) ?? 0) + 1);
-  }
-  const byUniqueName = new Map<string, Student>();
-  const ambiguousNames = new Set<string>();
-  for (const s of students) {
-    const normName = normalizeStudentName(s.full_name);
-    if (!normName) continue;
-    if ((nameCounts.get(normName) ?? 0) === 1) {
-      byUniqueName.set(normName, s);
-    } else {
-      ambiguousNames.add(normName);
-    }
-  }
-  return { byNisn, byNis, byUniqueName, ambiguousNames };
-}
-
-function findMatchingStudent(
-  incoming: { nisn?: string; nis?: string; full_name: string },
-  maps: StudentLookupMaps
-): Student | undefined {
-  const normNisn = normalizeNisn(incoming.nisn);
-  if (normNisn) {
-    const byNisn = maps.byNisn.get(normNisn);
-    if (byNisn) return byNisn;
-  }
-  const cleanNis = incoming.nis?.trim();
-  if (cleanNis) {
-    const byNis = maps.byNis.get(cleanNis);
-    if (byNis) return byNis;
-  }
-  const normName = normalizeStudentName(incoming.full_name);
-  const byName = normName ? maps.byUniqueName.get(normName) : undefined;
-  if (byName) {
-    // Jangan gabungkan siswa homonim bila keduanya punya NISN berbeda
-    const existingNisn = normalizeNisn(byName.nisn);
-    if (normNisn && existingNisn && normNisn !== existingNisn) {
-      return undefined;
-    }
-    return byName;
-  }
-  return undefined;
-}
-
-function registerStudentInLookupMaps(student: Student, maps: StudentLookupMaps) {
-  const normNisn = normalizeNisn(student.nisn);
-  if (normNisn) maps.byNisn.set(normNisn, student);
-  if (student.nis?.trim()) maps.byNis.set(student.nis.trim(), student);
-  const normName = normalizeStudentName(student.full_name);
-  if (normName && !maps.ambiguousNames.has(normName)) {
-    const prev = maps.byUniqueName.get(normName);
-    if (!prev || prev.id === student.id) {
-      maps.byUniqueName.set(normName, student);
-    } else {
-      maps.byUniqueName.delete(normName);
-      maps.ambiguousNames.add(normName);
-    }
-  }
+function arraysSameMembers(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const setB = new Set(b);
+  return a.every((x) => setB.has(x));
 }
 
 function pickExcelFileFromBrowser(): Promise<File | null> {
@@ -437,11 +374,13 @@ async function syncStudentsFromSiblingSemester(
   if (upsErr) throw new Error(upsErr.message);
 }
 
-async function invokeAdminUsers<T = Record<string, unknown>>(
-  body: Record<string, unknown>
+async function invokeEdgeFunction<T = Record<string, unknown>>(
+  functionName: string,
+  body: Record<string, unknown>,
+  fallbackMessage: string
 ): Promise<T> {
   const sb = getSupabase();
-  const { data, error } = await sb.functions.invoke("admin-users", { body });
+  const { data, error } = await sb.functions.invoke(functionName, { body });
   if (error) {
     // Ekstrak pesan error JSON bahasa Indonesia dari respons non-2xx Edge Function
     const ctx = (error as { context?: Response }).context;
@@ -456,10 +395,22 @@ async function invokeAdminUsers<T = Record<string, unknown>>(
         }
       }
     }
-    throw new Error(error.message || "Gagal menghubungi layanan admin.");
+    throw new Error(error.message || fallbackMessage);
   }
   if (data?.error) throw new Error(String(data.error));
   return data as T;
+}
+
+async function invokeAdminUsers<T = Record<string, unknown>>(
+  body: Record<string, unknown>
+): Promise<T> {
+  return invokeEdgeFunction<T>("admin-users", body, "Gagal menghubungi layanan admin.");
+}
+
+async function invokeAccountSelf<T = Record<string, unknown>>(
+  body: Record<string, unknown>
+): Promise<T> {
+  return invokeEdgeFunction<T>("account-self", body, "Gagal menghubungi layanan pengaturan akun.");
 }
 
 export const webApi = {
@@ -670,6 +621,63 @@ export const webApi = {
     await sb.auth.signOut();
   },
 
+  // Pengaturan Akun Pribadi (Self-Service)
+  async getMyAccountProfile(): Promise<SelfAccountProfile> {
+    const data = await invokeAccountSelf<{ profile: SelfAccountProfile }>({
+      action: "get_profile",
+    });
+    return data.profile;
+  },
+
+  async updateMyAccountProfile(input: {
+    username?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  }): Promise<SelfAccountProfile> {
+    const data = await invokeAccountSelf<{ ok: boolean; profile: SelfAccountProfile }>({
+      action: "update_profile",
+      ...input,
+    });
+    invalidateSessionCache();
+    return data.profile;
+  },
+
+  async changeMyPassword(input: {
+    current_password: string;
+    new_password: string;
+  }): Promise<void> {
+    await invokeAccountSelf({
+      action: "change_password",
+      ...input,
+    });
+  },
+
+  async signOutOtherSessions(): Promise<void> {
+    const sb = getSupabase();
+    const { error } = await sb.auth.signOut({ scope: "others" });
+    if (error) throw new Error(error.message);
+  },
+
+  async deactivateMyAccount(currentPassword: string): Promise<void> {
+    await invokeAccountSelf({
+      action: "deactivate_self",
+      current_password: currentPassword,
+    });
+    invalidateSessionCache();
+    setSyncHistoryScope(null, null);
+    await getSupabase().auth.signOut().catch(() => {});
+  },
+
+  async deleteMyAccount(currentPassword: string): Promise<void> {
+    await invokeAccountSelf({
+      action: "delete_self",
+      current_password: currentPassword,
+    });
+    invalidateSessionCache();
+    setSyncHistoryScope(null, null);
+    await getSupabase().auth.signOut().catch(() => {});
+  },
+
   // Admin Edge Function actions
   async adminListUsers(): Promise<AdminUserRecord[]> {
     const data = await invokeAdminUsers<{ users?: AdminUserRecord[] }>({ action: "list" });
@@ -679,16 +687,16 @@ export const webApi = {
   async adminUpdateUser(input: {
     user_id: string;
     full_name?: string;
-    phone?: string;
+    username?: string | null;
+    email?: string | null;
+    phone?: string | null;
     is_active?: boolean;
     role?: "user" | "admin" | "super_admin";
     new_password?: string;
     enabled_features?: Record<string, boolean>;
   }): Promise<void> {
     await invokeAdminUsers({ action: "update", ...input });
-    if (input.enabled_features !== undefined) {
-      invalidateSessionCache();
-    }
+    invalidateSessionCache();
   },
 
   async adminBulkToggleFeature(input: {
@@ -2286,213 +2294,6 @@ export const webApi = {
     return webApi.exportStudentsTemplateExcel(list, `data_siswa_${slug}_wandrone.xlsx`);
   },
 
-  async importStudentsExcel(
-    academicYearId: string,
-    classGroupId: string
-  ): Promise<ExcelImportResult | null> {
-    await assertAcademicYearUnlocked(academicYearId);
-    const file = await pickExcelFileFromBrowser();
-    if (!file) return null;
-
-    const buf = await file.arrayBuffer();
-    const ExcelJS = (await import("exceljs")).default;
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buf);
-    const ws = wb.worksheets[0];
-    if (!ws) throw new Error("Sheet Excel tidak ditemukan.");
-
-    const session = await requireWebSession();
-
-    // Gunakan parser terpadu untuk mendukung template 13-kolom, template lama 12-kolom,
-    // file hasil ekspor Data Siswa, maupun format e-Rapor SD
-    let hasHeaderDetected = false;
-    for (let probe = 1; probe <= Math.min(12, ws.rowCount); probe++) {
-      const vals: string[] = [];
-      for (let c = 1; c <= Math.min(16, ws.columnCount); c++) {
-        vals.push(cellText(ws.getRow(probe).getCell(c).value).toLowerCase());
-      }
-      if (
-        vals.some((v) => v.includes("nama") && !v.includes("ayah") && !v.includes("ibu")) &&
-        vals.some((v) => v.includes("nisn") || v === "nis")
-      ) {
-        hasHeaderDetected = true;
-        break;
-      }
-    }
-
-    const parsedRows = hasHeaderDetected ? await parseStudentsFromEraporExcel(buf) : [];
-    const existingStudents = await fetchAllSchoolStudents(session.school_id);
-    const lookup = buildStudentLookupMaps(existingStudents);
-
-    const errors: string[] = [];
-    let successRows = 0;
-
-    if (parsedRows.length > 0) {
-      for (const row of parsedRows) {
-        const matched = findMatchingStudent(row, lookup);
-        try {
-          const resolvedGender: "L" | "P" = row.gender ?? matched?.gender ?? "L";
-          const saved = await webApi.upsertStudent({
-            id: matched?.id,
-            academic_year_id: academicYearId,
-            class_group_id: classGroupId,
-            attendance_number: row.attendance_number,
-            nis: row.nis || matched?.nis || undefined,
-            nisn: row.nisn || matched?.nisn || undefined,
-            nik: row.nik || matched?.nik || undefined,
-            full_name: row.full_name,
-            gender: resolvedGender,
-            birth_place: row.birth_place || matched?.birth_place || undefined,
-            birth_date: row.birth_date || matched?.birth_date || undefined,
-            religion: row.religion || matched?.religion || undefined,
-            address: row.address || matched?.address || undefined,
-            father_name: row.father_name || matched?.father_name || undefined,
-            mother_name: row.mother_name || matched?.mother_name || undefined,
-            guardian_phone: row.guardian_phone || matched?.guardian_phone || undefined,
-          });
-          registerStudentInLookupMaps(saved, lookup);
-          successRows++;
-        } catch (err) {
-          errors.push(`${row.full_name}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-      return {
-        total_rows: parsedRows.length,
-        success_rows: successRows,
-        failed_rows: errors.length,
-        errors,
-      };
-    }
-
-    // Fallback positional (jika sheet tanpa baris header standar): deteksi 13-kolom (dengan NIK) vs 12-kolom
-    let is13ColLayout = false;
-    for (let probe = 2; probe <= Math.min(8, ws.rowCount); probe++) {
-      const c6 = cellText(ws.getRow(probe).getCell(6).value).toUpperCase();
-      const c5 = cellText(ws.getRow(probe).getCell(5).value).toUpperCase();
-      if (["L", "P", "LAKI-LAKI", "PEREMPUAN"].includes(c6) && !["L", "P"].includes(c5)) {
-        is13ColLayout = true;
-        break;
-      }
-    }
-
-    let totalRows = 0;
-    for (let r = 2; r <= ws.rowCount; r++) {
-      const row = ws.getRow(r);
-      const absenRaw = cellText(row.getCell(1).value);
-      const nis = cellText(row.getCell(2).value);
-      const nisn = cellText(row.getCell(3).value);
-      const nik = is13ColLayout ? cellText(row.getCell(4).value) : "";
-      const fullNameRaw = cellText(row.getCell(is13ColLayout ? 5 : 4).value);
-      const genderRaw = cellText(row.getCell(is13ColLayout ? 6 : 5).value).toUpperCase();
-
-      if (!fullNameRaw && !nis && !nisn && !absenRaw) continue;
-      if (fullNameRaw.startsWith("Contoh:")) continue;
-
-      totalRows++;
-      if (!fullNameRaw) {
-        errors.push(`Baris ${r}: Nama Lengkap Siswa wajib diisi.`);
-        continue;
-      }
-      const matched = findMatchingStudent({ nis, nisn, full_name: fullNameRaw }, lookup);
-      const gender: "L" | "P" =
-        genderRaw === "P" || genderRaw === "PEREMPUAN" || genderRaw === "WANITA"
-          ? "P"
-          : genderRaw === "L" || genderRaw === "LAKI-LAKI" || genderRaw === "PRIA"
-          ? "L"
-          : matched?.gender ?? "L";
-      const attendanceNumber =
-        absenRaw && !Number.isNaN(Number(absenRaw)) ? Number(absenRaw) : undefined;
-      const offset = is13ColLayout ? 1 : 0;
-      const birthDate = parseFlexibleDateToIso(cellText(row.getCell(7 + offset).value));
-
-      try {
-        const saved = await webApi.upsertStudent({
-          id: matched?.id,
-          academic_year_id: academicYearId,
-          class_group_id: classGroupId,
-          attendance_number: attendanceNumber,
-          nis: nis || matched?.nis || undefined,
-          nisn: nisn || matched?.nisn || undefined,
-          nik: nik || matched?.nik || undefined,
-          full_name: fullNameRaw,
-          gender,
-          birth_place: cellText(row.getCell(6 + offset).value) || matched?.birth_place || undefined,
-          birth_date: birthDate || matched?.birth_date || undefined,
-          religion: cellText(row.getCell(8 + offset).value) || matched?.religion || undefined,
-          address: cellText(row.getCell(9 + offset).value) || matched?.address || undefined,
-          father_name: cellText(row.getCell(10 + offset).value) || matched?.father_name || undefined,
-          mother_name: cellText(row.getCell(11 + offset).value) || matched?.mother_name || undefined,
-          guardian_phone:
-            cellText(row.getCell(12 + offset).value) || matched?.guardian_phone || undefined,
-        });
-        registerStudentInLookupMaps(saved, lookup);
-        successRows++;
-      } catch (err) {
-        errors.push(`Baris ${r} (${fullNameRaw}): ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-
-    return {
-      total_rows: totalRows,
-      success_rows: successRows,
-      failed_rows: errors.length,
-      errors,
-    };
-  },
-
-  async importStudentsFromEraporExcel(
-    academicYearId: string,
-    classGroupId: string
-  ): Promise<ExcelImportResult | null> {
-    await assertAcademicYearUnlocked(academicYearId);
-    const file = await pickExcelFileFromBrowser();
-    if (!file) return null;
-
-    const parsed = await parseStudentsFromEraporExcel(await file.arrayBuffer());
-    const session = await requireWebSession();
-    const existingStudents = await fetchAllSchoolStudents(session.school_id);
-    const lookup = buildStudentLookupMaps(existingStudents);
-
-    const errors: string[] = [];
-    let successRows = 0;
-
-    for (const row of parsed) {
-      const matched = findMatchingStudent(row, lookup);
-      try {
-        const resolvedGender: "L" | "P" = row.gender ?? matched?.gender ?? "L";
-        const saved = await webApi.upsertStudent({
-          id: matched?.id,
-          academic_year_id: academicYearId,
-          class_group_id: classGroupId,
-          attendance_number: row.attendance_number,
-          nis: row.nis || matched?.nis || undefined,
-          nisn: row.nisn || matched?.nisn || undefined,
-          nik: row.nik || matched?.nik || undefined,
-          full_name: row.full_name,
-          gender: resolvedGender,
-          birth_place: row.birth_place || matched?.birth_place || undefined,
-          birth_date: row.birth_date || matched?.birth_date || undefined,
-          religion: row.religion || matched?.religion || undefined,
-          address: row.address || matched?.address || undefined,
-          father_name: row.father_name || matched?.father_name || undefined,
-          mother_name: row.mother_name || matched?.mother_name || undefined,
-          guardian_phone: row.guardian_phone || matched?.guardian_phone || undefined,
-        });
-        registerStudentInLookupMaps(saved, lookup);
-        successRows++;
-      } catch (e) {
-        errors.push(`${row.full_name}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-
-    return {
-      total_rows: parsed.length,
-      success_rows: successRows,
-      failed_rows: errors.length,
-      errors,
-    };
-  },
-
   async pickAndParseStudentsExcel(
     academicYearId: string,
     classGroupId: string,
@@ -2675,11 +2476,11 @@ export const webApi = {
     };
   },
 
-  async importEraporTpExcel(
+  async pickAndParseEraporTpExcel(
     academicYearId: string,
     subjectId: string,
     activeGrade: GradeLevel
-  ): Promise<{ importedCount: number; skippedDuplicates: number } | null> {
+  ): Promise<TpImportPreviewData | null> {
     await assertAcademicYearUnlocked(academicYearId);
     const file = await pickExcelFileFromBrowser();
     if (!file) return null;
@@ -2695,7 +2496,61 @@ export const webApi = {
     const defaultSem: 1 | 2 = ayRow?.semester === 2 ? 2 : 1;
 
     const parsed = await parseTpsFromEraporExcel(await file.arrayBuffer(), defaultSem);
-    const existingTps = await webApi.listTujuanPembelajaran(academicYearId, subjectId, activeGrade.id);
+    const existingTps = await webApi.listTujuanPembelajaran(
+      academicYearId,
+      subjectId,
+      activeGrade.id
+    );
+    const existingSet = new Set(
+      existingTps.map(
+        (t) => `${t.target_semester}::${t.description.trim().toLowerCase().replace(/\s+/g, " ")}`
+      )
+    );
+
+    const maxExistingNum = existingTps.reduce((max, t) => {
+      const m = t.tp_code.match(/(\d+)\s*$/);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 0);
+    let nextNum = maxExistingNum + 1;
+
+    const seenInFile = new Set<string>();
+    const rows: TpImportPreviewRow[] = parsed.map((row, idx) => {
+      const desc = row.description.trim();
+      const key = `${row.semester}::${desc.toLowerCase().replace(/\s+/g, " ")}`;
+      const isDuplicate = existingSet.has(key) || seenInFile.has(key);
+      if (!isDuplicate) {
+        seenInFile.add(key);
+      }
+      return {
+        rowKey: `tp-${idx}-${row.semester}`,
+        tingkat: row.tingkat,
+        fase: row.fase,
+        semester: row.semester,
+        description: desc,
+        isDuplicate,
+        tpCode: isDuplicate ? "-" : `TP-${String(nextNum++).padStart(2, "0")}`,
+      };
+    });
+
+    return {
+      fileName: file.name,
+      rows,
+      existingCount: existingTps.length,
+    };
+  },
+
+  async applyEraporTpImportPlan(params: {
+    academicYearId: string;
+    subjectId: string;
+    gradeLevelId: number;
+    rows: TpImportPreviewRow[];
+  }): Promise<{ importedCount: number; skippedDuplicates: number }> {
+    await assertAcademicYearUnlocked(params.academicYearId);
+    const existingTps = await webApi.listTujuanPembelajaran(
+      params.academicYearId,
+      params.subjectId,
+      params.gradeLevelId
+    );
     const existingSet = new Set(
       existingTps.map(
         (t) => `${t.target_semester}::${t.description.trim().toLowerCase().replace(/\s+/g, " ")}`
@@ -2717,19 +2572,20 @@ export const webApi = {
     }[] = [];
     let skippedDuplicates = 0;
 
-    for (const row of parsed) {
-      const key = `${row.semester}::${row.description.trim().toLowerCase().replace(/\s+/g, " ")}`;
-      if (existingSet.has(key)) {
+    for (const row of params.rows) {
+      const desc = row.description.trim();
+      const key = `${row.semester}::${desc.toLowerCase().replace(/\s+/g, " ")}`;
+      if (row.isDuplicate || existingSet.has(key)) {
         skippedDuplicates++;
         continue;
       }
       existingSet.add(key);
       toCreate.push({
-        academic_year_id: academicYearId,
-        subject_id: subjectId,
-        grade_level_id: activeGrade.id,
+        academic_year_id: params.academicYearId,
+        subject_id: params.subjectId,
+        grade_level_id: params.gradeLevelId,
         tp_code: `TP-${String(nextNum).padStart(2, "0")}`,
-        description: row.description.trim(),
+        description: desc,
         target_semester: row.semester,
       });
       nextNum++;
@@ -4600,12 +4456,12 @@ export const webApi = {
     return fileName;
   },
 
-  async importGradesExcel(
+  async pickAndParseGradesExcel(
     academicYearId: string,
     subjectId: string,
     periodType: PeriodType,
     classGroupId?: string
-  ): Promise<ExcelImportResult | null> {
+  ): Promise<GradeImportPreviewData | null> {
     await assertAcademicYearUnlocked(academicYearId);
     const file = await pickExcelFileFromBrowser();
     if (!file) return null;
@@ -4617,6 +4473,9 @@ export const webApi = {
     const ws = wb.worksheets[0];
     if (!ws) throw new Error("Sheet Excel tidak ditemukan.");
 
+    const subjects = await webApi.listSubjects(true);
+    const currentSub = subjects.find((s) => s.id === subjectId);
+
     // Deteksi format resmi e-Rapor SD (f_nilai_*.xlsx: A3=NO, E3=NISN, F3=NAMA SISWA)
     const isOfficialEraporNilai =
       cellText(ws.getCell("A3").value).toUpperCase() === "NO" &&
@@ -4625,13 +4484,14 @@ export const webApi = {
 
     if (isOfficialEraporNilai) {
       const parsed = await parseEraporNilaiTemplate(buf);
-      const [studentsList, tps, subjects] = await Promise.all([
+      const [studentsList, tps, currentGradeRows] = await Promise.all([
         webApi.listStudents(academicYearId, classGroupId),
         webApi.listTujuanPembelajaran(academicYearId, subjectId),
-        webApi.listSubjects(true),
+        classGroupId
+          ? webApi.listSubjectGrades(academicYearId, classGroupId, subjectId, periodType)
+          : Promise.resolve([] as SubjectGradeRow[]),
       ]);
 
-      const currentSub = subjects.find((s) => s.id === subjectId);
       if (currentSub) {
         const subCheck = checkTemplateSubjectMatch(parsed, currentSub);
         if (!subCheck.ok) {
@@ -4657,28 +4517,29 @@ export const webApi = {
           byUniqueName.set(normName, s);
         }
       }
+      const currentByEnr = new Map(currentGradeRows.map((g) => [g.student_enrollment_id, g]));
 
-      const validMap = new Map<
-        string,
-        {
-          student_enrollment_id: string;
-          final_score: number | null;
-          highest_tp_id?: string | null;
-          lowest_tp_id?: string | null;
-          optimal_tp_ids?: string[];
-          improvement_tp_ids?: string[];
-          is_manual_override: boolean;
-        }
-      >();
-      const errors: string[] = [];
-      let totalRows = 0;
-
+      const rows: GradeImportPreviewRow[] = [];
       for (const st of parsed.students) {
         if (st.existingScore === null) continue;
-        totalRows++;
         const score = Number(st.existingScore);
         if (!Number.isFinite(score) || score < 0 || score > 100) {
-          errors.push(`Baris ${st.rowIndex} (${st.studentName}): Nilai "${st.existingScore}" di luar rentang 0-100.`);
+          rows.push({
+            rowKey: `erapor-${st.rowIndex}`,
+            rowIndex: st.rowIndex,
+            studentEnrollmentId: null,
+            studentName: st.studentName || "-",
+            nisn: st.nisn || null,
+            currentScore: null,
+            incomingScore: null,
+            currentDescription: null,
+            incomingDescription: null,
+            optimalTpIds: [],
+            improvementTpIds: [],
+            isManualOverride: false,
+            status: "error",
+            errorReason: `Nilai "${st.existingScore}" di luar rentang 0-100.`,
+          });
           continue;
         }
         const normNisn = normalizeNisn(st.nisn);
@@ -4687,41 +4548,94 @@ export const webApi = {
           (normNisn ? byNisn.get(normNisn) : undefined) ??
           (normName ? byUniqueName.get(normName) : undefined);
         if (!matched?.enrollment_id) {
-          const isAmbiguous = normName && (nameCounts.get(normName) ?? 0) > 1;
-          errors.push(
-            isAmbiguous
-              ? `Baris ${st.rowIndex} (${st.studentName}): Nama ganda tanpa kecocokan NISN — dilewati demi keamanan.`
-              : `Baris ${st.rowIndex} (${st.studentName}): Siswa tidak ditemukan di kelas aktif.`
-          );
+          const isAmbiguous = Boolean(normName && (nameCounts.get(normName) ?? 0) > 1);
+          rows.push({
+            rowKey: `erapor-${st.rowIndex}`,
+            rowIndex: st.rowIndex,
+            studentEnrollmentId: null,
+            studentName: st.studentName || "-",
+            nisn: st.nisn || null,
+            currentScore: null,
+            incomingScore: Math.round(score),
+            currentDescription: null,
+            incomingDescription: null,
+            optimalTpIds: [],
+            improvementTpIds: [],
+            isManualOverride: false,
+            status: "error",
+            errorReason: isAmbiguous
+              ? "Nama ganda tanpa kecocokan NISN — dilewati demi keamanan."
+              : "Siswa tidak ditemukan di kelas aktif.",
+          });
           continue;
         }
+
         const mapped = mapEraporTpFlagsToWandroneIds(st.existingTpStatuses, parsed.tpColumns, tps);
-        validMap.set(matched.enrollment_id, {
-          student_enrollment_id: matched.enrollment_id,
-          final_score: Math.round(score),
-          highest_tp_id: mapped.optimalTpIds[0] ?? null,
-          lowest_tp_id: mapped.improvementTpIds[0] ?? null,
-          optimal_tp_ids: mapped.optimalTpIds,
-          improvement_tp_ids: mapped.improvementTpIds,
-          is_manual_override: false,
+        const cur = currentByEnr.get(matched.enrollment_id);
+        const curScore = cur?.final_score ?? null;
+        const nextScore = Math.round(score);
+        const curOptIds =
+          Array.isArray(cur?.optimal_tp_ids) && cur.optimal_tp_ids.length > 0
+            ? cur.optimal_tp_ids
+            : cur?.highest_tp_id
+            ? [cur.highest_tp_id]
+            : [];
+        const curImpIds =
+          Array.isArray(cur?.improvement_tp_ids) && cur.improvement_tp_ids.length > 0
+            ? cur.improvement_tp_ids
+            : cur?.lowest_tp_id
+            ? [cur.lowest_tp_id]
+            : [];
+        const changed =
+          curScore !== nextScore ||
+          !arraysSameMembers(curOptIds, mapped.optimalTpIds) ||
+          !arraysSameMembers(curImpIds, mapped.improvementTpIds);
+        const tpParts: string[] = [];
+        if (mapped.optimalTpIds.length > 0) tpParts.push(`${mapped.optimalTpIds.length} Optimal (T)`);
+        if (mapped.improvementTpIds.length > 0) tpParts.push(`${mapped.improvementTpIds.length} Bimbingan (R)`);
+
+        rows.push({
+          rowKey: `erapor-${st.rowIndex}-${matched.enrollment_id}`,
+          rowIndex: st.rowIndex,
+          attendanceNumber: matched.attendance_number ?? null,
+          studentEnrollmentId: matched.enrollment_id,
+          studentName: matched.full_name,
+          nis: matched.nis ?? null,
+          nisn: matched.nisn ?? st.nisn ?? null,
+          currentScore: curScore,
+          incomingScore: nextScore,
+          currentDescription: cur?.final_description ?? cur?.auto_description ?? null,
+          incomingDescription: null,
+          highestTpId: mapped.optimalTpIds[0] ?? null,
+          lowestTpId: mapped.improvementTpIds[0] ?? null,
+          optimalTpIds: mapped.optimalTpIds,
+          improvementTpIds: mapped.improvementTpIds,
+          isManualOverride: false,
+          tpSummaryLabel: tpParts.length > 0 ? tpParts.join(", ") : "Tanpa T/R",
+          status: curScore === null ? "new" : changed ? "changed" : "same",
         });
       }
 
-      const validRows = Array.from(validMap.values());
-      if (validRows.length > 0) {
-        await webApi.saveSubjectGrades(academicYearId, subjectId, periodType, validRows);
-      }
       return {
-        total_rows: totalRows,
-        success_rows: validRows.length,
-        failed_rows: errors.length,
-        errors,
+        fileName: file.name,
+        sourceFormat: "erapor_nilai",
+        subjectName: parsed.title || currentSub?.name || "Mata Pelajaran",
+        rows,
       };
     }
 
     // Format Excel WanDrone — pertahankan pilihan TP (TR/OP) yang sudah ada dan hanya aktifkan manual override jika deskripsi benar-benar diubah
     const session = await requireWebSession();
     const sb = getSupabase();
+    const studentsList = classGroupId
+      ? await webApi.listStudents(academicYearId, classGroupId)
+      : await webApi.listStudents(academicYearId);
+    const studentByEnr = new Map(
+      studentsList
+        .filter((s) => Boolean(s.enrollment_id))
+        .map((s) => [s.enrollment_id as string, s])
+    );
+
     let enrQ = sb
       .from("student_enrollments")
       .select("id")
@@ -4735,6 +4649,7 @@ export const webApi = {
     const existingSummaryMap = new Map<
       string,
       {
+        final_score?: number | null;
         highest_tp_id?: string | null;
         lowest_tp_id?: string | null;
         optimal_tp_ids?: string[] | null;
@@ -4749,7 +4664,7 @@ export const webApi = {
       const { data: existingSums, error: exSumErr } = await sb
         .from("student_subject_summaries")
         .select(
-          "student_enrollment_id, highest_tp_id, lowest_tp_id, optimal_tp_ids, improvement_tp_ids, highest_description, lowest_description, final_description, is_manual_override"
+          "student_enrollment_id, final_score, highest_tp_id, lowest_tp_id, optimal_tp_ids, improvement_tp_ids, highest_description, lowest_description, final_description, is_manual_override"
         )
         .eq("school_id", session.school_id)
         .eq("academic_year_id", academicYearId)
@@ -4771,74 +4686,168 @@ export const webApi = {
       }
     }
 
-    const validMap = new Map<
-      string,
-      {
-        student_enrollment_id: string;
-        final_score: number;
-        highest_tp_id?: string | null;
-        lowest_tp_id?: string | null;
-        optimal_tp_ids?: string[];
-        improvement_tp_ids?: string[];
-        highest_description?: string | null;
-        lowest_description?: string | null;
-        final_description: string | null;
-        is_manual_override: boolean;
-      }
-    >();
-    const errors: string[] = [];
-    let totalRows = 0;
-
+    const rows: GradeImportPreviewRow[] = [];
     for (let rowIdx = startRow; rowIdx <= ws.rowCount; rowIdx++) {
       const row = ws.getRow(rowIdx);
       const enrId = cellText(row.getCell(1).value).trim();
+      const absenText = cellText(row.getCell(2).value).trim();
+      const nisText = cellText(row.getCell(3).value).trim();
+      const nisnText = cellText(row.getCell(4).value).trim();
+      const nameText = cellText(row.getCell(5).value).trim();
       const scoreRawText = cellText(row.getCell(6).value).trim();
       const rawDesc = cellText(row.getCell(7).value).trim();
 
       if (!enrId && !scoreRawText) continue;
       if (enrId && !scoreRawText) continue;
 
-      totalRows++;
+      const stu = enrId ? studentByEnr.get(enrId) : undefined;
       const normalizedScoreText = scoreRawText.replace(",", ".");
       const rawScore = Number(normalizedScoreText);
       if (!enrId || !Number.isFinite(rawScore) || rawScore < 0 || rawScore > 100) {
-        errors.push(`Baris ${rowIdx}: ID atau Nilai (0-100) tidak valid.`);
+        rows.push({
+          rowKey: `tpl-${rowIdx}`,
+          rowIndex: rowIdx,
+          attendanceNumber: absenText && Number.isFinite(Number(absenText)) ? Number(absenText) : null,
+          studentEnrollmentId: null,
+          studentName: stu?.full_name || nameText || "-",
+          nis: nisText || null,
+          nisn: nisnText || null,
+          currentScore: null,
+          incomingScore: null,
+          currentDescription: null,
+          incomingDescription: rawDesc || null,
+          optimalTpIds: [],
+          improvementTpIds: [],
+          isManualOverride: false,
+          status: "error",
+          errorReason: "Enrollment ID atau Nilai (0-100) tidak valid.",
+        });
         continue;
       }
       if (!validEnrIdSet.has(enrId)) {
-        errors.push(`Baris ${rowIdx}: Enrollment ID tidak cocok dengan kelas/semester aktif.`);
+        rows.push({
+          rowKey: `tpl-${rowIdx}-${enrId}`,
+          rowIndex: rowIdx,
+          attendanceNumber: absenText && Number.isFinite(Number(absenText)) ? Number(absenText) : null,
+          studentEnrollmentId: null,
+          studentName: nameText || "-",
+          nis: nisText || null,
+          nisn: nisnText || null,
+          currentScore: null,
+          incomingScore: Math.round(rawScore),
+          currentDescription: null,
+          incomingDescription: rawDesc || null,
+          optimalTpIds: [],
+          improvementTpIds: [],
+          isManualOverride: false,
+          status: "error",
+          errorReason: "Enrollment ID tidak cocok dengan kelas/semester aktif.",
+        });
         continue;
       }
 
       const prev = existingSummaryMap.get(enrId);
+      const curScore =
+        prev?.final_score !== null && prev?.final_score !== undefined
+          ? Number(prev.final_score)
+          : null;
+      const nextScore = Math.round(rawScore);
       const prevFinalDesc = (prev?.final_description ?? "").trim();
       const descChanged = Boolean(rawDesc) && rawDesc !== prevFinalDesc;
       const keepPrevManual = Boolean(rawDesc) && !descChanged && Boolean(prev?.is_manual_override);
       const isManual = descChanged || keepPrevManual;
+      const changed = curScore !== nextScore || descChanged;
 
-      validMap.set(enrId, {
-        student_enrollment_id: enrId,
-        final_score: Math.round(rawScore),
-        highest_tp_id: prev?.highest_tp_id ?? null,
-        lowest_tp_id: prev?.lowest_tp_id ?? null,
-        optimal_tp_ids: Array.isArray(prev?.optimal_tp_ids) ? prev.optimal_tp_ids : [],
-        improvement_tp_ids: Array.isArray(prev?.improvement_tp_ids) ? prev.improvement_tp_ids : [],
-        highest_description: isManual ? prev?.highest_description ?? null : null,
-        lowest_description: isManual ? prev?.lowest_description ?? null : null,
-        final_description: isManual ? rawDesc : null,
-        is_manual_override: isManual,
+      rows.push({
+        rowKey: `tpl-${rowIdx}-${enrId}`,
+        rowIndex: rowIdx,
+        attendanceNumber:
+          stu?.attendance_number ??
+          (absenText && Number.isFinite(Number(absenText)) ? Number(absenText) : null),
+        studentEnrollmentId: enrId,
+        studentName: stu?.full_name || nameText || "-",
+        nis: stu?.nis ?? (nisText || null),
+        nisn: stu?.nisn ?? (nisnText || null),
+        currentScore: curScore,
+        incomingScore: nextScore,
+        currentDescription: prevFinalDesc || null,
+        incomingDescription: isManual ? rawDesc : null,
+        highestTpId: prev?.highest_tp_id ?? null,
+        lowestTpId: prev?.lowest_tp_id ?? null,
+        optimalTpIds: Array.isArray(prev?.optimal_tp_ids) ? prev.optimal_tp_ids : [],
+        improvementTpIds: Array.isArray(prev?.improvement_tp_ids) ? prev.improvement_tp_ids : [],
+        highestDescription: isManual ? prev?.highest_description ?? null : null,
+        lowestDescription: isManual ? prev?.lowest_description ?? null : null,
+        isManualOverride: isManual,
+        status: curScore === null ? "new" : changed ? "changed" : "same",
+      });
+    }
+
+    return {
+      fileName: file.name,
+      sourceFormat: "template_wandrone",
+      subjectName: currentSub?.name || "Mata Pelajaran",
+      rows,
+    };
+  },
+
+  async applyGradesImportPlan(params: {
+    academicYearId: string;
+    subjectId: string;
+    periodType: PeriodType;
+    selectedRows: GradeImportPreviewRow[];
+    totalRows: number;
+    errorMessages: string[];
+    skippedCount: number;
+  }): Promise<ExcelImportResult> {
+    await assertAcademicYearUnlocked(params.academicYearId);
+    const validMap = new Map<
+      string,
+      {
+        student_enrollment_id: string;
+        final_score: number | null;
+        highest_tp_id?: string | null;
+        lowest_tp_id?: string | null;
+        optimal_tp_ids?: string[];
+        improvement_tp_ids?: string[];
+        highest_description?: string | null;
+        lowest_description?: string | null;
+        final_description?: string | null;
+        is_manual_override: boolean;
+      }
+    >();
+
+    for (const r of params.selectedRows) {
+      if (r.status === "error" || !r.studentEnrollmentId || r.incomingScore === null) continue;
+      validMap.set(r.studentEnrollmentId, {
+        student_enrollment_id: r.studentEnrollmentId,
+        final_score: r.incomingScore,
+        highest_tp_id: r.highestTpId ?? r.optimalTpIds[0] ?? null,
+        lowest_tp_id: r.lowestTpId ?? r.improvementTpIds[0] ?? null,
+        optimal_tp_ids: r.optimalTpIds,
+        improvement_tp_ids: r.improvementTpIds,
+        highest_description: r.highestDescription ?? null,
+        lowest_description: r.lowestDescription ?? null,
+        final_description: r.incomingDescription ?? null,
+        is_manual_override: r.isManualOverride,
       });
     }
 
     const validRows = Array.from(validMap.values());
     if (validRows.length > 0) {
-      await webApi.saveSubjectGrades(academicYearId, subjectId, periodType, validRows);
+      await webApi.saveSubjectGrades(
+        params.academicYearId,
+        params.subjectId,
+        params.periodType,
+        validRows
+      );
     }
     return {
-      total_rows: totalRows,
+      total_rows: params.totalRows,
       success_rows: validRows.length,
-      failed_rows: errors.length,
-      errors,
+      failed_rows: params.errorMessages.length,
+      errors: params.errorMessages,
+      skipped_count: params.skippedCount,
     };
   },
 
@@ -5617,11 +5626,11 @@ export const webApi = {
     return fileName;
   },
 
-  async importGradebookExcel(
+  async pickAndParseGradebookExcel(
     academicYearId: string,
     classGroupId: string,
     subjectId: string
-  ): Promise<ExcelImportResult | null> {
+  ): Promise<GradebookImportPreviewData | null> {
     await assertAcademicYearUnlocked(academicYearId);
     const file = await pickExcelFileFromBrowser();
     if (!file) return null;
@@ -5680,15 +5689,7 @@ export const webApi = {
         .map((r) => [normalizeNisn(r.nisn), r])
     );
 
-    const entries: {
-      assessment_id: string;
-      student_enrollment_id: string;
-      score: number | null;
-    }[] = [];
-    const errors: string[] = [];
-    let totalRows = 0;
-    let successRows = 0;
-
+    const rows: GradebookImportPreviewRow[] = [];
     for (let rIdx = headerRowIdx + 1; rIdx <= ws.rowCount; rIdx++) {
       const row = ws.getRow(rIdx);
       const colA = cellText(row.getCell(1).value).trim();
@@ -5698,57 +5699,142 @@ export const webApi = {
         continue;
       }
 
-      totalRows++;
       const matched =
         (colA ? rowByEnrId.get(colA) : undefined) ??
         (colNisn ? rowByNisn.get(colNisn) : undefined);
       if (!matched) {
-        errors.push(`Baris ${rIdx} (${colName || "-"}): Siswa tidak ditemukan di kelas aktif.`);
+        rows.push({
+          rowKey: `gb-${rIdx}`,
+          rowIndex: rIdx,
+          studentEnrollmentId: null,
+          studentName: colName || "-",
+          nisn: colNisn || null,
+          scores: [],
+          changedCount: 0,
+          status: "error",
+          errorReason: "Siswa tidak ditemukan di kelas aktif.",
+        });
         continue;
       }
 
-      let rowHasError = false;
-      const rowEntries: typeof entries = [];
+      let errorReason: string | undefined;
+      const scores: GradebookImportScoreDiff[] = [];
       for (const m of colMappings) {
         const rawText = cellText(row.getCell(m.colIdx).value).trim();
+        const oldScoreRaw = matched.scores[m.assessment.id];
+        const oldScore =
+          oldScoreRaw !== null && oldScoreRaw !== undefined ? Number(oldScoreRaw) : null;
         if (!rawText || rawText === "-") {
-          rowEntries.push({
-            assessment_id: m.assessment.id,
-            student_enrollment_id: matched.student_enrollment_id,
-            score: null,
+          scores.push({
+            assessmentId: m.assessment.id,
+            title: m.assessment.title,
+            oldScore,
+            newScore: null,
+            changed: oldScore !== null,
           });
           continue;
         }
         const num = Number(rawText.replace(",", "."));
         if (!Number.isFinite(num) || num < 0 || num > 100) {
-          errors.push(
-            `Baris ${rIdx} (${matched.student_name}) kolom ${m.assessment.title}: Nilai "${rawText}" tidak valid (0–100).`
-          );
-          rowHasError = true;
+          errorReason = `Kolom ${m.assessment.title}: Nilai "${rawText}" tidak valid (0–100).`;
           break;
         }
-        rowEntries.push({
-          assessment_id: m.assessment.id,
-          student_enrollment_id: matched.student_enrollment_id,
-          score: Math.round(num * 100) / 100,
+        const rounded = Math.round(num * 100) / 100;
+        scores.push({
+          assessmentId: m.assessment.id,
+          title: m.assessment.title,
+          oldScore,
+          newScore: rounded,
+          changed: oldScore !== rounded,
         });
       }
 
-      if (!rowHasError) {
-        entries.push(...rowEntries);
-        successRows++;
+      if (errorReason) {
+        rows.push({
+          rowKey: `gb-${rIdx}-${matched.student_enrollment_id}`,
+          rowIndex: rIdx,
+          attendanceNumber: matched.attendance_number ?? null,
+          studentEnrollmentId: matched.student_enrollment_id,
+          studentName: matched.student_name,
+          nisn: matched.nisn ?? (colNisn || null),
+          scores: [],
+          changedCount: 0,
+          status: "error",
+          errorReason,
+        });
+        continue;
       }
-    }
 
-    if (entries.length > 0) {
-      await webApi.saveAssessmentScores(academicYearId, entries);
+      const changedCount = scores.filter((s) => s.changed).length;
+      const allOldNull = scores.every((s) => s.oldScore === null);
+      const hasAnyNew = scores.some((s) => s.newScore !== null);
+
+      rows.push({
+        rowKey: `gb-${rIdx}-${matched.student_enrollment_id}`,
+        rowIndex: rIdx,
+        attendanceNumber: matched.attendance_number ?? null,
+        studentEnrollmentId: matched.student_enrollment_id,
+        studentName: matched.student_name,
+        nisn: matched.nisn ?? (colNisn || null),
+        scores,
+        changedCount,
+        status:
+          changedCount === 0
+            ? "same"
+            : allOldNull && hasAnyNew
+            ? "new"
+            : "changed",
+      });
     }
 
     return {
-      total_rows: totalRows,
+      fileName: file.name,
+      matchedColumns: colMappings.map((m) => ({
+        id: m.assessment.id,
+        title: m.assessment.title,
+        category: m.assessment.category,
+      })),
+      rows,
+    };
+  },
+
+  async applyGradebookImportPlan(params: {
+    academicYearId: string;
+    selectedRows: GradebookImportPreviewRow[];
+    totalRows: number;
+    errorMessages: string[];
+    skippedCount: number;
+  }): Promise<ExcelImportResult> {
+    await assertAcademicYearUnlocked(params.academicYearId);
+    const entries: {
+      assessment_id: string;
+      student_enrollment_id: string;
+      score: number | null;
+    }[] = [];
+    let successRows = 0;
+
+    for (const row of params.selectedRows) {
+      if (row.status === "error" || !row.studentEnrollmentId) continue;
+      for (const s of row.scores) {
+        entries.push({
+          assessment_id: s.assessmentId,
+          student_enrollment_id: row.studentEnrollmentId,
+          score: s.newScore,
+        });
+      }
+      successRows++;
+    }
+
+    if (entries.length > 0) {
+      await webApi.saveAssessmentScores(params.academicYearId, entries);
+    }
+
+    return {
+      total_rows: params.totalRows,
       success_rows: successRows,
-      failed_rows: errors.length,
-      errors,
+      failed_rows: params.errorMessages.length,
+      errors: params.errorMessages,
+      skipped_count: params.skippedCount,
     };
   },
 

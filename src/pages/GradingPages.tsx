@@ -6,6 +6,7 @@ import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import { GradeGlossaryFooter } from "../components/GradeGlossaryFooter";
+import { GradeImportPreviewModal } from "../components/GradeImportPreviewModal";
 import {
   AppliedFinalGradePayload,
   GradeProcessingTab,
@@ -24,6 +25,8 @@ import type {
   ClassGroup,
   ExcelImportResult,
   Extracurricular,
+  GradeImportPreviewData,
+  GradeImportPreviewRow,
   P5AssessmentRow,
   P5Dimension,
   P5Project,
@@ -55,7 +58,8 @@ export function InputNilaiPage({
   const [subjectProgress, setSubjectProgress] = useState<Record<string, number>>({});
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [showAllSemTps, setShowAllSemTps] = useState(false);
-  const [confirmImport, setConfirmImport] = useState(false);
+  const [gradeImportPreview, setGradeImportPreview] = useState<GradeImportPreviewData | null>(null);
+  const [gradeImportSaving, setGradeImportSaving] = useState(false);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
   const [activeTab, setActiveTab] = useState<"final" | "process">("final");
   const [isDirty, setIsDirty] = useState(false);
@@ -355,22 +359,56 @@ export function InputNilaiPage({
     setMsg(null);
     setImportingExcel(true);
     try {
-      const res = await api.importGradesExcel(
+      const preview = await api.pickAndParseGradesExcel(
         academicYearId,
         subjectId,
         "AKHIR_SEMESTER",
         activeClass?.id
       );
-      if (res) {
-        setImportRes(res);
-        setMsg(`Import selesai: ${res.success_rows} berhasil, ${res.failed_rows} gagal.`);
-        await loadGrades();
-        onRefresh();
+      if (preview) {
+        if (preview.rows.length === 0) {
+          setErr(`File "${preview.fileName}" tidak berisi nilai siswa yang siap diimpor.`);
+        } else {
+          setGradeImportPreview(preview);
+        }
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setImportingExcel(false);
+    }
+  }
+
+  async function handleConfirmGradeImport(params: {
+    selectedRows: GradeImportPreviewRow[];
+    totalRows: number;
+    errorMessages: string[];
+    skippedCount: number;
+  }) {
+    if (!subjectId) return;
+    setErr(null);
+    setMsg(null);
+    setGradeImportSaving(true);
+    try {
+      const res = await api.applyGradesImportPlan({
+        academicYearId,
+        subjectId,
+        periodType: "AKHIR_SEMESTER",
+        ...params,
+      });
+      setGradeImportPreview(null);
+      setImportRes(res);
+      setMsg(
+        `Import nilai selesai: ${res.success_rows} disimpan${
+          res.skipped_count ? `, ${res.skipped_count} dilewati` : ""
+        }${res.failed_rows > 0 ? `, ${res.failed_rows} gagal` : ""}.`
+      );
+      await loadGrades();
+      onRefresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGradeImportSaving(false);
     }
   }
 
@@ -521,7 +559,7 @@ export function InputNilaiPage({
                 icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
                 disabled: isLocked || rows.length === 0 || importingExcel,
                 tone: "accent",
-                onClick: () => setConfirmImport(true),
+                onClick: () => void handleImportExcel(),
               },
             ]}
           />
@@ -998,22 +1036,15 @@ export function InputNilaiPage({
         </div>
       )}
 
-      <ConfirmDialog
-        open={confirmImport}
-        title="Import Nilai dari Excel (.xlsx)"
-        message={`Unggah nilai dari file Excel untuk mata pelajaran ${subjects.find((s) => s.id === subjectId)?.name ?? "terpilih"}?`}
-        details={[
-          "Baris siswa dicocokkan berdasarkan NISN atau NIS di kelas aktif.",
-          "Nilai yang sudah ada pada siswa yang tercantum di file Excel akan ditimpa dengan angka & pilihan T/R dari Excel.",
-          "Deskripsi capaian kompetensi otomatis dirakit ulang jika Anda tidak menimpa deskripsi secara manual.",
-        ]}
-        confirmLabel="Pilih File & Import"
-        tone="warning"
-        onConfirm={async () => {
-          setConfirmImport(false);
-          await handleImportExcel();
+      <GradeImportPreviewModal
+        open={Boolean(gradeImportPreview)}
+        preview={gradeImportPreview}
+        classNameLabel={activeClass?.name}
+        busy={gradeImportSaving}
+        onClose={() => {
+          if (!gradeImportSaving) setGradeImportPreview(null);
         }}
-        onCancel={() => setConfirmImport(false)}
+        onConfirm={handleConfirmGradeImport}
       />
         </>
       )}

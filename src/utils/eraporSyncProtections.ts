@@ -646,6 +646,7 @@ export interface IncomingEraporStudent {
   nik?: string;
   full_name: string;
   gender?: "L" | "P";
+  rombel?: string;
   attendance_number?: number;
   birth_place?: string;
   birth_date?: string;

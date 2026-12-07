@@ -32,6 +32,8 @@ import {
   ClassGroup,
   ExcelImportResult,
   GradeWeightConfig,
+  GradebookImportPreviewData,
+  GradebookImportPreviewRow,
   GradebookStudentRow,
   PageId,
   School,
@@ -46,6 +48,7 @@ import { ActionDropdown } from "./ActionDropdown";
 import { AlertBanner } from "./AlertBanner";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyStateBanner } from "./EmptyStateBanner";
+import { GradebookImportPreviewModal } from "./GradebookImportPreviewModal";
 import { GradebookPrintView } from "./GradebookPrintView";
 import { ActionButton } from "./LoadingButton";
 import { ActionLoadingBar } from "./LoadingScreen";
@@ -127,6 +130,8 @@ export const GradeProcessingTab = forwardRef<
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [importRes, setImportRes] = useState<ExcelImportResult | null>(null);
+  const [gbImportPreview, setGbImportPreview] = useState<GradebookImportPreviewData | null>(null);
+  const [gbImportSaving, setGbImportSaving] = useState(false);
 
   // Print preview state
   const [showPrint, setShowPrint] = useState(false);
@@ -490,36 +495,76 @@ export const GradeProcessingTab = forwardRef<
     }
   }
 
+  async function openGradebookImportPreview() {
+    setErr(null);
+    setMsg(null);
+    setBusyExcel(true);
+    try {
+      const preview = await api.pickAndParseGradebookExcel(academicYearId, classId, subjectId);
+      if (preview) {
+        if (preview.rows.length === 0) {
+          setErr(`File "${preview.fileName}" tidak memuat baris siswa yang valid.`);
+        } else {
+          setGbImportPreview(preview);
+        }
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyExcel(false);
+    }
+  }
+
+  async function handleConfirmGradebookImport(params: {
+    selectedRows: GradebookImportPreviewRow[];
+    totalRows: number;
+    errorMessages: string[];
+    skippedCount: number;
+  }) {
+    setErr(null);
+    setMsg(null);
+    setGbImportSaving(true);
+    try {
+      const res = await api.applyGradebookImportPlan({
+        academicYearId,
+        ...params,
+      });
+      setGbImportPreview(null);
+      setImportRes(res);
+      setMsg(
+        `Impor Buku Nilai selesai: ${res.success_rows} disimpan${
+          res.skipped_count ? `, ${res.skipped_count} dilewati` : ""
+        }${res.failed_rows > 0 ? `, ${res.failed_rows} gagal` : ""}.`
+      );
+      await loadGradebook();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setGbImportSaving(false);
+    }
+  }
+
   function requestImportExcel() {
     if (isLocked) return;
+    if (!isDirty) {
+      void openGradebookImportPreview();
+      return;
+    }
     setConfirmState({
       tone: "warning",
-      title: "Impor Skor Buku Nilai dari Excel (.xlsx)?",
-      message: `Unggah file Excel Buku Nilai untuk mata pelajaran ${
+      title: "Simpan Perubahan Sebelum Memilih File Excel?",
+      message: `Anda memiliki perubahan skor yang belum disimpan pada Buku Nilai ${
         subjects.find((s) => s.id === subjectId)?.name ?? "terpilih"
-      }?`,
+      }. Simpan terlebih dahulu agar review perbandingan skor Excel akurat.`,
       details: [
-        "Siswa dicocokkan berdasarkan Enrollment ID atau NISN pada kelas aktif.",
-        "Kolom penilaian dicocokkan dengan kolom yang ada di Buku Nilai saat ini.",
-        "Skor mentah siswa yang tercantum di file Excel akan menimpa skor pada kolom terkait.",
+        "File Excel belum akan langsung dimasukkan ke database setelah dipilih.",
+        "Anda tetap akan melihat layar review, filter, dan tombol konfirmasi terlebih dahulu.",
       ],
-      confirmLabel: "Pilih File & Impor",
+      confirmLabel: "Simpan & Pilih File",
       onConfirm: async () => {
-        if (isDirty) {
-          const savedOk = await saveAll();
-          if (!savedOk) return;
-        }
-        setBusyExcel(true);
-        try {
-          const res = await api.importGradebookExcel(academicYearId, classId, subjectId);
-          if (res) {
-            setImportRes(res);
-            setMsg(`Impor Buku Nilai selesai: ${res.success_rows} berhasil, ${res.failed_rows} gagal.`);
-            await loadGradebook();
-          }
-        } finally {
-          setBusyExcel(false);
-        }
+        const savedOk = await saveAll();
+        if (!savedOk) return;
+        await openGradebookImportPreview();
       },
     });
   }
@@ -1295,6 +1340,18 @@ export const GradeProcessingTab = forwardRef<
         onCancel={() => {
           if (!confirmBusy) setConfirmState(null);
         }}
+      />
+
+      <GradebookImportPreviewModal
+        open={Boolean(gbImportPreview)}
+        preview={gbImportPreview}
+        subjectName={currentSubject?.name ?? "Mata Pelajaran"}
+        classNameLabel={activeClass.name}
+        busy={gbImportSaving}
+        onClose={() => {
+          if (!gbImportSaving) setGbImportPreview(null);
+        }}
+        onConfirm={handleConfirmGradebookImport}
       />
     </div>
   );

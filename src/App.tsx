@@ -12,6 +12,9 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import type { AcademicYear, ClassGroup, PageId, UserSession } from "./types";
 
+const AccountSettingsPage = lazy(() =>
+  import("./pages/AccountSettingsPage").then((m) => ({ default: m.AccountSettingsPage }))
+);
 const AdminFeaturesPage = lazy(() =>
   import("./pages/AdminFeaturesPage").then((m) => ({ default: m.AdminFeaturesPage }))
 );
@@ -497,13 +500,20 @@ export function App() {
           </div>
         )}
         <Suspense fallback={<RouteSuspenseFallback />}>
-        {currentMode === "admin" && isAdminPanelRole(session.role) ? (
+        {activePage === "account_settings" ? (
+          <AccountSettingsPage
+            session={session}
+            onSessionRefresh={refreshSession}
+            onAccountClosed={clearLocalSessionState}
+            onDirtyChange={setHasUnsavedChanges}
+          />
+        ) : currentMode === "admin" && isAdminPanelRole(session.role) ? (
           activePage === "admin_features" && isSuperAdminRole(session.role) ? (
             <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
           ) : activePage === "admin_maintenance" && isSuperAdminRole(session.role) ? (
             <AdminMaintenancePage />
           ) : (
-            <AdminUsersPage session={session} />
+            <AdminUsersPage session={session} onSessionRefresh={refreshSession} />
           )
         ) : (
           <>

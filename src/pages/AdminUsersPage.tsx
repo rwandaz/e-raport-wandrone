@@ -1,15 +1,25 @@
-import { useEffect, useRef, useState } from "react";
-import { KeyRound, Loader2, Power, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { Edit3, KeyRound, Loader2, Power, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ActionButton } from "../components/LoadingButton";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { ModalDialog } from "../components/ModalDialog";
 import { PageHeaderCard } from "../components/PageHeaderCard";
 import type { AccountRole, AdminUserRecord, UserSession } from "../types";
 import { formatDateId } from "../utils/dateFormat";
 import { formatRoleLabel, isSuperAdminRole, roleBadgeClass } from "../utils/featureFlags";
 
-export function AdminUsersPage({ session }: { session: UserSession }) {
+const SYNTHETIC_EMAIL_RE = /@phone\.eraport\.local$/i;
+
+export function AdminUsersPage({
+  session,
+  onSessionRefresh,
+}: {
+  session: UserSession;
+  onSessionRefresh?: () => Promise<void>;
+}) {
   const isSuperAdmin = isSuperAdminRole(session.role);
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,6 +32,14 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
   const [resetUser, setResetUser] = useState<AdminUserRecord | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const resetPanelRef = useRef<HTMLDivElement | null>(null);
+
+  const [editUser, setEditUser] = useState<AdminUserRecord | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editErr, setEditErr] = useState<string | null>(null);
 
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
@@ -173,6 +191,56 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
         await loadUsers();
       },
     });
+  }
+
+  function openEditModal(u: AdminUserRecord) {
+    setEditUser(u);
+    setEditFullName(u.full_name);
+    setEditUsername(u.username ?? "");
+    setEditEmail(SYNTHETIC_EMAIL_RE.test(u.email) ? "" : u.email);
+    setEditPhone(u.phone ?? "");
+    setEditErr(null);
+  }
+
+  async function handleSaveEditUser(e: FormEvent) {
+    e.preventDefault();
+    if (!editUser) return;
+    setEditErr(null);
+
+    const trimmedName = editFullName.trim();
+    const trimmedEmail = editEmail.trim().toLowerCase();
+    const trimmedPhone = editPhone.trim();
+    if (!trimmedName) {
+      setEditErr("Nama lengkap wajib diisi.");
+      return;
+    }
+    if (!trimmedEmail && !trimmedPhone) {
+      setEditErr("Minimal salah satu dari Email atau No. HP wajib diisi.");
+      return;
+    }
+
+    setEditBusy(true);
+    try {
+      await api.adminUpdateUser({
+        user_id: editUser.id,
+        full_name: trimmedName,
+        username: editUsername.trim().toLowerCase() || null,
+        email: trimmedEmail || null,
+        phone: trimmedPhone || null,
+      });
+      const updatedName = trimmedName;
+      const editedSelf = editUser.id === session.user_id;
+      setEditUser(null);
+      setMsg(`Data akun ${updatedName} berhasil diperbarui.`);
+      await loadUsers();
+      if (editedSelf && onSessionRefresh) {
+        await onSessionRefresh();
+      }
+    } catch (error) {
+      setEditErr(error instanceof Error ? error.message : String(error));
+    } finally {
+      setEditBusy(false);
+    }
   }
 
   async function runConfirmedAction() {
@@ -377,6 +445,9 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {u.school_name} ({u.education_level_code})
                       </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Login terakhir: {u.last_login_at ? formatDateId(u.last_login_at) : "-"}
+                      </div>
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       <span
@@ -397,17 +468,26 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
                     {(!isSelf || isSuperAdmin) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetUser(u);
-                          setNewPassword("");
-                          setErr(null);
-                        }}
-                        className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-medium text-slate-800"
-                      >
-                        <KeyRound className="w-3.5 h-3.5" /> Reset Sandi
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(u)}
+                          className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-[#0F766E] bg-[#CCFBF1]/60 hover:bg-[#CCFBF1] px-2.5 font-semibold text-[#0A0E16]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-[#0F766E]" /> Edit Akun
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetUser(u);
+                            setNewPassword("");
+                            setErr(null);
+                          }}
+                          className="h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-medium text-slate-800"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" /> Reset Sandi
+                        </button>
+                      </>
                     )}
                     {!isSelf && (
                       <>
@@ -495,7 +575,7 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          Daftar: {formatDateId(u.created_at)}
+                          Daftar: {formatDateId(u.created_at)} · Login: {u.last_login_at ? formatDateId(u.last_login_at) : "-"}
                         </div>
                       </td>
                       <td className="px-3.5 py-2.5">
@@ -534,18 +614,28 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
                           {(!isSelf || isSuperAdmin) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResetUser(u);
-                                setNewPassword("");
-                                setErr(null);
-                              }}
-                              title="Reset Kata Sandi"
-                              className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
-                            >
-                              <KeyRound className="w-3.5 h-3.5" /> Reset
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(u)}
+                                title="Edit Data Akun"
+                                className="h-7 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1]/60 px-2.5 text-[#0A0E16] hover:bg-[#CCFBF1] font-semibold"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-[#0F766E]" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetUser(u);
+                                  setNewPassword("");
+                                  setErr(null);
+                                }}
+                                title="Reset Kata Sandi"
+                                className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" /> Reset
+                              </button>
+                            </>
                           )}
                           {!isSelf && (
                             <>
@@ -593,6 +683,108 @@ export function AdminUsersPage({ session }: { session: UserSession }) {
           </table>
         </div>
       </div>
+
+      <ModalDialog
+        open={editUser !== null}
+        title="Edit Data Akun Pengguna"
+        subtitle={
+          editUser
+            ? `${editUser.full_name} (${formatRoleLabel(editUser.role, "Guru")})`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+        busy={editBusy}
+        onClose={() => !editBusy && setEditUser(null)}
+      >
+        <form onSubmit={handleSaveEditUser} className="space-y-3.5">
+          {editErr && (
+            <AlertBanner tone="error" message={editErr} onClose={() => setEditErr(null)} />
+          )}
+
+          <div>
+            <label htmlFor="adm-edit-name" className="block text-xs font-semibold text-wan-ink mb-1">
+              Nama Lengkap
+            </label>
+            <input
+              id="adm-edit-name"
+              type="text"
+              value={editFullName}
+              onChange={(e) => setEditFullName(e.target.value)}
+              placeholder="Nama lengkap pengguna"
+              required
+              className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs focus:border-[#0F766E] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="adm-edit-username" className="block text-xs font-semibold text-wan-ink mb-1">
+              Username (Opsional)
+            </label>
+            <input
+              id="adm-edit-username"
+              data-allow-empty="true"
+              type="text"
+              value={editUsername}
+              onChange={(e) => setEditUsername(e.target.value)}
+              placeholder="mis. santi.rahayu"
+              className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs font-mono focus:border-[#0F766E] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="adm-edit-email" className="block text-xs font-semibold text-wan-ink mb-1">
+                Email
+              </label>
+              <input
+                id="adm-edit-email"
+                data-allow-empty="true"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                placeholder="guru@sdn.sch.id"
+                className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs focus:border-[#0F766E] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="adm-edit-phone" className="block text-xs font-semibold text-wan-ink mb-1">
+                No. HP / WhatsApp
+              </label>
+              <input
+                id="adm-edit-phone"
+                data-allow-empty="true"
+                type="tel"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                placeholder="0812xxxxxxxx"
+                className="w-full h-10 rounded-lg border border-wan-line bg-white px-3 text-xs font-mono focus:border-[#0F766E] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <p className="text-[11px] text-wan-slate">
+            Minimal salah satu dari Email atau No. HP wajib diisi. Perubahan email langsung aktif tanpa konfirmasi ulang.
+          </p>
+
+          <div className="pt-2 flex flex-col-reverse sm:flex-row justify-end gap-2">
+            <ActionButton
+              variant="secondary-white"
+              disabled={editBusy}
+              onClick={() => setEditUser(null)}
+            >
+              Batal
+            </ActionButton>
+            <ActionButton
+              type="submit"
+              variant="primary"
+              loading={editBusy}
+              loadingText="Menyimpan..."
+            >
+              Simpan Perubahan Akun
+            </ActionButton>
+          </div>
+        </form>
+      </ModalDialog>
 
       {confirmState && (
         <ConfirmDialog

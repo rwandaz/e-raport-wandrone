@@ -26,6 +26,10 @@ function normalizeEnabledFeatures(raw: unknown): Record<string, boolean> {
   return out;
 }
 
+const SYNTHETIC_EMAIL_RE = /@phone\.eraport\.local$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[a-z0-9](?:[a-z0-9._-]{2,30}[a-z0-9])?$/;
+
 function normalizePhone(raw?: string | null): string | null {
   if (!raw) return null;
   let digits = raw.replace(/[^0-9]/g, "");
@@ -33,6 +37,16 @@ function normalizePhone(raw?: string | null): string | null {
   if (digits.startsWith("0")) digits = "62" + digits.slice(1);
   else if (digits.startsWith("8")) digits = "62" + digits;
   return digits;
+}
+
+function normalizeUsername(raw?: string | null): string | null {
+  if (raw === undefined || raw === null) return null;
+  const cleaned = String(raw).trim().toLowerCase();
+  return cleaned || null;
+}
+
+function isSyntheticEmail(email?: string | null): boolean {
+  return Boolean(email && SYNTHETIC_EMAIL_RE.test(email.trim()));
 }
 
 Deno.serve(async (req) => {
@@ -223,13 +237,13 @@ Deno.serve(async (req) => {
 
       let { data: targetUser, error: tgtErr } = await admin
         .from("users")
-        .select("id, username, role, enabled_features, is_protected")
+        .select("id, email, username, phone, role, enabled_features, is_protected")
         .eq("id", targetId)
         .maybeSingle();
       if (tgtErr && /is_protected/i.test(tgtErr.message ?? "")) {
         const fb = await admin
           .from("users")
-          .select("id, username, role, enabled_features")
+          .select("id, email, username, phone, role, enabled_features")
           .eq("id", targetId)
           .maybeSingle();
         targetUser = fb.data as typeof targetUser;
@@ -272,7 +286,108 @@ Deno.serve(async (req) => {
         }
         updates.full_name = trimmedName;
       }
-      if (body.phone !== undefined) updates.phone = normalizePhone(body.phone as string | null | undefined);
+
+      if (body.username !== undefined) {
+        const nextUsername = normalizeUsername(body.username as string | null | undefined);
+        if (nextUsername && !USERNAME_RE.test(nextUsername)) {
+          return jsonResponse(
+            {
+              error:
+                "Username harus 4–32 karakter huruf kecil, angka, titik, garis bawah, atau tanda hubung (tanpa spasi/@).",
+            },
+            400
+          );
+        }
+        if (nextUsername) {
+          const { data: dupUser, error: dupErr } = await admin
+            .from("users")
+            .select("id")
+            .ilike("username", nextUsername)
+            .neq("id", targetId)
+            .limit(1);
+          if (dupErr) return jsonResponse({ error: dupErr.message }, 400);
+          if (dupUser && dupUser.length > 0) {
+            return jsonResponse({ error: `Username "@${nextUsername}" sudah digunakan akun lain.` }, 400);
+          }
+        }
+        updates.username = nextUsername;
+      }
+
+      const phoneProvided = body.phone !== undefined;
+      const emailProvided = body.email !== undefined;
+      const nextPhone = phoneProvided
+        ? normalizePhone(body.phone as string | null | undefined)
+        : (targetUser as { phone?: string | null }).phone ?? null;
+
+      if (phoneProvided) {
+        if (nextPhone && (nextPhone.length < 9 || nextPhone.length > 16)) {
+          return jsonResponse({ error: "Nomor HP tidak valid (minimal 9 digit)." }, 400);
+        }
+        if (nextPhone) {
+          const { data: dupPhone, error: dupPhoneErr } = await admin
+            .from("users")
+            .select("id")
+            .eq("phone", nextPhone)
+            .neq("id", targetId)
+            .limit(1);
+          if (dupPhoneErr) return jsonResponse({ error: dupPhoneErr.message }, 400);
+          if (dupPhone && dupPhone.length > 0) {
+            return jsonResponse({ error: `Nomor HP "${nextPhone}" sudah terdaftar pada akun lain.` }, 400);
+          }
+        }
+        updates.phone = nextPhone;
+      }
+
+      if (phoneProvided || emailProvided) {
+        const currentEmail = String((targetUser as { email?: string | null }).email ?? "")
+          .trim()
+          .toLowerCase();
+        const rawEmailClean = emailProvided ? String(body.email ?? "").trim().toLowerCase() : "";
+        if (emailProvided && rawEmailClean) {
+          if (isSyntheticEmail(rawEmailClean) || !EMAIL_RE.test(rawEmailClean)) {
+            return jsonResponse({ error: "Format email tidak valid." }, 400);
+          }
+        }
+
+        const targetRealEmail = emailProvided
+          ? rawEmailClean
+          : !isSyntheticEmail(currentEmail)
+          ? currentEmail
+          : "";
+
+        if (!targetRealEmail && !nextPhone) {
+          return jsonResponse(
+            { error: "Minimal salah satu dari Email atau Nomor HP wajib diisi." },
+            400
+          );
+        }
+
+        const nextAuthEmail = targetRealEmail || `${nextPhone}@phone.eraport.local`;
+        if (nextAuthEmail !== currentEmail) {
+          const { data: dupEmail, error: dupEmailErr } = await admin
+            .from("users")
+            .select("id")
+            .ilike("email", nextAuthEmail)
+            .neq("id", targetId)
+            .limit(1);
+          if (dupEmailErr) return jsonResponse({ error: dupEmailErr.message }, 400);
+          if (dupEmail && dupEmail.length > 0) {
+            return jsonResponse({ error: `Email "${nextAuthEmail}" sudah digunakan akun lain.` }, 400);
+          }
+
+          const { error: authEmailErr } = await admin.auth.admin.updateUserById(targetId, {
+            email: nextAuthEmail,
+            email_confirm: true,
+          });
+          if (authEmailErr) {
+            return jsonResponse(
+              { error: `Gagal memperbarui email autentikasi: ${authEmailErr.message}` },
+              400
+            );
+          }
+          updates.email = nextAuthEmail;
+        }
+      }
       let nextActiveVal: boolean | undefined;
       if (body.is_active !== undefined) {
         if (typeof body.is_active !== "boolean") {

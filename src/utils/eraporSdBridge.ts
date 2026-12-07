@@ -1070,7 +1070,7 @@ function normalizeRombelToken(raw: string): string {
   };
   let s = String(raw || "")
     .toLowerCase()
-    .replace(/\b(kelas|kls|rombel)\b/g, " ")
+    .replace(/\b(rombongan\s+belajar|kelas|kls|rombel)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
   s = s.replace(/^(vi|iv|v|iii|ii|i)\b/, (m) => romanMap[m] ?? m);
@@ -1146,7 +1146,7 @@ export async function parseStudentsExcelWithMeta(
   }
 
   // Format 2: Ekspor Dapodik daftar_pd_*.xlsx, DataTables /data_siswa_walas, maupun template 13-kolom WanDrone
-  const maxCols = Math.max(ws.columnCount, ws.actualColumnCount, 20);
+  const maxCols = Math.max(ws.columnCount, ws.actualColumnCount, 70);
   let headerRowIdx = -1;
   let hasSubHeaderRow = false;
   const colIdx = {
@@ -1166,12 +1166,14 @@ export async function parseStudentsExcelWithMeta(
     hp: 0,
     telepon: 0,
     rombel: 0,
+    tingkat: 0,
   };
 
-  for (let r = 1; r <= Math.min(15, ws.rowCount); r++) {
+  for (let r = 1; r <= Math.min(25, ws.rowCount); r++) {
     const row = ws.getRow(r);
+    const rowScanCols = Math.max(maxCols, row.cellCount || 0);
     const texts: string[] = [];
-    for (let c = 1; c <= maxCols; c++) {
+    for (let c = 1; c <= rowScanCols; c++) {
       texts.push(cellText(row.getCell(c).value).toLowerCase().replace(/\s+/g, " ").trim());
     }
     const namePos = texts.findIndex(
@@ -1200,7 +1202,7 @@ export async function parseStudentsExcelWithMeta(
       const subTexts: string[] = [];
       if (r + 1 <= ws.rowCount) {
         const subRow = ws.getRow(r + 1);
-        for (let c = 1; c <= maxCols; c++) {
+        for (let c = 1; c <= rowScanCols; c++) {
           subTexts.push(cellText(subRow.getCell(c).value).toLowerCase().replace(/\s+/g, " ").trim());
         }
         const subNameCell = subRow.getCell(colIdx.name);
@@ -1219,7 +1221,12 @@ export async function parseStudentsExcelWithMeta(
 
       const findCol = (pred: (t: string) => boolean) => {
         const idx = texts.findIndex(pred);
-        return idx !== -1 ? idx + 1 : 0;
+        if (idx !== -1) return idx + 1;
+        if (subTexts.length > 0) {
+          const subIdx = subTexts.findIndex(pred);
+          if (subIdx !== -1) return subIdx + 1;
+        }
+        return 0;
       };
       const findGroupNameCol = (groupPred: (t: string) => boolean, directPred: (t: string) => boolean) => {
         if (hasSubHeaderRow) {
@@ -1277,10 +1284,27 @@ export async function parseStudentsExcelWithMeta(
         (t) =>
           t === "rombel saat ini" ||
           t === "rombel" ||
+          t === "rombongan belajar" ||
+          t === "nama rombel" ||
           t === "kelas" ||
           t === "nama kelas" ||
           t === "kelas saat ini" ||
-          t.includes("rombel")
+          ((t.includes("rombel") ||
+            t.includes("rombongan belajar") ||
+            (t.includes("kelas") &&
+              !t.includes("wali") &&
+              !t.includes("ketua") &&
+              !t.includes("ruang") &&
+              !t.includes("jarak") &&
+              !t.includes("tinggal"))) &&
+            !t.includes("jumlah"))
+      );
+      colIdx.tingkat = findCol(
+        (t) =>
+          t === "tingkat" ||
+          t === "tingkat pendidikan" ||
+          t === "tingkat kelas" ||
+          t === "kelas/tingkat"
       );
       break;
     }
@@ -1385,7 +1409,18 @@ export async function parseStudentsExcelWithMeta(
     const noRaw = colIdx.no ? Number(cellText(ws.getCell(r, colIdx.no).value)) : NaN;
     const hpRaw = colIdx.hp ? cellText(ws.getCell(r, colIdx.hp).value) : "";
     const telpRaw = colIdx.telepon ? cellText(ws.getCell(r, colIdx.telepon).value) : "";
-    const rombelRaw = colIdx.rombel ? cellText(ws.getCell(r, colIdx.rombel).value).trim() : "";
+    const rawRombelCol = colIdx.rombel ? cellText(ws.getCell(r, colIdx.rombel).value).trim() : "";
+    const rawTingkatCol =
+      !rawRombelCol && colIdx.tingkat
+        ? cellText(ws.getCell(r, colIdx.tingkat).value).trim()
+        : "";
+    const rombelRaw =
+      rawRombelCol ||
+      (rawTingkatCol
+        ? /^[1-6]$/.test(rawTingkatCol)
+          ? `Kelas ${rawTingkatCol}`
+          : rawTingkatCol
+        : "");
 
     if (rombelRaw) {
       rombelCountMap.set(rombelRaw, (rombelCountMap.get(rombelRaw) ?? 0) + 1);
@@ -1409,12 +1444,25 @@ export async function parseStudentsExcelWithMeta(
     });
   }
 
+  if (rombelCountMap.size > 0) {
+    let emptyRombelCount = 0;
+    for (const s of out) {
+      if (!s.rombel) {
+        s.rombel = "(Tanpa Keterangan Rombel)";
+        emptyRombelCount++;
+      }
+    }
+    if (emptyRombelCount > 0) {
+      rombelCountMap.set("(Tanpa Keterangan Rombel)", emptyRombelCount);
+    }
+  }
+
   const detectedRombels = Array.from(rombelCountMap.entries())
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
 
   const sourceFormat: ParsedStudentsExcelResult["sourceFormat"] =
-    hasSubHeaderRow || (colIdx.rombel > 0 && /daftar peserta didik/i.test(fileTitle || ""))
+    hasSubHeaderRow || ((colIdx.rombel > 0 || colIdx.tingkat > 0) && /daftar peserta didik/i.test(fileTitle || ""))
       ? "dapodik_daftar_pd"
       : headerRowIdx === 1 && colIdx.nik > 0
       ? "template_wandrone"
@@ -1423,7 +1471,7 @@ export async function parseStudentsExcelWithMeta(
   return {
     students: out,
     detectedRombels,
-    hasRombelColumn: colIdx.rombel > 0 && detectedRombels.length > 0,
+    hasRombelColumn: (colIdx.rombel > 0 || colIdx.tingkat > 0) && detectedRombels.length > 0,
     hasGlobalRowNumbers: detectedRombels.length > 1,
     sourceFormat,
     fileTitle,

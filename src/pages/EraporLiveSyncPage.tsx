@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Filter,
   History,
   Layers,
   Loader2,
@@ -14,6 +15,7 @@ import {
   Puzzle,
   RefreshCw,
   RotateCw,
+  Search,
   Settings2,
   ShieldCheck,
   Wifi,
@@ -77,12 +79,13 @@ import {
   formatPromotionLabel,
   inferDapodikSubjectCode,
   injectEraporNilaiExcel,
+  matchRombelToClassName,
   normalizeEkskulPredicate,
   normalizeNisn,
   normalizeStudentName,
   parseEraporNilaiTemplate,
   parseFlexibleDateToIso,
-  parseStudentsFromEraporExcel,
+  parseStudentsExcelWithMeta,
   parseTpsFromEraporExcel,
   parseTtlField,
   previewAndInjectEraporEkskul,
@@ -397,6 +400,32 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
   const fatherIdx = findCol((h) => h.includes("ayah"));
   const motherIdx = findCol((h) => h.includes("ibu"));
   const phoneIdx = findCol((h) => h.includes("hp") || h.includes("telp") || h.includes("telepon"));
+  const rombelIdx = findCol(
+    (h) =>
+      h === "rombel saat ini" ||
+      h === "rombel" ||
+      h === "rombongan belajar" ||
+      h === "nama rombel" ||
+      h === "kelas" ||
+      h === "nama kelas" ||
+      h === "kelas saat ini" ||
+      ((h.includes("rombel") ||
+        h.includes("rombongan belajar") ||
+        (h.includes("kelas") &&
+          !h.includes("wali") &&
+          !h.includes("ketua") &&
+          !h.includes("ruang") &&
+          !h.includes("jarak") &&
+          !h.includes("tinggal"))) &&
+        !h.includes("jumlah"))
+  );
+  const tingkatIdx = findCol(
+    (h) =>
+      h === "tingkat" ||
+      h === "tingkat pendidikan" ||
+      h === "tingkat kelas" ||
+      h === "kelas/tingkat"
+  );
 
   const hasStudentIdentityCol =
     nisnIdx >= 0 ||
@@ -450,6 +479,13 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
     const birthDate =
       (birthDateIdx >= 0 ? parseFlexibleDateToIso(r[birthDateIdx]) : undefined) ||
       ttlParsed.birth_date;
+    let rombelVal = rombelIdx >= 0 ? (r[rombelIdx] || "").trim() : "";
+    if (!rombelVal && tingkatIdx >= 0) {
+      const tNum = Number((r[tingkatIdx] || "").trim());
+      if (Number.isFinite(tNum) && tNum >= 1 && tNum <= 6) {
+        rombelVal = `Kelas ${tNum}`;
+      }
+    }
 
     out.push({
       attendance_number: Number.isFinite(no) && no > 0 ? no : out.length + 1,
@@ -458,6 +494,7 @@ function parseStudentsFromHtmlTable(headers: string[], rows: string[][]): Incomi
       nik: nik || undefined,
       full_name: name,
       gender,
+      rombel: rombelVal || undefined,
       birth_place: birthPlace,
       birth_date: birthDate,
       religion: religionIdx >= 0 ? (r[religionIdx] || "").trim() || undefined : undefined,
@@ -650,6 +687,29 @@ export function EraporLiveSyncPage({
   const [pullEkskulItems, setPullEkskulItems] = useState<MatchedEraporEkskulRow[]>([]);
   const [pullAttendanceRows, setPullAttendanceRows] = useState<PushAttendanceDiffRow[]>([]);
   const [pullAnalyzedKind, setPullAnalyzedKind] = useState<PullDataKind | null>(null);
+
+  // Filter & seleksi review Pre-Pull agar user selalu memfilter/memeriksa sebelum konfirmasi simpan
+  const [pullStudentRombelFilter, setPullStudentRombelFilter] = useState<string>("__ALL__");
+  const [pullStudentRombelConfirmAll, setPullStudentRombelConfirmAll] = useState(false);
+  const [pullStudentSearch, setPullStudentSearch] = useState("");
+  const [pullStudentMatchFilter, setPullStudentMatchFilter] = useState<
+    "all" | "actionable" | "NEW_IN_ERAPOR" | "MATCH_NISN" | "MATCH_NAME" | "AMBIGUOUS"
+  >("all");
+  const [pullTpSearch, setPullTpSearch] = useState("");
+  const [pullTpPreviewSemFilter, setPullTpPreviewSemFilter] = useState<"ALL" | 1 | 2>("ALL");
+  const [pullNilaiSearch, setPullNilaiSearch] = useState("");
+  const [pullNilaiStatusFilter, setPullNilaiStatusFilter] = useState<
+    "all" | "ready" | "diff" | "empty_erapor" | "unmatched"
+  >("all");
+  const [pullSelectedGradeKeys, setPullSelectedGradeKeys] = useState<Set<string>>(new Set());
+  const [pullEkskulSearch, setPullEkskulSearch] = useState("");
+  const [pullEkskulNameFilter, setPullEkskulNameFilter] = useState<string>("all");
+  const [pullSelectedEkskulRowIdxs, setPullSelectedEkskulRowIdxs] = useState<Set<number>>(new Set());
+  const [pullAbsensiSearch, setPullAbsensiSearch] = useState("");
+  const [pullAbsensiStatusFilter, setPullAbsensiStatusFilter] = useState<
+    "all" | "ready" | "empty_erapor"
+  >("all");
+  const [pullSelectedAbsensiKeys, setPullSelectedAbsensiKeys] = useState<Set<string>>(new Set());
 
   // Cek Kesesuaian Data (Audit menyeluruh)
   const [auditReport, setAuditReport] = useState<SyncAuditReport | null>(null);
@@ -1072,6 +1132,21 @@ export function EraporLiveSyncPage({
     setPullStudentRows([]);
     setPullOnlyWandrone([]);
     setPullTpItems([]);
+    setPullStudentRombelFilter("__ALL__");
+    setPullStudentRombelConfirmAll(false);
+    setPullStudentSearch("");
+    setPullStudentMatchFilter("all");
+    setPullTpSearch("");
+    setPullTpPreviewSemFilter("ALL");
+    setPullNilaiSearch("");
+    setPullNilaiStatusFilter("all");
+    setPullSelectedGradeKeys(new Set());
+    setPullEkskulSearch("");
+    setPullEkskulNameFilter("all");
+    setPullSelectedEkskulRowIdxs(new Set());
+    setPullAbsensiSearch("");
+    setPullAbsensiStatusFilter("all");
+    setPullSelectedAbsensiKeys(new Set());
     setLoadedTemplateBuffer(null);
     setPushGradeRows([]);
   }, [academicYearId, activeClass?.id]);
@@ -1121,61 +1196,198 @@ export function EraporLiveSyncPage({
     }
   }, [preflight.canOperate]);
 
-  const pullStudentActionableCount = useMemo(
-    () =>
-      pullStudentRows.filter(
-        (r) =>
+  const pullStudentRombels = useMemo(() => {
+    const counts = new Map<string, number>();
+    let hasAnyRombel = false;
+    for (const r of pullStudentRows) {
+      if (r.incoming.rombel?.trim()) hasAnyRombel = true;
+    }
+    if (!hasAnyRombel) return [] as { name: string; count: number }[];
+    for (const r of pullStudentRows) {
+      const label = r.incoming.rombel?.trim() || "(Tanpa Keterangan Rombel)";
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
+  }, [pullStudentRows]);
+
+  const pullHasMultipleRombels = pullStudentRombels.length > 1;
+  const pullRombelNeedsSelection =
+    pullHasMultipleRombels &&
+    (!pullStudentRombelFilter ||
+      (pullStudentRombelFilter === "__ALL__" && !pullStudentRombelConfirmAll));
+
+  const pullScopedStudentRows = useMemo(() => {
+    if (pullStudentRombels.length === 0) return pullStudentRows;
+    if (!pullStudentRombelFilter) return [] as PullStudentAnalysisRow[];
+    if (pullStudentRombelFilter === "__ALL__") return pullStudentRows;
+    return pullStudentRows.filter(
+      (r) => (r.incoming.rombel?.trim() || "(Tanpa Keterangan Rombel)") === pullStudentRombelFilter
+    );
+  }, [pullStudentRows, pullStudentRombels, pullStudentRombelFilter]);
+
+  const pullFilteredStudentRows = useMemo(() => {
+    const q = pullStudentSearch.trim().toLowerCase();
+    return pullScopedStudentRows.filter((r) => {
+      if (pullStudentMatchFilter === "actionable") {
+        const isAct =
           r.decision === "import_new" ||
           r.decision === "update_existing" ||
-          (r.decision === "pair_manual" && Boolean(r.manualPairStudentId))
-      ).length,
-    [pullStudentRows]
-  );
+          (r.decision === "pair_manual" && Boolean(r.manualPairStudentId));
+        if (!isAct) return false;
+      } else if (pullStudentMatchFilter !== "all" && r.matchKind !== pullStudentMatchFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${r.incoming.full_name} ${r.incoming.nis ?? ""} ${r.incoming.nisn ?? ""} ${r.incoming.rombel ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [pullScopedStudentRows, pullStudentSearch, pullStudentMatchFilter]);
+
+  const pullStudentActionableCount = useMemo(() => {
+    if (pullRombelNeedsSelection) return 0;
+    return pullScopedStudentRows.filter(
+      (r) =>
+        r.decision === "import_new" ||
+        r.decision === "update_existing" ||
+        (r.decision === "pair_manual" && Boolean(r.manualPairStudentId))
+    ).length;
+  }, [pullScopedStudentRows, pullRombelNeedsSelection]);
+
+  const pullFilteredTpItems = useMemo(() => {
+    const q = pullTpSearch.trim().toLowerCase();
+    return pullTpItems
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => {
+        const sem = item.semester || activeYear?.semester || 1;
+        if (pullTpPreviewSemFilter !== "ALL" && sem !== pullTpPreviewSemFilter) return false;
+        if (q && !item.text.toLowerCase().includes(q)) return false;
+        return true;
+      });
+  }, [pullTpItems, pullTpSearch, pullTpPreviewSemFilter, activeYear?.semester]);
 
   const pullTpSelectedCount = useMemo(
     () => pullTpItems.filter((x) => x.selected).length,
     [pullTpItems]
   );
 
+  const isPullGradeEligible = useCallback(
+    (r: PushGradeDiffRow) =>
+      Boolean(r.studentEnrollmentId) &&
+      r.eraporScore !== null &&
+      (pullNilaiMode === "overwrite" || r.wandroneScore === null),
+    [pullNilaiMode]
+  );
+
+  const pullFilteredGradeRows = useMemo(() => {
+    const q = pullNilaiSearch.trim().toLowerCase();
+    return pullGradeRows.filter((r) => {
+      if (pullNilaiStatusFilter === "ready" && !isPullGradeEligible(r)) return false;
+      if (
+        pullNilaiStatusFilter === "diff" &&
+        !(Boolean(r.studentEnrollmentId) && r.eraporScore !== null && r.wandroneScore !== null && r.eraporScore !== r.wandroneScore)
+      ) {
+        return false;
+      }
+      if (pullNilaiStatusFilter === "empty_erapor" && r.eraporScore !== null) return false;
+      if (pullNilaiStatusFilter === "unmatched" && Boolean(r.studentEnrollmentId)) return false;
+      if (q) {
+        const hay = `${r.studentName} ${r.nisn ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [pullGradeRows, pullNilaiSearch, pullNilaiStatusFilter, isPullGradeEligible]);
+
   const pullNilaiActionableCount = useMemo(
     () =>
       pullGradeRows.filter(
-        (r) =>
-          Boolean(r.studentEnrollmentId) &&
-          r.eraporScore !== null &&
-          (pullNilaiMode === "overwrite" || r.wandroneScore === null)
+        (r) => isPullGradeEligible(r) && pullSelectedGradeKeys.has(String(r.rowIndex))
       ).length,
-    [pullGradeRows, pullNilaiMode]
+    [pullGradeRows, isPullGradeEligible, pullSelectedGradeKeys]
   );
+
+  const pullEkskulNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of pullEkskulItems) {
+      const name = r.ekskulName?.trim();
+      if (name && name !== "-") set.add(name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "id"));
+  }, [pullEkskulItems]);
+
+  const pullFilteredEkskulItems = useMemo(() => {
+    const q = pullEkskulSearch.trim().toLowerCase();
+    return pullEkskulItems.filter((r) => {
+      if (pullEkskulNameFilter !== "all" && r.ekskulName?.trim() !== pullEkskulNameFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${r.studentName} ${r.nisn ?? ""} ${r.ekskulName} ${r.eraporPredicate ?? ""} ${r.eraporDescription ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [pullEkskulItems, pullEkskulSearch, pullEkskulNameFilter]);
 
   const pullEkskulActionableCount = useMemo(
     () =>
       pullEkskulItems.filter(
-        (r) => (r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim()
+        (r) =>
+          pullSelectedEkskulRowIdxs.has(r.rowIndex) &&
+          Boolean((r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim())
       ).length,
-    [pullEkskulItems]
+    [pullEkskulItems, pullSelectedEkskulRowIdxs]
   );
+
+  const isPullAbsensiEligible = useCallback(
+    (r: PushAttendanceDiffRow) => {
+      const hasE =
+        r.eraporSick !== null ||
+        r.eraporPermission !== null ||
+        r.eraporAbsent !== null ||
+        Boolean(r.eraporNote);
+      if (!hasE) return false;
+      if (pullAbsensiMode === "fill_empty") {
+        const hasW =
+          Boolean(r.wandroneNote.trim()) ||
+          r.wandroneSick > 0 ||
+          r.wandronePermission > 0 ||
+          r.wandroneAbsent > 0;
+        return !hasW;
+      }
+      return true;
+    },
+    [pullAbsensiMode]
+  );
+
+  const pullFilteredAttendanceRows = useMemo(() => {
+    const q = pullAbsensiSearch.trim().toLowerCase();
+    return pullAttendanceRows.filter((r) => {
+      const hasE =
+        r.eraporSick !== null ||
+        r.eraporPermission !== null ||
+        r.eraporAbsent !== null ||
+        Boolean(r.eraporNote);
+      if (pullAbsensiStatusFilter === "ready" && !isPullAbsensiEligible(r)) return false;
+      if (pullAbsensiStatusFilter === "empty_erapor" && hasE) return false;
+      if (q) {
+        const hay = `${r.studentName} ${r.nisn ?? ""} ${r.eraporNote ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [pullAttendanceRows, pullAbsensiSearch, pullAbsensiStatusFilter, isPullAbsensiEligible]);
 
   const pullAbsensiActionableCount = useMemo(
     () =>
-      pullAttendanceRows.filter((r) => {
-        const hasE =
-          r.eraporSick !== null ||
-          r.eraporPermission !== null ||
-          r.eraporAbsent !== null ||
-          Boolean(r.eraporNote);
-        if (!hasE) return false;
-        if (pullAbsensiMode === "fill_empty") {
-          const hasW =
-            Boolean(r.wandroneNote.trim()) ||
-            r.wandroneSick > 0 ||
-            r.wandronePermission > 0 ||
-            r.wandroneAbsent > 0;
-          return !hasW;
-        }
-        return true;
-      }).length,
-    [pullAttendanceRows, pullAbsensiMode]
+      pullAttendanceRows.filter(
+        (r) => isPullAbsensiEligible(r) && pullSelectedAbsensiKeys.has(r.rowKey)
+      ).length,
+    [pullAttendanceRows, isPullAbsensiEligible, pullSelectedAbsensiKeys]
   );
 
   const pushTpSelectedCount = useMemo(
@@ -1835,7 +2047,8 @@ export function EraporLiveSyncPage({
           if (fetched.sessionExpired) throw new Error(fetched.error);
           if (fetched.ok && fetched.base64) {
             try {
-              incoming = await parseStudentsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
+              const meta = await parseStudentsExcelWithMeta(base64ToArrayBuffer(fetched.base64));
+              incoming = meta.students;
             } catch {
               incoming = [];
             }
@@ -1867,7 +2080,8 @@ export function EraporLiveSyncPage({
             if (fetched.sessionExpired) throw new Error(fetched.error);
             if (fetched.ok && fetched.base64) {
               try {
-                incoming = await parseStudentsFromEraporExcel(base64ToArrayBuffer(fetched.base64));
+                const meta = await parseStudentsExcelWithMeta(base64ToArrayBuffer(fetched.base64));
+                incoming = meta.students;
               } catch {
                 incoming = [];
               }
@@ -1888,6 +2102,21 @@ export function EraporLiveSyncPage({
           );
         }
 
+        const distinctRombels = Array.from(
+          new Set(incoming.map((s) => s.rombel?.trim()).filter((x): x is string => Boolean(x)))
+        ).sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+        const rombelMatch = matchRombelToClassName(distinctRombels, activeClass?.name);
+        const initialRombelFilter =
+          distinctRombels.length === 1
+            ? distinctRombels[0]
+            : distinctRombels.length > 1
+            ? rombelMatch.matched ?? ""
+            : "__ALL__";
+        setPullStudentRombelFilter(initialRombelFilter);
+        setPullStudentRombelConfirmAll(false);
+        setPullStudentSearch("");
+        setPullStudentMatchFilter("all");
+
         const analysis = analyzePullStudents(incoming, students);
         const tunedRows = analysis.rows.map((r) => {
           if (pullStudentMode === "only_new") {
@@ -1901,16 +2130,35 @@ export function EraporLiveSyncPage({
         setPullStudentRows(tunedRows);
         setPullOnlyWandrone(analysis.onlyInWandrone);
         setPullAnalyzedKind("siswa");
-        const matchedStuCnt = analysis.rows.filter((r) => Boolean(r.matchedStudent)).length;
-        if (students.length >= 3 && incoming.length >= 3 && matchedStuCnt / incoming.length < 0.35) {
+        const scopedForWarn =
+          initialRombelFilter && initialRombelFilter !== "__ALL__"
+            ? analysis.rows.filter(
+                (r) =>
+                  (r.incoming.rombel?.trim() || "(Tanpa Keterangan Rombel)") === initialRombelFilter
+              )
+            : analysis.rows;
+        const matchedStuCnt = scopedForWarn.filter((r) => Boolean(r.matchedStudent)).length;
+        if (distinctRombels.length > 1 && !rombelMatch.matched) {
           setBannerErr(
-            `Peringatan Keras: Hanya ${matchedStuCnt} dari ${incoming.length} siswa E-Raport Dapodik yang cocok dengan kelas ${
+            `Terdeteksi ${distinctRombels.length} kelas/rombel (${incoming.length} siswa 1 sekolah). Pilih dulu kelas/rombel target di filter Langkah 3 sebelum menyimpan!`
+          );
+        } else if (
+          students.length >= 3 &&
+          scopedForWarn.length >= 3 &&
+          matchedStuCnt / scopedForWarn.length < 0.35
+        ) {
+          setBannerErr(
+            `Peringatan Keras: Hanya ${matchedStuCnt} dari ${scopedForWarn.length} siswa E-Raport Dapodik yang cocok dengan kelas ${
               activeClass?.name || "aktif"
             }. Pastikan kelas/rombel di E-Raport WanDrone dan E-Raport Dapodik sudah sama sebelum menyimpan!`
           );
         } else {
           setBannerMsg(
-            `Pratinjau siap: Terbaca ${incoming.length} siswa dari E-Raport Dapodik. Periksa kecocokan di bawah sebelum disimpan.`
+            `Pratinjau siap: Terbaca ${incoming.length} siswa${
+              initialRombelFilter && initialRombelFilter !== "__ALL__"
+                ? ` (otomatis difilter ke rombel "${initialRombelFilter}")`
+                : ""
+            }. Periksa & filter di Langkah 3 sebelum konfirmasi simpan.`
           );
         }
       } else if (kind === "tp") {
@@ -1932,6 +2180,8 @@ export function EraporLiveSyncPage({
             `Belum ada data Tujuan Pembelajaran (TP) untuk ${targetPullSubj.name} yang terbaca dari E-Raport Dapodik.`
           );
         }
+        setPullTpSearch("");
+        setPullTpPreviewSemFilter("ALL");
         setPullTpItems(filteredTps.map((t) => ({ ...t, selected: true })));
         setPullAnalyzedKind("tp");
         setBannerMsg(
@@ -1988,6 +2238,20 @@ export function EraporLiveSyncPage({
           tps: targetPullTps,
           mode: "pull",
         });
+        setPullNilaiSearch("");
+        setPullNilaiStatusFilter("all");
+        setPullSelectedGradeKeys(
+          new Set(
+            analysis.rows
+              .filter(
+                (r) =>
+                  Boolean(r.studentEnrollmentId) &&
+                  r.eraporScore !== null &&
+                  (pullNilaiMode === "overwrite" || r.wandroneScore === null)
+              )
+              .map((r) => String(r.rowIndex))
+          )
+        );
         setPullGradeRows(analysis.rows);
         setPullAnalyzedKind("nilai");
         setBannerMsg(
@@ -2012,6 +2276,9 @@ export function EraporLiveSyncPage({
         const withEraporValue = eksData.previewRows.filter(
           (r) => (r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim()
         );
+        setPullEkskulSearch("");
+        setPullEkskulNameFilter("all");
+        setPullSelectedEkskulRowIdxs(new Set(withEraporValue.map((r) => r.rowIndex)));
         setPullEkskulItems(withEraporValue);
         setPullAnalyzedKind("ekskul");
         setBannerMsg(
@@ -2039,6 +2306,31 @@ export function EraporLiveSyncPage({
           wandroneRows: attRows,
           students,
         });
+        setPullAbsensiSearch("");
+        setPullAbsensiStatusFilter("all");
+        setPullSelectedAbsensiKeys(
+          new Set(
+            analyzed
+              .filter((r) => {
+                const hasE =
+                  r.eraporSick !== null ||
+                  r.eraporPermission !== null ||
+                  r.eraporAbsent !== null ||
+                  Boolean(r.eraporNote);
+                if (!hasE) return false;
+                if (pullAbsensiMode === "fill_empty") {
+                  const hasW =
+                    Boolean(r.wandroneNote.trim()) ||
+                    r.wandroneSick > 0 ||
+                    r.wandronePermission > 0 ||
+                    r.wandroneAbsent > 0;
+                  return !hasW;
+                }
+                return true;
+              })
+              .map((r) => r.rowKey)
+          )
+        );
         setPullAttendanceRows(analyzed);
         setPullAnalyzedKind("absensi");
         const countHasErapor = analyzed.filter(
@@ -2070,7 +2362,18 @@ export function EraporLiveSyncPage({
 
   async function handleApplyPullStudents() {
     if (!activeClass || !academicYearId) return;
-    const actionable = pullStudentRows.filter((r) => r.decision !== "skip");
+    if (pullRombelNeedsSelection) {
+      setBannerErr(
+        "Pilih dulu kelas/rombel yang sesuai di filter Langkah 3 sebelum menyimpan siswa."
+      );
+      return;
+    }
+    const actionable = pullScopedStudentRows.filter(
+      (r) =>
+        r.decision === "import_new" ||
+        r.decision === "update_existing" ||
+        (r.decision === "pair_manual" && Boolean(r.manualPairStudentId))
+    );
     if (actionable.length === 0) {
       setBannerErr("Tidak ada baris siswa yang dipilih untuk disimpan.");
       return;
@@ -2316,13 +2619,11 @@ export function EraporLiveSyncPage({
 
   async function handleApplyPullGradesFromErapor() {
     if (!pullSubject || !academicYearId || !activeClass) return;
-    const rowsWithEraporScore = pullGradeRows.filter((r) => {
-      if (!r.studentEnrollmentId || r.eraporScore === null) return false;
-      if (pullNilaiMode === "fill_empty" && r.wandroneScore !== null) return false;
-      return true;
-    });
+    const rowsWithEraporScore = pullGradeRows.filter(
+      (r) => isPullGradeEligible(r) && pullSelectedGradeKeys.has(String(r.rowIndex))
+    );
     if (rowsWithEraporScore.length === 0) {
-      setBannerErr("Tidak ada nilai baru/terpilih dari E-Raport Dapodik untuk ditarik sesuai pengaturan mode.");
+      setBannerErr("Tidak ada nilai terpilih dari E-Raport Dapodik untuk disimpan.");
       return;
     }
 
@@ -2433,10 +2734,12 @@ export function EraporLiveSyncPage({
   async function handleApplyPullEkskul() {
     if (!activeClass || !academicYearId) return;
     const candidates = pullEkskulItems.filter(
-      (r) => (r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim()
+      (r) =>
+        pullSelectedEkskulRowIdxs.has(r.rowIndex) &&
+        Boolean((r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim())
     );
     if (candidates.length === 0) {
-      setBannerErr("Tidak ada data ekstrakurikuler dari E-Raport Dapodik untuk disimpan.");
+      setBannerErr("Tidak ada data ekstrakurikuler terpilih untuk disimpan.");
       return;
     }
 
@@ -2534,18 +2837,11 @@ export function EraporLiveSyncPage({
 
   async function handleApplyPullAbsensi() {
     if (!activeClass || !academicYearId) return;
-    const candidates = pullAttendanceRows.filter((r) => {
-      const hasE =
-        r.eraporSick !== null || r.eraporPermission !== null || r.eraporAbsent !== null || Boolean(r.eraporNote);
-      if (!hasE) return false;
-      if (pullAbsensiMode === "fill_empty") {
-        const hasW = Boolean(r.wandroneNote.trim()) || r.wandroneSick > 0 || r.wandronePermission > 0 || r.wandroneAbsent > 0;
-        return !hasW;
-      }
-      return true;
-    });
+    const candidates = pullAttendanceRows.filter(
+      (r) => isPullAbsensiEligible(r) && pullSelectedAbsensiKeys.has(r.rowKey)
+    );
     if (candidates.length === 0) {
-      setBannerErr("Tidak ada data kehadiran/catatan dari E-Raport Dapodik yang perlu disimpan.");
+      setBannerErr("Tidak ada data kehadiran/catatan terpilih yang perlu disimpan.");
       return;
     }
 
@@ -5977,33 +6273,170 @@ export function EraporLiveSyncPage({
                   3
                 </span>
                 <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Langkah 3 · Periksa Data Siswa Sebelum Disimpan ke E-Raport WanDrone
+                  Langkah 3 · Review &amp; Filter Data Siswa Sebelum Disimpan ke E-Raport WanDrone
                 </h3>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                  <span>🟢 <strong>Siswa Baru:</strong> Belum ada di E-Raport WanDrone, siap ditambahkan.</span>
-                  <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di E-Raport WanDrone.</span>
-                  <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
+              {pullStudentRombels.length > 0 && (
+                <div
+                  className={`rounded-lg border p-3 space-y-2 ${
+                    pullRombelNeedsSelection
+                      ? "bg-amber-50 border-amber-300"
+                      : "bg-[#F0FDFA] border-[#0F766E]/30"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-wan-ink flex items-center gap-1.5">
+                      <Filter className="w-3.5 h-3.5 text-[#0F766E]" />
+                      Filter Kelas / Rombel (Target Kelas Aktif: {activeClass?.name || "-"})
+                    </div>
+                    <select
+                      value={pullStudentRombelFilter}
+                      onChange={(e) => {
+                        setPullStudentRombelFilter(e.target.value);
+                        setPullStudentRombelConfirmAll(false);
+                      }}
+                      className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold text-wan-ink"
+                    >
+                      {pullHasMultipleRombels && (
+                        <option value="">-- Wajib Pilih Kelas / Rombel --</option>
+                      )}
+                      {pullStudentRombels.map((rb) => (
+                        <option key={rb.name} value={rb.name}>
+                          {rb.name} ({rb.count} siswa)
+                        </option>
+                      ))}
+                      {pullHasMultipleRombels && (
+                        <option value="__ALL__">
+                          Semua Rombel ({pullStudentRows.length} siswa 1 sekolah)
+                        </option>
+                      )}
+                    </select>
+                  </div>
+                  {pullHasMultipleRombels && pullStudentRombelFilter === "" && (
+                    <div className="text-[11px] text-amber-900 font-medium">
+                      Terdeteksi {pullStudentRombels.length} kelas/rombel berbeda. Pilih rombel target di atas agar data sekolah lain tidak ikut masuk ke kelas {activeClass?.name || "aktif"}.
+                    </div>
+                  )}
+                  {pullHasMultipleRombels && pullStudentRombelFilter === "__ALL__" && (
+                    <label className="flex items-start gap-2 text-[11px] text-amber-950 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pullStudentRombelConfirmAll}
+                        onChange={(e) => setPullStudentRombelConfirmAll(e.target.checked)}
+                        className="mt-0.5 h-3.5 w-3.5 accent-[#0F766E]"
+                      />
+                      <span>
+                        Saya yakin ingin memproses SEMUA rombel ({pullStudentRows.length} siswa) ke kelas {activeClass?.name || "aktif"}.
+                      </span>
+                    </label>
+                  )}
                 </div>
-                {pullStudentRows.some((r) => r.matchedStudent && r.hasConflictDiff) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPullStudentRows((prev) =>
-                        prev.map((r) =>
-                          r.matchedStudent && r.hasConflictDiff
-                            ? { ...r, decision: "update_existing" }
-                            : r
-                        )
+              )}
+
+              <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={pullStudentSearch}
+                      onChange={(e) => setPullStudentSearch(e.target.value)}
+                      placeholder="Cari nama siswa, NIS, NISN, atau rombel..."
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-[#D6DCE5] bg-white text-xs"
+                    />
+                  </div>
+                  <select
+                    value={pullStudentMatchFilter}
+                    onChange={(e) =>
+                      setPullStudentMatchFilter(
+                        e.target.value as
+                          | "all"
+                          | "actionable"
+                          | "NEW_IN_ERAPOR"
+                          | "MATCH_NISN"
+                          | "MATCH_NAME"
+                          | "AMBIGUOUS"
                       )
                     }
-                    className="h-8 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3 text-xs font-bold text-[#0F766E]"
+                    className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold"
                   >
-                    Samakan Semua Biodata
-                  </button>
-                )}
+                    <option value="all">Semua Status ({pullScopedStudentRows.length})</option>
+                    <option value="actionable">Akan Disimpan</option>
+                    <option value="NEW_IN_ERAPOR">Siswa Baru</option>
+                    <option value="MATCH_NISN">Cocok NISN</option>
+                    <option value="MATCH_NAME">Cocok Nama</option>
+                    <option value="AMBIGUOUS">Mirip / Manual</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#D6DCE5]/80 text-[11px]">
+                  <span className="text-wan-slate">
+                    Menampilkan <strong>{pullFilteredStudentRows.length}</strong> dari{" "}
+                    {pullScopedStudentRows.length} siswa pada cakupan filter
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pullFilteredStudentRows.length === 0}
+                      onClick={() => {
+                        const visible = new Set(pullFilteredStudentRows.map((x) => x.rowKey));
+                        setPullStudentRows((prev) =>
+                          prev.map((r) => {
+                            if (!visible.has(r.rowKey)) return r;
+                            if (r.matchKind === "NEW_IN_ERAPOR") {
+                              return { ...r, decision: "import_new" };
+                            }
+                            if (r.matchedStudent) {
+                              return { ...r, decision: "update_existing" };
+                            }
+                            return r;
+                          })
+                        );
+                      }}
+                      className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-bold text-[#0F766E] disabled:opacity-40"
+                    >
+                      Pilih Semua Tampil
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pullFilteredStudentRows.length === 0}
+                      onClick={() => {
+                        const visible = new Set(pullFilteredStudentRows.map((x) => x.rowKey));
+                        setPullStudentRows((prev) =>
+                          prev.map((r) => (visible.has(r.rowKey) ? { ...r, decision: "skip" } : r))
+                        );
+                      }}
+                      className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-700 disabled:opacity-40"
+                    >
+                      Lewati Semua Tampil
+                    </button>
+                    {pullScopedStudentRows.some((r) => r.matchedStudent && r.hasConflictDiff) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const visible = new Set(pullScopedStudentRows.map((x) => x.rowKey));
+                          setPullStudentRows((prev) =>
+                            prev.map((r) =>
+                              visible.has(r.rowKey) && r.matchedStudent && r.hasConflictDiff
+                                ? { ...r, decision: "update_existing" }
+                                : r
+                            )
+                          );
+                        }}
+                        className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-bold text-[#0F766E]"
+                      >
+                        Samakan Semua Biodata
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
+                <span>🟢 <strong>Siswa Baru:</strong> Belum ada di E-Raport WanDrone, siap ditambahkan.</span>
+                <span>⚪ <strong>Cocok NISN/Nama:</strong> Sudah ada di E-Raport WanDrone.</span>
+                <span>🟡 <strong>Mirip / Konfirmasi Manual:</strong> Nama mirip tapi NISN beda/kosong — pasangkan manual atau lewati.</span>
               </div>
 
               {pullOnlyWandrone.length > 0 && (
@@ -6020,12 +6453,13 @@ export function EraporLiveSyncPage({
                 </div>
               )}
 
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-96 overflow-y-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
                       <th className="px-3 py-2 w-12">No</th>
                       <th className="px-3 py-2">Nama di E-Raport Dapodik</th>
+                      {pullStudentRombels.length > 0 && <th className="px-3 py-2">Rombel</th>}
                       <th className="px-3 py-2">NIS / NISN</th>
                       <th className="px-3 py-2 text-center">L/P</th>
                       <th className="px-3 py-2">TTL &amp; Agama</th>
@@ -6034,88 +6468,106 @@ export function EraporLiveSyncPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
-                    {pullStudentRows.map((row) => (
-                      <tr key={row.rowKey} className="bg-white hover:bg-[#F3F5F8]">
-                        <td className="px-3 py-2 font-mono">{row.incoming.attendance_number ?? "-"}</td>
-                        <td className="px-3 py-2 font-semibold text-wan-ink">
-                          {row.incoming.full_name}
-                        </td>
-                        <td className="px-3 py-2 font-mono">
-                          {row.incoming.nis || "-"} / {row.incoming.nisn || "-"}
-                        </td>
-                        <td className="px-3 py-2 text-center">{row.incoming.gender || "-"}</td>
-                        <td className="px-3 py-2 text-slate-600">
-                          {row.incoming.birth_place || row.incoming.birth_date
-                            ? `${row.incoming.birth_place || "-"}, ${row.incoming.birth_date || "-"}`
-                            : "-"}
-                          {row.incoming.religion ? ` · ${row.incoming.religion}` : ""}
-                        </td>
-                        <td className="px-3 py-2">
-                          {row.matchKind === "NEW_IN_ERAPOR" && (
-                            <span className="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
-                              Siswa Baru
-                            </span>
-                          )}
-                          {row.matchKind === "MATCH_NISN" && (
-                            <span className="inline-flex rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-bold">
-                              Cocok NISN {row.hasConflictDiff ? "· Beda Data" : ""}
-                            </span>
-                          )}
-                          {row.matchKind === "MATCH_NAME" && (
-                            <span className="inline-flex rounded-full bg-teal-100 text-teal-800 px-2 py-0.5 font-bold">
-                              Cocok Nama
-                            </span>
-                          )}
-                          {row.matchKind === "AMBIGUOUS" && (
-                            <span className="inline-flex rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
-                              Mirip / Konfirmasi Manual
-                            </span>
-                          )}
-                          {row.conflictNote && (
-                            <div className="text-[11px] text-wan-slate mt-0.5">{row.conflictNote}</div>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 space-y-1">
-                          <select
-                            value={row.decision}
-                            onChange={(e) =>
-                              updatePullStudentDecision(
-                                row.rowKey,
-                                e.target.value as PullStudentDecision
-                              )
-                            }
-                            className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold"
-                          >
-                            <option value="skip">Lewati (Pertahankan E-Raport WanDrone)</option>
-                            {(row.matchKind === "NEW_IN_ERAPOR" || row.matchKind === "AMBIGUOUS") && (
-                              <option value="import_new">Tambah sebagai Siswa Baru</option>
-                            )}
-                            {row.matchedStudent && (
-                              <option value="update_existing">Perbarui Data di E-Raport WanDrone</option>
-                            )}
-                            {row.matchKind === "AMBIGUOUS" && (
-                              <option value="pair_manual">Pasangkan Manual dengan Siswa...</option>
-                            )}
-                          </select>
-                          {row.decision === "pair_manual" && (
-                            <select
-                              value={row.manualPairStudentId || ""}
-                              onChange={(e) =>
-                                updatePullStudentDecision(row.rowKey, "pair_manual", e.target.value)
-                              }
-                              className="block w-full h-8 rounded border border-amber-300 bg-amber-50 px-2 text-xs"
-                            >
-                              <option value="">-- Pilih Siswa E-Raport WanDrone --</option>
-                              {students.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.full_name} ({s.nisn || "Tanpa NISN"})
-                                </option>
-                              ))}
-                            </select>
-                          )}
+                    {pullFilteredStudentRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={pullStudentRombels.length > 0 ? 8 : 7}
+                          className="px-4 py-8 text-center text-slate-500 bg-white"
+                        >
+                          {pullRombelNeedsSelection
+                            ? "Silakan pilih kelas/rombel terlebih dahulu di kotak filter di atas."
+                            : "Tidak ada siswa yang cocok dengan filter pencarian."}
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      pullFilteredStudentRows.map((row) => (
+                        <tr key={row.rowKey} className="bg-white hover:bg-[#F3F5F8]">
+                          <td className="px-3 py-2 font-mono">{row.incoming.attendance_number ?? "-"}</td>
+                          <td className="px-3 py-2 font-semibold text-wan-ink">
+                            {row.incoming.full_name}
+                          </td>
+                          {pullStudentRombels.length > 0 && (
+                            <td className="px-3 py-2 font-medium text-slate-700">
+                              {row.incoming.rombel?.trim() || "(Tanpa Rombel)"}
+                            </td>
+                          )}
+                          <td className="px-3 py-2 font-mono">
+                            {row.incoming.nis || "-"} / {row.incoming.nisn || "-"}
+                          </td>
+                          <td className="px-3 py-2 text-center">{row.incoming.gender || "-"}</td>
+                          <td className="px-3 py-2 text-slate-600">
+                            {row.incoming.birth_place || row.incoming.birth_date
+                              ? `${row.incoming.birth_place || "-"}, ${row.incoming.birth_date || "-"}`
+                              : "-"}
+                            {row.incoming.religion ? ` · ${row.incoming.religion}` : ""}
+                          </td>
+                          <td className="px-3 py-2">
+                            {row.matchKind === "NEW_IN_ERAPOR" && (
+                              <span className="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
+                                Siswa Baru
+                              </span>
+                            )}
+                            {row.matchKind === "MATCH_NISN" && (
+                              <span className="inline-flex rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-bold">
+                                Cocok NISN {row.hasConflictDiff ? "· Beda Data" : ""}
+                              </span>
+                            )}
+                            {row.matchKind === "MATCH_NAME" && (
+                              <span className="inline-flex rounded-full bg-teal-100 text-teal-800 px-2 py-0.5 font-bold">
+                                Cocok Nama
+                              </span>
+                            )}
+                            {row.matchKind === "AMBIGUOUS" && (
+                              <span className="inline-flex rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
+                                Mirip / Konfirmasi Manual
+                              </span>
+                            )}
+                            {row.conflictNote && (
+                              <div className="text-[11px] text-wan-slate mt-0.5">{row.conflictNote}</div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 space-y-1">
+                            <select
+                              value={row.decision}
+                              onChange={(e) =>
+                                updatePullStudentDecision(
+                                  row.rowKey,
+                                  e.target.value as PullStudentDecision
+                                )
+                              }
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs font-semibold"
+                            >
+                              <option value="skip">Lewati (Pertahankan E-Raport WanDrone)</option>
+                              {(row.matchKind === "NEW_IN_ERAPOR" || row.matchKind === "AMBIGUOUS") && (
+                                <option value="import_new">Tambah sebagai Siswa Baru</option>
+                              )}
+                              {row.matchedStudent && (
+                                <option value="update_existing">Perbarui Data di E-Raport WanDrone</option>
+                              )}
+                              {row.matchKind === "AMBIGUOUS" && (
+                                <option value="pair_manual">Pasangkan Manual dengan Siswa...</option>
+                              )}
+                            </select>
+                            {row.decision === "pair_manual" && (
+                              <select
+                                value={row.manualPairStudentId || ""}
+                                onChange={(e) =>
+                                  updatePullStudentDecision(row.rowKey, "pair_manual", e.target.value)
+                                }
+                                className="block w-full h-8 rounded border border-amber-300 bg-amber-50 px-2 text-xs"
+                              >
+                                <option value="">-- Pilih Siswa E-Raport WanDrone --</option>
+                                {students.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.full_name} ({s.nisn || "Tanpa NISN"})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -6128,6 +6580,7 @@ export function EraporLiveSyncPage({
                     controlsLocked ||
                     isWandroneLocked ||
                     !preflight.canOperate ||
+                    pullRombelNeedsSelection ||
                     pullStudentActionableCount === 0
                   }
                   className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
@@ -6147,52 +6600,108 @@ export function EraporLiveSyncPage({
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Langkah 3 · Pilih TP yang Mau Disimpan ke E-Raport WanDrone ({pullSubject?.name ?? "-"})
+                  Langkah 3 · Review, Filter &amp; Pilih TP ({pullSubject?.name ?? "-"})
                 </h3>
-                {pullTpItems.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const allSelected = pullTpItems.every((x) => x.selected);
-                      setPullTpItems((prev) => prev.map((x) => ({ ...x, selected: !allSelected })));
-                    }}
-                    className={`text-xs font-semibold px-2.5 py-1 rounded border transition-colors ${
-                      pullTpItems.every((x) => x.selected)
-                        ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
-                        : "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
-                    }`}
-                  >
-                    {pullTpItems.every((x) => x.selected) ? "Kosongkan" : "Pilih Semua"}
-                  </button>
-                )}
+                <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
+                  Terpilih {pullTpSelectedCount} dari {pullTpItems.length} TP
+                </span>
               </div>
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+
+              <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={pullTpSearch}
+                      onChange={(e) => setPullTpSearch(e.target.value)}
+                      placeholder="Cari teks rumusan TP..."
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-[#D6DCE5] bg-white text-xs"
+                    />
+                  </div>
+                  <select
+                    value={String(pullTpPreviewSemFilter)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPullTpPreviewSemFilter(val === "1" ? 1 : val === "2" ? 2 : "ALL");
+                    }}
+                    className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold"
+                  >
+                    <option value="ALL">Semua Semester ({pullTpItems.length})</option>
+                    <option value="1">Semester 1 (Ganjil)</option>
+                    <option value="2">Semester 2 (Genap)</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#D6DCE5]/80 text-[11px]">
+                  <span className="text-wan-slate">
+                    Menampilkan <strong>{pullFilteredTpItems.length}</strong> dari {pullTpItems.length} TP
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pullFilteredTpItems.length === 0}
+                      onClick={() => {
+                        const visibleIdxs = new Set(pullFilteredTpItems.map((x) => x.idx));
+                        setPullTpItems((prev) =>
+                          prev.map((x, i) => (visibleIdxs.has(i) ? { ...x, selected: true } : x))
+                        );
+                      }}
+                      className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-bold text-[#0F766E] disabled:opacity-40"
+                    >
+                      Pilih Semua Tampil
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pullFilteredTpItems.length === 0}
+                      onClick={() => {
+                        const visibleIdxs = new Set(pullFilteredTpItems.map((x) => x.idx));
+                        setPullTpItems((prev) =>
+                          prev.map((x, i) => (visibleIdxs.has(i) ? { ...x, selected: false } : x))
+                        );
+                      }}
+                      className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-700 disabled:opacity-40"
+                    >
+                      Lewati Semua Tampil
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
                       <th className="px-3 py-2 w-10">Pilih</th>
                       <th className="px-3 py-2">Rumusan TP di E-Raport Dapodik</th>
-                      <th className="px-3 py-2">Semester</th>
+                      <th className="px-3 py-2 w-24">Semester</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
-                    {pullTpItems.map((item, idx) => (
-                      <tr key={idx} className="bg-white">
-                        <td className="px-3 py-2">
-                          <input
-                            type="checkbox"
-                            checked={item.selected}
-                            onChange={(e) =>
-                              setPullTpItems((prev) =>
-                                prev.map((x, i) => (i === idx ? { ...x, selected: e.target.checked } : x))
-                              )
-                            }
-                          />
+                    {pullFilteredTpItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="px-4 py-6 text-center text-slate-500 bg-white">
+                          Tidak ada TP yang cocok dengan filter saat ini.
                         </td>
-                        <td className="px-3 py-2">{item.text}</td>
-                        <td className="px-3 py-2">{item.semester || activeYear?.semester || 1}</td>
                       </tr>
-                    ))}
+                    ) : (
+                      pullFilteredTpItems.map(({ item, idx }) => (
+                        <tr key={idx} className="bg-white hover:bg-[#F3F5F8]">
+                          <td className="px-3 py-2">
+                            <input
+                              type="checkbox"
+                              checked={item.selected}
+                              onChange={(e) =>
+                                setPullTpItems((prev) =>
+                                  prev.map((x, i) => (i === idx ? { ...x, selected: e.target.checked } : x))
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="px-3 py-2">{item.text}</td>
+                          <td className="px-3 py-2">Sem {item.semester || activeYear?.semester || 1}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -6223,44 +6732,142 @@ export function EraporLiveSyncPage({
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Langkah 3 · Pratinjau Tarik Nilai dari E-Raport Dapodik ({pullSubject?.name ?? "-"})
+                  Langkah 3 · Review, Filter &amp; Pilih Nilai dari E-Raport Dapodik ({pullSubject?.name ?? "-"})
                 </h3>
                 <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
-                  {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}{" "}
-                  nilai terbaca ·{" "}
+                  Terpilih {pullNilaiActionableCount} nilai ·{" "}
                   {pullNilaiMode === "fill_empty" ? "Isi Kosong Saja" : "Timpa Nilai Ada"}
                 </span>
               </div>
-              <p className="text-xs text-wan-slate">
-                Ditemukan{" "}
-                <strong>
-                  {pullGradeRows.filter((r) => r.studentEnrollmentId && r.eraporScore !== null).length}
-                </strong>{" "}
-                siswa yang sudah memiliki nilai di E-Raport Dapodik. Data E-Raport WanDrone lama akan dicatat ke Riwayat sebelum diperbarui.
-              </p>
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-72 overflow-y-auto">
+
+              <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={pullNilaiSearch}
+                      onChange={(e) => setPullNilaiSearch(e.target.value)}
+                      placeholder="Cari nama siswa atau NISN..."
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-[#D6DCE5] bg-white text-xs"
+                    />
+                  </div>
+                  <select
+                    value={pullNilaiStatusFilter}
+                    onChange={(e) =>
+                      setPullNilaiStatusFilter(
+                        e.target.value as "all" | "ready" | "diff" | "empty_erapor" | "unmatched"
+                      )
+                    }
+                    className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold"
+                  >
+                    <option value="all">Semua Baris ({pullGradeRows.length})</option>
+                    <option value="ready">Siap Diambil Sesuai Mode</option>
+                    <option value="diff">Nilai Berbeda</option>
+                    <option value="empty_erapor">Kosong di Dapodik</option>
+                    <option value="unmatched">Tidak Cocok Siswa Aktif</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#D6DCE5]/80 text-[11px]">
+                  <span className="text-wan-slate">
+                    Menampilkan <strong>{pullFilteredGradeRows.length}</strong> dari {pullGradeRows.length} siswa
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pullFilteredGradeRows.length === 0}
+                      onClick={() => {
+                        setPullSelectedGradeKeys((prev) => {
+                          const next = new Set(prev);
+                          for (const r of pullFilteredGradeRows) {
+                            if (isPullGradeEligible(r)) next.add(String(r.rowIndex));
+                          }
+                          return next;
+                        });
+                      }}
+                      className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-bold text-[#0F766E] disabled:opacity-40"
+                    >
+                      Pilih Semua Tampil
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pullFilteredGradeRows.length === 0}
+                      onClick={() => {
+                        setPullSelectedGradeKeys((prev) => {
+                          const next = new Set(prev);
+                          for (const r of pullFilteredGradeRows) {
+                            next.delete(String(r.rowIndex));
+                          }
+                          return next;
+                        });
+                      }}
+                      className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-700 disabled:opacity-40"
+                    >
+                      Lewati Semua Tampil
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
-                      <th className="px-3 py-2">No</th>
+                      <th className="px-3 py-2 w-10 text-center">Pilih</th>
+                      <th className="px-3 py-2 w-12">No</th>
                       <th className="px-3 py-2">Siswa</th>
                       <th className="px-3 py-2">Nilai E-Raport Dapodik</th>
                       <th className="px-3 py-2">Nilai E-Raport WanDrone Sekarang</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
-                    {pullGradeRows.map((r) => (
-                      <tr key={r.rowIndex} className="bg-white">
-                        <td className="px-3 py-2">{r.no}</td>
-                        <td className="px-3 py-2 font-semibold">{r.studentName}</td>
-                        <td className="px-3 py-2 font-mono font-bold text-[#0F766E]">
-                          {r.eraporScore !== null ? r.eraporScore : <span className="text-slate-400 italic">Kosong</span>}
-                        </td>
-                        <td className="px-3 py-2 font-mono">
-                          {r.wandroneScore !== null ? r.wandroneScore : <span className="text-slate-400 italic">Kosong</span>}
+                    {pullFilteredGradeRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-6 text-center text-slate-500 bg-white">
+                          Tidak ada data nilai yang cocok dengan filter saat ini.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      pullFilteredGradeRows.map((r) => {
+                        const eligible = isPullGradeEligible(r);
+                        const checked = eligible && pullSelectedGradeKeys.has(String(r.rowIndex));
+                        return (
+                          <tr key={r.rowIndex} className="bg-white hover:bg-[#F3F5F8]">
+                            <td className="px-3 py-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={!eligible}
+                                onChange={(e) => {
+                                  const key = String(r.rowIndex);
+                                  setPullSelectedGradeKeys((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(key);
+                                    else next.delete(key);
+                                    return next;
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="px-3 py-2">{r.no}</td>
+                            <td className="px-3 py-2 font-semibold">
+                              {r.studentName}
+                              {!r.studentEnrollmentId && (
+                                <div className="text-[10px] text-rose-600 font-normal">
+                                  Tidak cocok siswa kelas aktif
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 font-mono font-bold text-[#0F766E]">
+                              {r.eraporScore !== null ? r.eraporScore : <span className="text-slate-400 italic">Kosong</span>}
+                            </td>
+                            <td className="px-3 py-2 font-mono">
+                              {r.wandroneScore !== null ? r.wandroneScore : <span className="text-slate-400 italic">Kosong</span>}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -6289,13 +6896,84 @@ export function EraporLiveSyncPage({
 
           {direction === "pull" && pullAnalyzedKind === "ekskul" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 3 · Pratinjau Tarik Ekstrakurikuler dari E-Raport Dapodik ({pullEkskulItems.length} baris terisi)
-              </h3>
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  Langkah 3 · Review, Filter &amp; Pilih Ekstrakurikuler ({pullEkskulItems.length} baris terisi)
+                </h3>
+                <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
+                  Terpilih {pullEkskulActionableCount} baris
+                </span>
+              </div>
+
+              <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={pullEkskulSearch}
+                      onChange={(e) => setPullEkskulSearch(e.target.value)}
+                      placeholder="Cari nama siswa, ekskul, predikat, atau deskripsi..."
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-[#D6DCE5] bg-white text-xs"
+                    />
+                  </div>
+                  {pullEkskulNames.length > 1 && (
+                    <select
+                      value={pullEkskulNameFilter}
+                      onChange={(e) => setPullEkskulNameFilter(e.target.value)}
+                      className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold"
+                    >
+                      <option value="all">Semua Ekstrakurikuler ({pullEkskulNames.length})</option>
+                      {pullEkskulNames.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#D6DCE5]/80 text-[11px]">
+                  <span className="text-wan-slate">
+                    Menampilkan <strong>{pullFilteredEkskulItems.length}</strong> dari {pullEkskulItems.length} baris
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pullFilteredEkskulItems.length === 0}
+                      onClick={() => {
+                        setPullSelectedEkskulRowIdxs((prev) => {
+                          const next = new Set(prev);
+                          for (const r of pullFilteredEkskulItems) next.add(r.rowIndex);
+                          return next;
+                        });
+                      }}
+                      className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-bold text-[#0F766E] disabled:opacity-40"
+                    >
+                      Pilih Semua Tampil
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pullFilteredEkskulItems.length === 0}
+                      onClick={() => {
+                        setPullSelectedEkskulRowIdxs((prev) => {
+                          const next = new Set(prev);
+                          for (const r of pullFilteredEkskulItems) next.delete(r.rowIndex);
+                          return next;
+                        });
+                      }}
+                      className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-700 disabled:opacity-40"
+                    >
+                      Lewati Semua Tampil
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
+                      <th className="px-3 py-2 w-10 text-center">Pilih</th>
                       <th className="px-3 py-2">Nama Siswa</th>
                       <th className="px-3 py-2">Ekstrakurikuler</th>
                       <th className="px-3 py-2">Predikat</th>
@@ -6303,21 +6981,38 @@ export function EraporLiveSyncPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
-                    {pullEkskulItems.slice(0, 40).map((r) => (
-                      <tr key={r.rowIndex} className="bg-white">
-                        <td className="px-3 py-2 font-semibold">{r.studentName}</td>
-                        <td className="px-3 py-2">{r.ekskulName}</td>
-                        <td className="px-3 py-2 font-bold">{r.eraporPredicate || "-"}</td>
-                        <td className="px-3 py-2 text-wan-slate">{r.eraporDescription || "-"}</td>
+                    {pullFilteredEkskulItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-6 text-center text-slate-500 bg-white">
+                          Tidak ada data ekstrakurikuler yang cocok dengan filter saat ini.
+                        </td>
                       </tr>
-                    ))}
+                    ) : (
+                      pullFilteredEkskulItems.map((r) => (
+                        <tr key={r.rowIndex} className="bg-white hover:bg-[#F3F5F8]">
+                          <td className="px-3 py-2 text-center">
+                            <input
+                              type="checkbox"
+                              checked={pullSelectedEkskulRowIdxs.has(r.rowIndex)}
+                              onChange={(e) => {
+                                setPullSelectedEkskulRowIdxs((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(r.rowIndex);
+                                  else next.delete(r.rowIndex);
+                                  return next;
+                                });
+                              }}
+                            />
+                          </td>
+                          <td className="px-3 py-2 font-semibold">{r.studentName}</td>
+                          <td className="px-3 py-2">{r.ekskulName}</td>
+                          <td className="px-3 py-2 font-bold">{r.eraporPredicate || "-"}</td>
+                          <td className="px-3 py-2 text-wan-slate">{r.eraporDescription || "-"}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
-                {pullEkskulItems.length > 40 && (
-                  <div className="px-3 py-1.5 bg-[#F8FAFC] border-t border-[#D6DCE5] text-[11px] text-wan-slate font-medium">
-                    Menampilkan 40 dari {pullEkskulItems.length} baris (+{pullEkskulItems.length - 40} lainnya juga akan ikut diproses saat disimpan).
-                  </div>
-                )}
               </div>
               <div className="flex justify-end">
                 <button
@@ -6344,65 +7039,150 @@ export function EraporLiveSyncPage({
 
           {direction === "pull" && pullAnalyzedKind === "absensi" && pullAttendanceRows.length > 0 && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
-              <h3 className="font-display font-bold text-sm text-wan-ink">
-                Langkah 3 · Pratinjau Tarik Kehadiran &amp; Catatan dari E-Raport Dapodik
-              </h3>
-              <p className="text-xs text-wan-slate">
-                Siap disimpan:{" "}
-                <strong>
-                  {pullAbsensiActionableCount} dari {pullAttendanceRows.length} siswa
-                </strong>{" "}
-                · Mode:{" "}
-                <strong>
-                  {pullAbsensiMode === "fill_empty"
-                    ? "Isi data E-Raport WanDrone yang kosong saja"
-                    : "Timpa data kehadiran & catatan E-Raport WanDrone (status kenaikan kelas tetap utuh)"}
-                </strong>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display font-bold text-sm text-wan-ink">
+                  Langkah 3 · Review, Filter &amp; Pilih Kehadiran/Catatan dari E-Raport Dapodik
+                </h3>
+                <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
+                  Terpilih {pullAbsensiActionableCount} dari {pullAttendanceRows.length} siswa
+                </span>
+              </div>
+
+              <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={pullAbsensiSearch}
+                      onChange={(e) => setPullAbsensiSearch(e.target.value)}
+                      placeholder="Cari nama siswa, NISN, atau catatan..."
+                      className="w-full h-8 pl-8 pr-3 rounded-lg border border-[#D6DCE5] bg-white text-xs"
+                    />
+                  </div>
+                  <select
+                    value={pullAbsensiStatusFilter}
+                    onChange={(e) =>
+                      setPullAbsensiStatusFilter(e.target.value as "all" | "ready" | "empty_erapor")
+                    }
+                    className="h-8 rounded-lg border border-[#D6DCE5] bg-white px-2.5 text-xs font-semibold"
+                  >
+                    <option value="all">Semua Baris ({pullAttendanceRows.length})</option>
+                    <option value="ready">Siap Diambil Sesuai Mode</option>
+                    <option value="empty_erapor">Kosong di Dapodik</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#D6DCE5]/80 text-[11px]">
+                  <span className="text-wan-slate">
+                    Mode: <strong>{pullAbsensiMode === "fill_empty" ? "Isi kosong saja" : "Timpa (status kenaikan kelas tetap utuh)"}</strong> · Tampil <strong>{pullFilteredAttendanceRows.length}</strong> siswa
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pullFilteredAttendanceRows.length === 0}
+                      onClick={() => {
+                        setPullSelectedAbsensiKeys((prev) => {
+                          const next = new Set(prev);
+                          for (const r of pullFilteredAttendanceRows) {
+                            if (isPullAbsensiEligible(r)) next.add(r.rowKey);
+                          }
+                          return next;
+                        });
+                      }}
+                      className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-bold text-[#0F766E] disabled:opacity-40"
+                    >
+                      Pilih Semua Tampil
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pullFilteredAttendanceRows.length === 0}
+                      onClick={() => {
+                        setPullSelectedAbsensiKeys((prev) => {
+                          const next = new Set(prev);
+                          for (const r of pullFilteredAttendanceRows) next.delete(r.rowKey);
+                          return next;
+                        });
+                      }}
+                      className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-700 disabled:opacity-40"
+                    >
+                      Lewati Semua Tampil
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-72 overflow-y-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
+                      <th className="px-3 py-2 w-10 text-center">Pilih</th>
                       <th className="px-3 py-2">Siswa</th>
                       <th className="px-3 py-2">E-Raport Dapodik (S/I/A &amp; Catatan)</th>
                       <th className="px-3 py-2">E-Raport WanDrone Sekarang</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
-                    {pullAttendanceRows.map((row) => (
-                      <tr key={row.rowKey} className="bg-white">
-                        <td className="px-3 py-2 font-semibold text-wan-ink">
-                          {row.studentName}
-                          <div className="text-[11px] text-wan-slate font-mono">
-                            NISN: {row.nisn || "-"}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="font-mono font-bold text-[#0F766E]">
-                            {row.eraporSick !== null ||
-                            row.eraporPermission !== null ||
-                            row.eraporAbsent !== null
-                              ? `${row.eraporSick ?? 0}/${row.eraporPermission ?? 0}/${row.eraporAbsent ?? 0}`
-                              : "(Kosong)"}
-                          </div>
-                          {row.eraporNote && (
-                            <div className="text-[11px] text-wan-slate truncate max-w-xs">
-                              {row.eraporNote}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="font-mono">
-                            {row.wandroneSick}/{row.wandronePermission}/{row.wandroneAbsent}
-                          </div>
-                          {row.wandroneNote && (
-                            <div className="text-[11px] text-wan-slate truncate max-w-xs">
-                              {row.wandroneNote}
-                            </div>
-                          )}
+                    {pullFilteredAttendanceRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-6 text-center text-slate-500 bg-white">
+                          Tidak ada data kehadiran/catatan yang cocok dengan filter saat ini.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      pullFilteredAttendanceRows.map((row) => {
+                        const eligible = isPullAbsensiEligible(row);
+                        const checked = eligible && pullSelectedAbsensiKeys.has(row.rowKey);
+                        return (
+                          <tr key={row.rowKey} className="bg-white hover:bg-[#F3F5F8]">
+                            <td className="px-3 py-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={!eligible}
+                                onChange={(e) => {
+                                  setPullSelectedAbsensiKeys((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(row.rowKey);
+                                    else next.delete(row.rowKey);
+                                    return next;
+                                  });
+                                }}
+                              />
+                            </td>
+                            <td className="px-3 py-2 font-semibold text-wan-ink">
+                              {row.studentName}
+                              <div className="text-[11px] text-wan-slate font-mono">
+                                NISN: {row.nisn || "-"}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="font-mono font-bold text-[#0F766E]">
+                                {row.eraporSick !== null ||
+                                row.eraporPermission !== null ||
+                                row.eraporAbsent !== null
+                                  ? `${row.eraporSick ?? 0}/${row.eraporPermission ?? 0}/${row.eraporAbsent ?? 0}`
+                                  : "(Kosong)"}
+                              </div>
+                              {row.eraporNote && (
+                                <div className="text-[11px] text-wan-slate truncate max-w-xs">
+                                  {row.eraporNote}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="font-mono">
+                                {row.wandroneSick}/{row.wandronePermission}/{row.wandroneAbsent}
+                              </div>
+                              {row.wandroneNote && (
+                                <div className="text-[11px] text-wan-slate truncate max-w-xs">
+                                  {row.wandroneNote}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>

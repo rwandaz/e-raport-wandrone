@@ -14,6 +14,7 @@ export type PageId =
   | "rekap_nilai"
   | "erapor_live_sync"
   | "erapor_export"
+  | "account_settings"
   | "admin_users"
   | "admin_features"
   | "admin_maintenance";
@@ -35,6 +36,21 @@ export interface UserSession {
   school_name: string;
   education_level_code: string;
   enabled_features?: Record<string, boolean>;
+}
+
+export interface SelfAccountProfile {
+  id: string;
+  username?: string | null;
+  email: string;
+  display_email: string;
+  is_synthetic_email: boolean;
+  phone?: string | null;
+  full_name: string;
+  role: AccountRole | string;
+  is_active: boolean;
+  is_protected: boolean;
+  last_login_at?: string | null;
+  created_at: string;
 }
 
 export interface School {
@@ -485,5 +501,79 @@ export interface ComputedGradeSummary {
   slmAverage: number | null;
   stsAverage: number | null;
   sasAverage: number | null;
+}
+
+export interface TpImportPreviewRow {
+  rowKey: string;
+  tingkat?: number;
+  fase?: string;
+  semester: 1 | 2;
+  description: string;
+  isDuplicate: boolean;
+  tpCode: string;
+}
+
+export interface TpImportPreviewData {
+  fileName: string;
+  rows: TpImportPreviewRow[];
+  existingCount: number;
+}
+
+export interface GradeImportPreviewRow {
+  rowKey: string;
+  rowIndex: number;
+  attendanceNumber?: number | null;
+  studentEnrollmentId: string | null;
+  studentName: string;
+  nis?: string | null;
+  nisn?: string | null;
+  currentScore: number | null;
+  incomingScore: number | null;
+  currentDescription: string | null;
+  incomingDescription: string | null;
+  highestTpId?: string | null;
+  lowestTpId?: string | null;
+  optimalTpIds: string[];
+  improvementTpIds: string[];
+  highestDescription?: string | null;
+  lowestDescription?: string | null;
+  isManualOverride: boolean;
+  tpSummaryLabel?: string;
+  status: "new" | "changed" | "same" | "error";
+  errorReason?: string;
+}
+
+export interface GradeImportPreviewData {
+  fileName: string;
+  sourceFormat: "erapor_nilai" | "template_wandrone";
+  subjectName: string;
+  rows: GradeImportPreviewRow[];
+}
+
+export interface GradebookImportScoreDiff {
+  assessmentId: string;
+  title: string;
+  oldScore: number | null;
+  newScore: number | null;
+  changed: boolean;
+}
+
+export interface GradebookImportPreviewRow {
+  rowKey: string;
+  rowIndex: number;
+  attendanceNumber?: number | null;
+  studentEnrollmentId: string | null;
+  studentName: string;
+  nisn?: string | null;
+  scores: GradebookImportScoreDiff[];
+  changedCount: number;
+  status: "new" | "changed" | "same" | "error";
+  errorReason?: string;
+}
+
+export interface GradebookImportPreviewData {
+  fileName: string;
+  matchedColumns: { id: string; title: string; category: AssessmentCategory }[];
+  rows: GradebookImportPreviewRow[];
 }
 

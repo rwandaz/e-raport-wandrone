@@ -20,6 +20,7 @@ import {
   PanelLeftOpen,
   RefreshCw,
   School,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -165,6 +166,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   buku_induk: "Buku Induk Peserta Didik",
   erapor_live_sync: "Sinkronisasi Live E-Raport Dapodik (2-Tab)",
   erapor_export: "E-Raport Dapodik (Ekspor Excel)",
+  account_settings: "Pengaturan Akun",
   admin_users: "Manajemen Akun Pengguna Web",
   admin_features: "Manajemen Rilis Fitur Aplikasi",
   admin_maintenance: "Pemeliharaan & Diagnostik Sistem",
@@ -264,7 +266,9 @@ export function Layout({
               const Icon = item.icon;
               const active =
                 activePage === item.id ||
-                ((!isSuperAdmin || (activePage !== "admin_features" && activePage !== "admin_maintenance")) &&
+                (activePage !== "account_settings" &&
+                  (!isSuperAdmin ||
+                    (activePage !== "admin_features" && activePage !== "admin_maintenance")) &&
                   item.id === "admin_users");
               return (
                 <button
@@ -363,7 +367,12 @@ export function Layout({
 
       <div className="p-3 border-t border-[#232B38] bg-[#111827] text-xs space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => handleSelectPage("account_settings")}
+            title="Buka Pengaturan Akun"
+            className="min-w-0 flex-1 text-left rounded-md px-1.5 py-1 -mx-1.5 -my-1 hover:bg-[#1E293B]/70 transition-colors"
+          >
             <div className="font-semibold text-[#E8EEF4] truncate">{session.full_name}</div>
             <div className="text-[10px] text-[#2DD4BF] font-mono truncate">
               {isAdminPanelRole(session.role)
@@ -374,15 +383,31 @@ export function Layout({
                   : "Mode: Guru Kelas"
                 : `Guru SD${session.nip ? ` · ${session.nip}` : ""}`}
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={onRequestLogout}
-            title="Keluar dari akun"
-            className="p-1.5 rounded bg-[#1E293B] border border-[#334155] text-[#9FB0C4] hover:bg-rose-600 hover:border-rose-600 hover:text-white transition-colors shrink-0"
-          >
-            <LogOut className="w-4 h-4" />
           </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectPage("account_settings")}
+              title="Pengaturan Akun"
+              aria-label="Pengaturan Akun"
+              className={`p-1.5 rounded border transition-colors ${
+                activePage === "account_settings"
+                  ? "bg-[#2DD4BF] border-[#2DD4BF] text-[#0A0E16]"
+                  : "bg-[#1E293B] border-[#334155] text-[#9FB0C4] hover:bg-[#132229] hover:border-[#0F766E] hover:text-[#2DD4BF]"
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onRequestLogout}
+              title="Keluar dari akun"
+              aria-label="Keluar dari akun"
+              className="p-1.5 rounded bg-[#1E293B] border border-[#334155] text-[#9FB0C4] hover:bg-rose-600 hover:border-rose-600 hover:text-white transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </div>
         {isAdminPanelRole(session.role) && onSwitchMode && (
           <button
