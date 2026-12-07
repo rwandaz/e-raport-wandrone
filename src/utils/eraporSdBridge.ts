@@ -533,6 +533,7 @@ export async function buildEraporTpExcel(params: {
   tps: TujuanPembelajaran[];
   activeGrade: GradeLevel;
   templateBuffer?: ArrayBuffer | null;
+  overrideDapodikCode?: string | null;
 }): Promise<{
   buffer: ArrayBuffer;
   fileName: string;
@@ -541,7 +542,7 @@ export async function buildEraporTpExcel(params: {
   droppedCount: number;
 }> {
   const ExcelJS = (await import("exceljs")).default;
-  const wb = new ExcelJS.Workbook();
+  let wb = new ExcelJS.Workbook();
 
   const sortedTps = [...params.tps].sort((a, b) => {
     if (a.target_semester !== b.target_semester) return a.target_semester - b.target_semester;
@@ -561,31 +562,54 @@ export async function buildEraporTpExcel(params: {
     };
   });
 
+  const effectiveDapodikCode =
+    params.overrideDapodikCode?.trim() || inferDapodikSubjectCode(params.subject);
+  const effDigits = effectiveDapodikCode.replace(/[^0-9]/g, "");
+  let wroteFromTemplate = false;
+
   if (params.templateBuffer) {
     await wb.xlsx.load(params.templateBuffer);
     const ws = wb.worksheets[0];
     if (!ws) throw new Error("Sheet Worksheet pada template E-Raport Dapodik tidak ditemukan.");
 
-    const maxRows = Math.max(103, ws.rowCount, 3 + prepared.length);
-    for (let i = 0; i < prepared.length; i++) {
-      const r = 4 + i;
-      const item = prepared[i];
-      ws.getCell(r, 1).value = i + 1;
-      ws.getCell(r, 2).value = item.tingkat;
-      ws.getCell(r, 3).value = item.fase;
-      ws.getCell(r, 4).value = item.semester;
-      ws.getCell(r, 5).value = item.text;
+    const tplCode = cellText(ws.getCell("C2").value).replace(/[^0-9]/g, "");
+    const isCompatSbd =
+      params.subject.code.trim().toUpperCase() === "SBD" &&
+      tplCode.startsWith("843020") &&
+      effDigits.startsWith("843020");
+    const hasConflict =
+      tplCode.length >= 7 &&
+      effDigits.length >= 7 &&
+      tplCode !== effDigits &&
+      !isCompatSbd;
+
+    if (hasConflict) {
+      wb = new ExcelJS.Workbook();
+    } else {
+      const maxRows = Math.max(103, ws.rowCount, 3 + prepared.length);
+      for (let i = 0; i < prepared.length; i++) {
+        const r = 4 + i;
+        const item = prepared[i];
+        ws.getCell(r, 1).value = i + 1;
+        ws.getCell(r, 2).value = item.tingkat;
+        ws.getCell(r, 3).value = item.fase;
+        ws.getCell(r, 4).value = item.semester;
+        ws.getCell(r, 5).value = item.text;
+      }
+      for (let r = 4 + prepared.length; r <= maxRows; r++) {
+        if (r > 103) ws.getCell(r, 1).value = null;
+        ws.getCell(r, 2).value = null;
+        ws.getCell(r, 3).value = null;
+        ws.getCell(r, 4).value = null;
+        ws.getCell(r, 5).value = null;
+      }
+      wroteFromTemplate = true;
     }
-    for (let r = 4 + prepared.length; r <= maxRows; r++) {
-      if (r > 103) ws.getCell(r, 1).value = null;
-      ws.getCell(r, 2).value = null;
-      ws.getCell(r, 3).value = null;
-      ws.getCell(r, 4).value = null;
-      ws.getCell(r, 5).value = null;
-    }
-  } else {
+  }
+
+  if (!wroteFromTemplate) {
     const ws = wb.addWorksheet("Worksheet");
-    const dapodikCode = inferDapodikSubjectCode(params.subject);
+    const dapodikCode = effectiveDapodikCode;
 
     ws.getCell("A1").value = `FORMAT IMPORT TP ${params.subject.name.toUpperCase()} , JENJANG SD`;
     ws.getCell("A1").font = { bold: true, size: 12 };

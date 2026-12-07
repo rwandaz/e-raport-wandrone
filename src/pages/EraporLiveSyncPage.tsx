@@ -120,6 +120,7 @@ import {
   evaluatePreflightChecks,
   isExtensionVersionOlder,
   isUploadFormMatchingKind,
+  isUploadFormMatchingSubject,
   isValidAttendanceTableHeaders,
   mapEraporTpFlagsToWandroneIds,
   resolveSubjectArtifactsFromSiteMap,
@@ -1168,6 +1169,8 @@ export function EraporLiveSyncPage({
 
   useEffect(() => {
     setPushAnalyzedKind(null);
+    setResolvedUploadForm(null);
+    setLoadedTpTemplateBuffer(null);
   }, [
     academicYearId,
     activeClass?.id,
@@ -1453,10 +1456,26 @@ export function EraporLiveSyncPage({
   function pickMatchingForm(
     forms: EraporFormInfo[] | undefined,
     kind: "tp" | "nilai" | "ekskul",
-    pageUrl = ""
+    pageUrl = "",
+    subject?: Subject | null
   ): EraporFormInfo | null {
     if (!forms?.length) return null;
-    return forms.find((f) => isUploadFormMatchingKind(f, kind, pageUrl)) || null;
+    const kindMatched = forms.filter((f) => isUploadFormMatchingKind(f, kind, pageUrl));
+    if (kindMatched.length === 0) return null;
+    if (!subject || (kind !== "tp" && kind !== "nilai")) {
+      return kindMatched[0];
+    }
+    const subjMatched = kindMatched.filter((f) => isUploadFormMatchingSubject(f, subject));
+    if (subjMatched.length === 0) return null;
+    const dapCode = inferDapodikSubjectCode(subject);
+    const subjLower = subject.name.toLowerCase();
+    const explicitHit = subjMatched.find((f) => {
+      const hay = `${f.triggerOnclick || ""} ${Object.values(f.hiddenFields || {}).join(" ")} ${
+        f.action
+      } ${f.contextText || ""}`.toLowerCase();
+      return (dapCode && hay.includes(dapCode.toLowerCase())) || (subjLower && hay.includes(subjLower));
+    });
+    return explicitHit || subjMatched[0];
   }
 
   async function discoverUploadFormLive(params: {
@@ -1485,7 +1504,7 @@ export function EraporLiveSyncPage({
     });
     if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
     if (!shadowRes.ok) return null;
-    return pickMatchingForm(shadowRes.forms, kind, shadowRes.pageUrl || "");
+    return pickMatchingForm(shadowRes.forms, kind, shadowRes.pageUrl || "", subject);
   }
 
   async function resolveUploadFormStrict(params: {
@@ -1504,10 +1523,14 @@ export function EraporLiveSyncPage({
         hiddenFields: {},
       };
     }
-    if (resolvedUploadForm && isUploadFormMatchingKind(resolvedUploadForm, kind, resolvedUploadForm.pageUrl || "")) {
+    if (
+      resolvedUploadForm &&
+      isUploadFormMatchingKind(resolvedUploadForm, kind, resolvedUploadForm.pageUrl || "") &&
+      (kind === "ekskul" || isUploadFormMatchingSubject(resolvedUploadForm, subject))
+    ) {
       return resolvedUploadForm;
     }
-    const activeTabForm = pickMatchingForm(freshTab.forms, kind, freshTab.url);
+    const activeTabForm = pickMatchingForm(freshTab.forms, kind, freshTab.url, subject);
     if (activeTabForm) return activeTabForm;
     return await discoverUploadFormLive({ tab: freshTab, kind, subject }).catch(() => null);
   }
@@ -1553,8 +1576,15 @@ export function EraporLiveSyncPage({
     if (
       !res.ok &&
       !res.sessionExpired &&
-      (res.status === 405 || res.status === 404 || res.status === 419) &&
-      (uploadForm.pageUrl || uploadForm.triggerOnclick)
+      (uploadForm.pageUrl || uploadForm.triggerOnclick) &&
+      (res.status === 400 ||
+        res.status === 403 ||
+        res.status === 404 ||
+        res.status === 405 ||
+        res.status === 419 ||
+        res.status === 422 ||
+        res.status === 500 ||
+        Boolean(uploadForm.triggerOnclick))
     ) {
       return await runShadowFile();
     }
@@ -1674,7 +1704,7 @@ export function EraporLiveSyncPage({
         throw new Error(liveFetch.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
       }
       if (liveFetch?.forms?.length) {
-        const matchedForm = pickMatchingForm(liveFetch.forms, "tp", liveFetch.finalUrl || "");
+        const matchedForm = pickMatchingForm(liveFetch.forms, "tp", liveFetch.finalUrl || "", targetSubj);
         if (matchedForm) tpUploadForm = matchedForm;
       }
       if (!subjectExcelUrl && liveFetch?.excelLinks?.length) {
@@ -1745,6 +1775,7 @@ export function EraporLiveSyncPage({
       });
     }
 
+    let staticMismatchReason: string | undefined;
     for (const cand of candidates) {
       const hasMapelColumn = cand.headers.some((h) =>
         /mapel|mata\s*pelajaran/i.test(h)
@@ -1752,15 +1783,8 @@ export function EraporLiveSyncPage({
       if (!hasMapelColumn) {
         const ctxCheck = checkTpSubjectContextMatch(cand.label, targetSubj);
         if (!ctxCheck.ok) {
-          if (strictMismatchError) {
-            throw new Error(ctxCheck.reason);
-          }
-          return {
-            tps: [],
-            uploadForm: tpUploadForm,
-            templateBuffer: fetchedTemplateBuffer,
-            mismatchReason: ctxCheck.reason,
-          };
+          staticMismatchReason = ctxCheck.reason;
+          continue;
         }
       }
       const parsed = parseTpsFromHtmlTable(cand.headers, cand.rows, targetSubj);
@@ -1798,13 +1822,25 @@ export function EraporLiveSyncPage({
         });
         if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
         if (shadowRes.ok) {
-          if (!tpUploadForm && shadowRes.forms.length > 0) {
-            tpUploadForm = pickMatchingForm(shadowRes.forms, "tp", shadowRes.pageUrl || "");
+          if (shadowRes.forms.length > 0) {
+            const shadowForm = pickMatchingForm(
+              shadowRes.forms,
+              "tp",
+              shadowRes.pageUrl || "",
+              targetSubj
+            );
+            if (shadowForm) tpUploadForm = shadowForm;
           }
+          const matchingShadowLinks = shadowRes.excelLinks.filter(
+            (l) =>
+              checkTpSubjectContextMatch(
+                `${l.contextText || ""} ${l.text} ${stripOrigin(l.href || l.absUrl)}`,
+                targetSubj
+              ).ok
+          );
           const shadowExcel =
-            shadowRes.excelLinks.find((l) =>
-              checkTpSubjectContextMatch(`${l.contextText || ""} ${l.text} ${stripOrigin(l.href || l.absUrl)}`, targetSubj).ok
-            ) || (shadowRes.subjectSelected ? shadowRes.excelLinks[0] : undefined);
+            matchingShadowLinks.find((l) => /f_tp|tujuan|\btp\b/i.test(`${l.text} ${l.href}`)) ||
+            matchingShadowLinks[0];
 
           if (shadowExcel?.absUrl) {
             const fetched = await fetchTabResource(tab.tabId, shadowExcel.absUrl, "base64");
@@ -1849,6 +1885,14 @@ export function EraporLiveSyncPage({
               }
             }
           }
+
+          if (shadowRes.subjectSelected || Boolean(tpUploadForm) || Boolean(fetchedTemplateBuffer)) {
+            return {
+              tps: [],
+              uploadForm: tpUploadForm,
+              templateBuffer: fetchedTemplateBuffer,
+            };
+          }
         }
       } catch (e) {
         if (e instanceof Error && /sesi login/i.test(e.message)) throw e;
@@ -1876,6 +1920,18 @@ export function EraporLiveSyncPage({
       }
       const parsed = parseTpsFromHtmlTable(tbl.headers, tbl.rows, targetSubj);
       return { tps: parsed, uploadForm: tpUploadForm, templateBuffer: fetchedTemplateBuffer };
+    }
+
+    if (staticMismatchReason) {
+      if (strictMismatchError) {
+        throw new Error(staticMismatchReason);
+      }
+      return {
+        tps: [],
+        uploadForm: tpUploadForm,
+        templateBuffer: fetchedTemplateBuffer,
+        mismatchReason: staticMismatchReason,
+      };
     }
 
     return { tps: [], uploadForm: tpUploadForm, templateBuffer: fetchedTemplateBuffer };
@@ -1927,7 +1983,7 @@ export function EraporLiveSyncPage({
       if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
       if (shadowRes.ok) {
         if (!resolvedForm && shadowRes.forms.length > 0) {
-          resolvedForm = pickMatchingForm(shadowRes.forms, "nilai", shadowRes.pageUrl || "");
+          resolvedForm = pickMatchingForm(shadowRes.forms, "nilai", shadowRes.pageUrl || "", subject);
         }
         if ((shadowRes.nilaiWebRows?.length || 0) > 0) {
           webPageUrl = shadowRes.pageUrl || nilaiCandidates[0];
@@ -4128,18 +4184,33 @@ export function EraporLiveSyncPage({
     setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab E-Raport Dapodik...`);
     try {
       const freshTab = await assertTabSessionFresh();
-      const built = await buildEraporTpExcel({
-        subject: selectedSubject,
-        tps: tpsToSend,
-        activeGrade,
-        templateBuffer: loadedTpTemplateBuffer,
-      });
 
       setProgressText("Memeriksa form upload Import TP di Tab E-Raport Dapodik...");
       const uploadForm = await resolveUploadFormStrict({
         freshTab,
         kind: "tp",
         subject: selectedSubject,
+      });
+
+      const onclickMatch = uploadForm?.triggerOnclick?.match(
+        /import_tujuan\s*\(\s*['"]?(\d{6,12})['"]?/i
+      );
+      const hiddenCodeEntry = Object.entries(uploadForm?.hiddenFields || {}).find(
+        ([k, v]) => /mapel|kode/i.test(k) && /^\d{6,12}$/.test(String(v || "").trim())
+      );
+      const candidateServerCode = onclickMatch?.[1] || hiddenCodeEntry?.[1]?.trim() || "";
+      const safeServerCode =
+        candidateServerCode && checkTpSubjectContextMatch(candidateServerCode, selectedSubject).ok
+          ? candidateServerCode
+          : null;
+
+      setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab E-Raport Dapodik...`);
+      const built = await buildEraporTpExcel({
+        subject: selectedSubject,
+        tps: tpsToSend,
+        activeGrade,
+        templateBuffer: loadedTpTemplateBuffer,
+        overrideDapodikCode: safeServerCode,
       });
 
       const finalizeTpUploadSuccess = async () => {

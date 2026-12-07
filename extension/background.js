@@ -2178,7 +2178,7 @@ function fetchTpForSubjectScript(params) {
       for (const sel of selects) {
         for (const opt of Array.from(sel.options)) {
           if (!opt.value) continue;
-          const sc = scoreSubjectText(opt.textContent || "");
+          const sc = scoreSubjectText(`${opt.textContent || ""} ${opt.value || ""}`);
           if (sc > bestOptScore) {
             bestOptScore = sc;
             bestSel = sel;
@@ -2764,52 +2764,88 @@ function shadowExtractPageScript(params) {
       return clsTokens.length > 0 ? Math.round((hits / clsTokens.length) * 80) : 0;
     };
 
+    const SUBJECT_GROUPS = [
+      ["pak", /\bkristen\b|\bprotestan\b|\bpak\b|\b100021070\b/],
+      ["pakat", /\bkatolik\b|\bpakat\b|\b100031070\b/],
+      ["pah", /\bhindu\b|\bpah\b|\b100041070\b/],
+      ["pab", /\bbuddha?\b|\bpab\b|\b100051070\b/],
+      ["pakh", /\bkh?onghucu\b|\bpakh\b|\b100061070\b/],
+      ["pai", /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b|\b100011070\b/],
+      ["ppkn", /\bpancasila\b|\bppkn\b|\bpkn\b|\bkewarganegaraan\b|\b200010000\b/],
+      ["bind", /\bbahasa\s+indonesia\b|\bb\s*indo(?:nesia)?\b|\bbind\b|\b300110000\b/],
+      ["bing", /\bbahasa\s+inggris\b|\bb\s*ing(?:gris)?\b|\bbing\b|\b300210000\b/],
+      ["mtk", /\bmatematika\b|\bmtk\b|\b401000000\b/],
+      ["ipas", /\bipas\b|alam\s+dan\s+sosial|\b401900000\b/],
+      ["pjok", /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga|\b500010000\b/],
+      ["sbd_musik", /\bseni\s+musik\b|\bsbd[\s_]*musik\b|\b843020200\b/],
+      ["sbd_rupa", /\bseni\s+rupa\b|\bsbd[\s_]*rupa\b|\b843020100\b/],
+      ["sbd_tari", /\bseni\s+tari\b|\bsbd[\s_]*tari\b|\b843020300\b/],
+      ["sbd_teater", /\bseni\s+teater\b|\bsbd[\s_]*teater\b|\b843020400\b/],
+      ["sbd", /\bseni\b|\bsbdp\b|\bsbd\b/],
+      ["kka", /\bkoding\b|kecerdasan\s+artifisial|\bkka\b/],
+      ["mulok", /\bmuatan\s+lokal\b|\bmulok\b|\bbahasa\s+(?:jawa|sunda|bali|daerah|madura|minang|batak|bugis|banjar)\b/],
+      ["pbp", /berbasis\s+projek|\bpbp\b|\b200040000\b/],
+    ];
+    const detectGroupKey = (raw) => {
+      const h = norm(raw);
+      if (!h) return null;
+      const hit = SUBJECT_GROUPS.find(([, re]) => re.test(h));
+      return hit ? hit[0] : null;
+    };
+    const isCompatGroup = (a, b) => {
+      if (!a || !b) return false;
+      if (a === b) return true;
+      if (a === "sbd" && b.startsWith("sbd_")) return true;
+      if (b === "sbd" && a.startsWith("sbd_")) return true;
+      return false;
+    };
+
     const normSubj = norm(subjectName);
     const normCode = norm(subjectCode);
     const normDap = norm(dapodikCode);
+    const targetGroup = detectGroupKey(`${normSubj} ${normCode}`) || detectGroupKey(normDap);
     const subjTokens = normSubj
       .split(" ")
-      .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
+      .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan", "umum"].includes(t));
 
     const scoreSubjectText = (text) => {
       const c = norm(text);
-      if (!c || /pilih|semua|--/.test(c)) return 0;
+      if (!c || /^(?:pilih|semua)/i.test(c) || /^--/.test(String(text || "").trim())) return 0;
+      const candGroup = detectGroupKey(c);
+      if (targetGroup && candGroup && !isCompatGroup(targetGroup, candGroup)) return 0;
+      if (normDap && normDap.length >= 7) {
+        const codesInText = c.match(/\b\d{7,10}\b/g) || [];
+        if (codesInText.length > 0 && !codesInText.includes(normDap)) {
+          const isCompatSbdCode =
+            (targetGroup === "sbd" || (targetGroup || "").startsWith("sbd_")) &&
+            normDap.startsWith("843020") &&
+            codesInText.some((cd) => cd.startsWith("843020"));
+          if (!isCompatSbdCode) return 0;
+        }
+      }
       let sc = 0;
+      if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 120;
       if (normSubj && c.includes(normSubj)) sc += 100;
       if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) {
         sc += 65;
       }
-      if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
+      if (targetGroup && candGroup) {
+        sc += targetGroup === candGroup ? 80 : 65;
+      }
       if (subjTokens.length > 0) {
         const hits = subjTokens.filter((t) => c.includes(t)).length;
         sc += Math.round((hits / subjTokens.length) * 60);
       }
-      const aliases = {
-        pai: /agama\s+islam|\bpabp\b/i,
-        pak: /agama\s+kristen/i,
-        pakat: /agama\s+katolik/i,
-        pah: /agama\s+hindu/i,
-        pab: /agama\s+buddha|agama\s+budha/i,
-        pakh: /agama\s+khonghucu|konghucu/i,
-        pjok: /jasmani|olahraga/i,
-        ipas: /alam\s+dan\s+sosial/i,
-        ppkn: /pancasila/i,
-        mtk: /matematika/i,
-        sbdp: /seni/i,
-        sbd: /seni/i,
-        bindo: /bahasa\s+indonesia/i,
-        bind: /bahasa\s+indonesia/i,
-        bing: /bahasa\s+inggris/i,
-        kka: /koding|kecerdasan\s+artifisial/i,
-        mulok: /muatan\s+lokal/i,
-        pbp: /berbasis\s+projek/i,
-      };
-      for (const [abbr, pat] of Object.entries(aliases)) {
-        if ((pat.test(normSubj) || normSubj.includes(abbr)) && new RegExp(`\\b${abbr}\\b`, "i").test(c)) {
-          sc += 60;
-        }
-      }
       return sc;
+    };
+
+    const isVisibleEl = (el) => {
+      if (!el) return false;
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+      if (el.offsetParent !== null || st.position === "fixed") return true;
+      const modal = el.closest(".modal.show, .modal.in");
+      return Boolean(modal && window.getComputedStyle(modal).display !== "none");
     };
 
     const waitForDomSettle = async (maxWaitMs = 2600) => {
@@ -2843,6 +2879,7 @@ function shadowExtractPageScript(params) {
 
     // 2. Pilih dropdown Kelas/Rombel bila ada & cocok
     let classSelected = false;
+    let selectedClassSel = null;
     if (className) {
       const selects = Array.from(document.querySelectorAll("select:not([disabled])"));
       let bestSel = null;
@@ -2864,6 +2901,7 @@ function shadowExtractPageScript(params) {
         }
       }
       if (bestSel && bestOpt && bestSc >= 65) {
+        selectedClassSel = bestSel;
         const changed = triggerSelect(bestSel, bestOpt, true);
         classSelected = true;
         if (changed) {
@@ -2893,6 +2931,7 @@ function shadowExtractPageScript(params) {
       let bestOpt = null;
       let bestSc = 0;
       for (const sel of selects) {
+        if (sel === selectedClassSel) continue;
         const selHint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""}`.toLowerCase();
         if (/length|entries|per_page|datatable/i.test(selHint)) continue;
         for (const opt of Array.from(sel.options)) {
@@ -3271,7 +3310,18 @@ function shadowExtractPageScript(params) {
         "";
 
       const collectFormsOnPage = (triggerOnclick = "") => {
-        const found = Array.from(document.querySelectorAll("form"))
+        const openModalForms = Array.from(document.querySelectorAll(".modal.show form, .modal.in form")).filter(
+          (f) => {
+            const modal = f.closest(".modal");
+            return Boolean(
+              modal &&
+                window.getComputedStyle(modal).display !== "none" &&
+                f.querySelector('input[type="file"]')
+            );
+          }
+        );
+        const rawForms = openModalForms.length > 0 ? openModalForms : Array.from(document.querySelectorAll("form"));
+        const found = rawForms
           .map((f, idx) => {
             const fileInp = f.querySelector('input[type="file"]');
             const hiddenFields = {};
@@ -3454,15 +3504,46 @@ function shadowExtractPageScript(params) {
         return false;
       };
 
-      const triggers = Array.from(document.querySelectorAll('a, button, input[type="button"]')).filter(
-        matchesImportTrigger
-      );
-      for (const trig of triggers.slice(0, 2)) {
-        const oc = (trig.getAttribute("onclick") || "").trim();
+      const triggers = Array.from(document.querySelectorAll('a, button, input[type="button"]'))
+        .filter(matchesImportTrigger)
+        .map((el) => {
+          const txt = (el.textContent || el.value || "").replace(/\s+/g, " ").trim();
+          const oc = (el.getAttribute("onclick") || "").trim();
+          const rowCtx = (el.closest("tr, .card, .box, li, .panel")?.textContent || txt)
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 300);
+          let sc = scoreSubjectText(`${oc} ${txt} ${rowCtx}`);
+          if (normDap && normDap.length >= 5 && oc.includes(normDap)) sc += 150;
+          return { el, oc, rowCtx, sc };
+        })
+        .sort((a, b) => b.sc - a.sc);
+
+      const hasSubjFilter = Boolean((preferredKind === "tp" || preferredKind === "nilai") && (normSubj || normCode || normDap));
+      let triggersToProbe = triggers;
+      if (hasSubjFilter) {
+        if (triggers.length > 1) {
+          triggersToProbe = triggers.filter((t) => t.sc >= 45).slice(0, 2);
+        } else if (triggers.length === 1) {
+          const single = triggers[0];
+          const candGrp = detectGroupKey(`${single.oc} ${single.rowCtx}`);
+          const conflictsGrp = Boolean(targetGroup && candGrp && !isCompatGroup(targetGroup, candGrp));
+          const codes = norm(`${single.oc} ${single.rowCtx}`).match(/\b\d{7,10}\b/g) || [];
+          const conflictsCode = Boolean(normDap && normDap.length >= 7 && codes.length > 0 && !codes.includes(normDap));
+          triggersToProbe = single.sc > 0 || (!conflictsGrp && !conflictsCode) ? [single] : [];
+        }
+      } else {
+        triggersToProbe = triggers.slice(0, 2);
+      }
+
+      for (const item of triggersToProbe) {
+        const trig = item.el;
+        const oc = item.oc;
         trig.click();
         const waitStart = Date.now();
         while (Date.now() - waitStart < 4200) {
-          if (document.querySelector('input[type="file"]')) break;
+          const hasVisibleFile = Array.from(document.querySelectorAll('input[type="file"]')).some(isVisibleEl);
+          if (hasVisibleFile) break;
           await sleep(220);
         }
         await sleep(300);
@@ -3470,7 +3551,10 @@ function shadowExtractPageScript(params) {
         const cand = collectPageData();
         mergeForms(cand.forms, oc);
         mergeExcelLinks(cand.excelLinks);
-        if (mergedForms.length > 0) break;
+        if (mergedForms.length > 0) {
+          if (hasSubjFilter && item.sc >= 45) subjectSelected = true;
+          break;
+        }
       }
     }
 
@@ -3875,49 +3959,86 @@ function shadowSubmitFileUploadScript(params) {
       return 0;
     };
 
+    const SUBJECT_GROUPS = [
+      ["pak", /\bkristen\b|\bprotestan\b|\bpak\b|\b100021070\b/],
+      ["pakat", /\bkatolik\b|\bpakat\b|\b100031070\b/],
+      ["pah", /\bhindu\b|\bpah\b|\b100041070\b/],
+      ["pab", /\bbuddha?\b|\bpab\b|\b100051070\b/],
+      ["pakh", /\bkh?onghucu\b|\bpakh\b|\b100061070\b/],
+      ["pai", /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b|\b100011070\b/],
+      ["ppkn", /\bpancasila\b|\bppkn\b|\bpkn\b|\bkewarganegaraan\b|\b200010000\b/],
+      ["bind", /\bbahasa\s+indonesia\b|\bb\s*indo(?:nesia)?\b|\bbind\b|\b300110000\b/],
+      ["bing", /\bbahasa\s+inggris\b|\bb\s*ing(?:gris)?\b|\bbing\b|\b300210000\b/],
+      ["mtk", /\bmatematika\b|\bmtk\b|\b401000000\b/],
+      ["ipas", /\bipas\b|alam\s+dan\s+sosial|\b401900000\b/],
+      ["pjok", /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga|\b500010000\b/],
+      ["sbd_musik", /\bseni\s+musik\b|\bsbd[\s_]*musik\b|\b843020200\b/],
+      ["sbd_rupa", /\bseni\s+rupa\b|\bsbd[\s_]*rupa\b|\b843020100\b/],
+      ["sbd_tari", /\bseni\s+tari\b|\bsbd[\s_]*tari\b|\b843020300\b/],
+      ["sbd_teater", /\bseni\s+teater\b|\bsbd[\s_]*teater\b|\b843020400\b/],
+      ["sbd", /\bseni\b|\bsbdp\b|\bsbd\b/],
+      ["kka", /\bkoding\b|kecerdasan\s+artifisial|\bkka\b/],
+      ["mulok", /\bmuatan\s+lokal\b|\bmulok\b|\bbahasa\s+(?:jawa|sunda|bali|daerah|madura|minang|batak|bugis|banjar)\b/],
+      ["pbp", /berbasis\s+projek|\bpbp\b|\b200040000\b/],
+    ];
+    const detectGroupKey = (raw) => {
+      const h = norm(raw);
+      if (!h) return null;
+      const hit = SUBJECT_GROUPS.find(([, re]) => re.test(h));
+      return hit ? hit[0] : null;
+    };
+    const isCompatGroup = (a, b) => {
+      if (!a || !b) return false;
+      if (a === b) return true;
+      if (a === "sbd" && b.startsWith("sbd_")) return true;
+      if (b === "sbd" && a.startsWith("sbd_")) return true;
+      return false;
+    };
+
     const normSubj = norm(subjectName);
     const normCode = norm(subjectCode);
     const normDap = norm(dapodikCode);
+    const targetGroup = detectGroupKey(`${normSubj} ${normCode}`) || detectGroupKey(normDap);
     const subjTokens = normSubj
       .split(" ")
-      .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
+      .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan", "umum"].includes(t));
     const scoreSubjectText = (text) => {
       const c = norm(text);
-      if (!c || /pilih|semua|--/.test(c)) return 0;
+      if (!c || /^(?:pilih|semua)/i.test(c) || /^--/.test(String(text || "").trim())) return 0;
+      const candGroup = detectGroupKey(c);
+      if (targetGroup && candGroup && !isCompatGroup(targetGroup, candGroup)) return 0;
+      if (normDap && normDap.length >= 7) {
+        const codesInText = c.match(/\b\d{7,10}\b/g) || [];
+        if (codesInText.length > 0 && !codesInText.includes(normDap)) {
+          const isCompatSbdCode =
+            (targetGroup === "sbd" || (targetGroup || "").startsWith("sbd_")) &&
+            normDap.startsWith("843020") &&
+            codesInText.some((cd) => cd.startsWith("843020"));
+          if (!isCompatSbdCode) return 0;
+        }
+      }
       let sc = 0;
+      if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 120;
       if (normSubj && c.includes(normSubj)) sc += 100;
       if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
-      if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
+      if (targetGroup && candGroup) sc += targetGroup === candGroup ? 80 : 65;
       if (subjTokens.length > 0) {
         const hits = subjTokens.filter((t) => c.includes(t)).length;
         sc += Math.round((hits / subjTokens.length) * 60);
       }
-      const aliases = {
-        pai: /agama\s+islam|\bpabp\b/i,
-        pak: /agama\s+kristen/i,
-        pakat: /agama\s+katolik/i,
-        pah: /agama\s+hindu/i,
-        pab: /agama\s+buddha|agama\s+budha/i,
-        pakh: /agama\s+khonghucu|konghucu/i,
-        pjok: /jasmani|olahraga/i,
-        ipas: /alam\s+dan\s+sosial/i,
-        ppkn: /pancasila/i,
-        mtk: /matematika/i,
-        sbdp: /seni/i,
-        sbd: /seni/i,
-        bindo: /bahasa\s+indonesia/i,
-        bind: /bahasa\s+indonesia/i,
-        bing: /bahasa\s+inggris/i,
-        kka: /koding|kecerdasan\s+artifisial/i,
-        mulok: /muatan\s+lokal/i,
-        pbp: /berbasis\s+projek/i,
-      };
-      for (const [abbr, pat] of Object.entries(aliases)) {
-        if ((pat.test(normSubj) || normSubj.includes(abbr)) && new RegExp(`\\b${abbr}\\b`, "i").test(c)) sc += 60;
-      }
       return sc;
     };
 
+    const isVisibleEl = (el) => {
+      if (!el) return false;
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+      if (el.offsetParent !== null || st.position === "fixed") return true;
+      const modal = el.closest(".modal.show, .modal.in");
+      return Boolean(modal && window.getComputedStyle(modal).display !== "none");
+    };
+
+    let selectedClassSel = null;
     if (className) {
       let bestSel = null;
       let bestOpt = null;
@@ -3936,6 +4057,7 @@ function shadowSubmitFileUploadScript(params) {
         }
       }
       if (bestSel && bestOpt && bestSc >= 65) {
+        selectedClassSel = bestSel;
         const changed = triggerSelect(bestSel, bestOpt, true);
         if (changed) {
           await sleep(500);
@@ -3956,13 +4078,38 @@ function shadowSubmitFileUploadScript(params) {
       }
     }
 
+    // Expand DataTables length selector agar seluruh baris mapel (urutan > 10) muncul di DOM
+    for (const sel of Array.from(document.querySelectorAll('select[name$="_length"], .dataTables_length select'))) {
+      let pick = null;
+      let maxNum = 0;
+      for (const opt of Array.from(sel.options)) {
+        const num = Number(opt.value);
+        if (num === -1 || /semua|all/i.test(opt.textContent || "")) {
+          pick = opt;
+          break;
+        }
+        if (Number.isFinite(num) && num > maxNum) {
+          maxNum = num;
+          pick = opt;
+        }
+      }
+      if (pick && sel.value !== pick.value) {
+        triggerSelect(sel, pick);
+        await sleep(350);
+        await waitForDomSettle(1800);
+      }
+    }
+
     if (normSubj || normCode || normDap) {
+      let subjectSelectFound = false;
       let bestSel = null;
       let bestOpt = null;
       let bestSc = 0;
       for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+        if (sel === selectedClassSel) continue;
         const hint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""}`.toLowerCase();
         if (/length|entries|per_page|datatable/i.test(hint)) continue;
+        if (sel.options.length > 1) subjectSelectFound = true;
         for (const opt of Array.from(sel.options)) {
           if (!opt.value) continue;
           const sc = scoreSubjectText(`${opt.textContent || ""} ${opt.value || ""}`);
@@ -3979,11 +4126,25 @@ function shadowSubmitFileUploadScript(params) {
           await sleep(550);
           await waitForDomSettle(3000);
         }
+      } else if (subjectSelectFound) {
+        const hasMatchingTrigger = Array.from(document.querySelectorAll('a, button, input[type="button"]')).some((el) => {
+          const oc = (el.getAttribute("onclick") || "").trim();
+          const txt = (el.textContent || el.value || "").replace(/\s+/g, " ").trim();
+          const rowCtx = (el.closest("tr, .card, .box, li, .panel")?.textContent || txt).replace(/\s+/g, " ").trim();
+          return /import_tujuan|import_tp|import_nil/i.test(oc) && scoreSubjectText(`${oc} ${txt} ${rowCtx}`) >= 45;
+        });
+        if (!hasMatchingTrigger) {
+          return {
+            ok: false,
+            status: 404,
+            error: `Diblokir demi keamanan: Mata pelajaran "${subjectName || subjectCode}" tidak ditemukan pada halaman Import E-Raport Dapodik.`,
+          };
+        }
       }
     }
 
     const pickVisibleFileInput = () => {
-      const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+      const inputs = Array.from(document.querySelectorAll('input[type="file"]')).filter(isVisibleEl);
       if (inputs.length === 0) return null;
       if (fileFieldName) {
         const byName = inputs.find(
@@ -3991,9 +4152,7 @@ function shadowSubmitFileUploadScript(params) {
         );
         if (byName) return byName;
       }
-      return (
-        inputs.find((i) => i.closest(".modal.show, .modal.in") || i.offsetParent !== null) || inputs[0]
-      );
+      return inputs.find((i) => Boolean(i.closest(".modal.show, .modal.in"))) || inputs[0];
     };
 
     if (!pickVisibleFileInput()) {
@@ -4033,10 +4192,68 @@ function shadowSubmitFileUploadScript(params) {
       };
 
       const allBtns = Array.from(document.querySelectorAll('a, button, input[type="button"]'));
-      const exactTrig = triggerOnclick
+      const rawExact = triggerOnclick
         ? allBtns.find((el) => (el.getAttribute("onclick") || "").trim() === triggerOnclick.trim())
         : null;
-      const trig = exactTrig || allBtns.find(matchesImportTrigger);
+      const isTriggerSafeForSubject = (el) => {
+        if (!el || !(normSubj || normCode || normDap)) return Boolean(el);
+        const txt = (el.textContent || el.value || "").replace(/\s+/g, " ").trim();
+        const oc = (el.getAttribute("onclick") || "").trim();
+        const rowCtx = (el.closest("tr, .card, .box, li, .panel")?.textContent || txt).replace(/\s+/g, " ").trim();
+        const hay = `${oc} ${txt} ${rowCtx}`;
+        const candGrp = detectGroupKey(hay);
+        if (targetGroup && candGrp && !isCompatGroup(targetGroup, candGrp)) return false;
+        if (normDap && normDap.length >= 7) {
+          const codes = norm(hay).match(/\b\d{7,10}\b/g) || [];
+          if (codes.length > 0 && !codes.includes(normDap)) {
+            const isCompatSbdCode =
+              (targetGroup === "sbd" || (targetGroup || "").startsWith("sbd_")) &&
+              normDap.startsWith("843020") &&
+              codes.some((cd) => cd.startsWith("843020"));
+            if (!isCompatSbdCode) return false;
+          }
+        }
+        return true;
+      };
+      const exactTrig = isTriggerSafeForSubject(rawExact) ? rawExact : null;
+
+      let trig = exactTrig;
+      if (!trig) {
+        const scoredTriggers = allBtns
+          .filter(matchesImportTrigger)
+          .map((el) => {
+            const txt = (el.textContent || el.value || "").replace(/\s+/g, " ").trim();
+            const oc = (el.getAttribute("onclick") || "").trim();
+            const rowCtx = (el.closest("tr, .card, .box, li, .panel")?.textContent || txt)
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 300);
+            let sc = scoreSubjectText(`${oc} ${txt} ${rowCtx}`);
+            if (normDap && normDap.length >= 5 && oc.includes(normDap)) sc += 150;
+            return { el, sc };
+          })
+          .sort((a, b) => b.sc - a.sc);
+
+        if ((preferredKind === "tp" || preferredKind === "nilai") && (normSubj || normCode || normDap)) {
+          if (scoredTriggers.length > 1) {
+            trig = scoredTriggers[0].sc >= 45 ? scoredTriggers[0].el : null;
+          } else if (scoredTriggers.length === 1) {
+            trig = isTriggerSafeForSubject(scoredTriggers[0].el) ? scoredTriggers[0].el : null;
+          }
+          if (!trig) {
+            return {
+              ok: false,
+              status: 404,
+              error: `Tombol Import ${preferredKind.toUpperCase()} untuk mata pelajaran "${
+                subjectName || subjectCode
+              }" tidak ditemukan di halaman E-Raport Dapodik.`,
+            };
+          }
+        } else {
+          trig = scoredTriggers[0]?.el || null;
+        }
+      }
+
       if (trig) {
         trig.click();
         const waitStart = Date.now();
@@ -4078,12 +4295,12 @@ function shadowSubmitFileUploadScript(params) {
     await sleep(300);
 
     const scope = fileInp.closest("form") || fileInp.closest(".modal") || document;
-    const isVisibleEl = (el) => {
+    const isVisibleSubmitEl = (el) => {
       const st = window.getComputedStyle(el);
       return st.display !== "none" && st.visibility !== "hidden" && !el.disabled;
     };
     const candidates = Array.from(scope.querySelectorAll('button, input[type="submit"], a.btn')).filter(
-      isVisibleEl
+      isVisibleSubmitEl
     );
     let submitBtn = candidates.find(
       (b) =>
@@ -4122,8 +4339,10 @@ function shadowSubmitFileUploadScript(params) {
         !activeModal ||
         !document.body.contains(activeModal) ||
         window.getComputedStyle(activeModal).display === "none";
-      const hasPopup = Boolean(document.querySelector(".swal2-popup, .sweet-alert, .swal-modal"));
-      const hasAlert = Boolean(document.querySelector(".alert-success, .alert-danger"));
+      const hasPopup = Array.from(document.querySelectorAll(".swal2-popup, .sweet-alert, .swal-modal")).some(
+        isVisibleEl
+      );
+      const hasAlert = Array.from(document.querySelectorAll(".alert-success, .alert-danger")).some(isVisibleEl);
       if (modalClosed || hasPopup || hasAlert) {
         await sleep(300);
         break;
@@ -4140,11 +4359,14 @@ function shadowSubmitFileUploadScript(params) {
       };
     }
 
-    const popupEl = document.querySelector(".swal2-popup, .sweet-alert, .swal-modal, .alert-danger, .alert-success");
+    const popupEl = Array.from(
+      document.querySelectorAll(".swal2-popup, .sweet-alert, .swal-modal, .alert-danger, .alert-success")
+    ).find(isVisibleEl);
     const snippet = (popupEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 400);
     const isErrPopup =
-      Boolean(document.querySelector(".swal2-icon-error, .sweet-alert .sa-error, .alert-danger")) ||
-      /gagal|error|salah|tidak valid|kosong|format tidak sesuai/i.test(snippet);
+      Array.from(document.querySelectorAll(".swal2-icon-error, .sweet-alert .sa-error, .alert-danger")).some(
+        isVisibleEl
+      ) || /gagal|error|salah|tidak valid|kosong|format tidak sesuai/i.test(snippet);
     if (isErrPopup && snippet) {
       return {
         ok: false,
@@ -4776,7 +4998,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               if (sel.options.length > 1) subjectSelectFound = true;
               for (const opt of Array.from(sel.options)) {
                 if (!opt.value) continue;
-                const c = norm(opt.textContent || "");
+                const c = norm(`${opt.textContent || ""} ${opt.value || ""}`);
                 let sc = 0;
                 if (normSubj && c.includes(normSubj)) sc += 100;
                 if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;

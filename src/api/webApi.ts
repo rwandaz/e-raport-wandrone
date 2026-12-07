@@ -74,7 +74,7 @@ import {
 } from "../utils/eraporSyncProtections";
 import { formatSubjectShortLabel, toTitleCase } from "../utils/textFormat";
 import { generateTpPreviewFromCp } from "../utils/tpGenerator";
-import { getSupabase, hasSupabaseEnv } from "./supabaseClient";
+import { clearLocalSupabaseSession, getSupabase, hasSupabaseEnv } from "./supabaseClient";
 
 function unwrapOne<T>(val: T | T[] | null | undefined): T | null {
   if (!val) return null;
@@ -176,6 +176,35 @@ let inFlightSessionPromise: Promise<UserSession | null> | null = null;
 function invalidateSessionCache() {
   cachedSession = null;
   inFlightSessionPromise = null;
+}
+
+function isJwtAuthError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { status?: number; code?: string; message?: string };
+  if (
+    e.status === 401 ||
+    e.status === 403 ||
+    e.code === "PGRST303" ||
+    e.code === "PGRST301"
+  ) {
+    return true;
+  }
+  const msg = (e.message ?? "").toLowerCase();
+  return (
+    msg.includes("jwt expired") ||
+    msg.includes("invalid jwt") ||
+    msg.includes("jwt") ||
+    msg.includes("session missing") ||
+    msg.includes("invalid claim") ||
+    msg.includes("user from sub claim") ||
+    msg.includes("token is expired")
+  );
+}
+
+function isMissingSessionError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const msg = String((err as { message?: string }).message ?? "").toLowerCase();
+  return msg.includes("session missing");
 }
 
 async function requireWebSession(): Promise<UserSession> {
@@ -421,9 +450,20 @@ export const webApi = {
       throw new Error("Username, email, atau nomor telepon serta kata sandi wajib diisi.");
     }
 
-    const { data: resolved, error: rpcErr } = await sb.rpc("resolve_login_email", {
+    invalidateSessionCache();
+    await clearLocalSupabaseSession();
+
+    let { data: resolved, error: rpcErr } = await sb.rpc("resolve_login_email", {
       p_identifier: raw,
     });
+    if (rpcErr && isJwtAuthError(rpcErr)) {
+      await clearLocalSupabaseSession();
+      const retryRpc = await sb.rpc("resolve_login_email", {
+        p_identifier: raw,
+      });
+      resolved = retryRpc.data;
+      rpcErr = retryRpc.error;
+    }
     if (rpcErr) throw new Error(rpcErr.message);
 
     const emailToUse = resolved ? String(resolved) : "";
@@ -442,7 +482,7 @@ export const webApi = {
     invalidateSessionCache();
     const session = await webApi.getCurrentSession(true);
     if (!session) {
-      await sb.auth.signOut();
+      await clearLocalSupabaseSession();
       throw new Error("Akun Anda sedang dinonaktifkan atau belum memiliki ruang sekolah.");
     }
 
@@ -479,6 +519,9 @@ export const webApi = {
     if (input.password.length < 6) {
       throw new Error("Kata sandi minimal 6 karakter.");
     }
+
+    invalidateSessionCache();
+    await clearLocalSupabaseSession();
 
     const authEmail = rawEmail || `${normPhone}@phone.eraport.local`;
 
@@ -525,22 +568,29 @@ export const webApi = {
 
     const runner = (async (): Promise<UserSession | null> => {
       const sb = getSupabase();
-      const { data: userRes, error: authErr } = await sb.auth.getUser();
+      let { data: userRes, error: authErr } = await sb.auth.getUser();
       if (authErr) {
-        const msg = authErr.message?.toLowerCase() ?? "";
-        const isUnauth =
-          authErr.status === 401 ||
-          authErr.status === 403 ||
-          msg.includes("session missing") ||
-          msg.includes("jwt") ||
-          msg.includes("invalid claim") ||
-          msg.includes("user from sub claim");
-        if (!isUnauth) {
+        if (!isJwtAuthError(authErr)) {
           throw new Error(authErr.message);
         }
-        setSyncHistoryScope(null, null);
-        cachedSession = { value: null, expiresAt: Date.now() + 3000 };
-        return null;
+        if (!isMissingSessionError(authErr)) {
+          const { data: refreshed, error: refreshErr } = await sb.auth.refreshSession();
+          if (!refreshErr && refreshed?.session?.access_token) {
+            const retryUser = await sb.auth.getUser(refreshed.session.access_token);
+            if (!retryUser.error && retryUser.data?.user) {
+              userRes = retryUser.data;
+              authErr = null;
+            }
+          }
+        }
+        if (authErr) {
+          if (!isMissingSessionError(authErr)) {
+            await clearLocalSupabaseSession();
+          }
+          setSyncHistoryScope(null, null);
+          cachedSession = { value: null, expiresAt: Date.now() + 3000 };
+          return null;
+        }
       }
       const user = userRes?.user;
       if (!user) {
@@ -549,30 +599,57 @@ export const webApi = {
         return null;
       }
 
-      const { data: profile, error: profErr } = await sb
-        .from("users")
-        .select("id, email, username, phone, full_name, nip, role, is_active, enabled_features")
-        .eq("id", user.id)
-        .maybeSingle();
+      async function loadProfileAndMembership(userId: string) {
+        const { data: profile, error: profErr } = await sb
+          .from("users")
+          .select("id, email, username, phone, full_name, nip, role, is_active, enabled_features")
+          .eq("id", userId)
+          .maybeSingle();
 
-      if (profErr) {
-        throw new Error(profErr.message);
+        if (profErr) {
+          return { profile: null, membership: null, error: profErr };
+        }
+        if (!profile || !profile.is_active) {
+          return { profile, membership: null, error: null };
+        }
+
+        const { data: membership, error: memErr } = await sb
+          .from("school_memberships")
+          .select("school_id, role, schools(id, name, education_level_code)")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .limit(1)
+          .maybeSingle();
+
+        if (memErr) {
+          return { profile, membership: null, error: memErr };
+        }
+
+        return { profile, membership, error: null };
       }
+
+      let loaded = await loadProfileAndMembership(user.id);
+      if (loaded.error && isJwtAuthError(loaded.error)) {
+        const { data: refreshed, error: refreshErr } = await sb.auth.refreshSession();
+        if (!refreshErr && refreshed?.session?.access_token) {
+          loaded = await loadProfileAndMembership(user.id);
+        }
+        if (loaded.error && isJwtAuthError(loaded.error)) {
+          await clearLocalSupabaseSession();
+          setSyncHistoryScope(null, null);
+          cachedSession = { value: null, expiresAt: Date.now() + 3000 };
+          return null;
+        }
+      }
+      if (loaded.error) {
+        throw new Error(loaded.error.message);
+      }
+
+      const { profile, membership } = loaded;
       if (!profile || !profile.is_active) {
         setSyncHistoryScope(null, null);
         cachedSession = { value: null, expiresAt: Date.now() + 3000 };
         return null;
-      }
-
-      const { data: membership, error: memErr } = await sb
-        .from("school_memberships")
-        .select("school_id, role, schools(id, name, education_level_code)")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
-        .limit(1)
-        .maybeSingle();
-      if (memErr) {
-        throw new Error(memErr.message);
       }
 
       const school = unwrapOne(
@@ -618,7 +695,8 @@ export const webApi = {
     invalidateSessionCache();
     setSyncHistoryScope(null, null);
     const sb = getSupabase();
-    await sb.auth.signOut();
+    await sb.auth.signOut().catch(() => {});
+    await clearLocalSupabaseSession();
   },
 
   // Pengaturan Akun Pribadi (Self-Service)
@@ -4159,13 +4237,13 @@ export const webApi = {
     let currentRank = 0;
     let lastExact: number | null = null;
     let lastCount: number | null = null;
-    gradedRows.forEach((r, idx) => {
+    gradedRows.forEach((r) => {
       if (
         lastExact === null ||
         Math.abs(r._exactAvg - lastExact) > 1e-9 ||
         r._gradedCount !== lastCount
       ) {
-        currentRank = idx + 1;
+        currentRank += 1;
         lastExact = r._exactAvg;
         lastCount = r._gradedCount;
       }

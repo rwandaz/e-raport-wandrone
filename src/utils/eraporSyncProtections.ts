@@ -1538,26 +1538,26 @@ export function analyzePushTps(
 // ============================================================================
 
 const CORE_SUBJECT_KEYWORDS: { key: string; label: string; regex: RegExp }[] = [
-  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /\bkristen\b|\bprotestan\b|\bpak\b/i },
-  { key: "PAKAT", label: "Pendidikan Agama Katolik", regex: /\bkatolik\b|\bpakat\b/i },
-  { key: "PAH", label: "Pendidikan Agama Hindu", regex: /\bhindu\b|\bpah\b/i },
-  { key: "PAB", label: "Pendidikan Agama Buddha", regex: /\bbuddha?\b|\bpab\b/i },
-  { key: "PAKH", label: "Pendidikan Agama Khonghucu", regex: /\bkh?onghucu\b|\bpakh\b/i },
-  { key: "PAI", label: "Pendidikan Agama Islam", regex: /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b/i },
-  { key: "PPKN", label: "Pendidikan Pancasila", regex: /\bpancasila\b|\bppkn\b|\bpkn\b/i },
-  { key: "BIND", label: "Bahasa Indonesia", regex: /\bbahasa\s+indonesia\b|\bb\.?\s*indo\b|\bbind\b/i },
-  { key: "BING", label: "Bahasa Inggris", regex: /\bbahasa\s+inggris\b|\bb\.?\s*ing\b|\bbing\b/i },
-  { key: "MTK", label: "Matematika", regex: /\bmatematika\b|\bmtk\b/i },
-  { key: "IPAS", label: "IPAS", regex: /\bipas\b|alam\s+dan\s+sosial/i },
-  { key: "PJOK", label: "PJOK", regex: /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga/i },
-  { key: "SBD_MUSIK", label: "Seni Musik", regex: /\bseni\s+musik\b|\bsbd_musik\b/i },
-  { key: "SBD_RUPA", label: "Seni Rupa", regex: /\bseni\s+rupa\b|\bsbd_rupa\b/i },
-  { key: "SBD_TARI", label: "Seni Tari", regex: /\bseni\s+tari\b|\bsbd_tari\b/i },
-  { key: "SBD_TEATER", label: "Seni Teater", regex: /\bseni\s+teater\b|\bsbd_teater\b/i },
+  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /\bkristen\b|\bprotestan\b|\bpak\b|\b100021070\b/i },
+  { key: "PAKAT", label: "Pendidikan Agama Katolik", regex: /\bkatolik\b|\bpakat\b|\b100031070\b/i },
+  { key: "PAH", label: "Pendidikan Agama Hindu", regex: /\bhindu\b|\bpah\b|\b100041070\b/i },
+  { key: "PAB", label: "Pendidikan Agama Buddha", regex: /\bbuddha?\b|\bpab\b|\b100051070\b/i },
+  { key: "PAKH", label: "Pendidikan Agama Khonghucu", regex: /\bkh?onghucu\b|\bpakh\b|\b100061070\b/i },
+  { key: "PAI", label: "Pendidikan Agama Islam", regex: /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b|\b100011070\b/i },
+  { key: "PPKN", label: "Pendidikan Pancasila", regex: /\bpancasila\b|\bppkn\b|\bpkn\b|\b200010000\b/i },
+  { key: "BIND", label: "Bahasa Indonesia", regex: /\bbahasa\s+indonesia\b|\bb\.?\s*indo\b|\bbind\b|\b300110000\b/i },
+  { key: "BING", label: "Bahasa Inggris", regex: /\bbahasa\s+inggris\b|\bb\.?\s*ing\b|\bbing\b|\b300210000\b/i },
+  { key: "MTK", label: "Matematika", regex: /\bmatematika\b|\bmtk\b|\b401000000\b/i },
+  { key: "IPAS", label: "IPAS", regex: /\bipas\b|alam\s+dan\s+sosial|\b401900000\b/i },
+  { key: "PJOK", label: "PJOK", regex: /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga|\b500010000\b/i },
+  { key: "SBD_MUSIK", label: "Seni Musik", regex: /\bseni\s+musik\b|\bsbd_musik\b|\b843020200\b/i },
+  { key: "SBD_RUPA", label: "Seni Rupa", regex: /\bseni\s+rupa\b|\bsbd_rupa\b|\b843020100\b/i },
+  { key: "SBD_TARI", label: "Seni Tari", regex: /\bseni\s+tari\b|\bsbd_tari\b|\b843020300\b/i },
+  { key: "SBD_TEATER", label: "Seni Teater", regex: /\bseni\s+teater\b|\bsbd_teater\b|\b843020400\b/i },
   { key: "SBD", label: "Seni dan Budaya", regex: /\bseni\b|\bsbdp\b|\bsbd\b/i },
   { key: "KKA", label: "Koding dan Kecerdasan Artifisial", regex: /\bkoding\b|kecerdasan\s+artifisial|\bkka\b/i },
   { key: "MULOK", label: "Muatan Lokal", regex: /\bmuatan\s+lokal\b|\bmulok\b|\bbahasa\s+(?:jawa|sunda|bali|daerah|madura|minang|batak|bugis|banjar)\b/i },
-  { key: "PBP", label: "Pembelajaran Berbasis Projek", regex: /berbasis\s+projek|\bpbp\b/i },
+  { key: "PBP", label: "Pembelajaran Berbasis Projek", regex: /berbasis\s+projek|\bpbp\b|\b200040000\b/i },
 ];
 
 export function isCompatibleSubjectKeys(keyA: string, keyB: string): boolean {
@@ -1631,7 +1631,56 @@ export function checkTpSubjectContextMatch(
       reason: `DIBLOKIR: Halaman/tabel TP milik "${detectedCore.label}", bukan "${subject.name}".`,
     };
   }
+
+  const subjDap = (inferDapodikSubjectCode(subject) || "").replace(/[^0-9]/g, "");
+  if (subjDap.length >= 7 && subjDap.length <= 10) {
+    const explicitCodes: string[] = [];
+    const codeReList = [
+      /import_tujuan\s*\(\s*['"]?(\d{6,10})['"]?/gi,
+      /mapel[_-]?(?:id|kode)\s*[=:/]\s*['"]?(\d{6,10})['"]?/gi,
+      /(?:f_tp|f_nilai|format_tp|format_nilai)[_/-](\d{7,10})\b/gi,
+      /\b(\d{9})\b/g,
+    ];
+    for (const re of codeReList) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(contextText)) !== null) {
+        if (m[1] && !explicitCodes.includes(m[1])) {
+          explicitCodes.push(m[1]);
+        }
+      }
+    }
+    if (explicitCodes.length > 0 && !explicitCodes.includes(subjDap)) {
+      const isCompatSbd =
+        (subjCore?.key === "SBD" || subjCore?.key?.startsWith("SBD_")) &&
+        subjDap.startsWith("843020") &&
+        explicitCodes.some((c) => c.startsWith("843020"));
+      if (!isCompatSbd) {
+        return {
+          ok: false,
+          detectedLabel: `Kode Mapel ${explicitCodes[0]}`,
+          reason: `DIBLOKIR: Konteks yang terbaca dari E-Raport Dapodik merujuk kode mapel ${explicitCodes[0]}, bukan "${subject.name}" (${subjDap}).`,
+        };
+      }
+    }
+  }
+
   return { ok: true };
+}
+
+export function isUploadFormMatchingSubject(
+  form: Pick<EraporDiscoveredForm, "action" | "contextText" | "hiddenFields" | "triggerOnclick">,
+  subject: Subject | null
+): boolean {
+  if (!subject) return true;
+  const hiddenStr = Object.entries(form.hiddenFields || {})
+    .filter(([k]) => !/csrf|token/i.test(k))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(" ");
+  const haystack = `${stripOriginFromUrl(form.action)} ${form.triggerOnclick || ""} ${hiddenStr} ${
+    form.contextText || ""
+  }`;
+  return checkTpSubjectContextMatch(haystack, subject).ok;
 }
 
 export function mapEraporTpFlagsToWandroneIds(
@@ -1838,7 +1887,13 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
   for (const page of candidatePages) {
     for (const f of page.forms) {
       if (!isUploadFormMatchingKind(f, kind, page.url)) continue;
-      const formSpecificHay = `${stripOriginFromUrl(f.action)} ${f.contextText || ""}`;
+      const hiddenStr = Object.entries(f.hiddenFields || {})
+        .filter(([k]) => !/csrf|token/i.test(k))
+        .map(([k, v]) => `${k}=${v}`)
+        .join(" ");
+      const formSpecificHay = `${stripOriginFromUrl(f.action)} ${f.triggerOnclick || ""} ${hiddenStr} ${
+        f.contextText || ""
+      }`;
       const hay = `${formSpecificHay} ${stripOriginFromUrl(page.url)} ${page.title}`;
       if (subject && kind !== "ekskul") {
         // Cek kecocokan mapel pada form/action terlebih dahulu; jika form bersifat umum, cek URL halaman
