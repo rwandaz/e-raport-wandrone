@@ -62,9 +62,11 @@ import {
   reloadReturningToPage,
   REQUIRED_EXTENSION_VERSION,
   scanEraporTabs,
+  shadowExtractSiswaKelengkapan,
   shadowSubmitAttendance,
   shadowSubmitFileUpload,
   shadowSubmitNilaiWeb,
+  shadowSubmitSiswaKelengkapan,
   shadowSyncExtract,
   submitAttendanceForm,
   submitFormUpload,
@@ -74,6 +76,8 @@ import {
   type ExtensionStatus,
   type FormUploadResult,
   type ShadowNilaiWebRow,
+  type ShadowSiswaKelengkapanRow,
+  type SiswaKelengkapanFields,
 } from "../utils/eraporExtensionBridge";
 import {
   buildEraporTpExcel,
@@ -141,8 +145,51 @@ import {
 
 type SyncDirection = "pull" | "push";
 type PullDataKind = "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
-type PushDataKind = "nilai" | "tp" | "ekskul" | "absensi";
+type PushDataKind = "nilai" | "tp" | "ekskul" | "absensi" | "siswa";
 type SubjectSyncState = "idle" | "conflict" | "blocked" | "synced";
+
+interface PushSiswaKelengkapanRow {
+  pesertaDidikId: string;
+  no: number;
+  studentName: string;
+  nis: string;
+  nisn: string;
+  rombel: string;
+  matchedStudentId: string | null;
+  eraporCurrent: SiswaKelengkapanFields;
+  draft: SiswaKelengkapanFields;
+  selected: boolean;
+}
+
+const SISWA_FIELD_KEYS: (keyof SiswaKelengkapanFields)[] = [
+  "nm_siswa",
+  "alamat_siswa",
+  "status_dalam_kel",
+  "anak_ke",
+  "sekolah_asal",
+  "diterima_kelas",
+  "alamat_ortu",
+  "telepon_ortu",
+  "alamat_wali",
+  "telepon_wali",
+];
+
+function computeSiswaChangedFields(
+  row: PushSiswaKelengkapanRow,
+  includeName: boolean
+): Partial<SiswaKelengkapanFields> {
+  const out: Partial<SiswaKelengkapanFields> = {};
+  for (const k of SISWA_FIELD_KEYS) {
+    if (k === "nm_siswa" && !includeName) continue;
+    const nextVal = (row.draft[k] ?? "").trim();
+    const prevVal = (row.eraporCurrent[k] ?? "").trim();
+    if (k === "nm_siswa" && !nextVal) continue;
+    if (nextVal !== prevVal) {
+      out[k] = nextVal;
+    }
+  }
+  return out;
+}
 
 function pickShadowNilaiExcelUrl(
   excelLinks: { text: string; href: string; absUrl: string; contextText?: string }[],
@@ -664,6 +711,8 @@ export function EraporLiveSyncPage({
   const [pushIncludeTr, setPushIncludeTr] = useState(true);
   const [pushEkskulMode, setPushEkskulMode] = useState<"fill_empty" | "overwrite_all">("fill_empty");
   const [pushAbsensiScope, setPushAbsensiScope] = useState<"both" | "attendance_only" | "note_only">("both");
+  const [pushSiswaMode, setPushSiswaMode] = useState<"fill_empty" | "overwrite_from_wandrone">("fill_empty");
+  const [pushSiswaSyncName, setPushSiswaSyncName] = useState(false);
 
   // Pre-Pull state (terpisah penuh dari Pre-Push)
   const [pullStudentRows, setPullStudentRows] = useState<PullStudentAnalysisRow[]>([]);
@@ -716,6 +765,11 @@ export function EraporLiveSyncPage({
   const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
   const [attRows, setAttRows] = useState<AttendanceAndNoteRow[]>([]);
   const [pushAttendanceRows, setPushAttendanceRows] = useState<PushAttendanceDiffRow[]>([]);
+  const [pushSiswaRows, setPushSiswaRows] = useState<PushSiswaKelengkapanRow[]>([]);
+  const [pushSiswaPageUrl, setPushSiswaPageUrl] = useState<string | null>(null);
+  const [bulkStatusKeluarga, setBulkStatusKeluarga] = useState("Anak Kandung");
+  const [bulkDiterimaKelas, setBulkDiterimaKelas] = useState("I");
+  const [bulkSekolahAsal, setBulkSekolahAsal] = useState("");
   const [pushAnalyzedKind, setPushAnalyzedKind] = useState<PushDataKind | null>(null);
 
   // Step 4 completion banner for "TP -> Nilai -> Mapel Berikutnya"
@@ -1146,6 +1200,8 @@ export function EraporLiveSyncPage({
     setPullSelectedAbsensiKeys(new Set());
     setLoadedTemplateBuffer(null);
     setPushGradeRows([]);
+    setPushSiswaRows([]);
+    setPushSiswaPageUrl(null);
   }, [academicYearId, activeClass?.id]);
 
   // Anti-stale preview interlocks: reset active preview whenever settings or tab change
@@ -1183,6 +1239,8 @@ export function EraporLiveSyncPage({
     pushIncludeTr,
     pushEkskulMode,
     pushAbsensiScope,
+    pushSiswaMode,
+    pushSiswaSyncName,
     customTemplateUrl,
     customUploadAction,
   ]);
@@ -1449,6 +1507,8 @@ export function EraporLiveSyncPage({
     } else if (kind === "absensi") {
       if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
       if (attRows.length === 0) return "Belum ada data kehadiran & catatan wali kelas di E-Raport WanDrone.";
+    } else if (kind === "siswa") {
+      return null;
     }
     return null;
   }
@@ -3703,7 +3763,7 @@ export function EraporLiveSyncPage({
             eksData.previewRows.length
           } baris cocok dengan data E-Raport WanDrone.`
         );
-      } else {
+      } else if (targetKind === "absensi") {
         setProgressText(
           `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
         );
@@ -3736,6 +3796,126 @@ export function EraporLiveSyncPage({
           } siap isi baru, ${analyzed.filter((r) => r.category === "CONFLICT").length} beda, ${
             analyzed.filter((r) => r.category === "SAME").length
           } sama.`
+        );
+      } else if (targetKind === "siswa") {
+        setProgressText(
+          `Membaca data & kelengkapan siswa (/data_siswa_walas) di ${
+            useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"
+          }...`
+        );
+        const candidateUrls = collectCandidateRouteUrls("siswa", freshTab, siteMap);
+        const siswaUrl = candidateUrls[0] || `${freshTab.origin}/data_siswa_walas`;
+        const extractRes = await shadowExtractSiswaKelengkapan({
+          tabId: freshTab.tabId,
+          pageUrl: siswaUrl,
+          className: activeClass.name,
+          useActiveTab: !useShadowTab,
+        });
+        if (extractRes.sessionExpired) throw new Error(extractRes.error);
+        if (!extractRes.ok || extractRes.rows.length === 0) {
+          throw new Error(
+            extractRes.error ||
+              "Data siswa dan modal edit_siswa() pada /data_siswa_walas tidak ditemukan di Tab E-Raport Dapodik."
+          );
+        }
+
+        let savedDrafts: Record<string, Partial<SiswaKelengkapanFields>> = {};
+        try {
+          const rawSaved = localStorage.getItem(siswaDraftStorageKey);
+          if (rawSaved) savedDrafts = JSON.parse(rawSaved) || {};
+        } catch {
+          savedDrafts = {};
+        }
+
+        const stuByNisn = new Map<string, Student>();
+        const stuByName = new Map<string, Student[]>();
+        for (const s of students) {
+          const nn = normalizeNisn(s.nisn);
+          if (nn) stuByNisn.set(nn, s);
+          const nm = normalizeStudentName(s.full_name);
+          if (nm) {
+            const arr = stuByName.get(nm) ?? [];
+            arr.push(s);
+            stuByName.set(nm, arr);
+          }
+        }
+
+        const mergedRows: PushSiswaKelengkapanRow[] = extractRes.rows.map((er: ShadowSiswaKelengkapanRow) => {
+          const normN = normalizeNisn(er.nisn);
+          let wanMatch: Student | undefined = normN ? stuByNisn.get(normN) : undefined;
+          if (!wanMatch) {
+            const cands = stuByName.get(normalizeStudentName(er.name)) ?? [];
+            const validCands = cands.filter((c) => {
+              const cn = normalizeNisn(c.nisn);
+              return !normN || !cn || cn === normN;
+            });
+            if (validCands.length === 1) wanMatch = validCands[0];
+          }
+
+          const eraporCurrent: SiswaKelengkapanFields = {
+            nm_siswa: (er.current.nm_siswa || er.name || "").trim(),
+            alamat_siswa: (er.current.alamat_siswa || "").trim(),
+            status_dalam_kel: (er.current.status_dalam_kel || "").trim(),
+            anak_ke: (er.current.anak_ke || "").trim(),
+            sekolah_asal: (er.current.sekolah_asal || "").trim(),
+            diterima_kelas: (er.current.diterima_kelas || "").trim(),
+            alamat_ortu: (er.current.alamat_ortu || "").trim(),
+            telepon_ortu: (er.current.telepon_ortu || "").trim(),
+            alamat_wali: (er.current.alamat_wali || "").trim(),
+            telepon_wali: (er.current.telepon_wali || "").trim(),
+          };
+
+          const wanAddr = (wanMatch?.address || "").trim();
+          const wanPhone = (wanMatch?.guardian_phone || "").trim();
+          const wanName = (wanMatch?.full_name || "").trim();
+          const saved = savedDrafts[er.pesertaDidikId] || {};
+
+          const pickField = (
+            key: keyof SiswaKelengkapanFields,
+            wanVal = ""
+          ): string => {
+            if (typeof saved[key] === "string") return saved[key]!;
+            const cur = eraporCurrent[key] ?? "";
+            if (pushSiswaMode === "overwrite_from_wandrone" && wanVal) return wanVal;
+            if (!cur && wanVal) return wanVal;
+            return cur;
+          };
+
+          const draft: SiswaKelengkapanFields = {
+            nm_siswa: pickField("nm_siswa", pushSiswaSyncName ? wanName : ""),
+            alamat_siswa: pickField("alamat_siswa", wanAddr),
+            status_dalam_kel: pickField("status_dalam_kel"),
+            anak_ke: pickField("anak_ke"),
+            sekolah_asal: pickField("sekolah_asal"),
+            diterima_kelas: pickField("diterima_kelas"),
+            alamat_ortu: pickField("alamat_ortu", wanAddr),
+            telepon_ortu: pickField("telepon_ortu", wanPhone),
+            alamat_wali: pickField("alamat_wali"),
+            telepon_wali: pickField("telepon_wali"),
+          };
+
+          const row: PushSiswaKelengkapanRow = {
+            pesertaDidikId: er.pesertaDidikId,
+            no: er.no,
+            studentName: er.name,
+            nis: er.nis,
+            nisn: normN || er.nisn,
+            rombel: er.rombel,
+            matchedStudentId: wanMatch?.id ?? null,
+            eraporCurrent,
+            draft,
+            selected: false,
+          };
+          row.selected = Object.keys(computeSiswaChangedFields(row, pushSiswaSyncName)).length > 0;
+          return row;
+        });
+
+        setPushSiswaPageUrl(extractRes.pageUrl || siswaUrl);
+        setPushSiswaRows(mergedRows);
+        setPushAnalyzedKind("siswa");
+        const readyCnt = mergedRows.filter((r) => r.selected).length;
+        setBannerMsg(
+          `Langkah 3 siap (Kelengkapan Siswa): ${mergedRows.length} siswa terbaca dari /data_siswa_walas (${readyCnt} siswa memiliki perubahan siap kirim). Anda dapat mengedit kolom langsung atau mengisi massal sebelum mengirim.`
         );
       }
     } catch (e) {
@@ -3822,8 +4002,200 @@ export function EraporLiveSyncPage({
       executePushTp();
     } else if (pushKind === "ekskul") {
       executePushEkskul();
+    } else if (pushKind === "siswa") {
+      executePushSiswa();
     } else {
       executePushAbsensi();
+    }
+  }
+
+  const siswaDraftStorageKey = `wandrone_siswa_kelengkapan_v1:${effectiveSchoolId || "noschool"}:${
+    activeClass?.id || "noclass"
+  }`;
+
+  function persistSiswaDrafts(rows: PushSiswaKelengkapanRow[]) {
+    try {
+      const payload: Record<string, Partial<SiswaKelengkapanFields>> = {};
+      for (const r of rows) {
+        const changed = computeSiswaChangedFields(r, true);
+        if (Object.keys(changed).length > 0) {
+          payload[r.pesertaDidikId] = changed;
+        }
+      }
+      if (Object.keys(payload).length === 0) {
+        localStorage.removeItem(siswaDraftStorageKey);
+      } else {
+        localStorage.setItem(siswaDraftStorageKey, JSON.stringify(payload));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function updatePushSiswaField(
+    pesertaDidikId: string,
+    field: keyof SiswaKelengkapanFields,
+    value: string
+  ) {
+    setPushSiswaRows((prev) => {
+      const next = prev.map((r) => {
+        if (r.pesertaDidikId !== pesertaDidikId) return r;
+        const updated: PushSiswaKelengkapanRow = {
+          ...r,
+          draft: { ...r.draft, [field]: value },
+        };
+        updated.selected = Object.keys(computeSiswaChangedFields(updated, pushSiswaSyncName)).length > 0;
+        return updated;
+      });
+      persistSiswaDrafts(next);
+      return next;
+    });
+  }
+
+  function applyBulkSiswaAction(mode: "defaults" | "status" | "diterima" | "sekolah_asal") {
+    setPushSiswaRows((prev) => {
+      const next = prev.map((r) => {
+        const d = { ...r.draft };
+        if (mode === "defaults") {
+          if (!d.status_dalam_kel.trim()) d.status_dalam_kel = "Anak Kandung";
+          if (!d.diterima_kelas.trim()) d.diterima_kelas = "I";
+          if (!d.alamat_ortu.trim() && d.alamat_siswa.trim()) d.alamat_ortu = d.alamat_siswa.trim();
+        } else if (mode === "status") {
+          if (!d.status_dalam_kel.trim()) d.status_dalam_kel = bulkStatusKeluarga;
+        } else if (mode === "diterima") {
+          if (!d.diterima_kelas.trim()) d.diterima_kelas = bulkDiterimaKelas;
+        } else if (mode === "sekolah_asal") {
+          if (!d.sekolah_asal.trim() && bulkSekolahAsal.trim()) d.sekolah_asal = bulkSekolahAsal.trim();
+        }
+        const updated: PushSiswaKelengkapanRow = { ...r, draft: d };
+        updated.selected = Object.keys(computeSiswaChangedFields(updated, pushSiswaSyncName)).length > 0;
+        return updated;
+      });
+      persistSiswaDrafts(next);
+      return next;
+    });
+  }
+
+  async function executePushSiswa() {
+    if (!selectedTab || !activeClass || !pushSiswaPageUrl) return;
+    const rowsToSubmit = pushSiswaRows
+      .filter((r) => r.selected)
+      .map((r) => ({
+        row: r,
+        fields: computeSiswaChangedFields(r, pushSiswaSyncName),
+      }))
+      .filter((item) => Object.keys(item.fields).length > 0);
+
+    if (rowsToSubmit.length === 0) {
+      setBannerErr("Pilih minimal 1 siswa yang memiliki perubahan kelengkapan untuk dikirim.");
+      return;
+    }
+
+    setBusyAction(true);
+    setActiveBtnKey("exec_push");
+    setBannerErr(null);
+    setBannerMsg(null);
+    setProgressText(
+      `Mengirim pembaruan kelengkapan ${rowsToSubmit.length} siswa ke /data_siswa_walas (${
+        useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"
+      })...`
+    );
+
+    try {
+      const freshTab = await assertTabSessionFresh();
+      const submitRes = await shadowSubmitSiswaKelengkapan({
+        tabId: freshTab.tabId,
+        pageUrl: pushSiswaPageUrl,
+        rows: rowsToSubmit.map(({ row, fields }) => ({
+          pesertaDidikId: row.pesertaDidikId,
+          nisn: row.nisn,
+          name: row.studentName,
+          fields,
+        })),
+        useActiveTab: !useShadowTab,
+      });
+
+      if (submitRes.sessionExpired) {
+        throw new Error(submitRes.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
+      }
+
+      const updatedIdSet = new Set(submitRes.updatedIds || []);
+      const succeededItems = rowsToSubmit.filter(({ row }) => updatedIdSet.has(row.pesertaDidikId));
+      const failedItems = submitRes.failedItems || [];
+
+      if (succeededItems.length > 0) {
+        const pts = await appendRestorePoint({
+          direction: "push",
+          dataType: "siswa",
+          title: `Update Kelengkapan Siswa (${succeededItems.length} siswa)`,
+          summary: `Memperbarui data kelengkapan ${succeededItems.length} siswa di /data_siswa_walas E-Raport Dapodik.`,
+          classId: activeClass.id,
+          className: activeClass.name,
+          academicYearId,
+          academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+          eraporOrigin: freshTab.origin,
+          canAutoRollback: false,
+          rollbackLimitNote:
+            "Perubahan kelengkapan siswa pada /data_siswa_walas E-Raport Dapodik langsung disimpan ke server Dapodik. Gunakan menu Update Data Siswa di Tab E-Raport Dapodik jika ingin mengubah kembali.",
+          diffItems: succeededItems.map(({ row, fields }) => {
+            const changedKeys = Object.keys(fields) as (keyof SiswaKelengkapanFields)[];
+            return {
+              label: row.studentName,
+              sublabel: `NISN: ${row.nisn || "-"}`,
+              beforeText: changedKeys
+                .map((k) => `${k}: ${(row.eraporCurrent[k] || "").trim() || "(Kosong)"}`)
+                .join(" · "),
+              afterText: changedKeys
+                .map((k) => `${k}: ${(fields[k] || "").trim() || "(Kosong)"}`)
+                .join(" · "),
+            };
+          }),
+        });
+        setRestorePoints(pts);
+
+        setPushSiswaRows((prev) => {
+          const next = prev.map((r) => {
+            if (!updatedIdSet.has(r.pesertaDidikId)) return r;
+            const sent = computeSiswaChangedFields(r, pushSiswaSyncName);
+            return {
+              ...r,
+              eraporCurrent: { ...r.eraporCurrent, ...sent },
+              selected: false,
+            };
+          });
+          persistSiswaDrafts(next);
+          return next;
+        });
+
+        setLastCompletedStage({
+          subjectId: "",
+          subjectName: activeClass.name,
+          kind: "siswa",
+        });
+      }
+
+      if (failedItems.length > 0 && succeededItems.length === 0) {
+        throw new Error(failedItems[0].reason || "Gagal mengirim update kelengkapan siswa.");
+      }
+
+      if (failedItems.length > 0) {
+        setBannerMsg(
+          `Berhasil memperbarui ${succeededItems.length} siswa. ${failedItems.length} siswa gagal (${failedItems
+            .slice(0, 3)
+            .map((f) => `${f.name}: ${f.reason}`)
+            .join("; ")}).`
+        );
+      } else {
+        setBannerMsg(
+          `Berhasil memperbarui kelengkapan ${succeededItems.length} siswa di /data_siswa_walas Tab E-Raport Dapodik!`
+        );
+      }
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(false);
+      setActiveBtnKey(null);
+      setProgressText(null);
     }
   }
 
@@ -5692,7 +6064,7 @@ export function EraporLiveSyncPage({
             ) : (
               /* TAB KIRIM DATA (PUSH) — 1 BARIS PEMILIH + 1 PANEL AKSI AKTIF */
               <div className="space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {(
                     [
                       {
@@ -5714,6 +6086,11 @@ export function EraporLiveSyncPage({
                         key: "absensi" as const,
                         label: "Kirim Kehadiran & Catatan",
                         sub: `Per Kelas · ${attRows.length} siswa`,
+                      },
+                      {
+                        key: "siswa" as const,
+                        label: "Update Kelengkapan Siswa",
+                        sub: `Per Kelas · ${students.length} siswa`,
                       },
                     ] as const
                   ).map((item) => {
@@ -5798,6 +6175,8 @@ export function EraporLiveSyncPage({
                                 ? `Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
                                 : pushKind === "ekskul"
                                 ? `Kirim Ekskul (${activeClass.name})`
+                                : pushKind === "siswa"
+                                ? `Update Kelengkapan Siswa (${activeClass.name})`
                                 : `Kirim Kehadiran & Catatan (${activeClass.name})`
                             }`}
                       </span>
@@ -5929,6 +6308,35 @@ export function EraporLiveSyncPage({
                           </select>
                         </label>
                       )}
+                      {pushKind === "siswa" && (
+                        <>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
+                            <span>Sumber data WanDrone:</span>
+                            <select
+                              value={pushSiswaMode}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                setPushSiswaMode(
+                                  e.target.value as "fill_empty" | "overwrite_from_wandrone"
+                                )
+                              }
+                              className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-xs text-wan-ink"
+                            >
+                              <option value="fill_empty">Isi kolom kosong saja (aman)</option>
+                              <option value="overwrite_from_wandrone">Timpa Alamat &amp; HP dari WanDrone</option>
+                            </select>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={controlsLocked}
+                              checked={pushSiswaSyncName}
+                              onChange={(e) => setPushSiswaSyncName(e.target.checked)}
+                            />
+                            <span>Ikut perbarui Nama Siswa</span>
+                          </label>
+                        </>
+                      )}
                       <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate">
                         <span>Mode navigasi E-Raport Dapodik:</span>
                         <select
@@ -5955,12 +6363,17 @@ export function EraporLiveSyncPage({
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-display font-bold text-sm text-emerald-950">
-                    {lastCompletedStage.kind === "tp" ? "TP" : "Nilai"}{" "}
-                    {lastCompletedStage.subjectName} Berhasil Masuk ke E-Raport Dapodik!
+                    {lastCompletedStage.kind === "tp"
+                      ? `TP ${lastCompletedStage.subjectName} Berhasil Masuk ke E-Raport Dapodik!`
+                      : lastCompletedStage.kind === "siswa"
+                      ? `Kelengkapan Siswa (${lastCompletedStage.subjectName}) Berhasil Diperbarui di E-Raport Dapodik!`
+                      : `Nilai ${lastCompletedStage.subjectName} Berhasil Masuk ke E-Raport Dapodik!`}
                   </div>
                   <div className="text-xs text-emerald-900 mt-0.5">
                     {lastCompletedStage.kind === "tp"
                       ? `TP ${lastCompletedStage.subjectName} sudah masuk. Jika siap, Anda dapat langsung mengirim Nilai & T/R untuk mapel yang sama.`
+                      : lastCompletedStage.kind === "siswa"
+                      ? "Data kelengkapan peserta didik pada menu Update Data Siswa (/data_siswa_walas) sudah tersimpan."
                       : nextPendingSubject
                       ? `Masih ada mapel lain yang belum selesai dikirim (TP ${syncedTpCount}/${subjects.length} · Nilai ${syncedNilaiCount}/${subjects.length}).`
                       : "Semua TP dan Nilai mata pelajaran di daftar sudah selesai dikirim!"}
@@ -5982,8 +6395,7 @@ export function EraporLiveSyncPage({
                   </span>
                   {activeBtnKey !== "inspect_push_next" && <ArrowRight className="w-4 h-4" />}
                 </button>
-              ) : (
-                nextPendingSubject && (
+              ) : lastCompletedStage.kind === "nilai" && nextPendingSubject ? (
                   <button
                     type="button"
                     disabled={busyAction || !preflight.canOperate}
@@ -6007,8 +6419,7 @@ export function EraporLiveSyncPage({
                     </span>
                     {activeBtnKey !== "inspect_push_next" && <ArrowRight className="w-4 h-4" />}
                   </button>
-                )
-              )}
+              ) : null}
             </div>
           )}
 
@@ -7496,6 +7907,371 @@ export function EraporLiveSyncPage({
                   </span>
                 </button>
               </div>
+            </div>
+          )}
+
+          {direction === "push" && pushAnalyzedKind === "siswa" && (
+            <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display font-bold text-sm text-wan-ink">
+                    Langkah 3 · Pratinjau &amp; Edit Kelengkapan Siswa (/data_siswa_walas · {activeClass.name})
+                  </h3>
+                  <p className="text-[11px] text-wan-slate mt-0.5">
+                    Kolom yang berubah disorot hijau dan tersimpan otomatis sementara di browser hingga terkirim.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPushSiswaRows((prev) =>
+                        prev.map((r) => ({
+                          ...r,
+                          selected:
+                            Object.keys(computeSiswaChangedFields(r, pushSiswaSyncName)).length > 0,
+                        }))
+                      )
+                    }
+                    className="text-xs font-semibold px-2.5 py-1 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
+                  >
+                    Pilih yang Berubah
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPushSiswaRows((prev) => prev.map((r) => ({ ...r, selected: true })))
+                    }
+                    className="text-xs font-semibold px-2.5 py-1 rounded border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  >
+                    Pilih Semua
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPushSiswaRows((prev) => prev.map((r) => ({ ...r, selected: false })))
+                    }
+                    className="text-xs font-semibold px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  >
+                    Kosongkan
+                  </button>
+                </div>
+              </div>
+
+              {/* Toolbar Isi Massal */}
+              <div className="rounded-lg bg-[#F3F5F8] border border-[#D6DCE5] p-2.5 flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={controlsLocked}
+                  onClick={() => applyBulkSiswaAction("defaults")}
+                  className="h-8 px-3 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] font-bold text-[11px] disabled:opacity-50"
+                >
+                  Isi Default Kosong (Anak Kandung, Kelas I, Salin Alamat → Ortu)
+                </button>
+                <div className="inline-flex items-center gap-1">
+                  <select
+                    value={bulkStatusKeluarga}
+                    disabled={controlsLocked}
+                    onChange={(e) => setBulkStatusKeluarga(e.target.value)}
+                    className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-[11px]"
+                  >
+                    <option value="Anak Kandung">Anak Kandung</option>
+                    <option value="Anak Angkat">Anak Angkat</option>
+                    <option value="Anak Tiri">Anak Tiri</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={controlsLocked}
+                    onClick={() => applyBulkSiswaAction("status")}
+                    className="h-8 px-2.5 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 font-semibold text-[11px]"
+                  >
+                    Isi Status Kosong
+                  </button>
+                </div>
+                <div className="inline-flex items-center gap-1">
+                  <select
+                    value={bulkDiterimaKelas}
+                    disabled={controlsLocked}
+                    onChange={(e) => setBulkDiterimaKelas(e.target.value)}
+                    className="h-8 rounded border border-[#D6DCE5] bg-white px-2 text-[11px]"
+                  >
+                    {["I", "II", "III", "IV", "V", "VI"].map((k) => (
+                      <option key={k} value={k}>
+                        Kelas {k}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={controlsLocked}
+                    onClick={() => applyBulkSiswaAction("diterima")}
+                    className="h-8 px-2.5 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 font-semibold text-[11px]"
+                  >
+                    Isi Diterima Kosong
+                  </button>
+                </div>
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={bulkSekolahAsal}
+                    disabled={controlsLocked}
+                    onChange={(e) => setBulkSekolahAsal(e.target.value)}
+                    placeholder="Sekolah asal (mis. TK ...)"
+                    className="h-8 w-40 rounded border border-[#D6DCE5] bg-white px-2 text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={controlsLocked || !bulkSekolahAsal.trim()}
+                    onClick={() => applyBulkSiswaAction("sekolah_asal")}
+                    className="h-8 px-2.5 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 font-semibold text-[11px] disabled:opacity-50"
+                  >
+                    Isi Sekolah Asal Kosong
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+                <table className="w-full text-[11px] text-left min-w-[1250px]">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                    <tr>
+                      <th className="px-2 py-2 w-10 text-center">Kirim</th>
+                      <th className="px-2 py-2 w-10 text-center">No</th>
+                      <th className="px-2 py-2 min-w-[170px]">Nama Siswa</th>
+                      <th className="px-2 py-2 min-w-[160px]">Alamat Siswa</th>
+                      <th className="px-2 py-2 min-w-[130px]">Status Keluarga</th>
+                      <th className="px-2 py-2 w-16">Anak Ke</th>
+                      <th className="px-2 py-2 min-w-[130px]">Sekolah Asal</th>
+                      <th className="px-2 py-2 w-24">Diterima Kls</th>
+                      <th className="px-2 py-2 min-w-[160px]">Alamat Ortu</th>
+                      <th className="px-2 py-2 min-w-[115px]">Telp Ortu</th>
+                      <th className="px-2 py-2 min-w-[150px]">Alamat Wali</th>
+                      <th className="px-2 py-2 min-w-[115px]">Telp Wali</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D6DCE5]">
+                    {pushSiswaRows.map((row) => {
+                      const changed = computeSiswaChangedFields(row, pushSiswaSyncName);
+                      const changedCount = Object.keys(changed).length;
+                      const cellBg = (key: keyof SiswaKelengkapanFields) =>
+                        key in changed
+                          ? "border-emerald-500 bg-emerald-50 font-semibold"
+                          : "border-[#D6DCE5] bg-white";
+                      return (
+                        <tr key={row.pesertaDidikId} className="bg-white align-top">
+                          <td className="px-2 py-2 text-center">
+                            <input
+                              type="checkbox"
+                              checked={row.selected}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                setPushSiswaRows((prev) =>
+                                  prev.map((r) =>
+                                    r.pesertaDidikId === row.pesertaDidikId
+                                      ? { ...r, selected: e.target.checked }
+                                      : r
+                                  )
+                                )
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-center text-wan-slate">{row.no}</td>
+                          <td className="px-2 py-2">
+                            {pushSiswaSyncName ? (
+                              <input
+                                type="text"
+                                value={row.draft.nm_siswa || ""}
+                                disabled={controlsLocked}
+                                onChange={(e) =>
+                                  updatePushSiswaField(row.pesertaDidikId, "nm_siswa", e.target.value)
+                                }
+                                className={`h-7 w-full rounded border px-1.5 text-[11px] font-semibold ${cellBg(
+                                  "nm_siswa"
+                                )}`}
+                              />
+                            ) : (
+                              <div className="font-semibold text-wan-ink">{row.studentName}</div>
+                            )}
+                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-wan-slate">
+                              <span>NISN: {row.nisn || "-"}</span>
+                              {changedCount > 0 ? (
+                                <span className="rounded-full bg-emerald-100 text-emerald-800 px-1.5 py-0.2 font-bold">
+                                  {changedCount} ubah
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-slate-100 text-slate-600 px-1.5 py-0.2">
+                                  Sama
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.alamat_siswa}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "alamat_siswa", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] ${cellBg(
+                                "alamat_siswa"
+                              )}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <select
+                              value={row.draft.status_dalam_kel}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(
+                                  row.pesertaDidikId,
+                                  "status_dalam_kel",
+                                  e.target.value
+                                )
+                              }
+                              className={`h-7 w-full rounded border px-1 text-[11px] ${cellBg(
+                                "status_dalam_kel"
+                              )}`}
+                            >
+                              <option value="">--</option>
+                              <option value="Anak Kandung">Anak Kandung</option>
+                              <option value="Anak Angkat">Anak Angkat</option>
+                              <option value="Anak Tiri">Anak Tiri</option>
+                            </select>
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.anak_ke}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "anak_ke", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] text-center ${cellBg(
+                                "anak_ke"
+                              )}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.sekolah_asal}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "sekolah_asal", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] ${cellBg(
+                                "sekolah_asal"
+                              )}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <select
+                              value={row.draft.diterima_kelas}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(
+                                  row.pesertaDidikId,
+                                  "diterima_kelas",
+                                  e.target.value
+                                )
+                              }
+                              className={`h-7 w-full rounded border px-1 text-[11px] ${cellBg(
+                                "diterima_kelas"
+                              )}`}
+                            >
+                              <option value="">--</option>
+                              {["I", "II", "III", "IV", "V", "VI"].map((k) => (
+                                <option key={k} value={k}>
+                                  {k}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.alamat_ortu}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "alamat_ortu", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] ${cellBg(
+                                "alamat_ortu"
+                              )}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.telepon_ortu}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "telepon_ortu", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] ${cellBg(
+                                "telepon_ortu"
+                              )}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.alamat_wali}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "alamat_wali", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] ${cellBg(
+                                "alamat_wali"
+                              )}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <input
+                              type="text"
+                              value={row.draft.telepon_wali}
+                              disabled={controlsLocked}
+                              onChange={(e) =>
+                                updatePushSiswaField(row.pesertaDidikId, "telepon_wali", e.target.value)
+                              }
+                              className={`h-7 w-full rounded border px-1.5 text-[11px] ${cellBg(
+                                "telepon_wali"
+                              )}`}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {(() => {
+                const selectedChangedCount = pushSiswaRows.filter(
+                  (r) => r.selected && Object.keys(computeSiswaChangedFields(r, pushSiswaSyncName)).length > 0
+                ).length;
+                return (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={requestExecutePush}
+                      disabled={controlsLocked || !preflight.canOperate || selectedChangedCount === 0}
+                      className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                    >
+                      {activeBtnKey === "exec_push" ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ArrowUpFromLine className="w-4 h-4" />
+                      )}
+                      <span>
+                        {activeBtnKey === "exec_push"
+                          ? "Mengirim Update Kelengkapan..."
+                          : `Langkah 4 · Kirim Update Kelengkapan (${selectedChangedCount} Siswa) ke Tab E-Raport Dapodik`}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

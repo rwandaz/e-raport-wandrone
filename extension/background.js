@@ -4386,6 +4386,489 @@ function shadowSubmitFileUploadScript(params) {
   })();
 }
 
+// SELF-CONTAINED: Ekstrak seluruh siswa dan field kelengkapan modal edit_siswa() di /data_siswa_walas
+function shadowExtractSiswaKelengkapanScript(params) {
+  return (async () => {
+    const { className = "" } = params || {};
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const p = window.location.pathname.toLowerCase();
+    const visiblePwd = Array.from(
+      document.querySelectorAll('input[type="password"]:not([disabled])')
+    ).find((el) => {
+      const st = window.getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+    });
+    const hasShell = Boolean(
+      document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+    );
+    if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik telah habis." };
+    }
+
+    const waitForDomSettle = async (maxWaitMs = 2400) => {
+      const started = Date.now();
+      let lastSig = "";
+      let stableTicks = 0;
+      while (Date.now() - started < maxWaitMs) {
+        const processing = Array.from(
+          document.querySelectorAll(".dataTables_processing, .loading, .spinner-border")
+        ).some((el) => {
+          const st = window.getComputedStyle(el);
+          return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+        });
+        const sig = `${document.querySelectorAll("table tbody tr").length}:${document.querySelectorAll('[onclick*="edit_siswa"]').length}:${processing ? 1 : 0}`;
+        if (!processing && sig === lastSig && document.querySelectorAll("table tbody tr").length > 0) {
+          stableTicks++;
+          if (stableTicks >= 2) break;
+        } else {
+          stableTicks = 0;
+          lastSig = sig;
+        }
+        await sleep(240);
+      }
+    };
+
+    const triggerSelect = (sel, opt) => {
+      if (!sel || !opt || sel.value === opt.value) return false;
+      Array.from(sel.options).forEach((o) => (o.selected = o === opt));
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      try {
+        const jq = window.jQuery || window.$;
+        if (typeof jq === "function") jq(sel).val(opt.value).trigger("change");
+      } catch {
+        // Ignore jQuery trigger error
+      }
+      return true;
+    };
+
+    await waitForDomSettle(2400);
+
+    for (const sel of Array.from(document.querySelectorAll('select[name$="_length"], .dataTables_length select'))) {
+      let pick = null;
+      let maxNum = 0;
+      for (const opt of Array.from(sel.options)) {
+        const num = Number(opt.value);
+        if (num === -1 || /semua|all/i.test(opt.textContent || "")) {
+          pick = opt;
+          break;
+        }
+        if (Number.isFinite(num) && num > maxNum) {
+          maxNum = num;
+          pick = opt;
+        }
+      }
+      if (pick && triggerSelect(sel, pick)) {
+        await sleep(350);
+        await waitForDomSettle(2000);
+      }
+    }
+
+    const tables = Array.from(document.querySelectorAll("table"));
+    let targetTable =
+      tables.find((t) => Boolean(t.querySelector('tbody [onclick*="edit_siswa"]'))) || null;
+    if (!targetTable) {
+      targetTable =
+        tables.find((t) => {
+          const hdr = (t.querySelector("thead")?.textContent || "").toLowerCase();
+          return hdr.includes("nisn") && hdr.includes("nama");
+        }) || null;
+    }
+
+    if (!targetTable) {
+      return {
+        ok: false,
+        pageUrl: window.location.href,
+        error: "Tabel Daftar Siswa (/data_siswa_walas) tidak ditemukan di halaman E-Raport Dapodik.",
+      };
+    }
+
+    const hdrs = Array.from(targetTable.querySelectorAll("thead tr:last-child th, thead tr:last-child td")).map((el) =>
+      (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+    );
+    const noIdx = hdrs.findIndex((h) => h === "no" || h === "no.");
+    const nameIdx = hdrs.findIndex(
+      (h) => h.includes("nama") && !/(sekolah|guru|mapel|kelas|rombel)/.test(h)
+    );
+    const nisIdx = hdrs.findIndex((h) => (h === "nis" || /\bnis\b/.test(h)) && !h.includes("nisn"));
+    const nisnIdx = hdrs.findIndex((h) => h.includes("nisn"));
+    const kelasIdx = hdrs.findIndex((h) => h.includes("kelas") || h.includes("rombel"));
+
+    const trList = Array.from(targetTable.querySelectorAll("tbody tr"));
+    const rowTargets = [];
+    for (let i = 0; i < trList.length; i++) {
+      const tr = trList[i];
+      const editEl = tr.querySelector('[onclick*="edit_siswa"]');
+      if (!editEl) continue;
+      const oc = editEl.getAttribute("onclick") || "";
+      const m = oc.match(/edit_siswa\s*\(\s*['"]([^'"]+)['"]\s*\)/i);
+      if (!m || !m[1]) continue;
+      const cells = Array.from(tr.querySelectorAll("td, th")).map((c) =>
+        (c.textContent || "").replace(/\s+/g, " ").trim()
+      );
+      const noNum = noIdx >= 0 ? Number(cells[noIdx]) : NaN;
+      rowTargets.push({
+        uuid: m[1].trim(),
+        editEl,
+        no: Number.isFinite(noNum) && noNum > 0 ? noNum : rowTargets.length + 1,
+        name: (nameIdx >= 0 ? cells[nameIdx] : cells[1] || "").trim(),
+        nis: (nisIdx >= 0 ? cells[nisIdx] : "").trim(),
+        nisn: (nisnIdx >= 0 ? cells[nisnIdx] : "").replace(/[^0-9]/g, "").trim(),
+        rombel: (kelasIdx >= 0 ? cells[kelasIdx] : className || "").trim(),
+      });
+    }
+
+    if (rowTargets.length === 0) {
+      return {
+        ok: false,
+        pageUrl: window.location.href,
+        error: "Tidak ada baris siswa dengan tombol edit_siswa() di halaman /data_siswa_walas.",
+      };
+    }
+
+    const readField = (formScope, name) => {
+      const el =
+        formScope.querySelector(`[name="${CSS.escape(name)}"]`) ||
+        document.getElementById(name);
+      if (!el) return "";
+      if (el.tagName === "SELECT") {
+        return (el.value || el.options[el.selectedIndex]?.text || "").trim();
+      }
+      return (el.value || "").trim();
+    };
+
+    const rows = [];
+    for (const target of rowTargets) {
+      const preInp = document.querySelector('input[name="peserta_didik_id"], #peserta_didik_id');
+      if (preInp) preInp.value = "__WANDRONE_LOADING__";
+
+      if (typeof window.edit_siswa === "function") {
+        window.edit_siswa(target.uuid);
+      } else {
+        target.editEl.click();
+      }
+
+      const waitStart = Date.now();
+      let matchedInp = null;
+      while (Date.now() - waitStart < 3200) {
+        const curInp = document.querySelector('input[name="peserta_didik_id"], #peserta_didik_id');
+        if (curInp && curInp.value === target.uuid) {
+          matchedInp = curInp;
+          break;
+        }
+        await sleep(80);
+      }
+      await sleep(160);
+
+      const formScope = matchedInp?.closest("form") || document;
+      const nmSiswa = readField(formScope, "nm_siswa") || target.name;
+      rows.push({
+        pesertaDidikId: target.uuid,
+        no: target.no,
+        name: nmSiswa,
+        nis: target.nis,
+        nisn: target.nisn,
+        rombel: target.rombel,
+        current: {
+          nm_siswa: nmSiswa,
+          alamat_siswa: readField(formScope, "alamat_siswa"),
+          status_dalam_kel: readField(formScope, "status_dalam_kel"),
+          anak_ke: readField(formScope, "anak_ke"),
+          sekolah_asal: readField(formScope, "sekolah_asal"),
+          diterima_kelas: readField(formScope, "diterima_kelas"),
+          alamat_ortu: readField(formScope, "alamat_ortu"),
+          telepon_ortu: readField(formScope, "telepon_ortu"),
+          alamat_wali: readField(formScope, "alamat_wali"),
+          telepon_wali: readField(formScope, "telepon_wali"),
+        },
+      });
+    }
+
+    const closeBtn = document.querySelector(
+      '.modal.show .close, .modal.in .close, .modal.show [data-dismiss="modal"], .modal.in [data-dismiss="modal"]'
+    );
+    if (closeBtn) closeBtn.click();
+
+    return {
+      ok: true,
+      pageUrl: window.location.href,
+      rows,
+    };
+  })();
+}
+
+// SELF-CONTAINED: Buka modal edit_siswa(), isi field kelengkapan, dan simpan untuk 1 siswa (world: MAIN)
+function shadowSubmitSingleSiswaScript(item) {
+  return (async () => {
+    const { pesertaDidikId = "", nisn = "", name = "", fields = {} } = item || {};
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/[.,'`’‘-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    const normNisn = (s) => {
+      const d = String(s || "").replace(/[^0-9]/g, "");
+      if (!d || /^0+$/.test(d)) return "";
+      return d.length <= 10 ? d.padStart(10, "0") : d;
+    };
+
+    const p = window.location.pathname.toLowerCase();
+    const visiblePwd = Array.from(
+      document.querySelectorAll('input[type="password"]:not([disabled])')
+    ).find((el) => {
+      const st = window.getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+    });
+    const hasShell = Boolean(
+      document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+    );
+    if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
+      return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik habis." };
+    }
+
+    const isVisibleEl = (el) => {
+      if (!el) return false;
+      const st = window.getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+      if (el.offsetParent !== null || st.position === "fixed") return true;
+      const modal = el.closest(".modal.show, .modal.in");
+      return Boolean(modal && window.getComputedStyle(modal).display !== "none");
+    };
+
+    const leftoverConfirm = Array.from(
+      document.querySelectorAll(".swal2-confirm, .sweet-alert button.confirm, .swal-button--confirm")
+    ).find(isVisibleEl);
+    if (leftoverConfirm) {
+      leftoverConfirm.click();
+      await sleep(200);
+    }
+
+    const triggerSelect = (sel, opt) => {
+      if (!sel || !opt || sel.value === opt.value) return false;
+      Array.from(sel.options).forEach((o) => (o.selected = o === opt));
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      try {
+        const jq = window.jQuery || window.$;
+        if (typeof jq === "function") jq(sel).val(opt.value).trigger("change");
+      } catch {
+        // Ignore jQuery trigger error
+      }
+      return true;
+    };
+
+    for (const sel of Array.from(document.querySelectorAll('select[name$="_length"], .dataTables_length select'))) {
+      let pick = null;
+      let maxNum = 0;
+      for (const opt of Array.from(sel.options)) {
+        const num = Number(opt.value);
+        if (num === -1 || /semua|all/i.test(opt.textContent || "")) {
+          pick = opt;
+          break;
+        }
+        if (Number.isFinite(num) && num > maxNum) {
+          maxNum = num;
+          pick = opt;
+        }
+      }
+      if (pick && triggerSelect(sel, pick)) {
+        await sleep(350);
+      }
+    }
+
+    let targetUuid = String(pesertaDidikId || "").trim();
+    let triggerEl = targetUuid
+      ? Array.from(document.querySelectorAll('[onclick*="edit_siswa"]')).find((el) => {
+          const oc = el.getAttribute("onclick") || "";
+          return oc.includes(targetUuid);
+        }) || null
+      : null;
+
+    if (!triggerEl) {
+      const targetNisn = normNisn(nisn);
+      const targetName = norm(name);
+      const table = Array.from(document.querySelectorAll("table")).find((t) =>
+        Boolean(t.querySelector('tbody [onclick*="edit_siswa"]'))
+      );
+      if (table) {
+        const trs = Array.from(table.querySelectorAll("tbody tr"));
+        const matchByNisn = targetNisn
+          ? trs.find((tr) => {
+              const digits = (tr.textContent || "").match(/\d{8,12}/g) || [];
+              return digits.some((d) => normNisn(d) === targetNisn);
+            })
+          : null;
+        const nameCandidates =
+          !matchByNisn && targetName
+            ? trs.filter((tr) => norm(tr.textContent || "").includes(targetName))
+            : [];
+        const matchedTr = matchByNisn || (nameCandidates.length === 1 ? nameCandidates[0] : null);
+        if (matchedTr) {
+          triggerEl = matchedTr.querySelector('[onclick*="edit_siswa"]');
+          const oc = triggerEl?.getAttribute("onclick") || "";
+          const m = oc.match(/edit_siswa\s*\(\s*['"]([^'"]+)['"]\s*\)/i);
+          if (m && m[1]) targetUuid = m[1].trim();
+        }
+      }
+    }
+
+    if (!targetUuid) {
+      return {
+        ok: false,
+        error: `Siswa "${name || "-"}" tidak ditemukan pada tabel /data_siswa_walas.`,
+      };
+    }
+
+    const preInp = document.querySelector('input[name="peserta_didik_id"], #peserta_didik_id');
+    if (preInp) preInp.value = "__WANDRONE_LOADING__";
+
+    if (typeof window.edit_siswa === "function") {
+      window.edit_siswa(targetUuid);
+    } else if (triggerEl) {
+      triggerEl.click();
+    } else {
+      return {
+        ok: false,
+        error: `Fungsi edit_siswa('${targetUuid}') tidak tersedia pada halaman.`,
+      };
+    }
+
+    const waitStart = Date.now();
+    let matchedInp = null;
+    while (Date.now() - waitStart < 3500) {
+      const curInp = document.querySelector('input[name="peserta_didik_id"], #peserta_didik_id');
+      if (curInp && curInp.value === targetUuid) {
+        matchedInp = curInp;
+        break;
+      }
+      await sleep(80);
+    }
+    await sleep(180);
+
+    if (!matchedInp || matchedInp.value !== targetUuid) {
+      return {
+        ok: false,
+        error: "Modal siswa tidak cocok dengan peserta_didik_id target.",
+      };
+    }
+
+    const formScope = matchedInp.closest("form") || document;
+    const romanByNum = { "1": "I", "2": "II", "3": "III", "4": "IV", "5": "V", "6": "VI" };
+
+    for (const [fieldName, rawVal] of Object.entries(fields || {})) {
+      if (rawVal === undefined) continue;
+      const el =
+        formScope.querySelector(`[name="${CSS.escape(fieldName)}"]`) ||
+        document.getElementById(fieldName);
+      if (!el) continue;
+      const valStr = String(rawVal ?? "").trim();
+
+      if (el.tagName === "SELECT") {
+        let targetNorm = valStr.toLowerCase();
+        if (fieldName === "diterima_kelas") {
+          const cleaned = targetNorm.replace(/\b(kelas|kls)\b/g, "").trim();
+          if (romanByNum[cleaned]) targetNorm = romanByNum[cleaned].toLowerCase();
+          else targetNorm = cleaned;
+        }
+        const hitOpt = Array.from(el.options).find((o) => {
+          const ov = (o.value || "").trim().toLowerCase();
+          const ot = (o.textContent || "").trim().toLowerCase();
+          return ov === targetNorm || ot === targetNorm;
+        });
+        if (hitOpt) {
+          Array.from(el.options).forEach((o) => (o.selected = o === hitOpt));
+          el.value = hitOpt.value;
+        }
+      } else {
+        el.value = valStr;
+      }
+
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      try {
+        const jq = window.jQuery || window.$;
+        if (typeof jq === "function") jq(el).val(el.value).trigger("change");
+      } catch {
+        // Ignore jQuery trigger error
+      }
+    }
+
+    const saveBtn = Array.from(
+      document.querySelectorAll('button[onclick*="simpan" i], a[onclick*="simpan" i], input[onclick*="simpan" i]')
+    ).find(isVisibleEl);
+    if (saveBtn) {
+      saveBtn.click();
+    } else if (typeof window.simpan === "function") {
+      window.simpan();
+    } else if (formScope && formScope.tagName === "FORM") {
+      if (typeof formScope.requestSubmit === "function") formScope.requestSubmit();
+      else formScope.submit();
+    } else {
+      return {
+        ok: false,
+        error: "Tombol Simpan pada modal Update Data Siswa tidak ditemukan.",
+      };
+    }
+
+    await sleep(350);
+    const saveStart = Date.now();
+    while (Date.now() - saveStart < 4500) {
+      const hasPopup = Array.from(
+        document.querySelectorAll(".swal2-popup, .sweet-alert, .swal-modal, .alert-success, .alert-danger")
+      ).some(isVisibleEl);
+      if (hasPopup) {
+        await sleep(200);
+        break;
+      }
+      const modalStillOpen = Array.from(document.querySelectorAll(".modal.show, .modal.in")).some(isVisibleEl);
+      const jqActive =
+        typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
+          ? window.jQuery.active
+          : 0;
+      if (!modalStillOpen && jqActive === 0 && Date.now() - saveStart >= 600) {
+        break;
+      }
+      await sleep(180);
+    }
+
+    const popupEl = Array.from(
+      document.querySelectorAll(".swal2-popup, .sweet-alert, .swal-modal, .alert-danger, .alert-success")
+    ).find(isVisibleEl);
+    const snippet = (popupEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    const isErrPopup =
+      Array.from(document.querySelectorAll(".swal2-icon-error, .sweet-alert .sa-error, .alert-danger")).some(
+        isVisibleEl
+      ) || /gagal|error|salah|tidak valid/i.test(snippet);
+
+    const confirmBtn = Array.from(
+      document.querySelectorAll(".swal2-confirm, .sweet-alert button.confirm, .swal-button--confirm")
+    ).find(isVisibleEl);
+    if (confirmBtn) {
+      confirmBtn.click();
+      await sleep(150);
+    }
+
+    if (isErrPopup && snippet) {
+      return {
+        ok: false,
+        pesertaDidikId: targetUuid,
+        error: snippet,
+      };
+    }
+
+    return {
+      ok: true,
+      pesertaDidikId: targetUuid,
+      snippet,
+    };
+  })();
+}
+
 function waitForTabLoad(tabId, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -5203,6 +5686,129 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       );
       if (!out) return { ok: false, error: "Gagal mengirim file melalui modal Tab Bayangan." };
       return { ok: true, data: out };
+    }
+
+    if (action === "SHADOW_EXTRACT_SISWA_KELENGKAPAN") {
+      const targetUrl = payload.pageUrl || undefined;
+      await assertValidTargetTab(payload.tabId, targetUrl);
+      const out = await runInShadowTab(
+        payload.tabId,
+        targetUrl,
+        shadowExtractSiswaKelengkapanScript,
+        [{ className: payload.className || "" }],
+        { useActiveTab: Boolean(payload.useActiveTab) }
+      );
+      if (!out) {
+        return { ok: false, error: "Gagal membaca kelengkapan siswa dari /data_siswa_walas." };
+      }
+      return { ok: true, data: out };
+    }
+
+    if (action === "SHADOW_SUBMIT_SISWA_KELENGKAPAN") {
+      const targetUrl = payload.pageUrl || undefined;
+      const sourceTab = await assertValidTargetTab(payload.tabId, targetUrl);
+      const useActiveTab = Boolean(payload.useActiveTab);
+      const rows = Array.isArray(payload.rows) ? payload.rows : [];
+      if (rows.length === 0) {
+        return {
+          ok: true,
+          data: { ok: true, updatedCount: 0, updatedIds: [], failedItems: [], pageUrl: targetUrl || sourceTab.url },
+        };
+      }
+
+      let workTabId = payload.tabId;
+      let tempTabId = null;
+
+      if (useActiveTab) {
+        if (targetUrl && sourceTab.url !== targetUrl) {
+          await navigateTabAndWait(payload.tabId, targetUrl, 15000);
+        }
+      } else {
+        const tempTab = await chrome.tabs.create({
+          url: targetUrl || sourceTab.url,
+          active: false,
+          windowId: sourceTab.windowId,
+          index: typeof sourceTab.index === "number" ? sourceTab.index + 1 : undefined,
+        });
+        if (!tempTab?.id) {
+          return { ok: false, error: "Gagal membuka Tab Bayangan latar belakang untuk Update Data Siswa." };
+        }
+        tempTabId = tempTab.id;
+        workTabId = tempTab.id;
+        await waitForTabLoad(workTabId, 15000);
+      }
+
+      const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      let updatedCount = 0;
+      const updatedIds = [];
+      const failedItems = [];
+
+      try {
+        for (const row of rows) {
+          const tabState = await chrome.tabs.get(workTabId).catch(() => null);
+          if (tabState?.status === "loading") {
+            await waitForTabLoad(workTabId, 15000).catch(() => {});
+          }
+
+          let res = null;
+          try {
+            res = await executeScriptInTab(workTabId, shadowSubmitSingleSiswaScript, [row]);
+          } catch (err) {
+            res = { ok: false, error: err instanceof Error ? err.message : String(err) };
+          }
+
+          if (res?.sessionExpired) {
+            return {
+              ok: true,
+              data: {
+                ok: false,
+                sessionExpired: true,
+                error: res.error || "Sesi login guru di E-Raport Dapodik habis.",
+                updatedCount,
+                updatedIds,
+                failedItems,
+                pageUrl: targetUrl || sourceTab.url,
+              },
+            };
+          }
+
+          if (res?.ok) {
+            updatedCount++;
+            updatedIds.push(res.pesertaDidikId || row.pesertaDidikId);
+          } else {
+            failedItems.push({
+              pesertaDidikId: row.pesertaDidikId,
+              name: row.name || "-",
+              reason: res?.error || "Gagal menyimpan perubahan data siswa.",
+            });
+          }
+
+          await sleepMs(350);
+          const afterState = await chrome.tabs.get(workTabId).catch(() => null);
+          if (afterState?.status === "loading") {
+            await waitForTabLoad(workTabId, 15000).catch(() => {});
+          }
+        }
+
+        return {
+          ok: true,
+          data: {
+            ok: updatedCount > 0 || failedItems.length === 0,
+            updatedCount,
+            updatedIds,
+            failedItems,
+            pageUrl: targetUrl || sourceTab.url,
+            error:
+              updatedCount === 0 && failedItems.length > 0
+                ? failedItems[0].reason
+                : undefined,
+          },
+        };
+      } finally {
+        if (tempTabId) {
+          await chrome.tabs.remove(tempTabId).catch(() => {});
+        }
+      }
     }
 
     if (action === "DIAGNOSE_ERAPOR_STRUCTURE") {

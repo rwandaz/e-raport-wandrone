@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.16";
+export const REQUIRED_EXTENSION_VERSION = "1.0.17";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -609,6 +609,80 @@ export function shadowSubmitAttendance(params: {
   error?: string;
 }> {
   return sendBridgeRequest("SHADOW_SUBMIT_ATTENDANCE", params, 38000);
+}
+
+export interface SiswaKelengkapanFields {
+  nm_siswa?: string;
+  alamat_siswa: string;
+  status_dalam_kel: string;
+  anak_ke: string;
+  sekolah_asal: string;
+  diterima_kelas: string;
+  alamat_ortu: string;
+  telepon_ortu: string;
+  alamat_wali: string;
+  telepon_wali: string;
+}
+
+export interface ShadowSiswaKelengkapanRow {
+  pesertaDidikId: string;
+  no: number;
+  name: string;
+  nis: string;
+  nisn: string;
+  rombel: string;
+  current: SiswaKelengkapanFields;
+}
+
+export interface ShadowSiswaKelengkapanExtractResult {
+  ok: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+  pageUrl?: string;
+  rows: ShadowSiswaKelengkapanRow[];
+}
+
+export interface ShadowSiswaKelengkapanSubmitRow {
+  pesertaDidikId: string;
+  nisn?: string;
+  name: string;
+  fields: Partial<SiswaKelengkapanFields>;
+}
+
+export interface ShadowSiswaKelengkapanSubmitResult {
+  ok: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+  pageUrl?: string;
+  updatedCount: number;
+  updatedIds?: string[];
+  failedItems?: { pesertaDidikId?: string; name: string; reason: string }[];
+}
+
+export function shadowExtractSiswaKelengkapan(params: {
+  tabId: number;
+  pageUrl: string;
+  className?: string;
+  useActiveTab?: boolean;
+}): Promise<ShadowSiswaKelengkapanExtractResult> {
+  return sendBridgeRequest<ShadowSiswaKelengkapanExtractResult>(
+    "SHADOW_EXTRACT_SISWA_KELENGKAPAN",
+    params,
+    90000
+  );
+}
+
+export function shadowSubmitSiswaKelengkapan(params: {
+  tabId: number;
+  pageUrl: string;
+  rows: ShadowSiswaKelengkapanSubmitRow[];
+  useActiveTab?: boolean;
+}): Promise<ShadowSiswaKelengkapanSubmitResult> {
+  return sendBridgeRequest<ShadowSiswaKelengkapanSubmitResult>(
+    "SHADOW_SUBMIT_SISWA_KELENGKAPAN",
+    params,
+    180000
+  );
 }
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
