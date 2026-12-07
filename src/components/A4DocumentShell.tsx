@@ -34,7 +34,7 @@ export function A4PreviewCanvas({
   label?: string;
   children: ReactNode;
   multiPage?: boolean;
-  portraitMargin?: "1cm" | "2cm" | "2.5cm";
+  portraitMargin?: "1cm" | "1.5cm" | "2cm" | "2.5cm";
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -87,6 +87,8 @@ export function A4PreviewCanvas({
       ? "a4-paper-portrait-25mm"
       : portraitMargin === "2cm"
       ? "a4-paper-portrait-20mm"
+      : portraitMargin === "1.5cm"
+      ? "a4-paper-portrait-15mm"
       : "a4-paper-portrait";
 
   const scale =

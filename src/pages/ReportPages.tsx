@@ -57,8 +57,8 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
       : "";
 
   return (
-    <div className="space-y-3.5 text-slate-900">
-      <div className="text-center pb-1">
+    <div className="space-y-3 text-slate-900">
+      <div className="text-center pb-0.5">
         <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-900">
           LAPORAN HASIL BELAJAR
         </h2>
@@ -130,7 +130,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* A. Intrakurikuler */}
       <div>
-        <h3 className="text-[11px] font-bold uppercase mb-1.5 text-slate-900">
+        <h3 className="text-[11px] font-bold uppercase mb-1 text-slate-900">
           A. Nilai dan Capaian Kompetensi Intrakurikuler
         </h3>
         <table className="w-full table-fixed border-collapse border border-slate-800 text-[10.5px]">
@@ -142,25 +142,25 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
           </colgroup>
           <thead>
             <tr className="bg-slate-100">
-              <th className="border border-slate-800 px-1.5 py-1.5 text-center">No</th>
-              <th className="border border-slate-800 px-2 py-1.5 text-left">Mata Pelajaran</th>
-              <th className="border border-slate-800 px-1.5 py-1.5 text-center">Nilai Akhir</th>
-              <th className="border border-slate-800 px-2 py-1.5 text-left">Capaian Kompetensi</th>
+              <th className="border border-slate-800 px-1.5 py-1 text-center">No</th>
+              <th className="border border-slate-800 px-2 py-1 text-left">Mata Pelajaran</th>
+              <th className="border border-slate-800 px-1.5 py-1 text-center">Nilai Akhir</th>
+              <th className="border border-slate-800 px-2 py-1 text-left">Capaian Kompetensi</th>
             </tr>
           </thead>
           <tbody>
             {card.subjects.map((sub, idx) => (
               <tr key={sub.subject_code}>
-                <td className="border border-slate-800 px-1.5 py-1.5 text-center align-top">
+                <td className="border border-slate-800 px-1.5 py-1 text-center align-middle">
                   {idx + 1}
                 </td>
-                <td className="border border-slate-800 px-2 py-1.5 font-medium align-top">
+                <td className="border border-slate-800 px-2 py-1 font-medium align-middle">
                   {toTitleCase(sub.subject_name)}
                 </td>
-                <td className="border border-slate-800 px-1.5 py-1.5 text-center font-bold align-top">
+                <td className="border border-slate-800 px-1.5 py-1 text-center font-bold align-middle">
                   {sub.final_score ?? "-"}
                 </td>
-                <td className="border border-slate-800 px-2 py-1.5 leading-snug align-top">
+                <td className="border border-slate-800 px-2 py-1 leading-snug align-middle">
                   {sub.final_description || "-"}
                 </td>
               </tr>
@@ -171,11 +171,11 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* B. Kokurikuler SD */}
       <div>
-        <h3 className="text-[11px] font-bold uppercase mb-1.5 text-slate-900">
+        <h3 className="text-[11px] font-bold uppercase mb-1 text-slate-900">
           B. Laporan Kokurikuler (Dimensi Profil Lulusan)
         </h3>
         {card.p5_assessments.length === 0 ? (
-          <div className="border border-slate-800 px-3 py-2 text-[10.5px] text-slate-600">
+          <div className="border border-slate-800 px-3 py-1.5 text-[10.5px] text-slate-600">
             Belum ada asesmen kegiatan kokurikuler pada semester ini.
           </div>
         ) : (
@@ -188,14 +188,14 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
             </colgroup>
             <thead>
               <tr className="bg-slate-100">
-                <th className="border border-slate-800 px-2 py-1.5 text-left">
+                <th className="border border-slate-800 px-2 py-1 text-left">
                   Kegiatan &amp; Tema
                 </th>
-                <th className="border border-slate-800 px-2 py-1.5 text-left">
+                <th className="border border-slate-800 px-2 py-1 text-left">
                   Dimensi Profil Lulusan
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-center">Capaian</th>
-                <th className="border border-slate-800 px-2 py-1.5 text-left">
+                <th className="border border-slate-800 px-1.5 py-1 text-center">Capaian</th>
+                <th className="border border-slate-800 px-2 py-1 text-left">
                   Deskripsi Perkembangan
                 </th>
               </tr>
@@ -203,19 +203,19 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
             <tbody>
               {card.p5_assessments.map((p, idx) => (
                 <tr key={idx}>
-                  <td className="border border-slate-800 px-2 py-1.5 align-top">
+                  <td className="border border-slate-800 px-2 py-1 align-middle">
                     <div className="font-semibold leading-snug">{toTitleCase(p.project_title)}</div>
                     <div className="text-[9.5px] text-slate-600 leading-snug">
                       {toTitleCase(p.theme_name)}
                     </div>
                   </td>
-                  <td className="border border-slate-800 px-2 py-1.5 font-medium align-top leading-snug">
+                  <td className="border border-slate-800 px-2 py-1 font-medium align-middle leading-snug">
                     {toTitleCase(p.dimension_name)}
                   </td>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center font-semibold align-top leading-snug">
+                  <td className="border border-slate-800 px-1.5 py-1 text-center font-semibold align-middle leading-snug">
                     {toTitleCase(KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level)}
                   </td>
-                  <td className="border border-slate-800 px-2 py-1.5 align-top leading-snug">
+                  <td className="border border-slate-800 px-2 py-1 align-middle leading-snug">
                     {p.process_note || "-"}
                   </td>
                 </tr>
@@ -227,7 +227,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* C. Ekstrakurikuler */}
       <div>
-        <h3 className="text-[11px] font-bold uppercase mb-1.5 text-slate-900">
+        <h3 className="text-[11px] font-bold uppercase mb-1 text-slate-900">
           C. Ekstrakurikuler
         </h3>
         <table className="w-full table-fixed border-collapse border border-slate-800 text-[10.5px]">
@@ -239,12 +239,12 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
           </colgroup>
           <thead>
             <tr className="bg-slate-100">
-              <th className="border border-slate-800 px-1.5 py-1.5 text-center">No</th>
-              <th className="border border-slate-800 px-2 py-1.5 text-left">
+              <th className="border border-slate-800 px-1.5 py-1 text-center">No</th>
+              <th className="border border-slate-800 px-2 py-1 text-left">
                 Kegiatan Ekstrakurikuler
               </th>
-              <th className="border border-slate-800 px-1.5 py-1.5 text-center">Predikat</th>
-              <th className="border border-slate-800 px-2 py-1.5 text-left">Keterangan</th>
+              <th className="border border-slate-800 px-1.5 py-1 text-center">Predikat</th>
+              <th className="border border-slate-800 px-2 py-1 text-left">Keterangan</th>
             </tr>
           </thead>
           <tbody>
@@ -252,7 +252,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
               <tr>
                 <td
                   colSpan={4}
-                  className="border border-slate-800 px-2 py-2 text-center text-slate-500"
+                  className="border border-slate-800 px-2 py-1.5 text-center text-slate-500"
                 >
                   Tidak mengikuti kegiatan ekstrakurikuler tercatat
                 </td>
@@ -260,16 +260,16 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
             ) : (
               card.extracurriculars.map((e, i) => (
                 <tr key={i}>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center align-top">
+                  <td className="border border-slate-800 px-1.5 py-1 text-center align-middle">
                     {i + 1}
                   </td>
-                  <td className="border border-slate-800 px-2 py-1.5 font-medium align-top">
+                  <td className="border border-slate-800 px-2 py-1 font-medium align-middle">
                     {toTitleCase(e.name)}
                   </td>
-                  <td className="border border-slate-800 px-1.5 py-1.5 text-center align-top">
+                  <td className="border border-slate-800 px-1.5 py-1 text-center align-middle">
                     {toTitleCase(e.predicate)}
                   </td>
-                  <td className="border border-slate-800 px-2 py-1.5 align-top leading-snug">
+                  <td className="border border-slate-800 px-2 py-1 align-middle leading-snug">
                     {e.description || "-"}
                   </td>
                 </tr>
@@ -282,26 +282,26 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
       {/* D. Ketidakhadiran & E. Catatan Wali Kelas */}
       <div className="print-avoid-break grid grid-cols-12 gap-4 items-stretch text-[10.5px]">
         <div className="col-span-5 flex flex-col">
-          <h3 className="text-[11px] font-bold uppercase mb-1.5 text-slate-900">
+          <h3 className="text-[11px] font-bold uppercase mb-1 text-slate-900">
             D. Ketidakhadiran
           </h3>
           <table className="w-full flex-1 border-collapse border border-slate-800">
             <tbody>
               <tr>
-                <td className="border border-slate-800 px-2.5 py-1.5">Sakit</td>
-                <td className="border border-slate-800 px-2.5 py-1.5 w-24 text-right font-medium">
+                <td className="border border-slate-800 px-2.5 py-1 align-middle">Sakit</td>
+                <td className="border border-slate-800 px-2.5 py-1 w-24 text-right font-medium align-middle">
                   {card.sick_days} hari
                 </td>
               </tr>
               <tr>
-                <td className="border border-slate-800 px-2.5 py-1.5">Izin</td>
-                <td className="border border-slate-800 px-2.5 py-1.5 w-24 text-right font-medium">
+                <td className="border border-slate-800 px-2.5 py-1 align-middle">Izin</td>
+                <td className="border border-slate-800 px-2.5 py-1 w-24 text-right font-medium align-middle">
                   {card.permission_days} hari
                 </td>
               </tr>
               <tr>
-                <td className="border border-slate-800 px-2.5 py-1.5">Tanpa Keterangan</td>
-                <td className="border border-slate-800 px-2.5 py-1.5 w-24 text-right font-medium">
+                <td className="border border-slate-800 px-2.5 py-1 align-middle">Tanpa Keterangan</td>
+                <td className="border border-slate-800 px-2.5 py-1 w-24 text-right font-medium align-middle">
                   {card.absent_days} hari
                 </td>
               </tr>
@@ -310,10 +310,10 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
         </div>
 
         <div className="col-span-7 flex flex-col">
-          <h3 className="text-[11px] font-bold uppercase mb-1.5 text-slate-900">
+          <h3 className="text-[11px] font-bold uppercase mb-1 text-slate-900">
             E. Catatan Wali Kelas
           </h3>
-          <div className="flex-1 border border-slate-800 px-3 py-2 min-h-[76px] leading-snug whitespace-pre-line">
+          <div className="flex-1 border border-slate-800 px-3 py-1.5 min-h-[64px] leading-snug whitespace-pre-line">
             {card.teacher_note?.trim() || "-"}
           </div>
         </div>
@@ -1014,14 +1014,14 @@ export function RaporViewPage({
       ) : batchCards && batchCards.length > 0 ? (
         <A4PreviewCanvas
           orientation="portrait"
-          portraitMargin="2cm"
+          portraitMargin="1.5cm"
           multiPage
-          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (Margin 2 cm)`}
+          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (Margin 1,5 cm)`}
         >
           {batchCards.map((c) => (
             <div
               key={c.student_enrollment_id}
-              className="print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-20mm print-page-break"
+              className="print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-15mm print-page-break"
             >
               <ReportCardDocumentBody card={c} />
             </div>
@@ -1031,8 +1031,8 @@ export function RaporViewPage({
         card && (
           <A4PreviewCanvas
             orientation="portrait"
-            portraitMargin="2cm"
-            label={`${card.student.full_name} · ${card.class_name} (Margin 2 cm)`}
+            portraitMargin="1.5cm"
+            label={`${card.student.full_name} · ${card.class_name} (Margin 1,5 cm)`}
           >
             <ReportCardDocumentBody card={card} />
           </A4PreviewCanvas>
@@ -1897,27 +1897,27 @@ export function BukuIndukPage({
                   ) : (
                     record.history.map((h, i) => (
                       <tr key={i}>
-                        <td className="border border-slate-800 px-1.5 py-1.5 font-semibold align-top">
+                        <td className="border border-slate-800 px-1.5 py-1 font-semibold align-middle">
                           {h.year_label}
                         </td>
-                        <td className="border border-slate-800 px-1.5 py-1.5 text-center align-top">
+                        <td className="border border-slate-800 px-1.5 py-1 text-center align-middle">
                           Smt {h.semester}
                         </td>
-                        <td className="border border-slate-800 px-2 py-1.5 align-top leading-snug">
+                        <td className="border border-slate-800 px-2 py-1 align-middle leading-snug">
                           {h.class_name} ({h.grade_label})
                         </td>
-                        <td className="border border-slate-800 px-1 py-1.5 text-center font-mono font-bold text-[#0F766E] align-top">
+                        <td className="border border-slate-800 px-1 py-1 text-center font-mono font-bold text-[#0F766E] align-middle">
                           {h.average_score ?? "-"}
                         </td>
-                        <td className="border border-slate-800 px-1 py-1.5 text-center font-mono align-top">
+                        <td className="border border-slate-800 px-1 py-1 text-center font-mono align-middle">
                           {h.sick_days}/{h.permission_days}/{h.absent_days}
                         </td>
-                        <td className="border border-slate-800 px-2 py-1.5 align-top leading-snug">
+                        <td className="border border-slate-800 px-2 py-1 align-middle leading-snug">
                           {h.promotion_status
                             ? formatPromotionLabel(h.promotion_status, h.next_grade_label)
                             : "-"}
                         </td>
-                        <td className="border border-slate-800 px-1.5 py-1.5 align-top leading-snug">
+                        <td className="border border-slate-800 px-1.5 py-1 align-middle leading-snug">
                           {h.is_finalized ? (
                             <span className="font-semibold text-emerald-800">
                               Final ({formatDateShortId(h.finalized_at)})

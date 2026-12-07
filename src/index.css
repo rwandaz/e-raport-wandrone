@@ -211,6 +211,13 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
   box-sizing: border-box;
 }
 
+.a4-paper-portrait-15mm {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 1.5cm;
+  box-sizing: border-box;
+}
+
 .a4-paper-portrait-20mm {
   width: 210mm;
   min-height: 297mm;
