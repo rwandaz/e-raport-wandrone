@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, TextareaHTMLAttributes, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Calculator, ClipboardCheck, Download, FileSpreadsheet, Info, Layers, Loader2, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { ActionDropdown } from "../components/ActionDropdown";
@@ -37,6 +37,41 @@ import type {
   SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
+
+/** Textarea otomatis menyesuaikan tinggi terhadap seluruh isi teks tanpa scrollbar. */
+function AutoResizeTextarea({
+  value,
+  className = "",
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const syncHeight = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    syncHeight();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(syncHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", syncHeight);
+    return () => window.removeEventListener("resize", syncHeight);
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={2}
+      value={value}
+      className={`overflow-hidden resize-none ${className}`}
+      {...props}
+    />
+  );
+}
 
 export function InputNilaiPage({
   academicYearId,
@@ -717,7 +752,7 @@ export function InputNilaiPage({
                     {displayedTps.length === 0 ? (
                       <div className="text-[11px] text-slate-500">Belum ada TP</div>
                     ) : (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto main-scroll pr-1">
+                      <div className="space-y-1.5">
                         {displayedTps.map((tp) => {
                           const checked = optIds.includes(tp.id);
                           return (
@@ -756,7 +791,7 @@ export function InputNilaiPage({
                         Nilai 100 tidak memerlukan TP perlu peningkatan (R).
                       </div>
                     ) : (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto main-scroll pr-1">
+                      <div className="space-y-1.5">
                         {displayedTps.map((tp) => {
                           const checked = impIds.includes(tp.id);
                           return (
@@ -804,8 +839,7 @@ export function InputNilaiPage({
                         </button>
                       )}
                     </div>
-                    <textarea
-                      rows={3}
+                    <AutoResizeTextarea
                       disabled={isLocked}
                       value={r.final_description ?? ""}
                       placeholder="Otomatis terisi saat disimpan, atau ubah manual..."
@@ -815,7 +849,7 @@ export function InputNilaiPage({
                           is_manual_override: true,
                         })
                       }
-                      className="w-full rounded-lg border border-wan-line px-2.5 py-2 text-xs focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                      className="w-full rounded-lg border border-wan-line px-2.5 py-2 text-xs leading-relaxed focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                     />
                   </div>
                 </div>
@@ -828,22 +862,22 @@ export function InputNilaiPage({
           <table className="w-full text-xs border-separate border-spacing-0">
             <thead className="bg-slate-100 text-slate-900">
               <tr>
-                <th className="sticky left-0 z-20 bg-slate-100 border-b-2 border-slate-300 px-2 py-3 text-center w-10 min-w-[40px] max-w-[40px]">
+                <th className="sticky left-0 z-20 bg-slate-100 border-b-2 border-slate-300 px-1.5 py-2.5 text-center w-9 min-w-[36px] max-w-[36px]">
                   No
                 </th>
-                <th className="sticky left-[40px] z-20 bg-slate-100 border-b-2 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] px-3 py-3 text-left w-[175px] min-w-[175px] max-w-[195px]">
+                <th className="sticky left-[36px] z-20 bg-slate-100 border-b-2 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] px-2.5 py-2.5 text-left w-[160px] min-w-[160px] max-w-[180px]">
                   Nama Siswa
                 </th>
-                <th className="border-b-2 border-slate-300 px-2 py-3 text-center w-[88px] min-w-[88px] bg-[#CCFBF1] text-[#0A0E16]">
-                  Nilai Rapor (0–100)
+                <th className="border-b-2 border-slate-300 px-2 py-2.5 text-center w-[78px] min-w-[78px] bg-[#CCFBF1] text-[#0A0E16]">
+                  Nilai (0–100)
                 </th>
-                <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[225px] bg-emerald-100 text-emerald-950">
+                <th className="border-b-2 border-slate-300 px-2.5 py-2.5 text-left min-w-[205px] bg-emerald-100 text-emerald-950">
                   TP Tercapai Optimal (T)
                 </th>
-                <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[225px] bg-amber-100 text-amber-950">
+                <th className="border-b-2 border-slate-300 px-2.5 py-2.5 text-left min-w-[205px] bg-amber-100 text-amber-950">
                   TP Perlu Peningkatan (R)
                 </th>
-                <th className="border-b-2 border-slate-300 px-3 py-3 text-left min-w-[250px] bg-wan-mist text-[#0A0E16]">
+                <th className="border-b-2 border-slate-300 px-3 py-2.5 text-left min-w-[280px] bg-wan-mist text-[#0A0E16]">
                   Deskripsi Rapor
                 </th>
               </tr>
@@ -854,16 +888,16 @@ export function InputNilaiPage({
 
                 return (
                   <tr key={r.student_enrollment_id} className="group align-top hover:bg-wan-mist">
-                    <td className="sticky left-0 z-10 bg-white group-hover:bg-wan-mist border-b border-slate-200 px-2 py-2.5 text-center font-mono">
+                    <td className="sticky left-0 z-10 bg-white group-hover:bg-wan-mist border-b border-slate-200 px-1.5 py-2.5 text-center font-mono">
                       {r.attendance_number ?? idx + 1}
                     </td>
-                    <td className="sticky left-[40px] z-10 bg-white group-hover:bg-wan-mist border-b border-slate-200 border-r border-r-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] px-3 py-2.5">
+                    <td className="sticky left-[36px] z-10 bg-white group-hover:bg-wan-mist border-b border-slate-200 border-r border-r-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] px-2.5 py-2.5">
                       <div className="font-semibold text-wan-ink leading-tight">{r.student_name}</div>
                       <div className="text-[10.5px] text-slate-400 font-mono">
                         NISN: {r.nisn || "-"} · NIS: {r.nis || "-"}
                       </div>
                     </td>
-                    <td className={`border-b border-slate-200 px-2 py-2.5 text-center space-y-1 ${scoreNum === null ? "bg-rose-100" : ""}`}>
+                    <td className={`border-b border-slate-200 px-1.5 py-2.5 text-center space-y-1 ${scoreNum === null ? "bg-rose-100" : ""}`}>
                       <input
                         type="number"
                         min={0}
@@ -882,23 +916,24 @@ export function InputNilaiPage({
                               : {}),
                           });
                         }}
-                        className={`w-16 h-9 rounded border px-1.5 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-300 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
+                        className={`w-14 h-9 rounded border px-1 text-center font-mono font-bold focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 ${scoreNum === null ? "border-rose-300 bg-rose-50 text-rose-900" : "border-slate-300 bg-white"}`}
                       />
                       {isValidErapor !== null && (
                         <div
-                          className={`text-[10px] font-semibold ${
+                          title={isValidErapor ? "Valid E-Raport Dapodik" : tpStatusHint}
+                          className={`text-[10px] font-semibold leading-tight ${
                             isValidErapor ? "text-emerald-700" : "text-amber-700"
                           }`}
                         >
-                          {isValidErapor ? "Valid E-Raport Dapodik" : tpStatusHint}
+                          {isValidErapor ? "Valid" : tpStatusHint}
                         </div>
                       )}
                     </td>
-                    <td className={`border-b border-slate-200 px-2.5 py-2.5 ${displayedTps.length > 0 && optIds.length === 0 ? "bg-rose-100" : ""}`}>
+                    <td className={`border-b border-slate-200 px-2 py-2.5 ${displayedTps.length > 0 && optIds.length === 0 ? "bg-rose-100" : ""}`}>
                       {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : (
-                        <div className="space-y-1 max-h-36 overflow-y-auto main-scroll pr-1">
+                        <div className="space-y-1">
                           {displayedTps.map((tp) => {
                             const checked = optIds.includes(tp.id);
                             return (
@@ -935,7 +970,7 @@ export function InputNilaiPage({
                         </div>
                       )}
                     </td>
-                    <td className="border-b border-slate-200 px-2.5 py-2.5">
+                    <td className="border-b border-slate-200 px-2 py-2.5">
                       {displayedTps.length === 0 ? (
                         <span className="text-[11px] text-slate-400">Belum ada TP</span>
                       ) : is100 ? (
@@ -943,7 +978,7 @@ export function InputNilaiPage({
                           Nilai 100 tidak memerlukan TP perlu peningkatan (R).
                         </div>
                       ) : (
-                        <div className="space-y-1 max-h-36 overflow-y-auto main-scroll pr-1">
+                        <div className="space-y-1">
                           {displayedTps.map((tp) => {
                             const checked = impIds.includes(tp.id);
                             return (
@@ -980,9 +1015,8 @@ export function InputNilaiPage({
                         </div>
                       )}
                     </td>
-                    <td className="border-b border-slate-200 px-3 py-2.5 space-y-1.5">
-                      <textarea
-                        rows={3}
+                    <td className="border-b border-slate-200 px-2.5 py-2.5 space-y-1.5">
+                      <AutoResizeTextarea
                         disabled={isLocked}
                         value={r.final_description ?? ""}
                         placeholder="Otomatis terisi saat disimpan, atau ubah manual..."
@@ -992,7 +1026,7 @@ export function InputNilaiPage({
                             is_manual_override: true,
                           })
                         }
-                        className="w-full rounded border border-wan-line px-2.5 py-1.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                        className="w-full rounded border border-wan-line px-2.5 py-1.5 leading-relaxed focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                       />
                       {r.is_manual_override && !isLocked && (
                         <button

@@ -754,8 +754,8 @@ export const GradeProcessingTab = forwardRef<
         />
       )}
 
-      {/* Pengaturan Rumus & Acuan Interval KKTP (Ringkas & Dapat Dibuka/Tutup) */}
-      <details className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 text-xs">
+      {/* Pengaturan Rumus & Acuan Interval KKTP (Tampil Default agar Guru Tidak Lupa) */}
+      <details open className="bg-white rounded-lg border border-wan-line shadow-sm px-3.5 py-2.5 text-xs">
         <summary className="cursor-pointer select-none flex flex-wrap items-center justify-between gap-2 font-bold text-wan-ink">
           <span className="inline-flex items-center gap-2">
             <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F766E]" />
@@ -769,7 +769,7 @@ export const GradeProcessingTab = forwardRef<
                 : "Rata-rata Sumatif"}
             </strong>{" "}
             · Acuan KKTP: <strong className="font-mono text-[#0F766E]">{config.kktp_threshold}</strong>{" "}
-            <span className="text-slate-400">(Klik untuk ubah)</span>
+            <span className="text-slate-400">(Klik untuk buka/tutup)</span>
           </span>
         </summary>
         <div className="mt-3 pt-3 border-t border-wan-line grid grid-cols-1 md:grid-cols-3 gap-3">
