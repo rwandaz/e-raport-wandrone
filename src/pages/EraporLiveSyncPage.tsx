@@ -27,6 +27,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyStateBanner } from "../components/EmptyStateBanner";
 import { ExtensionSetupModal } from "../components/ExtensionSetupModal";
 import { ActionLoadingBar } from "../components/LoadingScreen";
+import { ModalDialog } from "../components/ModalDialog";
 import { SyncHistoryConsole } from "../components/SyncHistoryConsole";
 import type {
   AcademicYear,
@@ -117,6 +118,7 @@ import {
   checkTpSubjectContextMatch,
   evaluatePreflightChecks,
   isExtensionVersionOlder,
+  isUploadFormMatchingKind,
   isValidAttendanceTableHeaders,
   mapEraporTpFlagsToWandroneIds,
   resolveSubjectArtifactsFromSiteMap,
@@ -740,10 +742,23 @@ export function EraporLiveSyncPage({
     kind: PushDataKind;
   } | null>(null);
 
-  // Overwrite double-confirm & progress
+  // Overwrite double-confirm, fallback dialog & progress
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
   const [confirmPullTpReplaceOpen, setConfirmPullTpReplaceOpen] = useState(false);
   const [overwritePendingCount, setOverwritePendingCount] = useState(0);
+  const [manualImportFallback, setManualImportFallback] = useState<{
+    kind: "tp" | "nilai" | "ekskul";
+    title: string;
+    subtitle: string;
+    reason: string;
+    scopeNote: string;
+    menuGuide: string;
+    fileName: string;
+    summaryLabel: string;
+    buffer: ArrayBuffer;
+    subject: Subject | null;
+    onSuccessComplete: (usedForm: EraporFormInfo) => Promise<void>;
+  } | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [activeBtnKey, setActiveBtnKey] = useState<string | null>(null);
   const [progressText, setProgressText] = useState<string | null>(null);
@@ -1455,6 +1470,125 @@ export function EraporLiveSyncPage({
     return null;
   }
 
+  function pickMatchingForm(
+    forms: EraporFormInfo[] | undefined,
+    kind: "tp" | "nilai" | "ekskul",
+    pageUrl = ""
+  ): EraporFormInfo | null {
+    if (!forms?.length) return null;
+    return forms.find((f) => isUploadFormMatchingKind(f, kind, pageUrl)) || null;
+  }
+
+  async function discoverUploadFormLive(params: {
+    tab: EraporTabInfo;
+    kind: "tp" | "nilai" | "ekskul";
+    subject?: Subject | null;
+  }): Promise<EraporFormInfo | null> {
+    const { tab, kind, subject = null } = params;
+    const rawCandidates = collectCandidateRouteUrls(kind, tab, siteMap);
+    const orderedCandidates = [
+      ...rawCandidates.filter((u) => /import|impor|unggah/i.test(u)),
+      ...rawCandidates.filter((u) => !/import|impor|unggah/i.test(u)),
+    ];
+    if (orderedCandidates.length === 0) return null;
+    const shadowRes = await shadowSyncExtract({
+      tabId: tab.tabId,
+      targetUrl: orderedCandidates[0],
+      candidateUrls: orderedCandidates,
+      stopCriteria: "form",
+      preferredKind: kind,
+      className: activeClass?.name || "",
+      subjectName: subject?.name || "",
+      subjectCode: subject?.code || "",
+      dapodikCode: subject ? inferDapodikSubjectCode(subject) || "" : "",
+      useActiveTab: !useShadowTab,
+    });
+    if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
+    if (!shadowRes.ok) return null;
+    return pickMatchingForm(shadowRes.forms, kind, shadowRes.pageUrl || "");
+  }
+
+  async function resolveUploadFormStrict(params: {
+    freshTab: EraporTabInfo;
+    kind: "tp" | "nilai" | "ekskul";
+    subject?: Subject | null;
+  }): Promise<EraporFormInfo | null> {
+    const { freshTab, kind, subject = null } = params;
+    if (customUploadAction.trim()) {
+      return {
+        index: 0,
+        action: customUploadAction.trim(),
+        method: "POST",
+        hasFileInput: true,
+        fileFieldName: "file",
+        hiddenFields: {},
+      };
+    }
+    if (resolvedUploadForm && isUploadFormMatchingKind(resolvedUploadForm, kind)) {
+      return resolvedUploadForm;
+    }
+    const activeTabForm = pickMatchingForm(freshTab.forms, kind, freshTab.url);
+    if (activeTabForm) return activeTabForm;
+    return await discoverUploadFormLive({ tab: freshTab, kind, subject }).catch(() => null);
+  }
+
+  async function handleRetryManualImportFallback() {
+    if (!manualImportFallback) return;
+    const fb = manualImportFallback;
+    setBusyAction(true);
+    setActiveBtnKey("retry_fallback");
+    setBannerErr(null);
+    setProgressText("Memindai ulang form Import di Tab E-Raport Dapodik...");
+    try {
+      const freshTab = await assertTabSessionFresh();
+      const foundForm = await resolveUploadFormStrict({
+        freshTab,
+        kind: fb.kind,
+        subject: fb.subject,
+      });
+      if (!foundForm) {
+        setBannerErr(
+          `Form upload ${fb.kind.toUpperCase()} masih belum terdeteksi. Buka halaman ${fb.menuGuide} di Tab E-Raport Dapodik lalu coba lagi, atau unduh file Excel untuk upload manual.`
+        );
+        return;
+      }
+      setResolvedUploadForm(foundForm);
+      setProgressText(`Mengirim langsung ke E-Raport Dapodik (${foundForm.action})...`);
+      const res = await submitFormUpload(freshTab.tabId, {
+        formAction: foundForm.action,
+        method: foundForm.method,
+        fileFieldName: foundForm.fileFieldName,
+        fileName: fb.fileName,
+        fileBase64: arrayBufferToBase64(fb.buffer),
+        extraFields: foundForm.hiddenFields,
+      });
+      if (res.sessionExpired) {
+        throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
+      }
+      if (!res.ok) {
+        throw new Error(res.error || "Gagal mengirim file ke form Import E-Raport Dapodik.");
+      }
+      await fb.onSuccessComplete(foundForm);
+      setManualImportFallback(null);
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyAction(false);
+      setActiveBtnKey(null);
+      setProgressText(null);
+    }
+  }
+
+  function handleDownloadManualImportFallback() {
+    if (!manualImportFallback) return;
+    const fb = manualImportFallback;
+    triggerExcelDownload(fb.buffer, fb.fileName);
+    setManualImportFallback(null);
+    setBannerMsg(
+      `File ${fb.fileName} sudah diunduh. Silakan unggah secara manual pada menu ${fb.menuGuide} di Tab E-Raport Dapodik.`
+    );
+  }
+
   /**
    * Memuat TP dari E-Raport Dapodik secara akurat sesuai mata pelajaran target (sub-link, dropdown <select>,
    * atau file Excel f_tp_*), dan memblokir jika halaman/tabel yang terbaca milik mapel lain.
@@ -1511,7 +1645,7 @@ export function EraporLiveSyncPage({
         throw new Error(liveFetch.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
       }
       if (liveFetch?.forms?.length) {
-        const matchedForm = liveFetch.forms.find((f) => f.hasFileInput) || null;
+        const matchedForm = pickMatchingForm(liveFetch.forms, "tp", liveFetch.finalUrl || "");
         if (matchedForm) tpUploadForm = matchedForm;
       }
       if (!subjectExcelUrl && liveFetch?.excelLinks?.length) {
@@ -1539,6 +1673,13 @@ export function EraporLiveSyncPage({
           try {
             const parsedExcelTps = await parseTpsFromEraporExcel(fetchedTemplateBuffer, defaultSem);
             if (parsedExcelTps.length > 0) {
+              if (!tpUploadForm) {
+                tpUploadForm = await discoverUploadFormLive({
+                  tab,
+                  kind: "tp",
+                  subject: targetSubj,
+                }).catch(() => null);
+              }
               return {
                 tps: parsedExcelTps.map((r) => ({
                   text: r.description,
@@ -1595,6 +1736,13 @@ export function EraporLiveSyncPage({
       }
       const parsed = parseTpsFromHtmlTable(cand.headers, cand.rows, targetSubj);
       if (parsed.length > 0) {
+        if (!tpUploadForm) {
+          tpUploadForm = await discoverUploadFormLive({
+            tab,
+            kind: "tp",
+            subject: targetSubj,
+          }).catch(() => null);
+        }
         return { tps: parsed, uploadForm: tpUploadForm, templateBuffer: fetchedTemplateBuffer };
       }
     }
@@ -1622,7 +1770,7 @@ export function EraporLiveSyncPage({
         if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
         if (shadowRes.ok) {
           if (!tpUploadForm && shadowRes.forms.length > 0) {
-            tpUploadForm = shadowRes.forms[0];
+            tpUploadForm = pickMatchingForm(shadowRes.forms, "tp", shadowRes.pageUrl || "");
           }
           const shadowExcel =
             shadowRes.excelLinks.find((l) =>
@@ -1750,7 +1898,7 @@ export function EraporLiveSyncPage({
       if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
       if (shadowRes.ok) {
         if (!resolvedForm && shadowRes.forms.length > 0) {
-          resolvedForm = shadowRes.forms[0];
+          resolvedForm = pickMatchingForm(shadowRes.forms, "nilai", shadowRes.pageUrl || "");
         }
         if ((shadowRes.nilaiWebRows?.length || 0) > 0) {
           webPageUrl = shadowRes.pageUrl || nilaiCandidates[0];
@@ -1804,6 +1952,14 @@ export function EraporLiveSyncPage({
       }
     }
 
+    if (parsed && !webPageUrl && buf && !resolvedForm && allowShadow) {
+      resolvedForm = await discoverUploadFormLive({
+        tab,
+        kind: "nilai",
+        subject,
+      }).catch(() => null);
+    }
+
     return { parsed, buffer: buf, webPageUrl, uploadForm: resolvedForm, visitedCount };
   }
 
@@ -1853,7 +2009,7 @@ export function EraporLiveSyncPage({
       if (shadowRes.sessionExpired) throw new Error(shadowRes.error);
       if (shadowRes.ok) {
         if (!resolvedEksForm && shadowRes.forms.length > 0) {
-          resolvedEksForm = shadowRes.forms[0];
+          resolvedEksForm = pickMatchingForm(shadowRes.forms, "ekskul", shadowRes.pageUrl || "");
         }
         if (shadowRes.excelLinks.length > 0) {
           targetUrl = pickShadowEkskulExcelUrl(shadowRes.excelLinks);
@@ -1877,6 +2033,12 @@ export function EraporLiveSyncPage({
         writeFile: false,
         overwriteMode,
       });
+      if (!resolvedEksForm) {
+        resolvedEksForm = await discoverUploadFormLive({
+          tab,
+          kind: "ekskul",
+        }).catch(() => null);
+      }
       return { previewRows: preview.rows, buffer: buf, uploadForm: resolvedEksForm, visitedCount };
     }
 
@@ -3779,39 +3941,15 @@ export function EraporLiveSyncPage({
         tpColumns: parsedTemplate.tpColumns,
       });
 
-      const uploadForm =
-        (customUploadAction.trim()
-          ? {
-              action: customUploadAction.trim(),
-              method: "POST",
-              fileFieldName: "file",
-              hiddenFields: {},
-            }
-          : null) ||
-        resolvedUploadForm ||
-        freshTab.forms.find((f) => f.hasFileInput) ||
-        null;
+      setProgressText("Memeriksa form upload Nilai resmi di Tab E-Raport Dapodik...");
+      const uploadForm = await resolveUploadFormStrict({
+        freshTab,
+        kind: "nilai",
+        subject: selectedSubject,
+      });
 
       const originalTemplateBase64 = arrayBufferToBase64(loadedTemplateBuffer);
-
-      if (uploadForm) {
-        setProgressText(`Mengirim ke E-Raport Dapodik melalui form resmi (${uploadForm.action})...`);
-        const uploadRes = await submitFormUpload(freshTab.tabId, {
-          formAction: uploadForm.action,
-          method: uploadForm.method,
-          fileFieldName: uploadForm.fileFieldName,
-          fileName: `f_nilai_${selectedSubject.code}_wandrone_sync.xlsx`,
-          fileBase64: arrayBufferToBase64(outBuffer),
-          extraFields: uploadForm.hiddenFields,
-        });
-
-        if (uploadRes.sessionExpired) {
-          throw new Error(uploadRes.error || "Sesi login guru di E-Raport Dapodik habis.");
-        }
-        if (!uploadRes.ok) {
-          throw new Error(uploadRes.error || "Gagal mengunggah ke endpoint form E-Raport Dapodik.");
-        }
-
+      const finalizeNilaiUploadSuccess = async (usedForm: EraporFormInfo) => {
         const nextPoints = await appendRestorePoint({
           direction: "push",
           dataType: "nilai",
@@ -3835,10 +3973,10 @@ export function EraporLiveSyncPage({
           eraporRollback: {
             originalTemplateBase64,
             fileName: `restore_nilai_${selectedSubject.code}_lama.xlsx`,
-            formAction: uploadForm.action,
-            formMethod: uploadForm.method,
-            fileFieldName: uploadForm.fileFieldName,
-            hiddenFields: uploadForm.hiddenFields,
+            formAction: usedForm.action,
+            formMethod: usedForm.method,
+            fileFieldName: usedForm.fileFieldName,
+            hiddenFields: usedForm.hiddenFields,
           },
         });
         setRestorePoints(nextPoints);
@@ -3853,6 +3991,27 @@ export function EraporLiveSyncPage({
         setBannerMsg(
           `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab E-Raport Dapodik! Titik pemulihan tercatat di Konsol Riwayat.`
         );
+      };
+
+      if (uploadForm) {
+        setProgressText(`Mengirim ke E-Raport Dapodik melalui form resmi (${uploadForm.action})...`);
+        const uploadRes = await submitFormUpload(freshTab.tabId, {
+          formAction: uploadForm.action,
+          method: uploadForm.method,
+          fileFieldName: uploadForm.fileFieldName,
+          fileName: `f_nilai_${selectedSubject.code}_wandrone_sync.xlsx`,
+          fileBase64: arrayBufferToBase64(outBuffer),
+          extraFields: uploadForm.hiddenFields,
+        });
+
+        if (uploadRes.sessionExpired) {
+          throw new Error(uploadRes.error || "Sesi login guru di E-Raport Dapodik habis.");
+        }
+        if (!uploadRes.ok) {
+          throw new Error(uploadRes.error || "Gagal mengunggah ke endpoint form E-Raport Dapodik.");
+        }
+
+        await finalizeNilaiUploadSuccess(uploadForm);
       } else {
         const fillRes = await fillActivePageInputs(
           freshTab.tabId,
@@ -3898,10 +4057,21 @@ export function EraporLiveSyncPage({
             `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab E-Raport Dapodik yang terbuka. Silakan klik tombol Simpan di Tab E-Raport Dapodik.`
           );
         } else {
-          triggerExcelDownload(outBuffer, `f_nilai_${selectedSubject.code}_siap_upload.xlsx`);
-          setBannerMsg(
-            `Form upload otomatis tidak terdeteksi pada halaman Tab E-Raport Dapodik yang sedang dibuka. File Excel aman hasil filter konflik sudah diunduh.`
-          );
+          setManualImportFallback({
+            kind: "nilai",
+            title: `Mode Import Manual — Nilai & T/R (${selectedSubject.name})`,
+            subtitle: "Form upload Import Nilai maupun tabel Input Nilai Web otomatis belum ditemukan",
+            reason:
+              "Pengiriman otomatis dihentikan agar tidak salah sasaran ke form TP/Ekskul maupun kolom identitas siswa.",
+            scopeNote:
+              "Isolasi terjamin: file hanya mengisi kolom Nilai Akhir dan penanda TP (T/R) siswa yang dipilih.",
+            menuGuide: "Import Nilai",
+            fileName: `f_nilai_${selectedSubject.code}_siap_upload.xlsx`,
+            summaryLabel: `${actionablePushRows.length} siswa siap diisi`,
+            buffer: outBuffer,
+            subject: selectedSubject,
+            onSuccessComplete: finalizeNilaiUploadSuccess,
+          });
         }
       }
     } catch (e) {
@@ -3936,27 +4106,67 @@ export function EraporLiveSyncPage({
         templateBuffer: loadedTpTemplateBuffer,
       });
 
-      const uploadForm =
-        (customUploadAction.trim()
-          ? {
-              action: customUploadAction.trim(),
-              method: "POST",
-              fileFieldName: "file",
-              hiddenFields: {},
-            }
-          : null) ||
-        resolvedUploadForm ||
-        freshTab.forms.find((f) => f.hasFileInput) ||
-        null;
+      setProgressText("Memeriksa form upload Import TP di Tab E-Raport Dapodik...");
+      const uploadForm = await resolveUploadFormStrict({
+        freshTab,
+        kind: "tp",
+        subject: selectedSubject,
+      });
+
+      const finalizeTpUploadSuccess = async () => {
+        const nextPoints = await appendRestorePoint({
+          direction: "push",
+          dataType: "tp",
+          title: `Kirim TP ${selectedSubject.name} (${tpsToSend.length} TP)`,
+          summary: `Mengirim ${tpsToSend.length} TP ke E-Raport Dapodik.`,
+          classId: activeClass.id,
+          className: activeClass.name,
+          academicYearId,
+          academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+          subjectId: selectedSubject.id,
+          subjectName: selectedSubject.name,
+          eraporOrigin: freshTab.origin,
+          canAutoRollback: false,
+          rollbackLimitNote:
+            "Import TP di E-Raport Dapodik hanya menambah data. Jika ingin menghapus TP yang sudah masuk, hapus langsung di menu Daftar TP pada Tab E-Raport Dapodik menggunakan rincian di Detail.",
+          diffItems: tpsToSend.map((tp) => ({
+            label: tp.tp_code,
+            beforeText: "(Belum ada di E-Raport Dapodik)",
+            afterText: tp.description,
+          })),
+        });
+        setRestorePoints(nextPoints);
+
+        setSubjectTpStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
+        setLastCompletedStage({
+          subjectId: selectedSubject.id,
+          subjectName: selectedSubject.name,
+          kind: "tp",
+        });
+        setPushAnalyzedKind(null);
+        setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab E-Raport Dapodik!`);
+      };
 
       if (!uploadForm) {
-        triggerExcelDownload(built.buffer, built.fileName);
-        setBannerMsg(
-          `Buka halaman Import TP di Tab E-Raport Dapodik agar form upload terdeteksi otomatis. Untuk sementara file ${built.fileName} sudah diunduh.`
-        );
+        setManualImportFallback({
+          kind: "tp",
+          title: `Mode Import Manual — Tujuan Pembelajaran (${selectedSubject.name})`,
+          subtitle: "Form upload Import TP otomatis belum ditemukan di Tab E-Raport Dapodik",
+          reason:
+            "Pengiriman otomatis dihentikan agar tidak salah sasaran ke form Nilai/Ekskul atau kolom lain.",
+          scopeNote:
+            "Isolasi terjamin: hanya mengisi kolom A–E (NO, TINGKAT, FASE, SEMESTER, TUJUAN PEMBELAJARAN).",
+          menuGuide: "Import TP",
+          fileName: built.fileName,
+          summaryLabel: `${tpsToSend.length} TP siap diimport`,
+          buffer: built.buffer,
+          subject: selectedSubject,
+          onSuccessComplete: finalizeTpUploadSuccess,
+        });
         return;
       }
 
+      setProgressText(`Mengirim ${tpsToSend.length} TP langsung ke form Import TP (${uploadForm.action})...`);
       const res = await submitFormUpload(freshTab.tabId, {
         formAction: uploadForm.action,
         method: uploadForm.method,
@@ -3966,41 +4176,14 @@ export function EraporLiveSyncPage({
         extraFields: uploadForm.hiddenFields,
       });
 
+      if (res.sessionExpired) {
+        throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
+      }
       if (!res.ok) {
         throw new Error(res.error || "Gagal mengirim file TP ke Tab E-Raport Dapodik.");
       }
 
-      const nextPoints = await appendRestorePoint({
-        direction: "push",
-        dataType: "tp",
-        title: `Kirim TP ${selectedSubject.name} (${tpsToSend.length} TP)`,
-        summary: `Mengirim ${tpsToSend.length} TP ke E-Raport Dapodik.`,
-        classId: activeClass.id,
-        className: activeClass.name,
-        academicYearId,
-        academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
-        subjectId: selectedSubject.id,
-        subjectName: selectedSubject.name,
-        eraporOrigin: freshTab.origin,
-        canAutoRollback: false,
-        rollbackLimitNote:
-          "Import TP di E-Raport Dapodik hanya menambah data. Jika ingin menghapus TP yang sudah masuk, hapus langsung di menu Daftar TP pada Tab E-Raport Dapodik menggunakan rincian di Detail.",
-        diffItems: tpsToSend.map((tp) => ({
-          label: tp.tp_code,
-          beforeText: "(Belum ada di E-Raport Dapodik)",
-          afterText: tp.description,
-        })),
-      });
-      setRestorePoints(nextPoints);
-
-      setSubjectTpStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
-      setLastCompletedStage({
-        subjectId: selectedSubject.id,
-        subjectName: selectedSubject.name,
-        kind: "tp",
-      });
-      setPushAnalyzedKind(null);
-      setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab E-Raport Dapodik!`);
+      await finalizeTpUploadSuccess();
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -4042,27 +4225,66 @@ export function EraporLiveSyncPage({
       }
 
       const fileName = `f_nilai_ekskulwalas_wandrone_sync.xlsx`;
-      const uploadForm =
-        (customUploadAction.trim()
-          ? {
-              action: customUploadAction.trim(),
-              method: "POST",
-              fileFieldName: "file",
-              hiddenFields: {},
-            }
-          : null) ||
-        resolvedUploadForm ||
-        freshTab.forms.find((f) => f.hasFileInput) ||
-        null;
+      setProgressText("Memeriksa form upload Import Ekstrakurikuler di Tab E-Raport Dapodik...");
+      const uploadForm = await resolveUploadFormStrict({
+        freshTab,
+        kind: "ekskul",
+      });
+
+      const finalizeEkskulUploadSuccess = async (usedForm: EraporFormInfo) => {
+        const nextPoints = await appendRestorePoint({
+          direction: "push",
+          dataType: "ekskul",
+          title: `Kirim Ekstrakurikuler (${matchedCount} baris)`,
+          summary: `Mengirim ${matchedCount} baris predikat & deskripsi ekstrakurikuler ke E-Raport Dapodik.`,
+          classId: activeClass.id,
+          className: activeClass.name,
+          academicYearId,
+          academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+          eraporOrigin: freshTab.origin,
+          canAutoRollback: true,
+          diffItems: matchedEkskulRows
+            .filter((r) => r.matched)
+            .map((r) => ({
+              label: `${r.studentName} · ${r.ekskulName}`,
+              sublabel: `NISN: ${r.nisn || "-"}`,
+              beforeText: "(Template E-Raport Dapodik lama)",
+              afterText: `${r.predicate} — ${r.description}`,
+            })),
+          eraporRollback: {
+            originalTemplateBase64: arrayBufferToBase64(ekskulTemplateBuffer),
+            fileName: "restore_ekskul_lama.xlsx",
+            formAction: usedForm.action,
+            formMethod: usedForm.method,
+            fileFieldName: usedForm.fileFieldName,
+            hiddenFields: usedForm.hiddenFields,
+          },
+        });
+        setRestorePoints(nextPoints);
+        setPushAnalyzedKind(null);
+        setBannerMsg(`${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik!`);
+      };
 
       if (!uploadForm) {
-        triggerExcelDownload(injected.outputBuffer, fileName);
-        setBannerMsg(
-          `Buka halaman Import Ekstrakurikuler di Tab E-Raport Dapodik agar form upload terdeteksi otomatis. File ${fileName} sudah diunduh.`
-        );
+        setManualImportFallback({
+          kind: "ekskul",
+          title: `Mode Import Manual — Ekstrakurikuler (${activeClass.name})`,
+          subtitle: "Form upload Import Ekstrakurikuler otomatis belum ditemukan di Tab E-Raport Dapodik",
+          reason:
+            "Pengiriman otomatis dibatalkan agar tidak salah sasaran ke form Nilai/TP atau kolom lain.",
+          scopeNote:
+            "Isolasi terjamin: hanya mengisi kolom Predikat & Deskripsi pada baris ekstrakurikuler siswa yang cocok.",
+          menuGuide: "Import Ekstrakurikuler",
+          fileName,
+          summaryLabel: `${matchedCount} baris ekstrakurikuler cocok`,
+          buffer: injected.outputBuffer,
+          subject: null,
+          onSuccessComplete: finalizeEkskulUploadSuccess,
+        });
         return;
       }
 
+      setProgressText(`Mengirim data ekstrakurikuler langsung ke form (${uploadForm.action})...`);
       const res = await submitFormUpload(freshTab.tabId, {
         formAction: uploadForm.action,
         method: uploadForm.method,
@@ -4071,41 +4293,14 @@ export function EraporLiveSyncPage({
         fileBase64: arrayBufferToBase64(injected.outputBuffer),
         extraFields: uploadForm.hiddenFields,
       });
+      if (res.sessionExpired) {
+        throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
+      }
       if (!res.ok) {
         throw new Error(res.error || "Gagal mengirim file ekstrakurikuler ke Tab E-Raport Dapodik.");
       }
 
-      const nextPoints = await appendRestorePoint({
-        direction: "push",
-        dataType: "ekskul",
-        title: `Kirim Ekstrakurikuler (${matchedCount} baris)`,
-        summary: `Mengirim ${matchedCount} baris predikat & deskripsi ekstrakurikuler ke E-Raport Dapodik.`,
-        classId: activeClass.id,
-        className: activeClass.name,
-        academicYearId,
-        academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
-        eraporOrigin: freshTab.origin,
-        canAutoRollback: true,
-        diffItems: matchedEkskulRows
-          .filter((r) => r.matched)
-          .map((r) => ({
-            label: `${r.studentName} · ${r.ekskulName}`,
-            sublabel: `NISN: ${r.nisn || "-"}`,
-            beforeText: "(Template E-Raport Dapodik lama)",
-            afterText: `${r.predicate} — ${r.description}`,
-          })),
-        eraporRollback: {
-          originalTemplateBase64: arrayBufferToBase64(ekskulTemplateBuffer),
-          fileName: "restore_ekskul_lama.xlsx",
-          formAction: uploadForm.action,
-          formMethod: uploadForm.method,
-          fileFieldName: uploadForm.fileFieldName,
-          hiddenFields: uploadForm.hiddenFields,
-        },
-      });
-      setRestorePoints(nextPoints);
-      setPushAnalyzedKind(null);
-      setBannerMsg(`${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik!`);
+      await finalizeEkskulUploadSuccess(uploadForm);
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -4513,11 +4708,19 @@ export function EraporLiveSyncPage({
         let executed = false;
 
         if (item.kind === "tp") {
-          if (!item.uploadForm || !item.tpDiffRows) {
+          const effectiveForm =
+            item.uploadForm && isUploadFormMatchingKind(item.uploadForm, "tp")
+              ? item.uploadForm
+              : await resolveUploadFormStrict({ freshTab, kind: "tp", subject: item.subject });
+          if (!effectiveForm || !item.tpDiffRows) {
             setBatchQueue((prev) =>
               prev.map((q) =>
                 q.subject.id === item.subject.id && q.kind === item.kind
-                  ? { ...q, status: "error", note: "Form upload TP tidak tersedia." }
+                  ? {
+                      ...q,
+                      status: "error",
+                      note: "Form upload TP belum terdeteksi — kirim lewat mode satuan untuk membuka dialog Import Manual.",
+                    }
                   : q
               )
             );
@@ -4537,12 +4740,12 @@ export function EraporLiveSyncPage({
             templateBuffer: item.templateBuffer ?? null,
           });
           const res = await submitFormUpload(freshTab.tabId, {
-            formAction: item.uploadForm.action,
-            method: item.uploadForm.method,
-            fileFieldName: item.uploadForm.fileFieldName,
+            formAction: effectiveForm.action,
+            method: effectiveForm.method,
+            fileFieldName: effectiveForm.fileFieldName,
             fileName: built.fileName,
             fileBase64: arrayBufferToBase64(built.buffer),
-            extraFields: item.uploadForm.hiddenFields,
+            extraFields: effectiveForm.hiddenFields,
           });
           if (!res.ok) throw new Error(res.error || `Gagal kirim TP ${item.subject.name}`);
           const pts = await appendRestorePoint({
@@ -4570,11 +4773,25 @@ export function EraporLiveSyncPage({
           setSubjectTpStatuses((prev) => ({ ...prev, [item.subject.id]: "synced" }));
           executed = true;
         } else if (item.kind === "nilai") {
-          if (!item.parsedTemplate || !item.diffRows || (!item.webPageUrl && (!item.uploadForm || !item.templateBuffer))) {
+          const effectiveNilaiForm =
+            item.webPageUrl && !item.templateBuffer
+              ? null
+              : item.uploadForm && isUploadFormMatchingKind(item.uploadForm, "nilai")
+              ? item.uploadForm
+              : await resolveUploadFormStrict({ freshTab, kind: "nilai", subject: item.subject });
+          if (
+            !item.parsedTemplate ||
+            !item.diffRows ||
+            (!item.webPageUrl && (!effectiveNilaiForm || !item.templateBuffer))
+          ) {
             setBatchQueue((prev) =>
               prev.map((q) =>
                 q.subject.id === item.subject.id && q.kind === item.kind
-                  ? { ...q, status: "error", note: "Target pengiriman web maupun template nilai tidak tersedia." }
+                  ? {
+                      ...q,
+                      status: "error",
+                      note: "Target pengiriman web maupun form upload nilai belum tersedia — gunakan mode satuan untuk Import Manual.",
+                    }
                   : q
               )
             );
@@ -4654,12 +4871,12 @@ export function EraporLiveSyncPage({
             tpColumns: item.parsedTemplate.tpColumns,
           });
           const res = await submitFormUpload(freshTab.tabId, {
-            formAction: item.uploadForm!.action,
-            method: item.uploadForm!.method,
-            fileFieldName: item.uploadForm!.fileFieldName,
+            formAction: effectiveNilaiForm!.action,
+            method: effectiveNilaiForm!.method,
+            fileFieldName: effectiveNilaiForm!.fileFieldName,
             fileName: `f_nilai_${item.subject.code}_batch.xlsx`,
             fileBase64: arrayBufferToBase64(outBuf),
-            extraFields: item.uploadForm!.hiddenFields,
+            extraFields: effectiveNilaiForm!.hiddenFields,
           });
           if (!res.ok) throw new Error(res.error || `Gagal kirim Nilai ${item.subject.name}`);
           const pts = await appendRestorePoint({
@@ -4686,10 +4903,10 @@ export function EraporLiveSyncPage({
             eraporRollback: {
               originalTemplateBase64: arrayBufferToBase64(item.templateBuffer!),
               fileName: `restore_nilai_${item.subject.code}_lama.xlsx`,
-              formAction: item.uploadForm!.action,
-              formMethod: item.uploadForm!.method,
-              fileFieldName: item.uploadForm!.fileFieldName,
-              hiddenFields: item.uploadForm!.hiddenFields,
+              formAction: effectiveNilaiForm!.action,
+              formMethod: effectiveNilaiForm!.method,
+              fileFieldName: effectiveNilaiForm!.fileFieldName,
+              hiddenFields: effectiveNilaiForm!.hiddenFields,
             },
           });
           setRestorePoints(pts);
@@ -7890,6 +8107,84 @@ export function EraporLiveSyncPage({
         onConfirm={executePushNilai}
         onCancel={() => setConfirmOverwriteOpen(false)}
       />
+
+      <ModalDialog
+        open={Boolean(manualImportFallback)}
+        title={manualImportFallback?.title || "Mode Import Manual"}
+        subtitle={manualImportFallback?.subtitle}
+        maxWidthClass="max-w-xl"
+        busy={busyAction}
+        onClose={() => setManualImportFallback(null)}
+      >
+        {manualImportFallback && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 space-y-1 text-amber-950">
+              <div className="flex items-start gap-2 font-semibold">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>{manualImportFallback.reason}</span>
+              </div>
+              <p className="text-[11px] text-amber-900 pl-6">
+                {manualImportFallback.scopeNote}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-[#D6DCE5] bg-[#F3F5F8] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] text-wan-slate">File Excel siap unduh:</div>
+                <div className="font-mono font-bold text-wan-ink truncate">
+                  {manualImportFallback.fileName}
+                </div>
+                <div className="text-[11px] text-wan-slate mt-0.5">
+                  Isi paket: <strong>{manualImportFallback.summaryLabel}</strong>
+                </div>
+              </div>
+              <div className="text-[11px] text-wan-slate sm:text-right max-w-xs">
+                Buka menu <strong className="text-wan-ink">{manualImportFallback.menuGuide}</strong> di Tab E-Raport Dapodik lalu unggah file ini, atau klik{" "}
+                <strong className="text-wan-ink">Coba Pindai &amp; Kirim Langsung</strong> setelah halaman dibuka.
+              </div>
+            </div>
+
+            <ActionLoadingBar
+              active={busyAction && activeBtnKey === "retry_fallback"}
+              label={progressText || "Memindai ulang & mengirim langsung..."}
+              compact
+            />
+
+            <div className="pt-2 border-t border-[#D6DCE5] flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => setManualImportFallback(null)}
+                className="h-9 px-3.5 rounded-lg border border-[#D6DCE5] bg-white hover:bg-[#F3F5F8] text-wan-slate font-semibold disabled:opacity-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={handleRetryManualImportFallback}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-teal-600/40 bg-teal-50 hover:bg-teal-100 text-teal-900 font-semibold disabled:opacity-50"
+              >
+                {busyAction && activeBtnKey === "retry_fallback" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>Coba Pindai &amp; Kirim Langsung</span>
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={handleDownloadManualImportFallback}
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] font-bold disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Excel</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalDialog>
     </div>
   );
 }

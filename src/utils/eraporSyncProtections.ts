@@ -1738,6 +1738,33 @@ function scoreContextMatchForSubject(
   return score;
 }
 
+/**
+ * Memastikan form upload hanya dipakai untuk jenis modul sinkronisasi yang sesuai
+ * sehingga tidak pernah salah sasaran ke form atau kolom modul lain.
+ */
+export function isUploadFormMatchingKind(
+  form: Pick<EraporDiscoveredForm, "action" | "hasFileInput" | "contextText">,
+  kind: "tp" | "nilai" | "ekskul",
+  pageUrl = ""
+): boolean {
+  if (!form.hasFileInput) return false;
+  const hay = `${stripOriginFromUrl(form.action)} ${form.contextText || ""} ${stripOriginFromUrl(pageUrl)}`.toLowerCase();
+  if (kind === "tp") {
+    if (/f_nilai|f_ekskul|ekskul|absen|kehadiran/.test(hay)) return false;
+    if (/nilai/.test(hay) && !/\btp\b|f_tp|tujuan/.test(hay)) return false;
+    return true;
+  }
+  if (kind === "nilai") {
+    if (/f_tp|f_ekskul|ekskul|absen|kehadiran/.test(hay)) return false;
+    if (/(?:\btp\b|tujuan)/.test(hay) && !/nilai|f_nilai/.test(hay)) return false;
+    return true;
+  }
+  if (/f_tp|absen|kehadiran/.test(hay)) return false;
+  if (/f_nilai/.test(hay) && !/ekskul/.test(hay)) return false;
+  if (/(?:nilai|\btp\b|tujuan)/.test(hay) && !/ekskul/.test(hay)) return false;
+  return true;
+}
+
 export function resolveSubjectArtifactsFromSiteMap(params: {
   siteMap: EraporSiteMap | null;
   subject: Subject | null;
@@ -1802,9 +1829,14 @@ export function resolveSubjectArtifactsFromSiteMap(params: {
   let bestFormScore = -1;
   for (const page of candidatePages) {
     for (const f of page.forms) {
-      if (!f.hasFileInput) continue;
-      const hay = `${stripOriginFromUrl(f.action)} ${f.contextText || ""} ${stripOriginFromUrl(page.url)} ${page.title}`;
-      if (subject && kind !== "ekskul" && !checkTpSubjectContextMatch(hay, subject).ok) continue;
+      if (!isUploadFormMatchingKind(f, kind, page.url)) continue;
+      const formSpecificHay = `${stripOriginFromUrl(f.action)} ${f.contextText || ""}`;
+      const hay = `${formSpecificHay} ${stripOriginFromUrl(page.url)} ${page.title}`;
+      if (subject && kind !== "ekskul") {
+        // Cek kecocokan mapel pada form/action terlebih dahulu; jika form bersifat umum, cek URL halaman
+        const subjectCheckText = formSpecificHay.trim() ? `${formSpecificHay} ${stripOriginFromUrl(page.url)}` : hay;
+        if (!checkTpSubjectContextMatch(subjectCheckText, subject).ok) continue;
+      }
       const s =
         (page === siteMap.pages[kind] ? 30 : 0) +
         (kind === "ekskul" && /ekskul/i.test(hay) ? 70 : 0) +

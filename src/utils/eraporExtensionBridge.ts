@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.13";
+export const REQUIRED_EXTENSION_VERSION = "1.0.14";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -48,6 +48,7 @@ export interface EraporFormInfo {
   hasFileInput: boolean;
   fileFieldName: string;
   hiddenFields: Record<string, string>;
+  contextText?: string;
 }
 
 export interface EraporExcelLink {
@@ -460,7 +461,7 @@ export function shadowSyncExtract(params: {
   tabId: number;
   targetUrl?: string;
   candidateUrls?: string[];
-  stopCriteria?: "rows" | "excel" | "excel_or_form" | "web_or_excel" | "nilai_web" | "any";
+  stopCriteria?: "rows" | "excel" | "form" | "excel_or_form" | "web_or_excel" | "nilai_web" | "any";
   preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
   className?: string;
   subjectName?: string;
