@@ -608,14 +608,14 @@ export function InputNilaiPage({
               type="button"
               disabled={isLocked || savingRMode || loadingGrades}
               onClick={() => void handleToggleRequireMinOneR(!requireMinOneR)}
-              title="Klik untuk ganti aturan wajib minimal 1 R (Dapodik) atau R Boleh Kosong"
+              title="Klik untuk ganti aturan wajib minimal 1 R atau R Boleh Kosong"
               className={`h-8 inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-lg border px-2.5 whitespace-nowrap transition-colors disabled:opacity-50 ${
                 requireMinOneR
                   ? "bg-wan-mist border-wan-line text-wan-ink hover:bg-slate-100"
                   : "bg-[#CCFBF1] border-[#0F766E] text-[#0A0E16] hover:bg-[#99F6E4]"
               }`}
             >
-              <span>{requireMinOneR ? "Mode: Wajib 1 R (Dapodik)" : "Mode: R Boleh Kosong"}</span>
+              <span>{requireMinOneR ? "Mode: Wajib min. 1 R" : "Mode: R Boleh Kosong"}</span>
             </button>
           )}
         </div>

@@ -603,6 +603,35 @@ export const GradeProcessingTab = forwardRef<
     (Number(config.weight_sts) || 0) +
     (Number(config.weight_sas) || 0);
 
+  function getSlmInputToneClass(
+    col: AssessmentColumn,
+    val: number | null | undefined,
+    comp: ReturnType<typeof computeGradebookRow>
+  ): string {
+    if (col.category !== "SUMATIF_TP" || val === null || val === undefined || !Number.isFinite(val)) {
+      return "border-slate-300 bg-white";
+    }
+    if (col.tp_id) {
+      if (comp.optimalTpIds.includes(col.tp_id)) {
+        return "border-emerald-400 bg-emerald-50 text-emerald-900";
+      }
+      if (comp.improvementTpIds.includes(col.tp_id)) {
+        return "border-amber-400 bg-amber-50 text-amber-900";
+      }
+      if (comp.neutralTpIds.includes(col.tp_id)) {
+        return "border-slate-300 bg-white";
+      }
+    }
+    const lowVal = Math.max(50, Math.min(98, Math.round(config.kktp_threshold)));
+    const highVal = Math.max(
+      lowVal,
+      Math.min(98, Math.round(config.kktp_high_threshold ?? computeKktpOptimalCutoff(lowVal)))
+    );
+    if (val < lowVal) return "border-amber-400 bg-amber-50 text-amber-900";
+    if (val >= highVal) return "border-emerald-400 bg-emerald-50 text-emerald-900";
+    return "border-slate-300 bg-white";
+  }
+
   function getColumnTooltip(col: AssessmentColumn): { title: string; body: string } {
     const tp = col.tp_id ? tpMap.get(col.tp_id) : null;
     if (col.category === "FORMATIF") {
@@ -986,7 +1015,7 @@ export const GradeProcessingTab = forwardRef<
                             : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
-                        Wajib min. 1 R (Dapodik)
+                        Wajib min. 1 R
                       </button>
                       <button
                         type="button"
@@ -1128,7 +1157,11 @@ export const GradeProcessingTab = forwardRef<
                             placeholder="—"
                             onChange={(e) => updateScore(rIdx, col.id, e.target.value)}
                             onBlur={() => commitScoreBlur(rIdx, col.id)}
-                            className="w-full h-9 rounded border border-slate-300 px-2 text-center font-mono font-bold text-xs"
+                            className={`w-full h-9 rounded border px-2 text-center font-mono font-bold text-xs focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 ${getSlmInputToneClass(
+                              col,
+                              val,
+                              comp
+                            )}`}
                           />
                         </label>
                       );
@@ -1265,11 +1298,6 @@ export const GradeProcessingTab = forwardRef<
                       </td>
                       {assessments.map((col) => {
                         const val = r.scores[col.id];
-                        const isLow =
-                          col.category === "SUMATIF_TP" &&
-                          val !== null &&
-                          val !== undefined &&
-                          val < config.kktp_threshold;
                         return (
                           <td
                             key={col.id}
@@ -1283,11 +1311,11 @@ export const GradeProcessingTab = forwardRef<
                               placeholder="—"
                               onChange={(e) => updateScore(rIdx, col.id, e.target.value)}
                               onBlur={() => commitScoreBlur(rIdx, col.id)}
-                              className={`w-14 h-8 rounded border px-1 text-center font-mono font-bold text-xs focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 ${
-                                isLow
-                                  ? "border-amber-400 bg-amber-50 text-amber-900"
-                                  : "border-slate-300 bg-white"
-                              }`}
+                              className={`w-14 h-8 rounded border px-1 text-center font-mono font-bold text-xs focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 ${getSlmInputToneClass(
+                                col,
+                                val,
+                                comp
+                              )}`}
                             />
                           </td>
                         );
