@@ -496,7 +496,7 @@ export function AdminUsersPage({
                             aria-label={`Ubah peran ${u.full_name}`}
                             value={u.role}
                             onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
-                            className="h-9 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2 font-semibold text-[#0A0E16]"
+                            className="col-span-2 h-9 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-semibold text-[#0A0E16]"
                           >
                             <option value="user">Peran: Guru</option>
                             <option value="admin">Peran: Admin</option>
@@ -594,11 +594,31 @@ export function AdminUsersPage({
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${roleBadgeClass(u.role)}`}
-                        >
-                          {formatRoleLabel(u.role, "Guru")}
-                        </span>
+                        {isSuperAdmin && !isSelf ? (
+                          <select
+                            aria-label={`Ubah peran ${u.full_name}`}
+                            value={u.role}
+                            onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
+                            title="Ubah Peran Guru / Admin / Super Admin"
+                            className={`h-7 rounded px-2 text-[11px] font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 ${roleBadgeClass(u.role)}`}
+                          >
+                            <option value="user" className="bg-white text-slate-900">
+                              Guru
+                            </option>
+                            <option value="admin" className="bg-white text-slate-900">
+                              Admin
+                            </option>
+                            <option value="super_admin" className="bg-white text-slate-900">
+                              Super Admin
+                            </option>
+                          </select>
+                        ) : (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${roleBadgeClass(u.role)}`}
+                          >
+                            {formatRoleLabel(u.role, "Guru")}
+                          </span>
+                        )}
                       </td>
                       <td className="px-3.5 py-2.5">
                         <span
@@ -612,14 +632,14 @@ export function AdminUsersPage({
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1">
+                        <div className="inline-grid grid-cols-2 gap-1.5 min-w-[186px]">
                           {(!isSelf || isSuperAdmin) && (
                             <>
                               <button
                                 type="button"
                                 onClick={() => openEditModal(u)}
                                 title="Edit Data Akun"
-                                className="h-7 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1]/60 px-2.5 text-[#0A0E16] hover:bg-[#CCFBF1] font-semibold"
+                                className="h-7 w-full inline-flex items-center justify-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1]/60 px-2.5 text-[#0A0E16] hover:bg-[#CCFBF1] font-semibold"
                               >
                                 <Edit3 className="w-3.5 h-3.5 text-[#0F766E]" /> Edit
                               </button>
@@ -631,7 +651,7 @@ export function AdminUsersPage({
                                   setErr(null);
                                 }}
                                 title="Reset Kata Sandi"
-                                className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
+                                className="h-7 w-full inline-flex items-center justify-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-slate-800 hover:bg-slate-100 font-medium"
                               >
                                 <KeyRound className="w-3.5 h-3.5" /> Reset
                               </button>
@@ -639,23 +659,10 @@ export function AdminUsersPage({
                           )}
                           {!isSelf && (
                             <>
-                              {isSuperAdmin && (
-                                <select
-                                  aria-label={`Ubah peran ${u.full_name}`}
-                                  value={u.role}
-                                  onChange={(e) => askChangeRole(u, e.target.value as AccountRole)}
-                                  title="Ubah Peran Guru / Admin / Super Admin"
-                                  className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4] px-2 text-xs font-semibold"
-                                >
-                                  <option value="user">Guru</option>
-                                  <option value="admin">Admin</option>
-                                  <option value="super_admin">Super Admin</option>
-                                </select>
-                              )}
                               <button
                                 type="button"
                                 onClick={() => askToggleActive(u)}
-                                className={`h-7 inline-flex items-center gap-1 rounded border px-2.5 font-semibold ${
+                                className={`h-7 w-full inline-flex items-center justify-center gap-1 rounded border px-2.5 font-semibold ${
                                   u.is_active
                                     ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
                                     : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
@@ -667,7 +674,7 @@ export function AdminUsersPage({
                               <button
                                 type="button"
                                 onClick={() => askDelete(u)}
-                                className="h-7 inline-flex items-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 font-semibold"
+                                className="h-7 w-full inline-flex items-center justify-center gap-1 rounded border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 px-2.5 font-semibold"
                               >
                                 <Trash2 className="w-3.5 h-3.5" /> Hapus
                               </button>
