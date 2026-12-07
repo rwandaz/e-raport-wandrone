@@ -31,6 +31,7 @@ import { ActionLoadingBar, PageLoadingCard } from "../components/LoadingScreen";
 import { LockBanner } from "../components/LockBanner";
 import { ModalDialog } from "../components/ModalDialog";
 import { PageHeaderCard } from "../components/PageHeaderCard";
+import { StudentImportPreviewModal } from "../components/StudentImportPreviewModal";
 import { TpGeneratorPanel } from "../components/TpGeneratorPanel";
 import type {
   AcademicYear,
@@ -46,6 +47,8 @@ import type {
   UserSession,
 } from "../types";
 import { formatDateId, formatDateShortId } from "../utils/dateFormat";
+import type { ParsedStudentsExcelResult } from "../utils/eraporSdBridge";
+import type { StudentExcelImportRow } from "../utils/eraporSyncProtections";
 
 export function SchoolAndClassPage({
   session,
@@ -1205,7 +1208,11 @@ export function StudentsPage({
   const [importing, setImporting] = useState(false);
   const [importSourceBusy, setImportSourceBusy] = useState<"excel" | "erapor" | null>(null);
   const [exportingStudentsBusy, setExportingStudentsBusy] = useState<"data" | "template" | null>(null);
-  const [confirmImportMode, setConfirmImportMode] = useState<"excel" | "erapor" | null>(null);
+  const [importPreviewState, setImportPreviewState] = useState<{
+    fileName: string;
+    parsed: ParsedStudentsExcelResult;
+    existingStudents: Student[];
+  } | null>(null);
   const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -1226,6 +1233,7 @@ export function StudentsPage({
   useEffect(() => {
     setSearch("");
     setImportResult(null);
+    setImportPreviewState(null);
     setStudentModalOpen(false);
     loadAll().catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   }, [academicYearId, classGroupId]);
@@ -1326,22 +1334,21 @@ export function StudentsPage({
     }
   }
 
-  async function handleImportExcel() {
+  async function handleOpenImportPreview(mode: "excel" | "erapor") {
     if (!classGroupId) return;
     setImporting(true);
-    setImportSourceBusy("excel");
+    setImportSourceBusy(mode);
     setErr(null);
     setMsg(null);
     setImportResult(null);
     try {
-      const res = await api.importStudentsExcel(academicYearId, classGroupId);
+      const res = await api.pickAndParseStudentsExcel(academicYearId, classGroupId, mode);
       if (res) {
-        setImportResult(res);
-        setMsg(
-          `Import Excel selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil disimpan.`
-        );
-        await loadAll();
-        onRefresh();
+        if (res.parsed.students.length === 0) {
+          setErr("Tidak ditemukan data peserta didik di dalam file Excel yang dipilih.");
+          return;
+        }
+        setImportPreviewState(res);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -1351,28 +1358,39 @@ export function StudentsPage({
     }
   }
 
-  async function handleImportEraporSd() {
-    if (!classGroupId) return;
+  async function handleApplyImportPreview(params: {
+    rows: StudentExcelImportRow[];
+    skipAttendanceOverwrite: boolean;
+  }) {
+    if (!classGroupId || !importPreviewState) return;
     setImporting(true);
-    setImportSourceBusy("erapor");
     setErr(null);
     setMsg(null);
-    setImportResult(null);
     try {
-      const res = await api.importStudentsFromEraporExcel(academicYearId, classGroupId);
-      if (res) {
-        setImportResult(res);
-        setMsg(
-          `Sinkron siswa dari file E-Raport Dapodik selesai: ${res.success_rows} dari ${res.total_rows} siswa berhasil dimuat.`
-        );
-        await loadAll();
-        onRefresh();
-      }
+      const res = await api.applyStudentImportPlan({
+        academicYearId,
+        classGroupId,
+        rows: params.rows,
+        existingStudents: importPreviewState.existingStudents,
+        skipAttendanceOverwrite: params.skipAttendanceOverwrite,
+      });
+      setImportPreviewState(null);
+      setImportResult(res);
+      const parts: string[] = [];
+      if ((res.added_count ?? 0) > 0) parts.push(`${res.added_count} siswa baru ditambahkan`);
+      if ((res.updated_count ?? 0) > 0) parts.push(`${res.updated_count} siswa diperbarui`);
+      if ((res.skipped_count ?? 0) > 0) parts.push(`${res.skipped_count} dilewati`);
+      setMsg(
+        parts.length > 0
+          ? `Impor selesai (${parts.join(", ")}).`
+          : `Impor selesai: ${res.success_rows} siswa diproses.`
+      );
+      await loadAll();
+      onRefresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setImporting(false);
-      setImportSourceBusy(null);
     }
   }
 
@@ -1502,21 +1520,21 @@ export function StudentsPage({
               {
                 key: "import-erapor",
                 label: "Impor dari E-Raport Dapodik (.xlsx)",
-                description: "Cocok untuk file f_nilai_*.xlsx atau ekspor siswa Dapodik",
+                description: "Deteksi rombel & konfirmasi rincian sebelum disimpan (daftar_pd / f_nilai)",
                 icon: <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E]" />,
                 disabled: isLocked || importing,
                 loading: importSourceBusy === "erapor",
                 tone: "accent",
-                onClick: () => setConfirmImportMode("erapor"),
+                onClick: () => handleOpenImportPreview("erapor"),
               },
               {
                 key: "import-excel",
                 label: "Impor Excel Template (.xlsx)",
-                description: "Unggah file dari template aplikasi atau hasil ekspor siswa",
+                description: "Pratinjau & konfirmasi sebelum menyimpan data siswa dari Excel",
                 icon: <Upload className="w-3.5 h-3.5 text-[#0F766E]" />,
                 disabled: isLocked || importing,
                 loading: importSourceBusy === "excel",
-                onClick: () => setConfirmImportMode("excel"),
+                onClick: () => handleOpenImportPreview("excel"),
               },
               { type: "divider" },
               { type: "header", label: "Ekspor & Template" },
@@ -1561,6 +1579,55 @@ export function StudentsPage({
 
       {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
+
+      {importResult && (importResult.updated_details?.length || 0) > 0 && (
+        <div className="rounded-lg bg-teal-50 border border-teal-200 p-4 text-xs text-teal-950 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-bold">
+              Rincian Impor &amp; Update ({importResult.added_count ?? 0} baru ·{" "}
+              {importResult.updated_count ?? 0} diperbarui ·{" "}
+              {importResult.skipped_count ?? 0} dilewati)
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportResult(null)}
+              className="text-teal-700 hover:text-teal-950 font-semibold"
+            >
+              Tutup
+            </button>
+          </div>
+          <div className="max-h-48 overflow-y-auto divide-y divide-teal-200/70 bg-white/80 rounded border border-teal-200">
+            {importResult.updated_details!.map((item, idx) => (
+              <div key={idx} className="px-3 py-1.5 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span className="font-semibold text-wan-ink">{item.student_name}</span>
+                  {item.nisn && (
+                    <span className="ml-1.5 font-mono text-[11px] text-slate-500">
+                      ({item.nisn})
+                    </span>
+                  )}
+                  <span
+                    className={`ml-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      item.action === "added"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : item.action === "enrolled"
+                        ? "bg-slate-100 text-slate-700"
+                        : "bg-teal-100 text-teal-900"
+                    }`}
+                  >
+                    {item.action === "added"
+                      ? "Baru"
+                      : item.action === "enrolled"
+                      ? "Didaftarkan"
+                      : "Diperbarui"}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-700">{item.changes.join(" · ")}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {importResult && importResult.failed_rows > 0 && (
         <div className="rounded bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 space-y-1">
@@ -1745,43 +1812,22 @@ export function StudentsPage({
         </div>
       )}
 
-      <ConfirmDialog
-        open={Boolean(confirmImportMode)}
-        title={
-          confirmImportMode === "erapor"
-            ? "Impor Siswa dari File E-Raport Dapodik"
-            : "Impor Daftar Siswa dari Excel"
-        }
-        message={
-          confirmImportMode === "erapor"
-            ? `Muat daftar peserta didik dari file Excel E-Raport Dapodik ke ${activeClass?.name ?? "kelas aktif"}?`
-            : `Unggah file Excel daftar peserta didik ke ${activeClass?.name ?? "kelas aktif"}?`
-        }
-        details={[
-          "Sistem mencocokkan siswa berdasarkan NISN terlebih dahulu, lalu NIS.",
-          "Siswa yang sudah terdaftar akan diperbarui nama/no. absennya tanpa menghapus nilai yang sudah diinput.",
-          "Siswa baru akan langsung didaftarkan ke kelas pada semester aktif ini.",
-        ]}
-        altLabel={confirmImportMode === "excel" ? "Unduh Template Kosong" : undefined}
-        altTone="primary"
-        onAlt={
-          confirmImportMode === "excel"
-            ? async () => {
-                setConfirmImportMode(null);
-                await handleDownloadTemplate();
-              }
+      <StudentImportPreviewModal
+        open={Boolean(importPreviewState)}
+        fileName={importPreviewState?.fileName ?? ""}
+        parsed={importPreviewState?.parsed ?? null}
+        existingStudents={importPreviewState?.existingStudents ?? []}
+        activeClass={activeClass}
+        gradeNumber={
+          activeClass?.grade_label?.match(/\d+/)?.[0]
+            ? Number(activeClass.grade_label.match(/\d+/)![0])
             : undefined
         }
-        confirmLabel="Pilih File & Impor"
-        tone="primary"
         busy={importing}
-        onConfirm={async () => {
-          const mode = confirmImportMode;
-          setConfirmImportMode(null);
-          if (mode === "erapor") await handleImportEraporSd();
-          else await handleImportExcel();
+        onClose={() => {
+          if (!importing) setImportPreviewState(null);
         }}
-        onCancel={() => setConfirmImportMode(null)}
+        onConfirmApply={handleApplyImportPreview}
       />
 
       <ModalDialog

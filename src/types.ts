@@ -392,11 +392,22 @@ export interface BukuIndukRecord {
   }[];
 }
 
+export interface ExcelImportUpdateDetail {
+  student_name: string;
+  nisn?: string | null;
+  action: "added" | "updated" | "enrolled";
+  changes: string[];
+}
+
 export interface ExcelImportResult {
   total_rows: number;
   success_rows: number;
   failed_rows: number;
   errors: string[];
+  added_count?: number;
+  updated_count?: number;
+  skipped_count?: number;
+  updated_details?: ExcelImportUpdateDetail[];
 }
 
 export interface AdminUserRecord {

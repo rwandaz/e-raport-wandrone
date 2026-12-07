@@ -656,54 +656,132 @@ export interface IncomingEraporStudent {
   guardian_phone?: string;
 }
 
-function collectStudentDiffs(
+export interface StudentFieldDiff {
+  field:
+    | "full_name"
+    | "nis"
+    | "nisn"
+    | "nik"
+    | "gender"
+    | "attendance_number"
+    | "birth_place"
+    | "birth_date"
+    | "religion"
+    | "address"
+    | "father_name"
+    | "mother_name"
+    | "guardian_phone";
+  label: string;
+  oldValue: string;
+  newValue: string;
+  isFillEmpty: boolean;
+}
+
+export function collectStudentDiffs(
   stu: Student,
-  inc: IncomingEraporStudent
-): { diffFields: string[]; onlyFillsEmpty: boolean } {
+  inc: IncomingEraporStudent,
+  options?: { includeNisn?: boolean; skipAttendanceDiff?: boolean }
+): { fieldDiffs: StudentFieldDiff[]; diffFields: string[]; onlyFillsEmpty: boolean } {
+  const fieldDiffs: StudentFieldDiff[] = [];
   const diffFields: string[] = [];
   let onlyFillsEmpty = true;
 
   if (normalizeText(stu.full_name) !== normalizeText(inc.full_name)) {
     diffFields.push(`Nama: "${stu.full_name}" → "${inc.full_name}"`);
+    fieldDiffs.push({
+      field: "full_name",
+      label: "Nama Lengkap",
+      oldValue: stu.full_name,
+      newValue: inc.full_name,
+      isFillEmpty: false,
+    });
     onlyFillsEmpty = false;
   }
-  const checkStrField = (label: string, oldVal: string | null | undefined, newVal: string | undefined, normalizeCase = false) => {
+  const checkStrField = (
+    field: StudentFieldDiff["field"],
+    label: string,
+    oldVal: string | null | undefined,
+    newVal: string | undefined,
+    normalizeCase = false
+  ) => {
     const o = (oldVal || "").trim();
     const n = (newVal || "").trim();
     if (!n) return;
     if (!o) {
       diffFields.push(`Lengkapi ${label}: ${n}`);
-    } else if ((normalizeCase ? o.toLowerCase() !== n.toLowerCase() : o !== n)) {
+      fieldDiffs.push({
+        field,
+        label,
+        oldValue: "",
+        newValue: n,
+        isFillEmpty: true,
+      });
+    } else if (normalizeCase ? o.toLowerCase() !== n.toLowerCase() : o !== n) {
       diffFields.push(`${label}: ${o} → ${n}`);
+      fieldDiffs.push({
+        field,
+        label,
+        oldValue: o,
+        newValue: n,
+        isFillEmpty: false,
+      });
       onlyFillsEmpty = false;
     }
   };
 
-  checkStrField("NIS", stu.nis, inc.nis);
-  checkStrField("NIK", stu.nik, inc.nik);
+  checkStrField("nis", "NIS", stu.nis, inc.nis);
+  if (options?.includeNisn) {
+    const stuNisn = normalizeNisn(stu.nisn) || (stu.nisn || "").trim();
+    const incNisn = normalizeNisn(inc.nisn) || (inc.nisn || "").trim();
+    checkStrField("nisn", "NISN", stuNisn, incNisn);
+  }
+  checkStrField("nik", "NIK", stu.nik, inc.nik);
   if (inc.gender && inc.gender !== stu.gender) {
     diffFields.push(`L/P: ${stu.gender} → ${inc.gender}`);
+    fieldDiffs.push({
+      field: "gender",
+      label: "Jenis Kelamin",
+      oldValue: stu.gender,
+      newValue: inc.gender,
+      isFillEmpty: false,
+    });
     onlyFillsEmpty = false;
   }
-  if (
-    inc.attendance_number &&
-    stu.attendance_number &&
-    inc.attendance_number !== stu.attendance_number
-  ) {
-    diffFields.push(`No Absen: ${stu.attendance_number} → ${inc.attendance_number}`);
-    onlyFillsEmpty = false;
-  } else if (inc.attendance_number && !stu.attendance_number) {
-    diffFields.push(`Lengkapi No Absen: ${inc.attendance_number}`);
+  if (!options?.skipAttendanceDiff) {
+    if (
+      inc.attendance_number &&
+      stu.attendance_number &&
+      inc.attendance_number !== stu.attendance_number
+    ) {
+      diffFields.push(`No Absen: ${stu.attendance_number} → ${inc.attendance_number}`);
+      fieldDiffs.push({
+        field: "attendance_number",
+        label: "No. Absen",
+        oldValue: String(stu.attendance_number),
+        newValue: String(inc.attendance_number),
+        isFillEmpty: false,
+      });
+      onlyFillsEmpty = false;
+    } else if (inc.attendance_number && !stu.attendance_number) {
+      diffFields.push(`Lengkapi No Absen: ${inc.attendance_number}`);
+      fieldDiffs.push({
+        field: "attendance_number",
+        label: "No. Absen",
+        oldValue: "",
+        newValue: String(inc.attendance_number),
+        isFillEmpty: true,
+      });
+    }
   }
-  checkStrField("Tempat Lahir", stu.birth_place, inc.birth_place, true);
-  checkStrField("Tgl Lahir", stu.birth_date?.slice(0, 10), inc.birth_date?.slice(0, 10));
-  checkStrField("Agama", stu.religion, inc.religion, true);
-  checkStrField("Alamat", stu.address, inc.address, true);
-  checkStrField("Nama Ayah", stu.father_name, inc.father_name, true);
-  checkStrField("Nama Ibu", stu.mother_name, inc.mother_name, true);
-  checkStrField("No HP Wali", stu.guardian_phone, inc.guardian_phone);
+  checkStrField("birth_place", "Tempat Lahir", stu.birth_place, inc.birth_place, true);
+  checkStrField("birth_date", "Tgl Lahir", stu.birth_date?.slice(0, 10), inc.birth_date?.slice(0, 10));
+  checkStrField("religion", "Agama", stu.religion, inc.religion, true);
+  checkStrField("address", "Alamat", stu.address, inc.address, true);
+  checkStrField("father_name", "Nama Ayah", stu.father_name, inc.father_name, true);
+  checkStrField("mother_name", "Nama Ibu", stu.mother_name, inc.mother_name, true);
+  checkStrField("guardian_phone", "No HP Wali", stu.guardian_phone, inc.guardian_phone);
 
-  return { diffFields, onlyFillsEmpty };
+  return { fieldDiffs, diffFields, onlyFillsEmpty };
 }
 
 export type PullStudentMatchKind =
@@ -856,6 +934,244 @@ export function analyzePullStudents(
     incomingList.length > 0 ? matchedExistingIds.size / incomingList.length : 1;
 
   return { rows, onlyInWandrone, matchedRatio };
+}
+
+export type StudentExcelImportMatchKind =
+  | "NEW"
+  | "MATCH_NISN"
+  | "MATCH_NIS"
+  | "MATCH_NAME"
+  | "AMBIGUOUS";
+
+export type StudentExcelEnrollmentScope =
+  | "NONE"
+  | "CURRENT_CLASS"
+  | "OTHER_CLASS"
+  | "SCHOOL_MASTER";
+
+export type StudentExcelImportDecision =
+  | "import_new"
+  | "update_overwrite"
+  | "update_fill_empty"
+  | "enroll_only"
+  | "pair_manual"
+  | "skip";
+
+export type StudentImportPolicyMode = "update_overwrite" | "update_fill_empty" | "only_new";
+
+export interface StudentExcelImportRow {
+  rowKey: string;
+  incoming: IncomingEraporStudent & { rombel?: string };
+  assignedAttendanceNumber?: number;
+  matchKind: StudentExcelImportMatchKind;
+  enrollmentScope: StudentExcelEnrollmentScope;
+  matchedStudent: Student | null;
+  ambiguousCandidates: Student[];
+  fieldDiffs: StudentFieldDiff[];
+  hasConflictDiff: boolean;
+  onlyFillsEmpty: boolean;
+  conflictNote: string;
+  decision: StudentExcelImportDecision;
+  manualPairStudentId?: string;
+}
+
+export function resolveStudentImportDefaultDecision(
+  row: Pick<StudentExcelImportRow, "matchKind" | "enrollmentScope" | "fieldDiffs">,
+  policy: StudentImportPolicyMode
+): StudentExcelImportDecision {
+  if (row.matchKind === "NEW") return "import_new";
+  if (row.matchKind === "AMBIGUOUS") return "skip";
+  if (policy === "only_new") {
+    return row.enrollmentScope === "SCHOOL_MASTER" ? "enroll_only" : "skip";
+  }
+  if (policy === "update_fill_empty") {
+    if (row.fieldDiffs.some((d) => d.isFillEmpty)) return "update_fill_empty";
+    return row.enrollmentScope === "SCHOOL_MASTER" ? "enroll_only" : "skip";
+  }
+  if (row.fieldDiffs.length > 0) return "update_overwrite";
+  return row.enrollmentScope === "SCHOOL_MASTER" ? "enroll_only" : "skip";
+}
+
+export function applyStudentImportPolicy(
+  rows: StudentExcelImportRow[],
+  policy: StudentImportPolicyMode
+): StudentExcelImportRow[] {
+  return rows.map((r) => ({
+    ...r,
+    decision: resolveStudentImportDefaultDecision(r, policy),
+  }));
+}
+
+export function analyzeStudentExcelImport(params: {
+  incomingList: (IncomingEraporStudent & { rombel?: string })[];
+  existingStudents: Student[];
+  activeClassGroupId: string;
+  policy?: StudentImportPolicyMode;
+  skipAttendanceDiff?: boolean;
+}): StudentExcelImportRow[] {
+  const policy = params.policy ?? "update_fill_empty";
+  const byNisn = new Map<string, Student>();
+  const byNis = new Map<string, Student>();
+  const byNameMulti = new Map<string, Student[]>();
+
+  for (const s of params.existingStudents) {
+    const nNisn = normalizeNisn(s.nisn);
+    if (nNisn && !byNisn.has(nNisn)) byNisn.set(nNisn, s);
+    const nNis = (s.nis ?? "").replace(/\s+/g, "").toLowerCase();
+    if (nNis && !byNis.has(nNis)) byNis.set(nNis, s);
+    const nName = normalizeText(s.full_name);
+    if (nName) {
+      const arr = byNameMulti.get(nName) ?? [];
+      arr.push(s);
+      byNameMulti.set(nName, arr);
+    }
+  }
+
+  const getScope = (stu: Student): StudentExcelEnrollmentScope => {
+    if (stu.class_group_id === params.activeClassGroupId) return "CURRENT_CLASS";
+    if (stu.class_group_id) return "OTHER_CLASS";
+    return "SCHOOL_MASTER";
+  };
+
+  return params.incomingList.map((inc, idx) => {
+    const nisn = normalizeNisn(inc.nisn) || (inc.nisn?.trim() || "");
+    const normNisnKey = normalizeNisn(inc.nisn);
+    const normNisKey = (inc.nis ?? "").replace(/\s+/g, "").toLowerCase();
+    const normName = normalizeText(inc.full_name);
+    const assignedAttendanceNumber = params.skipAttendanceDiff ? idx + 1 : inc.attendance_number;
+
+    let matched: Student | undefined;
+    let matchKind: StudentExcelImportMatchKind = "NEW";
+
+    if (normNisnKey && byNisn.has(normNisnKey)) {
+      matched = byNisn.get(normNisnKey);
+      matchKind = "MATCH_NISN";
+    } else if (normNisKey && byNis.has(normNisKey)) {
+      matched = byNis.get(normNisKey);
+      matchKind = "MATCH_NIS";
+    }
+
+    if (matched) {
+      const scope = getScope(matched);
+      const { fieldDiffs, diffFields, onlyFillsEmpty } = collectStudentDiffs(matched, inc, {
+        includeNisn: true,
+        skipAttendanceDiff: params.skipAttendanceDiff,
+      });
+      const base = {
+        rowKey: `imp_stu_${idx}`,
+        incoming: inc,
+        assignedAttendanceNumber,
+        matchKind,
+        enrollmentScope: scope,
+        matchedStudent: matched,
+        ambiguousCandidates: [] as Student[],
+        fieldDiffs,
+        hasConflictDiff: fieldDiffs.length > 0,
+        onlyFillsEmpty,
+        conflictNote: diffFields.join("; "),
+      };
+      return {
+        ...base,
+        decision: resolveStudentImportDefaultDecision(base, policy),
+      };
+    }
+
+    const nameCandidates = byNameMulti.get(normName) ?? [];
+    if (nameCandidates.length > 1) {
+      return {
+        rowKey: `imp_stu_${idx}`,
+        incoming: inc,
+        assignedAttendanceNumber,
+        matchKind: "AMBIGUOUS",
+        enrollmentScope: "NONE",
+        matchedStudent: null,
+        ambiguousCandidates: nameCandidates,
+        fieldDiffs: [],
+        hasConflictDiff: true,
+        onlyFillsEmpty: false,
+        conflictNote: `Terdapat ${nameCandidates.length} siswa bernama sama di aplikasi. Pilih pasangan manual atau impor sebagai siswa baru.`,
+        decision: "skip",
+      };
+    }
+
+    if (nameCandidates.length === 1) {
+      const stu = nameCandidates[0];
+      const stuNisn = normalizeNisn(stu.nisn) || (stu.nisn?.trim() || "");
+      if (normNisnKey && stuNisn && normNisnKey !== stuNisn) {
+        return {
+          rowKey: `imp_stu_${idx}`,
+          incoming: inc,
+          assignedAttendanceNumber,
+          matchKind: "AMBIGUOUS",
+          enrollmentScope: "NONE",
+          matchedStudent: null,
+          ambiguousCandidates: [stu],
+          fieldDiffs: [],
+          hasConflictDiff: true,
+          onlyFillsEmpty: false,
+          conflictNote: `Nama sama, tetapi NISN berbeda (File: ${nisn} vs Aplikasi: ${stuNisn}).`,
+          decision: "skip",
+        };
+      }
+      const scope = getScope(stu);
+      const { fieldDiffs, diffFields, onlyFillsEmpty } = collectStudentDiffs(stu, inc, {
+        includeNisn: true,
+        skipAttendanceDiff: params.skipAttendanceDiff,
+      });
+      const base = {
+        rowKey: `imp_stu_${idx}`,
+        incoming: inc,
+        assignedAttendanceNumber,
+        matchKind: "MATCH_NAME" as const,
+        enrollmentScope: scope,
+        matchedStudent: stu,
+        ambiguousCandidates: [] as Student[],
+        fieldDiffs,
+        hasConflictDiff: fieldDiffs.length > 0,
+        onlyFillsEmpty,
+        conflictNote: diffFields.join("; "),
+      };
+      return {
+        ...base,
+        decision: resolveStudentImportDefaultDecision(base, policy),
+      };
+    }
+
+    const fuzzyCandidates = params.existingStudents.filter(
+      (s) => tokenSimilarity(s.full_name, inc.full_name) >= 0.65
+    );
+    if (fuzzyCandidates.length > 0) {
+      return {
+        rowKey: `imp_stu_${idx}`,
+        incoming: inc,
+        assignedAttendanceNumber,
+        matchKind: "AMBIGUOUS",
+        enrollmentScope: "NONE",
+        matchedStudent: null,
+        ambiguousCandidates: fuzzyCandidates,
+        fieldDiffs: [],
+        hasConflictDiff: true,
+        onlyFillsEmpty: false,
+        conflictNote: `Nama mirip dengan "${fuzzyCandidates[0].full_name}" (NISN berbeda/kosong). Konfirmasi manual.`,
+        decision: "skip",
+      };
+    }
+
+    return {
+      rowKey: `imp_stu_${idx}`,
+      incoming: inc,
+      assignedAttendanceNumber,
+      matchKind: "NEW",
+      enrollmentScope: "NONE",
+      matchedStudent: null,
+      ambiguousCandidates: [],
+      fieldDiffs: [],
+      hasConflictDiff: false,
+      onlyFillsEmpty: false,
+      conflictNote: "Siswa baru, belum terdaftar di aplikasi.",
+      decision: "import_new",
+    };
+  });
 }
 
 // ============================================================================

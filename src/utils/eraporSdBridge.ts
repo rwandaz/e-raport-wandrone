@@ -1042,11 +1042,70 @@ export interface EraporImportedStudent {
   father_name?: string;
   mother_name?: string;
   guardian_phone?: string;
+  rombel?: string;
 }
 
-export async function parseStudentsFromEraporExcel(
-  buffer: ArrayBuffer
-): Promise<EraporImportedStudent[]> {
+export interface DetectedRombelSummary {
+  name: string;
+  count: number;
+}
+
+export interface ParsedStudentsExcelResult {
+  students: EraporImportedStudent[];
+  detectedRombels: DetectedRombelSummary[];
+  hasRombelColumn: boolean;
+  hasGlobalRowNumbers: boolean;
+  sourceFormat: "erapor_nilai" | "dapodik_daftar_pd" | "template_wandrone" | "generic_excel";
+  fileTitle?: string;
+}
+
+function normalizeRombelToken(raw: string): string {
+  const romanMap: Record<string, string> = {
+    vi: "6",
+    iv: "4",
+    v: "5",
+    iii: "3",
+    ii: "2",
+    i: "1",
+  };
+  let s = String(raw || "")
+    .toLowerCase()
+    .replace(/\b(kelas|kls|rombel)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  s = s.replace(/^(vi|iv|v|iii|ii|i)\b/, (m) => romanMap[m] ?? m);
+  return s.replace(/\s+/g, "");
+}
+
+export function matchRombelToClassName(
+  rombelNames: string[],
+  activeClassName: string,
+  gradeNumber?: number
+): string | null {
+  if (rombelNames.length === 0) return null;
+  const targetNorm = normalizeRombelToken(activeClassName);
+  if (targetNorm) {
+    const exact = rombelNames.find((r) => normalizeRombelToken(r) === targetNorm);
+    if (exact) return exact;
+  }
+  const targetGrade =
+    gradeNumber && gradeNumber >= 1 && gradeNumber <= 6
+      ? String(gradeNumber)
+      : targetNorm.match(/^(\d+)/)?.[1];
+  if (targetGrade) {
+    const sameGrade = rombelNames.filter((r) => {
+      const n = normalizeRombelToken(r);
+      return n === targetGrade || n.startsWith(targetGrade);
+    });
+    if (sameGrade.length === 1) return sameGrade[0];
+  }
+  return null;
+}
+
+export async function parseStudentsExcelWithMeta(
+  buffer: ArrayBuffer,
+  options?: { allowPositionalFallback?: boolean }
+): Promise<ParsedStudentsExcelResult> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
@@ -1054,6 +1113,7 @@ export async function parseStudentsFromEraporExcel(
   if (!ws) throw new Error("Sheet Excel tidak ditemukan.");
 
   const out: EraporImportedStudent[] = [];
+  const fileTitle = cellText(ws.getCell("A1").value) || undefined;
 
   // Format 1: f_nilai_*.xlsx (F3 = NAMA SISWA, E3 = NISN, mulai baris 7)
   if (
@@ -1075,11 +1135,20 @@ export async function parseStudentsFromEraporExcel(
         full_name: name,
       });
     }
-    return out;
+    return {
+      students: out,
+      detectedRombels: [],
+      hasRombelColumn: false,
+      hasGlobalRowNumbers: false,
+      sourceFormat: "erapor_nilai",
+      fileTitle,
+    };
   }
 
-  // Format 2: Export DataTables /data_siswa_walas maupun template 13-kolom WanDrone
+  // Format 2: Ekspor Dapodik daftar_pd_*.xlsx, DataTables /data_siswa_walas, maupun template 13-kolom WanDrone
+  const maxCols = Math.max(ws.columnCount, ws.actualColumnCount, 20);
   let headerRowIdx = -1;
+  let hasSubHeaderRow = false;
   const colIdx = {
     no: 0,
     name: 0,
@@ -1094,16 +1163,25 @@ export async function parseStudentsFromEraporExcel(
     address: 0,
     father: 0,
     mother: 0,
-    phone: 0,
+    hp: 0,
+    telepon: 0,
+    rombel: 0,
   };
-  for (let r = 1; r <= Math.min(12, ws.rowCount); r++) {
+
+  for (let r = 1; r <= Math.min(15, ws.rowCount); r++) {
     const row = ws.getRow(r);
     const texts: string[] = [];
-    for (let c = 1; c <= Math.min(20, ws.columnCount); c++) {
-      texts.push(cellText(row.getCell(c).value).toLowerCase());
+    for (let c = 1; c <= maxCols; c++) {
+      texts.push(cellText(row.getCell(c).value).toLowerCase().replace(/\s+/g, " ").trim());
     }
     const namePos = texts.findIndex(
-      (t) => t.includes("nama") && !t.includes("ayah") && !t.includes("ibu") && !t.includes("wali")
+      (t) =>
+        t.includes("nama") &&
+        !t.includes("ayah") &&
+        !t.includes("ibu") &&
+        !t.includes("wali") &&
+        !t.includes("di kip") &&
+        !t.includes("rekening")
     );
     if (
       namePos !== -1 &&
@@ -1118,36 +1196,166 @@ export async function parseStudentsFromEraporExcel(
     ) {
       headerRowIdx = r;
       colIdx.name = namePos + 1;
+
+      const subTexts: string[] = [];
+      if (r + 1 <= ws.rowCount) {
+        const subRow = ws.getRow(r + 1);
+        for (let c = 1; c <= maxCols; c++) {
+          subTexts.push(cellText(subRow.getCell(c).value).toLowerCase().replace(/\s+/g, " ").trim());
+        }
+        const subNameCell = subRow.getCell(colIdx.name);
+        const nameMergedWithHeader =
+          !subTexts[namePos] ||
+          (subNameCell.isMerged && Number(subNameCell.master.row) === r) ||
+          subTexts[namePos] === texts[namePos];
+        hasSubHeaderRow =
+          nameMergedWithHeader &&
+          subTexts.some(
+            (st, idx) =>
+              idx !== namePos &&
+              (st === "nama" || st === "tahun lahir" || st === "jenjang pendidikan")
+          );
+      }
+
       const findCol = (pred: (t: string) => boolean) => {
         const idx = texts.findIndex(pred);
         return idx !== -1 ? idx + 1 : 0;
       };
+      const findGroupNameCol = (groupPred: (t: string) => boolean, directPred: (t: string) => boolean) => {
+        if (hasSubHeaderRow) {
+          const startIdx = texts.findIndex(groupPred);
+          if (startIdx !== -1) {
+            let endIdx = texts.length - 1;
+            for (let k = startIdx + 1; k < texts.length; k++) {
+              if (texts[k]) {
+                endIdx = k - 1;
+                break;
+              }
+            }
+            for (let k = startIdx; k <= endIdx; k++) {
+              if (subTexts[k] === "nama" || subTexts[k].startsWith("nama ")) {
+                return k + 1;
+              }
+            }
+            return startIdx + 1;
+          }
+        }
+        return findCol(directPred);
+      };
+
       colIdx.no = findCol((t) => t === "no" || t === "no." || t.includes("absen") || t.includes("urut"));
       colIdx.nisn = findCol((t) => t.includes("nisn"));
       colIdx.nis = findCol(
         (t) => (t === "nis" || /\bnis\b|\bnipd\b/.test(t)) && !t.includes("nisn")
       );
-      colIdx.nik = findCol((t) => t === "nik" || t.includes("nik "));
+      colIdx.nik = findCol(
+        (t) =>
+          t === "nik" ||
+          t === "no nik" ||
+          t === "no. nik" ||
+          (t.includes("nik") && !t.includes("ayah") && !t.includes("ibu") && !t.includes("wali"))
+      );
       colIdx.jk = findCol((t) => t === "jk" || t === "l/p" || t.includes("kelamin"));
       colIdx.birthPlace = findCol((t) => t.includes("tempat lahir") || t === "tmp lahir");
       colIdx.birthDate = findCol((t) => t.includes("tanggal lahir") || t.includes("tgl lahir"));
       colIdx.ttl = findCol((t) => t === "ttl" || t.includes("tempat, tgl") || t.includes("tempat, tanggal"));
       colIdx.agama = findCol((t) => t.includes("agama"));
-      colIdx.address = findCol((t) => t.includes("alamat"));
-      colIdx.father = findCol((t) => t.includes("ayah"));
-      colIdx.mother = findCol((t) => t.includes("ibu"));
-      colIdx.phone = findCol((t) => t.includes("hp") || t.includes("telp") || t.includes("telepon"));
+      colIdx.address = findCol((t) => t === "alamat" || t.startsWith("alamat "));
+      colIdx.father = findGroupNameCol(
+        (t) => t === "data ayah" || t.includes("data ayah"),
+        (t) => t.includes("ayah") && !t.includes("nik") && !t.includes("pekerjaan") && !t.includes("penghasilan")
+      );
+      colIdx.mother = findGroupNameCol(
+        (t) => t === "data ibu" || t.includes("data ibu"),
+        (t) => t.includes("ibu") && !t.includes("nik") && !t.includes("pekerjaan") && !t.includes("penghasilan")
+      );
+      colIdx.hp = findCol(
+        (t) => t === "hp" || t === "no hp" || t === "no. hp" || t.includes("hp wali") || t.includes("no hp")
+      );
+      colIdx.telepon = findCol((t) => t === "telepon" || t === "telp" || t.includes("telepon"));
+      colIdx.rombel = findCol(
+        (t) =>
+          t === "rombel saat ini" ||
+          t === "rombel" ||
+          t === "kelas" ||
+          t === "nama kelas" ||
+          t === "kelas saat ini" ||
+          t.includes("rombel")
+      );
       break;
     }
   }
 
   if (headerRowIdx === -1) {
+    if (options?.allowPositionalFallback) {
+      let is13ColLayout = false;
+      for (let probe = 2; probe <= Math.min(8, ws.rowCount); probe++) {
+        const c6 = cellText(ws.getRow(probe).getCell(6).value).toUpperCase();
+        const c5 = cellText(ws.getRow(probe).getCell(5).value).toUpperCase();
+        if (["L", "P", "LAKI-LAKI", "PEREMPUAN"].includes(c6) && !["L", "P"].includes(c5)) {
+          is13ColLayout = true;
+          break;
+        }
+      }
+      for (let r = 2; r <= ws.rowCount; r++) {
+        const row = ws.getRow(r);
+        const absenRaw = cellText(row.getCell(1).value);
+        const nis = cellText(row.getCell(2).value);
+        const nisnRaw = cellText(row.getCell(3).value);
+        const nisn = normalizeNisn(nisnRaw) || nisnRaw.replace(/[^0-9]/g, "");
+        const nik = is13ColLayout ? cellText(row.getCell(4).value) : "";
+        const fullNameRaw = cellText(row.getCell(is13ColLayout ? 5 : 4).value);
+        const genderRaw = cellText(row.getCell(is13ColLayout ? 6 : 5).value).toUpperCase();
+
+        if (!fullNameRaw && !nis && !nisn && !absenRaw) continue;
+        if (fullNameRaw.startsWith("Contoh:") || /^keterangan\b/i.test(fullNameRaw)) continue;
+        if (!fullNameRaw) continue;
+
+        const gender: "L" | "P" | undefined =
+          genderRaw === "P" || genderRaw === "PEREMPUAN" || genderRaw === "WANITA"
+            ? "P"
+            : genderRaw === "L" || genderRaw === "LAKI-LAKI" || genderRaw === "PRIA"
+            ? "L"
+            : undefined;
+        const attendanceNumber =
+          absenRaw && !Number.isNaN(Number(absenRaw)) ? Number(absenRaw) : undefined;
+        const offset = is13ColLayout ? 1 : 0;
+        const birthDate = parseFlexibleDateToIso(cellText(row.getCell(7 + offset).value));
+        out.push({
+          attendance_number: attendanceNumber,
+          nis: nis || undefined,
+          nisn: nisn || undefined,
+          nik: nik || undefined,
+          full_name: fullNameRaw,
+          gender,
+          birth_place: cellText(row.getCell(6 + offset).value) || undefined,
+          birth_date: birthDate,
+          religion: cellText(row.getCell(8 + offset).value) || undefined,
+          address: cellText(row.getCell(9 + offset).value) || undefined,
+          father_name: cellText(row.getCell(10 + offset).value) || undefined,
+          mother_name: cellText(row.getCell(11 + offset).value) || undefined,
+          guardian_phone: cellText(row.getCell(12 + offset).value) || undefined,
+        });
+      }
+      return {
+        students: out,
+        detectedRombels: [],
+        hasRombelColumn: false,
+        hasGlobalRowNumbers: false,
+        sourceFormat: "template_wandrone",
+        fileTitle,
+      };
+    }
+
     throw new Error(
-      "Format Excel E-Raport Dapodik tidak dikenali. Unggah file f_nilai_*.xlsx atau ekspor Excel dari menu Data Siswa E-Raport Dapodik."
+      "Format Excel E-Raport Dapodik tidak dikenali. Unggah file daftar_pd_*.xlsx, f_nilai_*.xlsx, atau ekspor Excel dari menu Data Siswa E-Raport Dapodik."
     );
   }
 
-  for (let r = headerRowIdx + 1; r <= ws.rowCount; r++) {
+  const dataStartRow = hasSubHeaderRow ? headerRowIdx + 2 : headerRowIdx + 1;
+  const rombelCountMap = new Map<string, number>();
+
+  for (let r = dataStartRow; r <= ws.rowCount; r++) {
     const name = cellText(ws.getCell(r, colIdx.name).value);
     if (!name || name.startsWith("Contoh:") || /^keterangan\b/i.test(name)) continue;
 
@@ -1175,6 +1383,13 @@ export async function parseStudentsFromEraporExcel(
     const nikCell = colIdx.nik ? cellText(ws.getCell(r, colIdx.nik).value) : "";
     const nikRaw = /e\+/i.test(nikCell) ? "" : nikCell.replace(/[^0-9]/g, "");
     const noRaw = colIdx.no ? Number(cellText(ws.getCell(r, colIdx.no).value)) : NaN;
+    const hpRaw = colIdx.hp ? cellText(ws.getCell(r, colIdx.hp).value) : "";
+    const telpRaw = colIdx.telepon ? cellText(ws.getCell(r, colIdx.telepon).value) : "";
+    const rombelRaw = colIdx.rombel ? cellText(ws.getCell(r, colIdx.rombel).value).trim() : "";
+
+    if (rombelRaw) {
+      rombelCountMap.set(rombelRaw, (rombelCountMap.get(rombelRaw) ?? 0) + 1);
+    }
 
     out.push({
       attendance_number: colIdx.no && Number.isFinite(noRaw) && noRaw > 0 ? noRaw : undefined,
@@ -1189,10 +1404,37 @@ export async function parseStudentsFromEraporExcel(
       address: (colIdx.address ? cellText(ws.getCell(r, colIdx.address).value) : "") || undefined,
       father_name: (colIdx.father ? cellText(ws.getCell(r, colIdx.father).value) : "") || undefined,
       mother_name: (colIdx.mother ? cellText(ws.getCell(r, colIdx.mother).value) : "") || undefined,
-      guardian_phone: (colIdx.phone ? cellText(ws.getCell(r, colIdx.phone).value) : "") || undefined,
+      guardian_phone: hpRaw || telpRaw || undefined,
+      rombel: rombelRaw || undefined,
     });
   }
-  return out;
+
+  const detectedRombels = Array.from(rombelCountMap.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
+
+  const sourceFormat: ParsedStudentsExcelResult["sourceFormat"] =
+    hasSubHeaderRow || (colIdx.rombel > 0 && /daftar peserta didik/i.test(fileTitle || ""))
+      ? "dapodik_daftar_pd"
+      : headerRowIdx === 1 && colIdx.nik > 0
+      ? "template_wandrone"
+      : "generic_excel";
+
+  return {
+    students: out,
+    detectedRombels,
+    hasRombelColumn: colIdx.rombel > 0 && detectedRombels.length > 0,
+    hasGlobalRowNumbers: detectedRombels.length > 1,
+    sourceFormat,
+    fileTitle,
+  };
+}
+
+export async function parseStudentsFromEraporExcel(
+  buffer: ArrayBuffer
+): Promise<EraporImportedStudent[]> {
+  const res = await parseStudentsExcelWithMeta(buffer);
+  return res.students;
 }
 
 export interface ParsedEraporTpImportRow {

@@ -11,6 +11,7 @@ import type {
   DashboardStats,
   EducationLevel,
   ExcelImportResult,
+  ExcelImportUpdateDetail,
   Extracurricular,
   FeatureKey,
   GeneratedTpPreview,
@@ -49,11 +50,13 @@ import {
   normalizeStudentName,
   parseEraporNilaiTemplate,
   parseFlexibleDateToIso,
+  parseStudentsExcelWithMeta,
   parseStudentsFromEraporExcel,
   parseTpsFromEraporExcel,
   sanitizeExcelText,
   sortSubjectsDapodikOrder,
   subjectMatchesStudentReligion,
+  type ParsedStudentsExcelResult,
 } from "../utils/eraporSdBridge";
 import { formatDateShortId } from "../utils/dateFormat";
 import { setSyncHistoryScope } from "../utils/eraporSyncHistory";
@@ -61,6 +64,7 @@ import { normalizeEnabledFeatures } from "../utils/featureFlags";
 import {
   checkTemplateSubjectMatch,
   mapEraporTpFlagsToWandroneIds,
+  type StudentExcelImportRow,
 } from "../utils/eraporSyncProtections";
 import { formatSubjectShortLabel, toTitleCase } from "../utils/textFormat";
 import { generateTpPreviewFromCp } from "../utils/tpGenerator";
@@ -2486,6 +2490,188 @@ export const webApi = {
       success_rows: successRows,
       failed_rows: errors.length,
       errors,
+    };
+  },
+
+  async pickAndParseStudentsExcel(
+    academicYearId: string,
+    classGroupId: string,
+    mode: "erapor" | "excel"
+  ): Promise<{
+    fileName: string;
+    parsed: ParsedStudentsExcelResult;
+    existingStudents: Student[];
+  } | null> {
+    await assertAcademicYearUnlocked(academicYearId);
+    const file = await pickExcelFileFromBrowser();
+    if (!file) return null;
+
+    const buf = await file.arrayBuffer();
+    const parsed = await parseStudentsExcelWithMeta(buf, {
+      allowPositionalFallback: mode === "excel",
+    });
+
+    const session = await requireWebSession();
+    const [enrolledYearStudents, schoolStudents] = await Promise.all([
+      webApi.listStudents(academicYearId),
+      fetchAllSchoolStudents(session.school_id),
+    ]);
+
+    const enrolledById = new Map(enrolledYearStudents.map((s) => [s.id, s]));
+    const merged: Student[] = schoolStudents.map((stu) => {
+      const enr = enrolledById.get(stu.id);
+      if (!enr) return stu;
+      return {
+        ...stu,
+        enrollment_id: enr.enrollment_id,
+        class_group_id: enr.class_group_id,
+        class_name: enr.class_name,
+        attendance_number: enr.attendance_number,
+      };
+    });
+
+    // Prioritaskan siswa kelas aktif di urutan terdepan
+    merged.sort((a, b) => {
+      const score = (s: Student) =>
+        s.class_group_id === classGroupId ? 0 : s.class_group_id ? 1 : 2;
+      return score(a) - score(b);
+    });
+
+    return {
+      fileName: file.name,
+      parsed,
+      existingStudents: merged,
+    };
+  },
+
+  async applyStudentImportPlan(params: {
+    academicYearId: string;
+    classGroupId: string;
+    rows: StudentExcelImportRow[];
+    existingStudents: Student[];
+    skipAttendanceOverwrite?: boolean;
+  }): Promise<ExcelImportResult> {
+    await assertAcademicYearUnlocked(params.academicYearId);
+    const existingById = new Map(params.existingStudents.map((s) => [s.id, s]));
+
+    const errors: string[] = [];
+    const updatedDetails: ExcelImportUpdateDetail[] = [];
+    let addedCount = 0;
+    let updatedCount = 0;
+    let skippedCount = 0;
+    let successRows = 0;
+
+    for (const row of params.rows) {
+      if (row.decision === "skip") {
+        skippedCount++;
+        continue;
+      }
+
+      let targetStudent: Student | undefined;
+      if (row.decision === "pair_manual") {
+        if (!row.manualPairStudentId) {
+          skippedCount++;
+          continue;
+        }
+        targetStudent = existingById.get(row.manualPairStudentId);
+        if (!targetStudent) {
+          errors.push(`${row.incoming.full_name}: Siswa pasangan manual tidak ditemukan.`);
+          continue;
+        }
+      } else if (row.decision !== "import_new" && row.matchedStudent) {
+        targetStudent = row.matchedStudent;
+      }
+
+      const inc = row.incoming;
+      const fillEmptyOnly = row.decision === "update_fill_empty";
+      const enrollOnly = row.decision === "enroll_only";
+
+      const pickStr = (incVal?: string, curVal?: string | null): string | undefined => {
+        if (enrollOnly) return curVal?.trim() || undefined;
+        if (fillEmptyOnly) return curVal?.trim() || incVal?.trim() || undefined;
+        return incVal?.trim() || curVal?.trim() || undefined;
+      };
+
+      const resolvedName = enrollOnly || fillEmptyOnly
+        ? targetStudent?.full_name || inc.full_name
+        : inc.full_name || targetStudent?.full_name || "";
+      const resolvedGender: "L" | "P" = enrollOnly || fillEmptyOnly
+        ? targetStudent?.gender || inc.gender || "L"
+        : inc.gender ?? targetStudent?.gender ?? "L";
+      const resolvedAbsen = enrollOnly || fillEmptyOnly || params.skipAttendanceOverwrite
+        ? targetStudent?.attendance_number ?? row.assignedAttendanceNumber
+        : row.assignedAttendanceNumber ?? targetStudent?.attendance_number ?? undefined;
+
+      try {
+        await webApi.upsertStudent({
+          id: targetStudent?.id,
+          academic_year_id: params.academicYearId,
+          class_group_id: params.classGroupId,
+          attendance_number: resolvedAbsen,
+          nis: pickStr(inc.nis, targetStudent?.nis),
+          nisn: pickStr(inc.nisn, targetStudent?.nisn),
+          nik: pickStr(inc.nik, targetStudent?.nik),
+          full_name: resolvedName,
+          gender: resolvedGender,
+          birth_place: pickStr(inc.birth_place, targetStudent?.birth_place),
+          birth_date: pickStr(inc.birth_date, targetStudent?.birth_date),
+          religion: pickStr(inc.religion, targetStudent?.religion),
+          address: pickStr(inc.address, targetStudent?.address),
+          father_name: pickStr(inc.father_name, targetStudent?.father_name),
+          mother_name: pickStr(inc.mother_name, targetStudent?.mother_name),
+          guardian_phone: pickStr(inc.guardian_phone, targetStudent?.guardian_phone),
+        });
+
+        successRows++;
+        if (!targetStudent) {
+          addedCount++;
+          updatedDetails.push({
+            student_name: resolvedName,
+            nisn: inc.nisn || null,
+            action: "added",
+            changes: ["Ditambahkan sebagai peserta didik baru"],
+          });
+        } else if (enrollOnly) {
+          updatedCount++;
+          updatedDetails.push({
+            student_name: resolvedName,
+            nisn: targetStudent.nisn || inc.nisn || null,
+            action: "enrolled",
+            changes: ["Didaftarkan ke kelas aktif tanpa mengubah biodata"],
+          });
+        } else {
+          updatedCount++;
+          const appliedDiffs = row.fieldDiffs
+            .filter((d) => (!fillEmptyOnly ? true : d.isFillEmpty))
+            .map((d) =>
+              d.isFillEmpty
+                ? `Lengkapi ${d.label}: ${d.newValue}`
+                : `${d.label}: ${d.oldValue} → ${d.newValue}`
+            );
+          updatedDetails.push({
+            student_name: resolvedName,
+            nisn: pickStr(inc.nisn, targetStudent.nisn) || null,
+            action: "updated",
+            changes:
+              appliedDiffs.length > 0
+                ? appliedDiffs
+                : ["Biodata & pendaftaran kelas diperbarui"],
+          });
+        }
+      } catch (e) {
+        errors.push(`${inc.full_name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+
+    return {
+      total_rows: params.rows.length,
+      success_rows: successRows,
+      failed_rows: errors.length,
+      errors,
+      added_count: addedCount,
+      updated_count: updatedCount,
+      skipped_count: skippedCount,
+      updated_details: updatedDetails,
     };
   },
 
