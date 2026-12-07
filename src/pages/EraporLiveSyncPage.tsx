@@ -772,11 +772,12 @@ export function EraporLiveSyncPage({
   const [bulkSekolahAsal, setBulkSekolahAsal] = useState("");
   const [pushAnalyzedKind, setPushAnalyzedKind] = useState<PushDataKind | null>(null);
 
-  // Step 4 completion banner for "TP -> Nilai -> Mapel Berikutnya"
+  // Step 4 completion banner for "TP -> Nilai -> Mapel Berikutnya" & Siswa
   const [lastCompletedStage, setLastCompletedStage] = useState<{
     subjectId: string;
     subjectName: string;
     kind: PushDataKind;
+    detail?: string;
   } | null>(null);
 
   // Overwrite double-confirm, fallback dialog & progress
@@ -4171,6 +4172,7 @@ export function EraporLiveSyncPage({
           subjectId: "",
           subjectName: activeClass.name,
           kind: "siswa",
+          detail: `${succeededItems.length} siswa berhasil diperbarui pada /data_siswa_walas E-Raport Dapodik.`,
         });
       }
 
@@ -4186,9 +4188,11 @@ export function EraporLiveSyncPage({
             .join("; ")}).`
         );
       } else {
+        setPushAnalyzedKind(null);
         setBannerMsg(
           `Berhasil memperbarui kelengkapan ${succeededItems.length} siswa di /data_siswa_walas Tab E-Raport Dapodik!`
         );
+        window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
@@ -6373,7 +6377,8 @@ export function EraporLiveSyncPage({
                     {lastCompletedStage.kind === "tp"
                       ? `TP ${lastCompletedStage.subjectName} sudah masuk. Jika siap, Anda dapat langsung mengirim Nilai & T/R untuk mapel yang sama.`
                       : lastCompletedStage.kind === "siswa"
-                      ? "Data kelengkapan peserta didik pada menu Update Data Siswa (/data_siswa_walas) sudah tersimpan."
+                      ? lastCompletedStage.detail ||
+                        "Data kelengkapan peserta didik pada menu Update Data Siswa (/data_siswa_walas) sudah tersimpan."
                       : nextPendingSubject
                       ? `Masih ada mapel lain yang belum selesai dikirim (TP ${syncedTpCount}/${subjects.length} · Nilai ${syncedNilaiCount}/${subjects.length}).`
                       : "Semua TP dan Nilai mata pelajaran di daftar sudah selesai dikirim!"}
@@ -6394,6 +6399,15 @@ export function EraporLiveSyncPage({
                       : `Kirim Nilai ${lastCompletedStage.subjectName} Sekarang`}
                   </span>
                   {activeBtnKey !== "inspect_push_next" && <ArrowRight className="w-4 h-4" />}
+                </button>
+              ) : lastCompletedStage.kind === "siswa" ? (
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => setPushAnalyzedKind("siswa")}
+                  className="inline-flex items-center gap-1.5 shrink-0 h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-4 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  <span>Lihat / Edit Tabel Lagi</span>
                 </button>
               ) : lastCompletedStage.kind === "nilai" && nextPendingSubject ? (
                   <button
@@ -8245,6 +8259,13 @@ export function EraporLiveSyncPage({
                   </tbody>
                 </table>
               </div>
+
+              {bannerMsg && (
+                <AlertBanner tone="success" message={bannerMsg} onClose={() => setBannerMsg(null)} />
+              )}
+              {bannerErr && (
+                <AlertBanner tone="error" message={bannerErr} onClose={() => setBannerErr(null)} />
+              )}
 
               {(() => {
                 const selectedChangedCount = pushSiswaRows.filter(
