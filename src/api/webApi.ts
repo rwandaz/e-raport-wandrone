@@ -5186,11 +5186,77 @@ export const webApi = {
           weight_sts: Number(resolvedCfgRow.weight_sts ?? 20),
           weight_sas: Number(resolvedCfgRow.weight_sas ?? 20),
           kktp_threshold: Number(resolvedCfgRow.kktp_threshold ?? 75),
+          require_min_one_r: resolvedCfgRow.require_min_one_r !== false,
           rounding_mode: resolvedCfgRow.rounding_mode ?? "ROUND",
         }
       : defCfg;
 
     return { config, assessments, rows, tps };
+  },
+
+  async getGradeWeightConfig(
+    academicYearId: string,
+    classGroupId: string,
+    subjectId: string
+  ): Promise<GradeWeightConfig> {
+    const session = await requireWebSession();
+    const sb = getSupabase();
+
+    const { data: configRow, error } = await sb
+      .from("grade_weight_configs")
+      .select("*")
+      .eq("school_id", session.school_id)
+      .eq("academic_year_id", academicYearId)
+      .eq("class_group_id", classGroupId)
+      .eq("subject_id", subjectId)
+      .maybeSingle();
+
+    if (error && !/does not exist|schema cache/i.test(error.message ?? "")) {
+      throw new Error(error.message);
+    }
+
+    let resolvedCfgRow = configRow;
+    if (!resolvedCfgRow) {
+      const ctx = await getSiblingYearContext(session.school_id, academicYearId);
+      const otherYearIds = ctx.siblingIds.filter((id) => id !== academicYearId);
+      if (otherYearIds.length > 0) {
+        const { data: sibCfg } = await sb
+          .from("grade_weight_configs")
+          .select("*")
+          .eq("school_id", session.school_id)
+          .in("academic_year_id", otherYearIds)
+          .eq("subject_id", subjectId)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (sibCfg) {
+          resolvedCfgRow = {
+            ...sibCfg,
+            id: null,
+            academic_year_id: academicYearId,
+            class_group_id: classGroupId,
+          };
+        }
+      }
+    }
+
+    const defCfg = createDefaultGradeWeightConfig(academicYearId, classGroupId, subjectId);
+    return resolvedCfgRow
+      ? {
+          id: resolvedCfgRow.id ?? null,
+          school_id: resolvedCfgRow.school_id,
+          academic_year_id: academicYearId,
+          class_group_id: classGroupId,
+          subject_id: subjectId,
+          calculation_mode: resolvedCfgRow.calculation_mode,
+          weight_slm: Number(resolvedCfgRow.weight_slm ?? 60),
+          weight_sts: Number(resolvedCfgRow.weight_sts ?? 20),
+          weight_sas: Number(resolvedCfgRow.weight_sas ?? 20),
+          kktp_threshold: Number(resolvedCfgRow.kktp_threshold ?? 75),
+          require_min_one_r: resolvedCfgRow.require_min_one_r !== false,
+          rounding_mode: resolvedCfgRow.rounding_mode ?? "ROUND",
+        }
+      : defCfg;
   },
 
   async saveGradeWeightConfig(config: GradeWeightConfig): Promise<GradeWeightConfig> {
@@ -5208,6 +5274,7 @@ export const webApi = {
       weight_sts: Math.max(0, Math.min(100, Math.round(config.weight_sts))),
       weight_sas: Math.max(0, Math.min(100, Math.round(config.weight_sas))),
       kktp_threshold: Math.max(0, Math.min(100, Math.round(config.kktp_threshold))),
+      require_min_one_r: config.require_min_one_r !== false,
       rounding_mode: config.rounding_mode,
       updated_by_user_id: session.user_id,
       updated_at: new Date().toISOString(),
@@ -5223,6 +5290,7 @@ export const webApi = {
     if (error) throw new Error(error.message);
     return {
       ...config,
+      require_min_one_r: data.require_min_one_r !== false,
       id: data.id,
       school_id: data.school_id,
     };

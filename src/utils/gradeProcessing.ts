@@ -126,8 +126,20 @@ export function createDefaultGradeWeightConfig(
     weight_sts: 20,
     weight_sas: 20,
     kktp_threshold: 75,
+    require_min_one_r: true,
     rounding_mode: "ROUND",
   };
+}
+
+/**
+ * Menghitung batas skor TP Optimal (T) dari 1 slider Acuan Interval KKTP:
+ *  - < kktpThreshold                 => Perlu Peningkatan (R)
+ *  - kktpThreshold .. optimalCutoff  => Tuntas cukup / netral (tidak masuk deskripsi)
+ *  - >= optimalCutoff                => Tercapai Optimal (T)
+ */
+export function computeKktpOptimalCutoff(kktpThreshold: number): number {
+  const clamped = Math.max(50, Math.min(95, Math.round(kktpThreshold)));
+  return Math.min(95, clamped + 10);
 }
 
 export function roundGradeScore(value: number, mode: GradeRoundingMode): number {
@@ -158,46 +170,57 @@ export function computePredicateDescriptor(score: number | null | undefined): st
 }
 
 /**
- * Merekomendasikan TP Tercapai Optimal (T) dan TP Perlu Peningkatan (R)
+ * Merekomendasikan TP Tercapai Optimal (T), Tuntas Cukup/Netral, dan TP Perlu Peningkatan (R)
  * berdasarkan rata-rata skor Sumatif Lingkup Materi per TP dan interval KKTP.
+ * TP pada zona netral tidak masuk ke T/R maupun deskripsi rapor untuk menghemat ruang.
  */
 export function recommendTpFlags(
   tpAverages: { tpId: string; avg: number }[],
   finalScore: number | null,
-  kktpThreshold: number
-): { optimalTpIds: string[]; improvementTpIds: string[] } {
+  kktpThreshold: number,
+  requireMinOneR = true
+): { optimalTpIds: string[]; neutralTpIds: string[]; improvementTpIds: string[] } {
   if (finalScore === null || tpAverages.length === 0) {
-    return { optimalTpIds: [], improvementTpIds: [] };
+    return { optimalTpIds: [], neutralTpIds: [], improvementTpIds: [] };
   }
 
   if (finalScore === 100) {
     return {
       optimalTpIds: tpAverages.map((item) => item.tpId),
+      neutralTpIds: [],
       improvementTpIds: [],
     };
   }
 
   const sorted = [...tpAverages].sort((a, b) => b.avg - a.avg);
+  const optimalCutoff = computeKktpOptimalCutoff(kktpThreshold);
+
   let optimalTpIds = sorted
-    .filter((item) => item.avg >= kktpThreshold)
+    .filter((item) => item.avg >= optimalCutoff)
     .map((item) => item.tpId);
   let improvementTpIds = sorted
     .filter((item) => item.avg < kktpThreshold)
     .map((item) => item.tpId);
+  let neutralTpIds = sorted
+    .filter((item) => item.avg >= kktpThreshold && item.avg < optimalCutoff)
+    .map((item) => item.tpId);
 
   if (optimalTpIds.length === 0) {
-    optimalTpIds = [sorted[0].tpId];
-    improvementTpIds = sorted.slice(1).map((item) => item.tpId);
+    const bestId = sorted[0].tpId;
+    optimalTpIds = [bestId];
+    neutralTpIds = neutralTpIds.filter((id) => id !== bestId);
+    improvementTpIds = improvementTpIds.filter((id) => id !== bestId);
   }
 
-  // E-Raport Dapodik mewajibkan >= 1 T dan >= 1 R apabila nilai < 100 dan ada >= 2 TP
-  if (improvementTpIds.length === 0 && sorted.length >= 2) {
+  // Opsi kompatibilitas E-Raport Dapodik (f_nilai): minimal 1 T dan 1 R apabila nilai < 100 dan ada >= 2 TP
+  if (requireMinOneR && improvementTpIds.length === 0 && sorted.length >= 2) {
     const lowestTpId = sorted[sorted.length - 1].tpId;
     improvementTpIds = [lowestTpId];
     optimalTpIds = optimalTpIds.filter((id) => id !== lowestTpId);
+    neutralTpIds = neutralTpIds.filter((id) => id !== lowestTpId);
   }
 
-  return { optimalTpIds, improvementTpIds };
+  return { optimalTpIds, neutralTpIds, improvementTpIds };
 }
 
 /**
@@ -282,10 +305,11 @@ export function computeGradebookRow(
   const finalScore =
     rawFinal !== null ? roundGradeScore(rawFinal, config.rounding_mode) : null;
   const predicate = computeGradePredicate(finalScore);
-  const { optimalTpIds, improvementTpIds } = recommendTpFlags(
+  const { optimalTpIds, neutralTpIds, improvementTpIds } = recommendTpFlags(
     tpAverages,
     finalScore,
-    config.kktp_threshold
+    config.kktp_threshold,
+    config.require_min_one_r ?? true
   );
 
   const missingSumatifCount = assessments
@@ -299,6 +323,7 @@ export function computeGradebookRow(
     finalScore,
     predicate,
     optimalTpIds,
+    neutralTpIds,
     improvementTpIds,
     missingSumatifCount,
     slmAverage,

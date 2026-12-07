@@ -18,7 +18,7 @@ import { LockBanner } from "../components/LockBanner";
 import { ModalDialog } from "../components/ModalDialog";
 import { PageHeaderCard } from "../components/PageHeaderCard";
 import { WanTooltip } from "../components/WanTooltip";
-import { buildSplitDescriptions } from "../utils/gradeProcessing";
+import { buildSplitDescriptions, createDefaultGradeWeightConfig } from "../utils/gradeProcessing";
 import type {
   AcademicYear,
   AttendanceAndNoteRow,
@@ -27,6 +27,7 @@ import type {
   Extracurricular,
   GradeImportPreviewData,
   GradeImportPreviewRow,
+  GradeWeightConfig,
   P5AssessmentRow,
   P5Dimension,
   P5Project,
@@ -96,6 +97,8 @@ export function InputNilaiPage({
   const [gradeImportPreview, setGradeImportPreview] = useState<GradeImportPreviewData | null>(null);
   const [gradeImportSaving, setGradeImportSaving] = useState(false);
   const [rows, setRows] = useState<SubjectGradeRow[]>([]);
+  const [weightConfig, setWeightConfig] = useState<GradeWeightConfig | null>(null);
+  const [savingRMode, setSavingRMode] = useState(false);
   const [activeTab, setActiveTab] = useState<"final" | "process">("final");
   const [isDirty, setIsDirty] = useState(false);
   const [processDirty, setProcessDirty] = useState(false);
@@ -113,6 +116,7 @@ export function InputNilaiPage({
   const loadSeqRef = useRef(0);
   const processTabRef = useRef<GradeProcessingTabHandle | null>(null);
   const currentTabDirty = activeTab === "final" ? isDirty : processDirty;
+  const requireMinOneR = weightConfig?.require_min_one_r !== false;
 
   function parseScoreInput(raw: string): number | null {
     const trimmed = raw.trim();
@@ -173,15 +177,17 @@ export function InputNilaiPage({
     setTps([]);
     setIsDirty(false);
     try {
-      const [gradeRows, tpList, prog] = await Promise.all([
+      const [gradeRows, tpList, prog, cfg] = await Promise.all([
         api.listSubjectGrades(academicYearId, classId, subjectId, "AKHIR_SEMESTER"),
         api.listTujuanPembelajaran(academicYearId, subjectId, activeClass?.grade_level_id),
         api.listSubjectGradeProgress(academicYearId, classId, "AKHIR_SEMESTER"),
+        api.getGradeWeightConfig(academicYearId, classId, subjectId).catch(() => null),
       ]);
       if (seq !== loadSeqRef.current) return;
       setRows(gradeRows);
       setTps(tpList);
       setSubjectProgress(prog);
+      setWeightConfig(cfg);
       setIsDirty(false);
     } catch (e) {
       if (seq === loadSeqRef.current) {
@@ -205,6 +211,25 @@ export function InputNilaiPage({
     setIsDirty(true);
   }
 
+  async function handleToggleRequireMinOneR(nextVal: boolean) {
+    if (!classId || !subjectId || isLocked || savingRMode) return;
+    const baseCfg =
+      weightConfig ?? createDefaultGradeWeightConfig(academicYearId, classId, subjectId);
+    const optimistic = { ...baseCfg, require_min_one_r: nextVal };
+    setWeightConfig(optimistic);
+    setSavingRMode(true);
+    setErr(null);
+    try {
+      const saved = await api.saveGradeWeightConfig(optimistic);
+      setWeightConfig(saved);
+    } catch (e) {
+      setWeightConfig(baseCfg);
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingRMode(false);
+    }
+  }
+
   function getRowTpFlags(r: SubjectGradeRow) {
     const scoreNum = r.final_score ?? null;
     const is100 = scoreNum === 100;
@@ -222,12 +247,14 @@ export function InputNilaiPage({
         ? false
         : is100
         ? visibleOptCount > 0 && visibleImpCount === 0
-        : visibleOptCount > 0 && visibleImpCount > 0;
+        : requireMinOneR
+        ? visibleOptCount > 0 && visibleImpCount > 0
+        : visibleOptCount > 0;
     const tpStatusHint = isValidErapor
       ? "Valid"
       : displayedTps.length === 1
       ? "Min. 2 TP"
-      : is100
+      : is100 || !requireMinOneR
       ? "Pilih ≥1 T"
       : "Pilih ≥1 T & R";
     return { scoreNum, is100, optIds, impIds, isValidErapor, tpStatusHint };
@@ -518,6 +545,12 @@ export function InputNilaiPage({
           totalStudentCount={rows.length}
           onSelectSubject={handleSelectSubject}
           onApplyToFinal={handleApplyFromGradebook}
+          onRequireMinOneRChange={(nextVal) =>
+            setWeightConfig((prev) => ({
+              ...(prev ?? createDefaultGradeWeightConfig(academicYearId, classId, subjectId)),
+              require_min_one_r: nextVal,
+            }))
+          }
           onDirtyChange={setProcessDirty}
           onNavigate={onNavigate}
           tabSwitcher={tabSwitcher}
@@ -569,6 +602,21 @@ export function InputNilaiPage({
               />
               <span>+{otherSemTpCount} TP Sem. lain</span>
             </label>
+          )}
+          {rows.length > 0 && (
+            <button
+              type="button"
+              disabled={isLocked || savingRMode || loadingGrades}
+              onClick={() => void handleToggleRequireMinOneR(!requireMinOneR)}
+              title="Klik untuk ganti aturan wajib minimal 1 R (Dapodik) atau R Boleh Kosong"
+              className={`h-8 inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-lg border px-2.5 whitespace-nowrap transition-colors disabled:opacity-50 ${
+                requireMinOneR
+                  ? "bg-wan-mist border-wan-line text-wan-ink hover:bg-slate-100"
+                  : "bg-[#CCFBF1] border-[#0F766E] text-[#0A0E16] hover:bg-[#99F6E4]"
+              }`}
+            >
+              <span>{requireMinOneR ? "Mode: Wajib 1 R (Dapodik)" : "Mode: R Boleh Kosong"}</span>
+            </button>
           )}
         </div>
 
@@ -636,7 +684,8 @@ export function InputNilaiPage({
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-amber-950">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
-            {incompleteTrCount} siswa perlu melengkapi centang TP (T &amp; R).
+            {incompleteTrCount} siswa perlu melengkapi{" "}
+            {requireMinOneR ? "centang TP (T & R)" : "centang TP Optimal (T)"}.
           </span>
         </div>
       )}

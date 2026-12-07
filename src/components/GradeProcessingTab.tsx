@@ -42,6 +42,7 @@ import {
 } from "../types";
 import {
   computeGradebookRow,
+  computeKktpOptimalCutoff,
   createDefaultGradeWeightConfig,
 } from "../utils/gradeProcessing";
 import { ActionDropdown } from "./ActionDropdown";
@@ -89,6 +90,7 @@ export const GradeProcessingTab = forwardRef<
     totalStudentCount: number;
     onSelectSubject: (nextId: string) => void;
     onApplyToFinal: (items: AppliedFinalGradePayload[]) => void;
+    onRequireMinOneRChange?: (nextVal: boolean) => void;
     onDirtyChange: (dirty: boolean) => void;
     onNavigate: (page: PageId) => void;
     tabSwitcher?: ReactNode;
@@ -104,6 +106,7 @@ export const GradeProcessingTab = forwardRef<
     totalStudentCount,
     onSelectSubject,
     onApplyToFinal,
+    onRequireMinOneRChange,
     onDirtyChange,
     onNavigate,
     tabSwitcher,
@@ -245,6 +248,7 @@ export const GradeProcessingTab = forwardRef<
       }
 
       setConfig(gb.config);
+      onRequireMinOneRChange?.(gb.config.require_min_one_r !== false);
       setAssessments(gb.assessments);
       setRows(gb.rows);
       setTps(gb.tps);
@@ -310,6 +314,9 @@ export const GradeProcessingTab = forwardRef<
   function updateConfigPatch(patch: Partial<GradeWeightConfig>) {
     if (isLocked) return;
     setConfig((prev) => ({ ...prev, ...patch }));
+    if (patch.require_min_one_r !== undefined) {
+      onRequireMinOneRChange?.(patch.require_min_one_r);
+    }
     setIsDirty(true);
   }
 
@@ -769,6 +776,10 @@ export const GradeProcessingTab = forwardRef<
                 : "Rata-rata Sumatif"}
             </strong>{" "}
             · Acuan KKTP: <strong className="font-mono text-[#0F766E]">{config.kktp_threshold}</strong>{" "}
+            · Mode:{" "}
+            <strong className="text-[#0F766E]">
+              {config.require_min_one_r !== false ? "Wajib min. 1 R" : "R Boleh Kosong"}
+            </strong>{" "}
             <span className="text-slate-400">(Klik untuk buka/tutup)</span>
           </span>
         </summary>
@@ -856,25 +867,72 @@ export const GradeProcessingTab = forwardRef<
             </div>
           </div>
 
-          <div className="space-y-1">
-            <div className="flex items-center justify-between font-bold text-wan-ink">
-              <span>Acuan Interval KKTP (Penentu T &amp; R)</span>
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#CCFBF1] text-[#0F766E]">
-                {config.kktp_threshold}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={50}
-              max={95}
-              disabled={isLocked}
-              value={config.kktp_threshold}
-              onChange={(e) => updateConfigPatch({ kktp_threshold: Number(e.target.value) })}
-              className="w-full accent-[#0F766E]"
-            />
-            <p className="text-[11px] text-slate-500">
-              Bukan KKM kaku; digunakan sebagai acuan rekomendasi TP Optimal (T) dan Perlu Peningkatan (R).
-            </p>
+          <div className="space-y-1.5">
+            {(() => {
+              const optimalCutoff = computeKktpOptimalCutoff(config.kktp_threshold);
+              const requireMinOneR = config.require_min_one_r !== false;
+              return (
+                <>
+                  <div className="flex items-center justify-between font-bold text-wan-ink">
+                    <span>Acuan Interval KKTP (Penentu T &amp; R)</span>
+                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#CCFBF1] text-[#0F766E]">
+                      {config.kktp_threshold}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={50}
+                    max={95}
+                    disabled={isLocked}
+                    value={config.kktp_threshold}
+                    onChange={(e) => updateConfigPatch({ kktp_threshold: Number(e.target.value) })}
+                    className="w-full accent-[#0F766E]"
+                  />
+                  <p className="text-[11px] text-slate-600 font-medium">
+                    <span className="text-amber-800">R &lt; {config.kktp_threshold}</span>
+                    {config.kktp_threshold < optimalCutoff && (
+                      <>
+                        {" "}
+                        · <span className="text-slate-600">Cukup {config.kktp_threshold}–{optimalCutoff - 1} (tanpa deskripsi)</span>
+                      </>
+                    )}
+                    {" "}
+                    · <span className="text-emerald-800">T ≥ {optimalCutoff}</span>
+                  </p>
+                  <div className="pt-1 space-y-1">
+                    <span className="text-[11px] font-bold text-wan-ink block">
+                      Mode R (bila semua TP ≥ {config.kktp_threshold} &amp; nilai &lt; 100)
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5 border border-wan-line">
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() => updateConfigPatch({ require_min_one_r: true })}
+                        className={`h-7 rounded-md px-2 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
+                          requireMinOneR
+                            ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        Wajib min. 1 R (Dapodik)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLocked}
+                        onClick={() => updateConfigPatch({ require_min_one_r: false })}
+                        className={`h-7 rounded-md px-2 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
+                          !requireMinOneR
+                            ? "bg-[#0F766E] text-white shadow-sm"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        R Boleh Kosong
+                      </button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       </details>
@@ -1012,6 +1070,15 @@ export const GradeProcessingTab = forwardRef<
                         className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-mono text-[11px] font-bold"
                       >
                         T:{tpMap.get(id)?.tp_code ?? "TP"}
+                      </span>
+                    ))}
+                    {comp.neutralTpIds.map((id) => (
+                      <span
+                        key={`mN-${id}`}
+                        title="Tuntas cukup (tidak masuk T/R & deskripsi)"
+                        className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 font-mono text-[11px] font-semibold"
+                      >
+                        —:{tpMap.get(id)?.tp_code ?? "TP"}
                       </span>
                     ))}
                     {comp.improvementTpIds.map((id) => (
@@ -1174,6 +1241,20 @@ export const GradeProcessingTab = forwardRef<
                               </WanTooltip>
                             );
                           })}
+                          {comp.neutralTpIds.map((id) => {
+                            const tp = tpMap.get(id);
+                            return (
+                              <WanTooltip
+                                key={`N-${id}`}
+                                title={tp ? `Tuntas Cukup · ${tp.tp_code}` : "Tuntas Cukup"}
+                                content={`${tp?.description ? `${tp.description} — ` : ""}Berada di zona cukup KKTP; tidak dicentang ke T/R & tidak masuk deskripsi rapor.`}
+                              >
+                                <span className="cursor-help px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-600 font-mono text-[11px] font-semibold">
+                                  —:{tp?.tp_code ?? "TP"}
+                                </span>
+                              </WanTooltip>
+                            );
+                          })}
                           {comp.improvementTpIds.map((id) => {
                             const tp = tpMap.get(id);
                             return (
@@ -1188,9 +1269,11 @@ export const GradeProcessingTab = forwardRef<
                               </WanTooltip>
                             );
                           })}
-                          {comp.optimalTpIds.length === 0 && comp.improvementTpIds.length === 0 && (
-                            <span className="text-[11px] text-slate-400">-</span>
-                          )}
+                          {comp.optimalTpIds.length === 0 &&
+                            comp.neutralTpIds.length === 0 &&
+                            comp.improvementTpIds.length === 0 && (
+                              <span className="text-[11px] text-slate-400">-</span>
+                            )}
                         </div>
                       </td>
                     </tr>

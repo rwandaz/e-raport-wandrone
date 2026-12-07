@@ -458,6 +458,7 @@ export interface GradeWeightConfig {
   weight_sts: number;
   weight_sas: number;
   kktp_threshold: number;
+  require_min_one_r: boolean;
   rounding_mode: GradeRoundingMode;
 }
 
@@ -496,6 +497,7 @@ export interface ComputedGradeSummary {
   finalScore: number | null;
   predicate: string | null;
   optimalTpIds: string[];
+  neutralTpIds: string[];
   improvementTpIds: string[];
   missingSumatifCount: number;
   slmAverage: number | null;
