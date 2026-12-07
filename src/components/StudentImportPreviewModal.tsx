@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
   FileSpreadsheet,
   Filter,
   Loader2,
   RefreshCw,
   Search,
-  UserCheck,
-  UserPlus,
+  X,
 } from "lucide-react";
 import type { ClassGroup, Student } from "../types";
 import {
@@ -255,61 +255,53 @@ export function StudentImportPreviewModal({
       open={open}
       title="Konfirmasi Impor Data Siswa"
       subtitle={`${fileName} · Target kelas: ${activeClass.name}`}
-      maxWidthClass="max-w-6xl"
+      fullScreen
       busy={busy}
       onClose={onClose}
     >
-      <div className="space-y-4 text-xs">
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[11px] text-sky-950 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
-          <span>
-            <strong>Tahap Konfirmasi (Belum Diimpor):</strong> Data dari file Excel belum disimpan ke
-            aplikasi. Periksa filter rombel, tentukan pilihan untuk data yang sudah ada, tinjau
-            rincian perubahannya, lalu klik <strong>Konfirmasi &amp; Simpan Impor</strong>.
-          </span>
-        </div>
-
-        {/* Info Sumber & Deteksi Rombel */}
-        <div className="rounded-xl border border-wan-line bg-slate-50 p-3.5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex-1 min-h-0 flex flex-col bg-slate-50 text-xs sm:text-[13px]">
+        {/* Header Kontrol Ringkas (Sticky di atas tabel) */}
+        <div className="bg-white border-b border-wan-line px-4 sm:px-6 py-3 space-y-2.5 shrink-0">
+          {/* Baris 1: Sumber File & 1 Filter Rombel */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] text-[#2DD4BF] px-2.5 py-1 font-semibold">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] text-[#2DD4BF] px-2.5 py-1 text-xs font-semibold">
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 {formatLabel}
               </span>
-              <span className="text-wan-slate">
+              <span className="text-xs text-wan-slate">
                 Total di file: <strong className="text-wan-ink">{parsed.students.length} siswa</strong>
                 {parsed.hasRombelColumn && (
                   <>
                     {" "}
-                    · Terdeteksi{" "}
-                    <strong className="text-wan-ink">{parsed.detectedRombels.length} rombel</strong>
+                    · <strong className="text-wan-ink">{parsed.detectedRombels.length} rombel</strong>
                   </>
                 )}
               </span>
-            </div>
-            {parsed.hasGlobalRowNumbers && (
-              <span className="text-[11px] text-slate-600 bg-white border border-wan-line rounded-md px-2 py-0.5">
-                No. urut sekolah otomatis disesuaikan untuk rombel terpilih
+              <span className="inline-flex items-center rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-medium text-sky-900">
+                Belum disimpan ke aplikasi
               </span>
-            )}
-          </div>
+              {parsed.hasGlobalRowNumbers && (
+                <span className="hidden xl:inline-flex items-center rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600">
+                  No. urut otomatis per rombel
+                </span>
+              )}
+            </div>
 
-          {parsed.hasRombelColumn ? (
-            <div className="space-y-2 pt-1 border-t border-slate-200">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-bold text-wan-ink">
+            {parsed.hasRombelColumn ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-wan-ink">
                   <Filter className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Filter Kelas / Rombel dari File Dapodik:</span>
-                </div>
+                  <span>Rombel File:</span>
+                </label>
                 <select
                   value={selectedRombel}
                   onChange={(e) => handleSelectRombel(e.target.value)}
                   disabled={busy}
                   className={`h-8 rounded-lg border bg-white px-2.5 text-xs font-semibold text-wan-ink ${
-                    parsed.hasRombelColumn && !selectedRombel
+                    !selectedRombel
                       ? "border-amber-500 ring-2 ring-amber-200"
-                      : "border-wan-line"
+                      : "border-wan-line focus:border-[#0F766E] focus:outline-none"
                   }`}
                 >
                   {parsed.detectedRombels.length > 1 && (
@@ -326,285 +318,264 @@ export function StudentImportPreviewModal({
                     Semua Rombel ({parsed.students.length} siswa)
                   </option>
                 </select>
+                {rombelMatchResult.autoMatched && selectedRombel && selectedRombel !== "__ALL__" && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Sesuai {activeClass.name}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-xs text-slate-600">
+                Semua <strong>{parsed.students.length} siswa</strong> akan dicocokkan ke{" "}
+                <strong>{activeClass.name}</strong>.
+              </span>
+            )}
+          </div>
+
+          {parsed.hasRombelColumn && !rombelMatchResult.autoMatched && (
+            <div className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-xs text-amber-950 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                {!selectedRombel ? (
+                  <>
+                    Nama kelas aktif <strong>"{activeClass.name}"</strong> tidak cocok otomatis dengan
+                    daftar rombel di file. <strong>Pilih salah satu rombel</strong> pada dropdown di
+                    atas terlebih dahulu.
+                  </>
+                ) : (
+                  <>
+                    Nama kelas aktif <strong>"{activeClass.name}"</strong> tidak cocok otomatis dengan
+                    daftar rombel di file. Pastikan pilihan{" "}
+                    <strong>
+                      "{selectedRombel === "__ALL__" ? "Semua Rombel" : selectedRombel}"
+                    </strong>{" "}
+                    sudah sesuai.
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+
+          {parsed.hasRombelColumn &&
+            selectedRombel === "__ALL__" &&
+            parsed.detectedRombels.length > 1 && (
+              <div className="rounded-lg bg-amber-50 border border-amber-400 px-3 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    Mode <strong>Semua Rombel</strong> akan menggabungkan seluruh{" "}
+                    {parsed.students.length} siswa ke <strong>{activeClass.name}</strong>.
+                  </span>
+                </div>
+                <label className="flex items-center gap-2 font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmAllRombels}
+                    disabled={busy}
+                    onChange={(e) => setConfirmAllRombels(e.target.checked)}
+                    className="rounded border-amber-500"
+                  />
+                  <span>Ya, gabungkan semua rombel ke {activeClass.name}</span>
+                </label>
+              </div>
+            )}
+
+          {/* Pilihan Update Data jika Sudah Ada di Aplikasi */}
+          {stats.existingMatchedCount > 0 && (
+            <div
+              className={`rounded-lg border px-3 py-2.5 space-y-2 ${
+                policyMode === null
+                  ? "border-amber-400 bg-amber-50/80"
+                  : "border-teal-300 bg-teal-50/70"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 font-bold text-wan-ink">
+                  <RefreshCw className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                  <span>
+                    {stats.existingMatchedCount} siswa sudah ada di aplikasi
+                    {stats.existingWithDiffCount > 0
+                      ? ` (${stats.existingWithDiffCount} berbeda dengan file Dapodik)`
+                      : " (data sama)"}
+                  </span>
+                </div>
+                {policyMode === null && (
+                  <span className="inline-flex items-center rounded-full bg-amber-200 text-amber-950 px-2.5 py-0.5 text-[11px] font-bold">
+                    Wajib pilih salah satu
+                  </span>
+                )}
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {parsed.detectedRombels.map((rb) => {
-                  const active = selectedRombel === rb.name;
-                  const isMatchedClass =
-                    rombelMatchResult.autoMatched && rombelMatchResult.matched === rb.name;
-                  return (
-                    <button
-                      key={rb.name}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleSelectRombel(rb.name)}
-                      className={`h-7 px-2.5 rounded-full border text-[11px] font-semibold transition-colors ${
-                        active
-                          ? "bg-[#0F766E] border-[#0F766E] text-white"
-                          : "bg-white border-wan-line text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      {rb.name} ({rb.count}){isMatchedClass ? " · Sesuai Kelas Aktif" : ""}
-                    </button>
-                  );
-                })}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => handleSelectRombel("__ALL__")}
-                  className={`h-7 px-2.5 rounded-full border text-[11px] font-semibold transition-colors ${
-                    selectedRombel === "__ALL__"
-                      ? "bg-[#0A0E16] border-[#0A0E16] text-white"
-                      : "bg-white border-wan-line text-slate-600 hover:bg-slate-100"
+                  onClick={() => handlePolicyChange("update_overwrite")}
+                  className={`text-left rounded-lg border px-3 py-2 transition-all ${
+                    policyMode === "update_overwrite"
+                      ? "border-[#0F766E] bg-white ring-2 ring-[#0F766E]/25"
+                      : "border-teal-200 bg-white/75 hover:bg-white"
                   }`}
                 >
-                  Semua ({parsed.students.length})
+                  <div className="text-xs font-bold text-wan-ink">Update Sesuai File Dapodik</div>
+                  <div className="text-[11px] text-wan-slate mt-0.5">
+                    Timpa kolom biodata yang berbeda dengan isi file ini.
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handlePolicyChange("update_fill_empty")}
+                  className={`text-left rounded-lg border px-3 py-2 transition-all ${
+                    policyMode === "update_fill_empty"
+                      ? "border-[#0F766E] bg-white ring-2 ring-[#0F766E]/25"
+                      : "border-teal-200 bg-white/75 hover:bg-white"
+                  }`}
+                >
+                  <div className="text-xs font-bold text-wan-ink">Lengkapi Kolom Kosong Saja</div>
+                  <div className="text-[11px] text-wan-slate mt-0.5">
+                    Pertahankan data yang sudah terisi, hanya isi yang kosong.
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handlePolicyChange("only_new")}
+                  className={`text-left rounded-lg border px-3 py-2 transition-all ${
+                    policyMode === "only_new"
+                      ? "border-[#0F766E] bg-white ring-2 ring-[#0F766E]/25"
+                      : "border-teal-200 bg-white/75 hover:bg-white"
+                  }`}
+                >
+                  <div className="text-xs font-bold text-wan-ink">Jangan Update yang Sudah Ada</div>
+                  <div className="text-[11px] text-wan-slate mt-0.5">
+                    Lewati siswa terdaftar, hanya tambahkan siswa baru.
+                  </div>
                 </button>
               </div>
-
-              {!rombelMatchResult.autoMatched && (
-                <div className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[11px] text-amber-950 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                  <span>
-                    {!selectedRombel ? (
-                      <>
-                        Nama kelas aktif <strong>"{activeClass.name}"</strong> tidak cocok otomatis dengan
-                        daftar rombel di file. <strong>Pilih salah satu kelas/rombel</strong> di atas terlebih
-                        dahulu agar siswa dari seluruh sekolah tidak masuk semua.
-                      </>
-                    ) : (
-                      <>
-                        Nama kelas aktif <strong>"{activeClass.name}"</strong> tidak cocok otomatis dengan
-                        daftar rombel di file. Pastikan pilihan rombel <strong>"{selectedRombel === "__ALL__" ? "Semua Rombel" : selectedRombel}"</strong> sudah benar.
-                      </>
-                    )}
-                  </span>
-                </div>
-              )}
-
-              {selectedRombel === "__ALL__" && parsed.detectedRombels.length > 1 && (
-                <div className="rounded-lg bg-amber-50 border border-amber-400 px-3 py-2.5 text-[11px] text-amber-950 space-y-2">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                    <span>
-                      Anda memilih <strong>Semua Rombel</strong>. Seluruh {parsed.students.length} siswa
-                      dari semua kelas di file akan dimasukkan ke <strong>{activeClass.name}</strong>.
-                    </span>
-                  </div>
-                  <label className="flex items-center gap-2 font-bold cursor-pointer pl-6">
-                    <input
-                      type="checkbox"
-                      checked={confirmAllRombels}
-                      disabled={busy}
-                      onChange={(e) => setConfirmAllRombels(e.target.checked)}
-                      className="rounded border-amber-500"
-                    />
-                    <span>
-                      Saya yakin ingin menggabungkan semua rombel ({parsed.students.length} siswa) ke kelas{" "}
-                      {activeClass.name}
-                    </span>
-                  </label>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="text-[11px] text-slate-600">
-              File ini tidak memiliki kolom Rombel/Kelas — seluruh{" "}
-              <strong>{parsed.students.length} siswa</strong> akan dicocokkan untuk{" "}
-              <strong>{activeClass.name}</strong>.
             </div>
           )}
-        </div>
 
-        {/* Pilihan Update Data jika Sudah Ada di Aplikasi */}
-        {stats.existingMatchedCount > 0 && (
-          <div
-            className={`rounded-xl border p-3.5 space-y-2.5 ${
-              policyMode === null
-                ? "border-amber-400 bg-amber-50/80"
-                : "border-teal-300 bg-teal-50/70"
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-bold text-wan-ink">
-                <RefreshCw className="w-4 h-4 text-[#0F766E] shrink-0" />
-                <span>
-                  Ditemukan {stats.existingMatchedCount} siswa yang sudah ada di aplikasi
-                  {stats.existingWithDiffCount > 0
-                    ? ` (${stats.existingWithDiffCount} siswa memiliki perbedaan data dengan file Dapodik)`
-                    : " (seluruh data sudah sama)"}
-                </span>
+          {/* Baris 2: Tab Status Terpadu + Pencarian + Filter L/P + Aksi Massal */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { key: "all", label: "Semua", count: stats.total },
+                  { key: "new", label: "Baru", count: stats.newCount },
+                  {
+                    key: "updates",
+                    label: "Update",
+                    count: rows.filter(isUpdatePreviewRow).length,
+                  },
+                  { key: "skipped", label: "Dilewati", count: stats.skippedCount },
+                  ...(stats.ambiguousCount > 0
+                    ? [
+                        {
+                          key: "ambiguous" as const,
+                          label: "Konfirmasi",
+                          count: stats.ambiguousCount,
+                        },
+                      ]
+                    : []),
+                ] as { key: ViewTab; label: string; count: number }[]
+              ).map((tab) => {
+                const isActive = viewTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setViewTab(tab.key)}
+                    className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      isActive
+                        ? "bg-[#0A0E16] border-[#0A0E16] text-white"
+                        : "bg-white border-wan-line text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                        isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-48 sm:w-60">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari nama, NIS, NISN..."
+                  className="w-full h-8 rounded-lg border border-wan-line bg-white pl-8 pr-2.5 text-xs focus:border-[#0F766E] focus:outline-none"
+                />
               </div>
-              {policyMode === null && (
-                <span className="inline-flex items-center rounded-full bg-amber-200 text-amber-950 px-2.5 py-0.5 text-[11px] font-bold">
-                  Wajib pilih salah satu konfirmasi di bawah
-                </span>
-              )}
+
+              <select
+                value={genderFilter}
+                onChange={(e) => setGenderFilter(e.target.value as "ALL" | "L" | "P")}
+                className="h-8 rounded-lg border border-wan-line bg-white px-2 text-xs font-semibold text-wan-ink"
+              >
+                <option value="ALL">Semua L/P</option>
+                <option value="L">Laki-laki (L)</option>
+                <option value="P">Perempuan (P)</option>
+              </select>
+
+              <span className="text-xs text-wan-slate font-medium hidden md:inline">
+                {visibleRows.length}/{rows.length} siswa
+              </span>
+
+              <div className="inline-flex items-center rounded-lg border border-wan-line bg-white overflow-hidden">
+                <button
+                  type="button"
+                  disabled={busy || visibleRows.length === 0}
+                  onClick={() => handleBulkVisibleSelection(true)}
+                  className="h-8 px-2.5 text-xs font-semibold text-[#0F766E] hover:bg-[#CCFBF1]/60 disabled:opacity-40 border-r border-wan-line"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || visibleRows.length === 0}
+                  onClick={() => handleBulkVisibleSelection(false)}
+                  className="h-8 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Lewati Semua
+                </button>
+              </div>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handlePolicyChange("update_overwrite")}
-                className={`text-left rounded-lg border p-2.5 transition-all ${
-                  policyMode === "update_overwrite"
-                    ? "border-[#0F766E] bg-white ring-2 ring-[#0F766E]/25"
-                    : "border-teal-200 bg-white/70 hover:bg-white"
-                }`}
-              >
-                <div className="font-bold text-wan-ink">Update Sesuai File Dapodik</div>
-                <div className="text-[11px] text-wan-slate mt-0.5">
-                  Perbarui data siswa di aplikasi dengan seluruh kolom yang berbeda dari file ini.
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handlePolicyChange("update_fill_empty")}
-                className={`text-left rounded-lg border p-2.5 transition-all ${
-                  policyMode === "update_fill_empty"
-                    ? "border-[#0F766E] bg-white ring-2 ring-[#0F766E]/25"
-                    : "border-teal-200 bg-white/70 hover:bg-white"
-                }`}
-              >
-                <div className="font-bold text-wan-ink">Lengkapi Kolom Kosong Saja</div>
-                <div className="text-[11px] text-wan-slate mt-0.5">
-                  Pertahankan data yang sudah terisi di aplikasi, hanya isi biodata yang kosong.
-                </div>
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handlePolicyChange("only_new")}
-                className={`text-left rounded-lg border p-2.5 transition-all ${
-                  policyMode === "only_new"
-                    ? "border-[#0F766E] bg-white ring-2 ring-[#0F766E]/25"
-                    : "border-teal-200 bg-white/70 hover:bg-white"
-                }`}
-              >
-                <div className="font-bold text-wan-ink">Jangan Update yang Sudah Ada</div>
-                <div className="text-[11px] text-wan-slate mt-0.5">
-                  Lewati siswa yang sudah terdaftar di aplikasi, hanya tambahkan siswa baru.
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Ringkasan & Filter Tab Rincian */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { key: "all", label: `Semua (${stats.total})` },
-                {
-                  key: "updates",
-                  label: `Rincian Update (${rows.filter(isUpdatePreviewRow).length})`,
-                },
-                { key: "new", label: `Siswa Baru (${stats.newCount})` },
-                { key: "skipped", label: `Dilewati / Sama (${stats.skippedCount})` },
-                ...(stats.ambiguousCount > 0
-                  ? [{ key: "ambiguous" as const, label: `Perlu Konfirmasi (${stats.ambiguousCount})` }]
-                  : []),
-              ] as { key: ViewTab; label: string }[]
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setViewTab(tab.key)}
-                className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-colors ${
-                  viewTab === tab.key
-                    ? "bg-[#0A0E16] border-[#0A0E16] text-white"
-                    : "bg-white border-wan-line text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-900 px-2.5 py-0.5 font-bold">
-              <UserPlus className="w-3 h-3" /> +{stats.newCount} Baru
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 text-teal-900 px-2.5 py-0.5 font-bold">
-              <UserCheck className="w-3 h-3" /> {stats.updateCount} Diperbarui (
-              {stats.updateFieldCount} kolom)
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 font-semibold">
-              {stats.skippedCount} Dilewati
-            </span>
           </div>
         </div>
 
-        {/* Bar Pencarian, Filter L/P, dan Aksi Massal */}
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-wan-line rounded-lg px-3 py-2">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-            <div className="relative flex-1 min-w-[180px] max-w-xs">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter nama, NIS, atau NISN..."
-                className="w-full h-8 rounded-lg border border-wan-line bg-white pl-8 pr-3 text-xs focus:border-[#0F766E] focus:outline-none"
-              />
-            </div>
-            <select
-              value={genderFilter}
-              onChange={(e) => setGenderFilter(e.target.value as "ALL" | "L" | "P")}
-              className="h-8 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink"
-            >
-              <option value="ALL">Semua L/P</option>
-              <option value="L">Laki-laki (L)</option>
-              <option value="P">Perempuan (P)</option>
-            </select>
-            <span className="text-[11px] text-wan-slate font-medium">
-              Menampilkan {visibleRows.length} dari {rows.length} siswa
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={busy || visibleRows.length === 0}
-              onClick={() => handleBulkVisibleSelection(true)}
-              className="h-8 px-2.5 rounded-lg border border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0F766E] text-[11px] font-bold disabled:opacity-40"
-            >
-              Pilih Semua Tampil
-            </button>
-            <button
-              type="button"
-              disabled={busy || visibleRows.length === 0}
-              onClick={() => handleBulkVisibleSelection(false)}
-              className="h-8 px-2.5 rounded-lg border border-wan-line bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold disabled:opacity-40"
-            >
-              Lewati Semua Tampil
-            </button>
-          </div>
-        </div>
-
-        {/* Tabel Pratinjau & Rincian Update per Siswa */}
-        <div className="rounded-xl border border-wan-line overflow-hidden">
-          <div className="max-h-[40vh] overflow-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-[#0A0E16] text-slate-100 sticky top-0 z-10">
+        {/* Tabel Pratinjau Full Height */}
+        <div className="flex-1 min-h-0 px-4 sm:px-6 py-3 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-wan-line bg-white shadow-sm">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-[#0A0E16] text-slate-100 text-xs sticky top-0 z-10">
                 <tr>
-                  <th className="px-3 py-2.5 w-12">No</th>
-                  <th className="px-3 py-2.5 min-w-[180px]">Siswa di File Dapodik</th>
-                  <th className="px-3 py-2.5 w-40">Status Kecocokan</th>
-                  <th className="px-3 py-2.5 min-w-[260px]">Rincian Update (Aplikasi → File)</th>
-                  <th className="px-3 py-2.5 w-56">Pilihan Aksi</th>
+                  <th className="px-3.5 py-2.5 w-12 text-center font-semibold">No</th>
+                  <th className="px-3.5 py-2.5 min-w-[210px] font-semibold">Siswa</th>
+                  <th className="px-3.5 py-2.5 w-36 font-semibold">Status</th>
+                  <th className="px-3.5 py-2.5 min-w-[280px] font-semibold">
+                    Rincian Data / Perubahan
+                  </th>
+                  <th className="px-3.5 py-2.5 w-48 text-right font-semibold">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-wan-line bg-white">
+              <tbody className="divide-y divide-slate-200">
                 {visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-wan-slate">
+                    <td colSpan={5} className="px-4 py-12 text-center text-sm text-wan-slate">
                       {parsed.hasRombelColumn && !selectedRombel
-                        ? "Pilih kelas / rombel di atas terlebih dahulu untuk meninjau daftar siswa."
+                        ? "Pilih kelas / rombel pada dropdown di atas terlebih dahulu untuk meninjau daftar siswa."
                         : "Tidak ada baris siswa yang cocok dengan filter saat ini."}
                     </td>
                   </tr>
@@ -614,29 +585,51 @@ export function StudentImportPreviewModal({
                     const isFillEmpty = row.decision === "update_fill_empty";
                     const isSkip = row.decision === "skip";
                     const isEnrollOnly = row.decision === "enroll_only";
+                    const showRombelBadge =
+                      Boolean(row.incoming.rombel) &&
+                      (selectedRombel === "__ALL__" || row.incoming.rombel !== selectedRombel);
 
                     return (
-                      <tr key={row.rowKey} className="hover:bg-slate-50 align-top">
-                        <td className="px-3 py-2.5 font-mono text-slate-600">
+                      <tr
+                        key={row.rowKey}
+                        className={`align-top transition-colors ${
+                          isSkip ? "bg-slate-50/70 opacity-65" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <td className="px-3.5 py-3 text-center font-mono text-xs text-slate-500">
                           {row.assignedAttendanceNumber ?? row.incoming.attendance_number ?? idx + 1}
                         </td>
 
-                        <td className="px-3 py-2.5 space-y-0.5">
-                          <div className="font-bold text-wan-ink">{row.incoming.full_name}</div>
-                          <div className="font-mono text-[11px] text-slate-600">
-                            NIS: {row.incoming.nis || "-"} · NISN: {row.incoming.nisn || "-"} ·{" "}
-                            {row.incoming.gender || "-"}
+                        <td className="px-3.5 py-3 space-y-1">
+                          <div className="font-bold text-sm text-slate-900 leading-snug">
+                            {row.incoming.full_name}
                           </div>
-                          {row.incoming.rombel && (
-                            <span className="inline-block rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                              Rombel File: {row.incoming.rombel}
-                            </span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 font-mono">
+                            <span>NIS: {row.incoming.nis || "-"}</span>
+                            <span className="text-slate-300">·</span>
+                            <span>NISN: {row.incoming.nisn || "-"}</span>
+                            {row.incoming.gender && (
+                              <span
+                                className={`inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[11px] font-sans font-bold ${
+                                  row.incoming.gender === "L"
+                                    ? "bg-sky-100 text-sky-900"
+                                    : "bg-pink-100 text-pink-900"
+                                }`}
+                              >
+                                {row.incoming.gender}
+                              </span>
+                            )}
+                            {showRombelBadge && (
+                              <span className="inline-block rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[11px] font-sans font-semibold text-slate-700">
+                                {row.incoming.rombel}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
-                        <td className="px-3 py-2.5 space-y-1">
+                        <td className="px-3.5 py-3 space-y-1">
                           {row.matchKind === "NEW" && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-900 px-2 py-0.5 text-[11px] font-bold">
+                            <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-900 px-2.5 py-0.5 text-xs font-bold">
                               Siswa Baru
                             </span>
                           )}
@@ -644,7 +637,7 @@ export function StudentImportPreviewModal({
                             row.matchKind === "MATCH_NIS" ||
                             row.matchKind === "MATCH_NAME") && (
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
                                 row.fieldDiffs.length > 0
                                   ? "bg-teal-100 text-teal-900"
                                   : "bg-slate-100 text-slate-700"
@@ -658,15 +651,16 @@ export function StudentImportPreviewModal({
                             </span>
                           )}
                           {row.matchKind === "AMBIGUOUS" && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[11px] font-bold">
+                            <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-xs font-bold">
                               Konfirmasi Manual
                             </span>
                           )}
 
                           {row.matchedStudent && (
-                            <div className="text-[11px] text-slate-600">
-                              Di aplikasi:{" "}
-                              <strong>{row.matchedStudent.full_name}</strong>
+                            <div className="text-xs text-slate-600 leading-snug">
+                              <div>
+                                Di aplikasi: <strong>{row.matchedStudent.full_name}</strong>
+                              </div>
                               {row.enrollmentScope === "CURRENT_CLASS" && (
                                 <span className="block text-emerald-700 font-medium">
                                   Sudah di {activeClass.name}
@@ -686,38 +680,45 @@ export function StudentImportPreviewModal({
                           )}
                         </td>
 
-                        <td className="px-3 py-2.5">
+                        <td className="px-3.5 py-3">
                           {row.matchKind === "NEW" && (
-                            <div className="text-[11px] text-emerald-800 space-y-0.5">
-                              <div className="font-semibold">Akan ditambahkan ke {activeClass.name}:</div>
-                              <div className="text-slate-600">
-                                {[
-                                  row.incoming.nik ? `NIK ${row.incoming.nik}` : null,
-                                  row.incoming.birth_place || row.incoming.birth_date
-                                    ? `TTL: ${row.incoming.birth_place || "-"}, ${
-                                        row.incoming.birth_date || "-"
-                                      }`
-                                    : null,
-                                  row.incoming.religion ? `Agama: ${row.incoming.religion}` : null,
-                                  row.incoming.father_name || row.incoming.mother_name
-                                    ? `Ortu: ${row.incoming.father_name || "-"} / ${
-                                        row.incoming.mother_name || "-"
-                                      }`
-                                    : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ") || "Data identitas dasar"}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-700 leading-relaxed">
+                              <div>
+                                <span className="text-slate-500">NIK:</span>{" "}
+                                <span className="font-mono font-medium text-slate-900">
+                                  {row.incoming.nik || "-"}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500">Agama:</span>{" "}
+                                <span className="font-medium text-slate-900">
+                                  {row.incoming.religion || "-"}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500">TTL:</span>{" "}
+                                <span className="font-medium text-slate-900">
+                                  {row.incoming.birth_place || "-"},{" "}
+                                  {row.incoming.birth_date || "-"}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500">Ortu:</span>{" "}
+                                <span className="font-medium text-slate-900">
+                                  {row.incoming.father_name || "-"} /{" "}
+                                  {row.incoming.mother_name || "-"}
+                                </span>
                               </div>
                             </div>
                           )}
 
                           {row.matchKind === "AMBIGUOUS" && (
-                            <div className="text-[11px] text-amber-900">{row.conflictNote}</div>
+                            <div className="text-xs text-amber-900">{row.conflictNote}</div>
                           )}
 
                           {row.matchedStudent && row.fieldDiffs.length === 0 && (
-                            <div className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                               <span>Semua kolom biodata sudah sama dengan aplikasi.</span>
                             </div>
                           )}
@@ -730,7 +731,7 @@ export function StudentImportPreviewModal({
                                 return (
                                   <div
                                     key={d.field}
-                                    className={`flex flex-wrap items-center gap-1 rounded px-2 py-1 text-[11px] border ${
+                                    className={`flex flex-wrap items-center gap-1.5 rounded-md px-2.5 py-1 text-xs border ${
                                       !willApply || isSkip || isEnrollOnly
                                         ? "bg-slate-50 border-slate-200 text-slate-500"
                                         : d.isFillEmpty
@@ -745,7 +746,7 @@ export function StudentImportPreviewModal({
                                     <ArrowRight className="w-3 h-3 shrink-0" />
                                     <span className="font-semibold">{d.newValue}</span>
                                     {!willApply && (
-                                      <span className="ml-auto text-[10px] font-medium text-slate-500">
+                                      <span className="ml-auto text-[11px] font-medium text-slate-500">
                                         (dipertahankan)
                                       </span>
                                     )}
@@ -756,65 +757,92 @@ export function StudentImportPreviewModal({
                           )}
                         </td>
 
-                        <td className="px-3 py-2.5 space-y-1.5">
-                          <select
-                            value={row.decision}
-                            disabled={busy}
-                            onChange={(e) =>
-                              updateRowDecision(
-                                row.rowKey,
-                                e.target.value as StudentExcelImportDecision
-                              )
-                            }
-                            className="w-full h-8 rounded-lg border border-wan-line bg-white px-2 text-xs font-semibold text-wan-ink"
-                          >
-                            {row.matchKind === "NEW" && (
-                              <>
-                                <option value="import_new">Tambah sebagai Siswa Baru</option>
-                                <option value="skip">Lewati</option>
-                              </>
-                            )}
-                            {row.matchedStudent && (
-                              <>
-                                <option value="update_overwrite">
-                                  Update Sesuai File Dapodik
-                                </option>
-                                <option value="update_fill_empty">
-                                  Lengkapi Kolom Kosong Saja
-                                </option>
-                                {row.enrollmentScope !== "CURRENT_CLASS" && (
-                                  <option value="enroll_only">
-                                    Daftarkan ke Kelas Tanpa Ubah Biodata
-                                  </option>
+                        <td className="px-3.5 py-3 text-right">
+                          {row.matchKind === "NEW" ? (
+                            <div className="inline-flex items-center rounded-lg border border-wan-line bg-slate-100 p-0.5">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => updateRowDecision(row.rowKey, "import_new")}
+                                className={`h-7 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                                  row.decision === "import_new"
+                                    ? "bg-[#0F766E] text-white shadow-sm"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                Impor
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => updateRowDecision(row.rowKey, "skip")}
+                                className={`h-7 inline-flex items-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                                  row.decision === "skip"
+                                    ? "bg-slate-700 text-white shadow-sm"
+                                    : "text-slate-600 hover:text-slate-900"
+                                }`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                Lewati
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5 text-left">
+                              <select
+                                value={row.decision}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  updateRowDecision(
+                                    row.rowKey,
+                                    e.target.value as StudentExcelImportDecision
+                                  )
+                                }
+                                className="w-full h-8 rounded-lg border border-wan-line bg-white px-2 text-xs font-semibold text-wan-ink"
+                              >
+                                {row.matchedStudent && (
+                                  <>
+                                    <option value="update_overwrite">
+                                      Update Sesuai File Dapodik
+                                    </option>
+                                    <option value="update_fill_empty">
+                                      Lengkapi Kolom Kosong Saja
+                                    </option>
+                                    {row.enrollmentScope !== "CURRENT_CLASS" && (
+                                      <option value="enroll_only">
+                                        Daftarkan ke Kelas Tanpa Ubah Biodata
+                                      </option>
+                                    )}
+                                    <option value="skip">Lewati (Pertahankan Aplikasi)</option>
+                                  </>
                                 )}
-                                <option value="skip">Lewati (Pertahankan Aplikasi)</option>
-                              </>
-                            )}
-                            {row.matchKind === "AMBIGUOUS" && (
-                              <>
-                                <option value="skip">Lewati</option>
-                                <option value="pair_manual">Pasangkan Manual...</option>
-                                <option value="import_new">Tambah sebagai Siswa Baru</option>
-                              </>
-                            )}
-                          </select>
+                                {row.matchKind === "AMBIGUOUS" && (
+                                  <>
+                                    <option value="skip">Lewati</option>
+                                    <option value="pair_manual">Pasangkan Manual...</option>
+                                    <option value="import_new">Tambah sebagai Siswa Baru</option>
+                                  </>
+                                )}
+                              </select>
 
-                          {row.decision === "pair_manual" && (
-                            <select
-                              value={row.manualPairStudentId || ""}
-                              disabled={busy}
-                              onChange={(e) =>
-                                updateRowDecision(row.rowKey, "pair_manual", e.target.value)
-                              }
-                              className="w-full h-8 rounded-lg border border-amber-300 bg-amber-50 px-2 text-xs"
-                            >
-                              <option value="">-- Pilih Siswa di Aplikasi --</option>
-                              {existingStudents.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.full_name} ({s.nisn || s.nis || "Tanpa NISN"})
-                                </option>
-                              ))}
-                            </select>
+                              {row.decision === "pair_manual" && (
+                                <select
+                                  value={row.manualPairStudentId || ""}
+                                  disabled={busy}
+                                  onChange={(e) =>
+                                    updateRowDecision(row.rowKey, "pair_manual", e.target.value)
+                                  }
+                                  className="w-full h-8 rounded-lg border border-amber-300 bg-amber-50 px-2 text-xs"
+                                >
+                                  <option value="">-- Pilih Siswa di Aplikasi --</option>
+                                  {existingStudents.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                      {s.full_name} ({s.nisn || s.nis || "Tanpa NISN"})
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -826,12 +854,12 @@ export function StudentImportPreviewModal({
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-wan-line">
-          <div className="text-[11px] text-wan-slate">
+        {/* Footer Sticky */}
+        <div className="bg-white border-t border-wan-line px-4 sm:px-6 py-3 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="text-xs text-wan-slate">
             {parsed.hasRombelColumn && !selectedRombel ? (
               <span className="text-amber-800 font-semibold">
-                Pilih kelas / rombel pada filter di atas terlebih dahulu sebelum menyimpan impor.
+                Pilih kelas / rombel pada dropdown di atas terlebih dahulu sebelum menyimpan impor.
               </span>
             ) : selectedRombel === "__ALL__" &&
               parsed.detectedRombels.length > 1 &&
@@ -841,8 +869,7 @@ export function StudentImportPreviewModal({
               </span>
             ) : stats.existingMatchedCount > 0 && policyMode === null ? (
               <span className="text-amber-800 font-semibold">
-                Konfirmasi dulu: pilih apakah data yang sudah ada di aplikasi akan diupdate atau
-                dilewati pada kotak pilihan di atas.
+                Konfirmasi dulu: pilih apakah data yang sudah ada akan diupdate atau dilewati di atas.
               </span>
             ) : stats.unresolvedPairCount > 0 ? (
               <span className="text-rose-700 font-semibold">

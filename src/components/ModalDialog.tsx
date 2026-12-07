@@ -6,6 +6,7 @@ interface ModalDialogProps {
   title: string;
   subtitle?: string;
   maxWidthClass?: string;
+  fullScreen?: boolean;
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -19,6 +20,7 @@ export function ModalDialog({
   title,
   subtitle,
   maxWidthClass = "max-w-2xl",
+  fullScreen = false,
   busy = false,
   onClose,
   children,
@@ -40,7 +42,9 @@ export function ModalDialog({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+      className={`no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center ${
+        fullScreen ? "p-0" : "p-3 sm:p-4"
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -51,29 +55,39 @@ export function ModalDialog({
       }}
     >
       <div
-        className={`bg-white rounded-xl border border-wan-line shadow-2xl w-full ${maxWidthClass} max-h-[92vh] flex flex-col overflow-hidden`}
+        className={`bg-white flex flex-col overflow-hidden ${
+          fullScreen
+            ? "w-screen h-screen max-w-none max-h-none rounded-none border-0 shadow-none"
+            : `rounded-xl border border-wan-line shadow-2xl w-full ${maxWidthClass} max-h-[92vh]`
+        }`}
       >
-        <div className="bg-[#0A0E16] text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+        <div
+          className={`bg-[#0A0E16] text-white flex items-center justify-between gap-3 shrink-0 ${
+            fullScreen ? "px-5 sm:px-6 py-3" : "px-5 py-3.5"
+          }`}
+        >
           <div className="min-w-0">
-            <h4 id={titleId} className="font-display font-bold text-sm truncate">
+            <h4 id={titleId} className="font-display font-bold text-sm sm:text-base truncate">
               {title}
             </h4>
             {subtitle && (
-              <p className="text-[11px] text-slate-300 mt-0.5 truncate">{subtitle}</p>
+              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="text-slate-300 hover:text-white p-1 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="text-slate-300 hover:text-white p-1.5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             aria-label="Tutup dialog"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto flex-1">{children}</div>
+        <div className={fullScreen ? "flex-1 min-h-0 flex flex-col overflow-hidden" : "p-5 overflow-y-auto flex-1"}>
+          {children}
+        </div>
       </div>
     </div>
   );
