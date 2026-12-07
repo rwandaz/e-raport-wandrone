@@ -5186,6 +5186,10 @@ export const webApi = {
           weight_sts: Number(resolvedCfgRow.weight_sts ?? 20),
           weight_sas: Number(resolvedCfgRow.weight_sas ?? 20),
           kktp_threshold: Number(resolvedCfgRow.kktp_threshold ?? 75),
+          kktp_high_threshold: Math.max(
+            Number(resolvedCfgRow.kktp_threshold ?? 75),
+            Number(resolvedCfgRow.kktp_high_threshold ?? 85)
+          ),
           require_min_one_r: resolvedCfgRow.require_min_one_r !== false,
           rounding_mode: resolvedCfgRow.rounding_mode ?? "ROUND",
         }
@@ -5253,6 +5257,10 @@ export const webApi = {
           weight_sts: Number(resolvedCfgRow.weight_sts ?? 20),
           weight_sas: Number(resolvedCfgRow.weight_sas ?? 20),
           kktp_threshold: Number(resolvedCfgRow.kktp_threshold ?? 75),
+          kktp_high_threshold: Math.max(
+            Number(resolvedCfgRow.kktp_threshold ?? 75),
+            Number(resolvedCfgRow.kktp_high_threshold ?? 85)
+          ),
           require_min_one_r: resolvedCfgRow.require_min_one_r !== false,
           rounding_mode: resolvedCfgRow.rounding_mode ?? "ROUND",
         }
@@ -5263,6 +5271,11 @@ export const webApi = {
     const session = await requireWebSession();
     await assertAcademicYearUnlocked(config.academic_year_id);
     const sb = getSupabase();
+    const kktpLow = Math.max(0, Math.min(100, Math.round(config.kktp_threshold)));
+    const kktpHigh = Math.max(
+      kktpLow,
+      Math.min(100, Math.round(config.kktp_high_threshold ?? Math.min(98, kktpLow + 10)))
+    );
 
     const payload = {
       school_id: session.school_id,
@@ -5273,7 +5286,8 @@ export const webApi = {
       weight_slm: Math.max(0, Math.min(100, Math.round(config.weight_slm))),
       weight_sts: Math.max(0, Math.min(100, Math.round(config.weight_sts))),
       weight_sas: Math.max(0, Math.min(100, Math.round(config.weight_sas))),
-      kktp_threshold: Math.max(0, Math.min(100, Math.round(config.kktp_threshold))),
+      kktp_threshold: kktpLow,
+      kktp_high_threshold: kktpHigh,
       require_min_one_r: config.require_min_one_r !== false,
       rounding_mode: config.rounding_mode,
       updated_by_user_id: session.user_id,
@@ -5290,6 +5304,8 @@ export const webApi = {
     if (error) throw new Error(error.message);
     return {
       ...config,
+      kktp_threshold: kktpLow,
+      kktp_high_threshold: kktpHigh,
       require_min_one_r: data.require_min_one_r !== false,
       id: data.id,
       school_id: data.school_id,
@@ -5546,7 +5562,7 @@ export const webApi = {
         ? `Pembobotan (${gb.config.weight_slm}% SLM + ${gb.config.weight_sts}% STS + ${gb.config.weight_sas}% SAS)`
         : "Rata-rata Sumatif (SLM per TP + STS + SAS)";
     ws.mergeCells(`A2:${lastColLetter}2`);
-    ws.getCell("A2").value = `${session.school_name} | Rumus: ${formulaDesc} | Acuan Interval KKTP: ${gb.config.kktp_threshold}`;
+    ws.getCell("A2").value = `${session.school_name} | Rumus: ${formulaDesc} | Acuan Interval KKTP: ${gb.config.kktp_threshold}–${gb.config.kktp_high_threshold}`;
     ws.getCell("A2").font = { italic: true, size: 10, color: { argb: "FF0F766E" } };
     ws.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
     ws.getCell("A2").alignment = { vertical: "middle", horizontal: "left", indent: 1 };

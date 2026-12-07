@@ -238,3 +238,67 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
   padding: 1cm;
   box-sizing: border-box;
 }
+
+/* Dual-handle range slider (1 track, 2 bulatan kiri/kanan) */
+.dual-range-input {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.dual-range-input::-webkit-slider-runnable-track {
+  background: transparent;
+  height: 6px;
+}
+
+.dual-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  cursor: grab;
+  box-shadow: 0 1px 3px rgba(10, 14, 22, 0.35);
+  margin-top: -5px;
+}
+
+.dual-range-input::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.1);
+}
+
+.dual-range-input::-moz-range-track {
+  background: transparent;
+  height: 6px;
+}
+
+.dual-range-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  cursor: grab;
+  box-shadow: 0 1px 3px rgba(10, 14, 22, 0.35);
+}
+
+.dual-range-input-low::-webkit-slider-thumb {
+  background: #f59e0b;
+  border: 2px solid #ffffff;
+}
+
+.dual-range-input-low::-moz-range-thumb {
+  background: #f59e0b;
+  border: 2px solid #ffffff;
+}
+
+.dual-range-input-high::-webkit-slider-thumb {
+  background: #0f766e;
+  border: 2px solid #ffffff;
+}
+
+.dual-range-input-high::-moz-range-thumb {
+  background: #0f766e;
+  border: 2px solid #ffffff;
+}

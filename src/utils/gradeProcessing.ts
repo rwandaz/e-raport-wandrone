@@ -126,20 +126,21 @@ export function createDefaultGradeWeightConfig(
     weight_sts: 20,
     weight_sas: 20,
     kktp_threshold: 75,
+    kktp_high_threshold: 85,
     require_min_one_r: true,
     rounding_mode: "ROUND",
   };
 }
 
 /**
- * Menghitung batas skor TP Optimal (T) dari 1 slider Acuan Interval KKTP:
+ * Menghitung batas default TP Optimal (T) dari Acuan KKTP rendah bila belum diatur:
  *  - < kktpThreshold                 => Perlu Peningkatan (R)
  *  - kktpThreshold .. optimalCutoff  => Tuntas cukup / netral (tidak masuk deskripsi)
  *  - >= optimalCutoff                => Tercapai Optimal (T)
  */
 export function computeKktpOptimalCutoff(kktpThreshold: number): number {
-  const clamped = Math.max(50, Math.min(95, Math.round(kktpThreshold)));
-  return Math.min(95, clamped + 10);
+  const clamped = Math.max(50, Math.min(98, Math.round(kktpThreshold)));
+  return Math.min(98, clamped + 10);
 }
 
 export function roundGradeScore(value: number, mode: GradeRoundingMode): number {
@@ -178,7 +179,8 @@ export function recommendTpFlags(
   tpAverages: { tpId: string; avg: number }[],
   finalScore: number | null,
   kktpThreshold: number,
-  requireMinOneR = true
+  requireMinOneR = true,
+  kktpHighThreshold?: number
 ): { optimalTpIds: string[]; neutralTpIds: string[]; improvementTpIds: string[] } {
   if (finalScore === null || tpAverages.length === 0) {
     return { optimalTpIds: [], neutralTpIds: [], improvementTpIds: [] };
@@ -193,16 +195,20 @@ export function recommendTpFlags(
   }
 
   const sorted = [...tpAverages].sort((a, b) => b.avg - a.avg);
-  const optimalCutoff = computeKktpOptimalCutoff(kktpThreshold);
+  const low = Math.max(50, Math.min(98, Math.round(kktpThreshold)));
+  const high = Math.max(
+    low,
+    Math.min(98, Math.round(kktpHighThreshold ?? computeKktpOptimalCutoff(low)))
+  );
 
   let optimalTpIds = sorted
-    .filter((item) => item.avg >= optimalCutoff)
+    .filter((item) => item.avg >= high)
     .map((item) => item.tpId);
   let improvementTpIds = sorted
-    .filter((item) => item.avg < kktpThreshold)
+    .filter((item) => item.avg < low)
     .map((item) => item.tpId);
   let neutralTpIds = sorted
-    .filter((item) => item.avg >= kktpThreshold && item.avg < optimalCutoff)
+    .filter((item) => item.avg >= low && item.avg < high)
     .map((item) => item.tpId);
 
   if (optimalTpIds.length === 0) {
@@ -309,7 +315,8 @@ export function computeGradebookRow(
     tpAverages,
     finalScore,
     config.kktp_threshold,
-    config.require_min_one_r ?? true
+    config.require_min_one_r ?? true,
+    config.kktp_high_threshold
   );
 
   const missingSumatifCount = assessments

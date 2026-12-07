@@ -150,7 +150,7 @@ export function GradebookPrintView({
               <strong>Rumus Pengolahan:</strong> {formulaLabel}
             </div>
             <div>
-              <strong>Acuan Interval KKTP:</strong> {config.kktp_threshold} ·{" "}
+              <strong>Acuan Interval KKTP:</strong> {config.kktp_threshold}–{config.kktp_high_threshold} ·{" "}
               <strong>Siswa:</strong> {rows.length}
             </div>
           </div>

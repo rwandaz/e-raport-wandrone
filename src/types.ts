@@ -458,6 +458,7 @@ export interface GradeWeightConfig {
   weight_sts: number;
   weight_sas: number;
   kktp_threshold: number;
+  kktp_high_threshold: number;
   require_min_one_r: boolean;
   rounding_mode: GradeRoundingMode;
 }

@@ -125,6 +125,7 @@ export const GradeProcessingTab = forwardRef<
   const [rows, setRows] = useState<GradebookStudentRow[]>([]);
   const [tps, setTps] = useState<TujuanPembelajaran[]>([]);
   const [showAllSemTps, setShowAllSemTps] = useState(false);
+  const [activeKktpKnob, setActiveKktpKnob] = useState<"low" | "high">("high");
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -775,7 +776,10 @@ export const GradeProcessingTab = forwardRef<
                 ? `Bobot ${config.weight_slm}/${config.weight_sts}/${config.weight_sas}%`
                 : "Rata-rata Sumatif"}
             </strong>{" "}
-            · Acuan KKTP: <strong className="font-mono text-[#0F766E]">{config.kktp_threshold}</strong>{" "}
+            · Acuan KKTP:{" "}
+            <strong className="font-mono text-[#0F766E]">
+              {config.kktp_threshold}–{config.kktp_high_threshold ?? computeKktpOptimalCutoff(config.kktp_threshold)}
+            </strong>{" "}
             · Mode:{" "}
             <strong className="text-[#0F766E]">
               {config.require_min_one_r !== false ? "Wajib min. 1 R" : "R Boleh Kosong"}
@@ -869,39 +873,107 @@ export const GradeProcessingTab = forwardRef<
 
           <div className="space-y-1.5">
             {(() => {
-              const optimalCutoff = computeKktpOptimalCutoff(config.kktp_threshold);
+              const MIN_SLIDER = 50;
+              const MAX_SLIDER = 98;
+              const lowVal = Math.max(MIN_SLIDER, Math.min(MAX_SLIDER, Math.round(config.kktp_threshold)));
+              const highVal = Math.max(
+                lowVal,
+                Math.min(
+                  MAX_SLIDER,
+                  Math.round(config.kktp_high_threshold ?? computeKktpOptimalCutoff(lowVal))
+                )
+              );
+              const span = MAX_SLIDER - MIN_SLIDER;
+              const lowPct = ((lowVal - MIN_SLIDER) / span) * 100;
+              const highPct = ((highVal - MIN_SLIDER) / span) * 100;
+              const lowOnTop =
+                activeKktpKnob === "low" ? lowVal > MIN_SLIDER + 2 : lowVal >= MAX_SLIDER - 3;
               const requireMinOneR = config.require_min_one_r !== false;
               return (
                 <>
-                  <div className="flex items-center justify-between font-bold text-wan-ink">
+                  <div className="flex items-center justify-between gap-2 font-bold text-wan-ink">
                     <span>Acuan Interval KKTP (Penentu T &amp; R)</span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-[#CCFBF1] text-[#0F766E]">
-                      {config.kktp_threshold}
+                    <span className="inline-flex items-center gap-1 font-mono text-xs px-2 py-0.5 rounded bg-slate-100 border border-wan-line">
+                      <span className="text-amber-700">{lowVal}</span>
+                      <span className="text-slate-400">–</span>
+                      <span className="text-[#0F766E]">{highVal}</span>
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    min={50}
-                    max={95}
-                    disabled={isLocked}
-                    value={config.kktp_threshold}
-                    onChange={(e) => updateConfigPatch({ kktp_threshold: Number(e.target.value) })}
-                    className="w-full accent-[#0F766E]"
-                  />
+
+                  {/* 1-track dual-handle slider: bulatan kiri (R) & bulatan kanan (T) */}
+                  <div className="relative h-6 flex items-center select-none">
+                    <div className="absolute inset-x-0 h-1.5 rounded-full bg-slate-200 overflow-hidden pointer-events-none">
+                      <div
+                        className="absolute inset-y-0 left-0 bg-amber-300"
+                        style={{ width: `${lowPct}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 bg-slate-300"
+                        style={{ left: `${lowPct}%`, width: `${Math.max(0, highPct - lowPct)}%` }}
+                      />
+                      <div
+                        className="absolute inset-y-0 right-0 bg-[#0F766E]"
+                        style={{ left: `${highPct}%` }}
+                      />
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Batas rendah KKTP (Penentu R)"
+                      min={MIN_SLIDER}
+                      max={MAX_SLIDER}
+                      disabled={isLocked}
+                      value={lowVal}
+                      onPointerDown={() => setActiveKktpKnob("low")}
+                      onFocus={() => setActiveKktpKnob("low")}
+                      onChange={(e) => {
+                        const nextLow = Math.min(Number(e.target.value), highVal);
+                        updateConfigPatch({
+                          kktp_threshold: nextLow,
+                          kktp_high_threshold: Math.max(nextLow, highVal),
+                        });
+                      }}
+                      className={`dual-range-input dual-range-input-low absolute inset-x-0 w-full h-6 m-0 ${
+                        lowOnTop ? "z-30" : "z-20"
+                      }`}
+                    />
+                    <input
+                      type="range"
+                      aria-label="Batas tinggi KKTP (Penentu T)"
+                      min={MIN_SLIDER}
+                      max={MAX_SLIDER}
+                      disabled={isLocked}
+                      value={highVal}
+                      onPointerDown={() => setActiveKktpKnob("high")}
+                      onFocus={() => setActiveKktpKnob("high")}
+                      onChange={(e) => {
+                        const nextHigh = Math.max(Number(e.target.value), lowVal);
+                        updateConfigPatch({
+                          kktp_threshold: Math.min(lowVal, nextHigh),
+                          kktp_high_threshold: nextHigh,
+                        });
+                      }}
+                      className={`dual-range-input dual-range-input-high absolute inset-x-0 w-full h-6 m-0 ${
+                        lowOnTop ? "z-20" : "z-30"
+                      }`}
+                    />
+                  </div>
+
                   <p className="text-[11px] text-slate-600 font-medium">
-                    <span className="text-amber-800">R &lt; {config.kktp_threshold}</span>
-                    {config.kktp_threshold < optimalCutoff && (
+                    <span className="text-amber-800">R &lt; {lowVal}</span>
+                    {lowVal < highVal && (
                       <>
                         {" "}
-                        · <span className="text-slate-600">Cukup {config.kktp_threshold}–{optimalCutoff - 1} (tanpa deskripsi)</span>
+                        ·{" "}
+                        <span className="text-slate-600">
+                          Cukup {lowVal}–{highVal - 1} (tanpa deskripsi)
+                        </span>
                       </>
-                    )}
-                    {" "}
-                    · <span className="text-emerald-800">T ≥ {optimalCutoff}</span>
+                    )}{" "}
+                    · <span className="text-emerald-800">T ≥ {highVal}</span>
                   </p>
                   <div className="pt-1 space-y-1">
                     <span className="text-[11px] font-bold text-wan-ink block">
-                      Mode R (bila semua TP ≥ {config.kktp_threshold} &amp; nilai &lt; 100)
+                      Mode R (bila semua TP ≥ {lowVal} &amp; nilai &lt; 100)
                     </span>
                     <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-0.5 border border-wan-line">
                       <button
