@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "1.0.14";
+export const REQUIRED_EXTENSION_VERSION = "1.0.15";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -49,6 +49,9 @@ export interface EraporFormInfo {
   fileFieldName: string;
   hiddenFields: Record<string, string>;
   contextText?: string;
+  pageUrl?: string;
+  needsModalSubmit?: boolean;
+  triggerOnclick?: string;
 }
 
 export interface EraporExcelLink {
@@ -498,6 +501,24 @@ export function shadowSubmitNilaiWeb(params: {
   error?: string;
 }> {
   return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 45000);
+}
+
+export function shadowSubmitFileUpload(params: {
+  tabId: number;
+  pageUrl: string;
+  preferredKind: "tp" | "nilai" | "ekskul";
+  className?: string;
+  subjectName?: string;
+  subjectCode?: string;
+  dapodikCode?: string;
+  triggerOnclick?: string;
+  fileFieldName?: string;
+  fileName: string;
+  mimeType?: string;
+  fileBase64: string;
+  useActiveTab?: boolean;
+}): Promise<FormUploadResult> {
+  return sendBridgeRequest<FormUploadResult>("SHADOW_SUBMIT_FILE_UPLOAD", params, 60000);
 }
 
 export interface EraporDiagnosticPageSnapshot {

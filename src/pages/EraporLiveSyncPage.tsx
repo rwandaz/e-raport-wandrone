@@ -64,6 +64,7 @@ import {
   REQUIRED_EXTENSION_VERSION,
   scanEraporTabs,
   shadowSubmitAttendance,
+  shadowSubmitFileUpload,
   shadowSubmitNilaiWeb,
   shadowSyncExtract,
   submitAttendanceForm,
@@ -72,6 +73,7 @@ import {
   type EraporSiteMap,
   type EraporTabInfo,
   type ExtensionStatus,
+  type FormUploadResult,
   type ShadowNilaiWebRow,
 } from "../utils/eraporExtensionBridge";
 import {
@@ -1524,12 +1526,61 @@ export function EraporLiveSyncPage({
         hiddenFields: {},
       };
     }
-    if (resolvedUploadForm && isUploadFormMatchingKind(resolvedUploadForm, kind)) {
+    if (resolvedUploadForm && isUploadFormMatchingKind(resolvedUploadForm, kind, resolvedUploadForm.pageUrl || "")) {
       return resolvedUploadForm;
     }
     const activeTabForm = pickMatchingForm(freshTab.forms, kind, freshTab.url);
     if (activeTabForm) return activeTabForm;
     return await discoverUploadFormLive({ tab: freshTab, kind, subject }).catch(() => null);
+  }
+
+  async function uploadFileToEraporForm(params: {
+    tabId: number;
+    uploadForm: EraporFormInfo;
+    kind: "tp" | "nilai" | "ekskul";
+    subject?: Subject | null;
+    fileName: string;
+    buffer: ArrayBuffer;
+  }): Promise<FormUploadResult> {
+    const { tabId, uploadForm, kind, subject = null, fileName, buffer } = params;
+    const fileBase64 = arrayBufferToBase64(buffer);
+    const runShadowFile = () =>
+      shadowSubmitFileUpload({
+        tabId,
+        pageUrl: uploadForm.pageUrl || uploadForm.action,
+        preferredKind: kind,
+        className: activeClass?.name || "",
+        subjectName: subject?.name || "",
+        subjectCode: subject?.code || "",
+        dapodikCode: subject ? inferDapodikSubjectCode(subject) || "" : "",
+        triggerOnclick: uploadForm.triggerOnclick,
+        fileFieldName: uploadForm.fileFieldName,
+        fileName,
+        fileBase64,
+        useActiveTab: !useShadowTab,
+      });
+
+    if (uploadForm.needsModalSubmit) {
+      return await runShadowFile();
+    }
+
+    const res = await submitFormUpload(tabId, {
+      formAction: uploadForm.action,
+      method: uploadForm.method,
+      fileFieldName: uploadForm.fileFieldName,
+      fileName,
+      fileBase64,
+      extraFields: uploadForm.hiddenFields,
+    });
+    if (
+      !res.ok &&
+      !res.sessionExpired &&
+      (res.status === 405 || res.status === 404 || res.status === 419) &&
+      (uploadForm.pageUrl || uploadForm.triggerOnclick)
+    ) {
+      return await runShadowFile();
+    }
+    return res;
   }
 
   async function handleRetryManualImportFallback() {
@@ -1554,13 +1605,13 @@ export function EraporLiveSyncPage({
       }
       setResolvedUploadForm(foundForm);
       setProgressText(`Mengirim langsung ke E-Raport Dapodik (${foundForm.action})...`);
-      const res = await submitFormUpload(freshTab.tabId, {
-        formAction: foundForm.action,
-        method: foundForm.method,
-        fileFieldName: foundForm.fileFieldName,
+      const res = await uploadFileToEraporForm({
+        tabId: freshTab.tabId,
+        uploadForm: foundForm,
+        kind: fb.kind,
+        subject: fb.subject,
         fileName: fb.fileName,
-        fileBase64: arrayBufferToBase64(fb.buffer),
-        extraFields: foundForm.hiddenFields,
+        buffer: fb.buffer,
       });
       if (res.sessionExpired) {
         throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
@@ -3995,13 +4046,13 @@ export function EraporLiveSyncPage({
 
       if (uploadForm) {
         setProgressText(`Mengirim ke E-Raport Dapodik melalui form resmi (${uploadForm.action})...`);
-        const uploadRes = await submitFormUpload(freshTab.tabId, {
-          formAction: uploadForm.action,
-          method: uploadForm.method,
-          fileFieldName: uploadForm.fileFieldName,
+        const uploadRes = await uploadFileToEraporForm({
+          tabId: freshTab.tabId,
+          uploadForm,
+          kind: "nilai",
+          subject: selectedSubject,
           fileName: `f_nilai_${selectedSubject.code}_wandrone_sync.xlsx`,
-          fileBase64: arrayBufferToBase64(outBuffer),
-          extraFields: uploadForm.hiddenFields,
+          buffer: outBuffer,
         });
 
         if (uploadRes.sessionExpired) {
@@ -4167,13 +4218,13 @@ export function EraporLiveSyncPage({
       }
 
       setProgressText(`Mengirim ${tpsToSend.length} TP langsung ke form Import TP (${uploadForm.action})...`);
-      const res = await submitFormUpload(freshTab.tabId, {
-        formAction: uploadForm.action,
-        method: uploadForm.method,
-        fileFieldName: uploadForm.fileFieldName,
+      const res = await uploadFileToEraporForm({
+        tabId: freshTab.tabId,
+        uploadForm,
+        kind: "tp",
+        subject: selectedSubject,
         fileName: built.fileName,
-        fileBase64: arrayBufferToBase64(built.buffer),
-        extraFields: uploadForm.hiddenFields,
+        buffer: built.buffer,
       });
 
       if (res.sessionExpired) {
@@ -4285,13 +4336,12 @@ export function EraporLiveSyncPage({
       }
 
       setProgressText(`Mengirim data ekstrakurikuler langsung ke form (${uploadForm.action})...`);
-      const res = await submitFormUpload(freshTab.tabId, {
-        formAction: uploadForm.action,
-        method: uploadForm.method,
-        fileFieldName: uploadForm.fileFieldName,
+      const res = await uploadFileToEraporForm({
+        tabId: freshTab.tabId,
+        uploadForm,
+        kind: "ekskul",
         fileName,
-        fileBase64: arrayBufferToBase64(injected.outputBuffer),
-        extraFields: uploadForm.hiddenFields,
+        buffer: injected.outputBuffer,
       });
       if (res.sessionExpired) {
         throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
@@ -4739,13 +4789,13 @@ export function EraporLiveSyncPage({
             activeGrade,
             templateBuffer: item.templateBuffer ?? null,
           });
-          const res = await submitFormUpload(freshTab.tabId, {
-            formAction: effectiveForm.action,
-            method: effectiveForm.method,
-            fileFieldName: effectiveForm.fileFieldName,
+          const res = await uploadFileToEraporForm({
+            tabId: freshTab.tabId,
+            uploadForm: effectiveForm,
+            kind: "tp",
+            subject: item.subject,
             fileName: built.fileName,
-            fileBase64: arrayBufferToBase64(built.buffer),
-            extraFields: effectiveForm.hiddenFields,
+            buffer: built.buffer,
           });
           if (!res.ok) throw new Error(res.error || `Gagal kirim TP ${item.subject.name}`);
           const pts = await appendRestorePoint({
@@ -4870,13 +4920,13 @@ export function EraporLiveSyncPage({
             rows: rowsForExcel,
             tpColumns: item.parsedTemplate.tpColumns,
           });
-          const res = await submitFormUpload(freshTab.tabId, {
-            formAction: effectiveNilaiForm!.action,
-            method: effectiveNilaiForm!.method,
-            fileFieldName: effectiveNilaiForm!.fileFieldName,
+          const res = await uploadFileToEraporForm({
+            tabId: freshTab.tabId,
+            uploadForm: effectiveNilaiForm!,
+            kind: "nilai",
+            subject: item.subject,
             fileName: `f_nilai_${item.subject.code}_batch.xlsx`,
-            fileBase64: arrayBufferToBase64(outBuf),
-            extraFields: effectiveNilaiForm!.hiddenFields,
+            buffer: outBuf,
           });
           if (!res.ok) throw new Error(res.error || `Gagal kirim Nilai ${item.subject.name}`);
           const pts = await appendRestorePoint({

@@ -401,11 +401,16 @@ function probeTabDomScript() {
 
   // Scan current page upload forms, Excel links, and tables
   const extractCleanFormContext = (f) => {
-    const box = f.closest("tr, .card, .box, .panel, section") || f;
+    const box = f.closest(".modal, .card, .box, .panel, section, tr") || f;
     const clone = box.cloneNode(true);
     clone.querySelectorAll("select, table").forEach((el) => el.remove());
     return (clone.textContent || "").replace(/\s+/g, " ").trim().slice(0, 220);
   };
+
+  const pageMetaCsrf =
+    document.querySelector('meta[name="csrf-token"], meta[name="X-CSRF-TOKEN"]')?.getAttribute("content") ||
+    document.querySelector('input[type="hidden"][name="_token"]')?.value ||
+    "";
 
   const forms = Array.from(document.querySelectorAll("form")).map((f, idx) => {
     const fileInput = f.querySelector('input[type="file"]');
@@ -413,16 +418,49 @@ function probeTabDomScript() {
     f.querySelectorAll('input[type="hidden"]').forEach((inp) => {
       if (inp.name) hiddenFields[inp.name] = inp.value || "";
     });
+    f.querySelectorAll("select[name]").forEach((sel) => {
+      if (sel.name && !hiddenFields[sel.name] && sel.value) {
+        hiddenFields[sel.name] = sel.value;
+      }
+    });
+    if (pageMetaCsrf && !hiddenFields._token) {
+      hiddenFields._token = pageMetaCsrf;
+    }
+    const rawAction = (f.getAttribute("action") || "").trim();
+    const resolvedAction = f.action || url;
     return {
       index: idx,
-      action: f.action || url,
+      action: resolvedAction,
       method: (f.getAttribute("method") || "POST").toUpperCase(),
       hasFileInput: Boolean(fileInput),
-      fileFieldName: fileInput?.getAttribute("name") || "file",
+      fileFieldName: fileInput?.getAttribute("name") || fileInput?.getAttribute("id") || "file",
       hiddenFields,
       contextText: extractCleanFormContext(f),
+      pageUrl: url,
+      needsModalSubmit: Boolean(
+        fileInput && (!rawAction || rawAction === "#" || /^javascript:/i.test(rawAction) || resolvedAction === url)
+      ),
     };
   });
+
+  if (!forms.some((f) => f.hasFileInput)) {
+    const standaloneFile = document.querySelector('input[type="file"]');
+    if (standaloneFile) {
+      const hiddenFields = {};
+      if (pageMetaCsrf) hiddenFields._token = pageMetaCsrf;
+      forms.push({
+        index: forms.length,
+        action: url,
+        method: "POST",
+        hasFileInput: true,
+        fileFieldName: standaloneFile.getAttribute("name") || standaloneFile.getAttribute("id") || "file",
+        hiddenFields,
+        contextText: extractCleanFormContext(standaloneFile),
+        pageUrl: url,
+        needsModalSubmit: true,
+      });
+    }
+  }
 
   const excelLinks = links
     .filter(
@@ -998,9 +1036,12 @@ function submitFormUploadInTabScript(params) {
     } else {
       // Zero Tab-Switching: segarkan token CSRF dari meta tag atau dari form CSRF mana pun di halaman
       const metaCsrf = document.querySelector('meta[name="csrf-token"], meta[name="X-CSRF-TOKEN"]');
-      const metaVal = metaCsrf?.getAttribute("content") || "";
+      const metaVal =
+        metaCsrf?.getAttribute("content") ||
+        document.querySelector('input[type="hidden"][name="_token"]')?.value ||
+        "";
       if (metaVal) {
-        if (fd.has("_token")) fd.set("_token", metaVal);
+        fd.set("_token", metaVal);
         if (fd.has("csrf_token")) fd.set("csrf_token", metaVal);
       }
       // Jika extraFields mengandung field CSRF/token, coba refresh dari DOM form lain atau fetch halaman asal
@@ -2827,6 +2868,18 @@ function shadowExtractPageScript(params) {
         classSelected = true;
         if (changed) {
           await sleep(500);
+          if (normSubj || normCode || normDap) {
+            const depStart = Date.now();
+            while (Date.now() - depStart < 3200) {
+              const hasPopulatedMapel = Array.from(document.querySelectorAll("select:not([disabled])")).some((s) => {
+                if (s === bestSel) return false;
+                const h = `${s.name || ""} ${s.id || ""}`.toLowerCase();
+                return !/length|entries|per_page|datatable/.test(h) && s.options.length > 1;
+              });
+              if (hasPopulatedMapel) break;
+              await sleep(220);
+            }
+          }
           await waitForDomSettle(2600);
         }
       }
@@ -2844,7 +2897,7 @@ function shadowExtractPageScript(params) {
         if (/length|entries|per_page|datatable/i.test(selHint)) continue;
         for (const opt of Array.from(sel.options)) {
           if (!opt.value) continue;
-          const sc = scoreSubjectText(opt.textContent || "");
+          const sc = scoreSubjectText(`${opt.textContent || ""} ${opt.value || ""}`);
           if (sc > bestSc) {
             bestSc = sc;
             bestSel = sel;
@@ -3206,50 +3259,104 @@ function shadowExtractPageScript(params) {
       }
 
       const extractCleanFormContext = (f) => {
-        const box = f.closest(".card, .box, .modal, section, tr") || f;
+        const box = f.closest(".modal, .card, .box, .panel, section, tr") || f;
         const clone = box.cloneNode(true);
         clone.querySelectorAll("select, table").forEach((el) => el.remove());
         return (clone.textContent || f.textContent || "").replace(/\s+/g, " ").trim().slice(0, 220);
       };
 
-      const collectFormsOnPage = () =>
-        Array.from(document.querySelectorAll("form"))
+      const pageMetaCsrf =
+        document.querySelector('meta[name="csrf-token"], meta[name="X-CSRF-TOKEN"]')?.getAttribute("content") ||
+        document.querySelector('input[type="hidden"][name="_token"]')?.value ||
+        "";
+
+      const collectFormsOnPage = (triggerOnclick = "") => {
+        const found = Array.from(document.querySelectorAll("form"))
           .map((f, idx) => {
             const fileInp = f.querySelector('input[type="file"]');
             const hiddenFields = {};
             f.querySelectorAll('input[type="hidden"]').forEach((h) => {
               if (h.name) hiddenFields[h.name] = h.value;
             });
+            f.querySelectorAll("select[name]").forEach((sel) => {
+              if (sel.name && !hiddenFields[sel.name] && sel.value) {
+                hiddenFields[sel.name] = sel.value;
+              }
+            });
+            if (pageMetaCsrf && !hiddenFields._token) {
+              hiddenFields._token = pageMetaCsrf;
+            }
+            const rawAction = (f.getAttribute("action") || "").trim();
             let actionUrl = window.location.href;
             try {
-              actionUrl = new URL(f.getAttribute("action") || window.location.href, window.location.href).href;
+              actionUrl = new URL(rawAction || window.location.href, window.location.href).href;
             } catch {
               // keep current href
             }
+            const needsModalSubmit =
+              !rawAction ||
+              rawAction === "#" ||
+              /^javascript:/i.test(rawAction) ||
+              actionUrl === window.location.href;
             return {
               index: idx,
               action: actionUrl,
               method: (f.getAttribute("method") || "POST").toUpperCase(),
               hasFileInput: Boolean(fileInp),
-              fileFieldName: fileInp?.getAttribute("name") || "file",
+              fileFieldName: fileInp?.getAttribute("name") || fileInp?.getAttribute("id") || "file",
               hiddenFields,
               contextText: extractCleanFormContext(f),
+              pageUrl: window.location.href,
+              needsModalSubmit,
+              triggerOnclick: triggerOnclick || undefined,
             };
           })
           .filter((f) => f.hasFileInput);
+
+        if (found.length === 0) {
+          const standaloneFile = document.querySelector('input[type="file"]');
+          if (standaloneFile) {
+            const hiddenFields = {};
+            if (pageMetaCsrf) hiddenFields._token = pageMetaCsrf;
+            found.push({
+              index: 0,
+              action: window.location.href,
+              method: "POST",
+              hasFileInput: true,
+              fileFieldName: standaloneFile.getAttribute("name") || standaloneFile.getAttribute("id") || "file",
+              hiddenFields,
+              contextText: extractCleanFormContext(standaloneFile),
+              pageUrl: window.location.href,
+              needsModalSubmit: true,
+              triggerOnclick: triggerOnclick || undefined,
+            });
+          }
+        }
+        return found;
+      };
 
       return { bestTableScore, headers, rows, excelLinks, nilaiWebRows, forms: collectFormsOnPage() };
     };
 
     let extracted = collectPageData();
     let mergedForms = [...(extracted.forms || [])];
-    const mergeForms = (incomingForms) => {
+    const mergeForms = (incomingForms, triggerOnclick = "") => {
       const seen = new Set(mergedForms.map((f) => `${f.action}|${f.fileFieldName}`));
       for (const f of incomingForms || []) {
-        const key = `${f.action}|${f.fileFieldName}`;
+        const enriched = triggerOnclick && !f.triggerOnclick ? { ...f, triggerOnclick } : f;
+        const key = `${enriched.action}|${enriched.fileFieldName}`;
         if (!seen.has(key)) {
           seen.add(key);
-          mergedForms.push(f);
+          mergedForms.push(enriched);
+        }
+      }
+    };
+    const mergeExcelLinks = (incomingLinks) => {
+      const seen = new Set((extracted.excelLinks || []).map((l) => l.absUrl));
+      for (const l of incomingLinks || []) {
+        if (l.absUrl && !seen.has(l.absUrl)) {
+          seen.add(l.absUrl);
+          extracted.excelLinks.push(l);
         }
       }
     };
@@ -3280,6 +3387,7 @@ function shadowExtractPageScript(params) {
         await waitForDomSettle(1800);
         const cand = collectPageData();
         mergeForms(cand.forms);
+        mergeExcelLinks(cand.excelLinks);
         const betterAbsensi = preferredKind === "absensi" && cand.bestTableScore > extracted.bestTableScore;
         const betterExcel =
           (preferredKind === "nilai" || preferredKind === "ekskul") &&
@@ -3299,6 +3407,70 @@ function shadowExtractPageScript(params) {
         ) {
           break;
         }
+      }
+    }
+
+    // 5c. Probe tombol/link pemicu Modal AJAX Import (mis. onclick="import_tujuan('200010000','SD')")
+    const needsModalImportProbe =
+      mergedForms.length === 0 &&
+      (stopCriteria === "form" ||
+        stopCriteria === "excel_or_form" ||
+        preferredKind === "tp" ||
+        preferredKind === "nilai" ||
+        preferredKind === "ekskul");
+    if (needsModalImportProbe) {
+      const isInNavChrome = (el) =>
+        Boolean(el.closest(".sidebar-menu, .main-sidebar, .sidebar-wrapper, .metismenu, nav, header, .topbar"));
+      const matchesImportTrigger = (el) => {
+        if (isInNavChrome(el)) return false;
+        const txt = (el.textContent || el.value || "").replace(/\s+/g, " ").trim();
+        const oc = (el.getAttribute("onclick") || "").trim();
+        const href = (el.getAttribute("href") || "").trim();
+        if (
+          /hapus|delete|logout|keluar|download|unduh|format_import|cetak|pdf|tambah_tujuan|ubah_thema/i.test(
+            `${txt} ${oc} ${href}`
+          )
+        ) {
+          return false;
+        }
+        if (preferredKind === "tp") {
+          return (
+            /import_tujuan|import_tp|impor_tp/i.test(oc) ||
+            /^(?:import|impor|unggah|upload)\s*(?:tp|tujuan)/i.test(txt)
+          );
+        }
+        if (preferredKind === "nilai") {
+          return (
+            /import_nil|buka_format_import|impor_nil/i.test(oc) ||
+            /^(?:import|impor|unggah|upload)\s*(?:nilai|rapor)/i.test(txt)
+          );
+        }
+        if (preferredKind === "ekskul") {
+          return (
+            /import_ekskul|impor_ekskul|buka_import_ekskul/i.test(oc) ||
+            /^(?:import|impor|unggah|upload)\s*(?:ekskul|ekstra)/i.test(txt)
+          );
+        }
+        return false;
+      };
+
+      const triggers = Array.from(document.querySelectorAll('a, button, input[type="button"]')).filter(
+        matchesImportTrigger
+      );
+      for (const trig of triggers.slice(0, 2)) {
+        const oc = (trig.getAttribute("onclick") || "").trim();
+        trig.click();
+        const waitStart = Date.now();
+        while (Date.now() - waitStart < 4200) {
+          if (document.querySelector('input[type="file"]')) break;
+          await sleep(220);
+        }
+        await sleep(300);
+        await waitForDomSettle(1600);
+        const cand = collectPageData();
+        mergeForms(cand.forms, oc);
+        mergeExcelLinks(cand.excelLinks);
+        if (mergedForms.length > 0) break;
       }
     }
 
@@ -3584,6 +3756,410 @@ function shadowSubmitAttendanceScript(params) {
       filledCount,
       needsActiveTabFill: true,
       error: "Tombol Simpan tidak ditemukan otomatis pada halaman absensi/catatan.",
+    };
+  })();
+}
+
+// SELF-CONTAINED: Buka modal import bila perlu, suntik File ke input[type="file"], lalu klik tombol Import/Upload di Tab Bayangan (world: MAIN)
+function shadowSubmitFileUploadScript(params) {
+  return (async () => {
+    const {
+      preferredKind = "tp",
+      className = "",
+      subjectName = "",
+      subjectCode = "",
+      dapodikCode = "",
+      triggerOnclick = "",
+      fileFieldName = "",
+      fileName = "import.xlsx",
+      mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      fileBase64 = "",
+    } = params || {};
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const checkSessionExpired = () => {
+      const p = window.location.pathname.toLowerCase();
+      const visiblePwd = Array.from(
+        document.querySelectorAll('input[type="password"]:not([disabled])')
+      ).find((el) => {
+        const st = window.getComputedStyle(el);
+        return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+      });
+      const hasShell = Boolean(
+        document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+      );
+      return Boolean(visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell));
+    };
+
+    if (checkSessionExpired()) {
+      return {
+        ok: false,
+        status: 401,
+        sessionExpired: true,
+        error: "Sesi login guru di E-Raport Dapodik telah habis.",
+      };
+    }
+
+    const triggerSelect = (sel, opt, force = false) => {
+      if (!sel || !opt) return false;
+      const wasSame = sel.value === opt.value;
+      if (wasSame && !force) return false;
+      Array.from(sel.options).forEach((o) => {
+        o.selected = o === opt;
+      });
+      sel.value = opt.value;
+      sel.dispatchEvent(new Event("input", { bubbles: true }));
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      try {
+        const jq = window.jQuery || window.$;
+        if (typeof jq === "function") {
+          jq(sel).val(opt.value).trigger("change");
+          jq(sel).trigger("select2:select");
+        }
+      } catch {
+        // Ignore jQuery trigger error
+      }
+      return true;
+    };
+
+    const waitForDomSettle = async (maxWaitMs = 2400) => {
+      const started = Date.now();
+      let lastSig = "";
+      let stableTicks = 0;
+      while (Date.now() - started < maxWaitMs) {
+        const processing = Array.from(
+          document.querySelectorAll(".dataTables_processing, .loading, .spinner-border")
+        ).some((el) => {
+          const st = window.getComputedStyle(el);
+          return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+        });
+        const sig = `${document.querySelectorAll("table tbody tr").length}:${document.querySelectorAll("select option").length}:${document.querySelectorAll("a, button").length}:${processing ? 1 : 0}`;
+        if (!processing && sig === lastSig) {
+          stableTicks++;
+          if (stableTicks >= 2) break;
+        } else {
+          stableTicks = 0;
+          lastSig = sig;
+        }
+        await sleep(240);
+      }
+    };
+
+    await waitForDomSettle(2000);
+
+    const romanMap = { 1: "i", 2: "ii", 3: "iii", 4: "iv", 5: "v", 6: "vi", i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
+    const normTargetClass = norm(className);
+    const baseClass = normTargetClass.replace(/\b(kelas|kls|rombel|rombongan\s+belajar)\b/g, " ").trim();
+    const scoreClassOption = (optText) => {
+      const cand = norm(optText);
+      if (!cand || !baseClass || /pilih|semua|--/.test(cand)) return 0;
+      const candBase = cand.replace(/\b(kelas|kls|rombel|rombongan\s+belajar)\b/g, " ").trim();
+      if (candBase === baseClass) return 100;
+      if (romanMap[baseClass] && candBase === romanMap[baseClass]) return 92;
+      if (baseClass.length >= 2 && (candBase.includes(baseClass) || baseClass.includes(candBase))) return 85;
+      if (
+        baseClass.length === 1 &&
+        (new RegExp(`(^|\\s)${escapeRe(baseClass)}([a-z]|\\s|$)`).test(candBase) ||
+          (romanMap[baseClass] && new RegExp(`(^|\\s)${escapeRe(romanMap[baseClass])}([a-z]|\\s|$)`).test(candBase)))
+      ) {
+        return 82;
+      }
+      return 0;
+    };
+
+    const normSubj = norm(subjectName);
+    const normCode = norm(subjectCode);
+    const normDap = norm(dapodikCode);
+    const subjTokens = normSubj
+      .split(" ")
+      .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
+    const scoreSubjectText = (text) => {
+      const c = norm(text);
+      if (!c || /pilih|semua|--/.test(c)) return 0;
+      let sc = 0;
+      if (normSubj && c.includes(normSubj)) sc += 100;
+      if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+      if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
+      if (subjTokens.length > 0) {
+        const hits = subjTokens.filter((t) => c.includes(t)).length;
+        sc += Math.round((hits / subjTokens.length) * 60);
+      }
+      const aliases = {
+        pai: /agama\s+islam|\bpabp\b/i,
+        pak: /agama\s+kristen/i,
+        pakat: /agama\s+katolik/i,
+        pah: /agama\s+hindu/i,
+        pab: /agama\s+buddha|agama\s+budha/i,
+        pakh: /agama\s+khonghucu|konghucu/i,
+        pjok: /jasmani|olahraga/i,
+        ipas: /alam\s+dan\s+sosial/i,
+        ppkn: /pancasila/i,
+        mtk: /matematika/i,
+        sbdp: /seni/i,
+        sbd: /seni/i,
+        bindo: /bahasa\s+indonesia/i,
+        bind: /bahasa\s+indonesia/i,
+        bing: /bahasa\s+inggris/i,
+        kka: /koding|kecerdasan\s+artifisial/i,
+        mulok: /muatan\s+lokal/i,
+        pbp: /berbasis\s+projek/i,
+      };
+      for (const [abbr, pat] of Object.entries(aliases)) {
+        if ((pat.test(normSubj) || normSubj.includes(abbr)) && new RegExp(`\\b${abbr}\\b`, "i").test(c)) sc += 60;
+      }
+      return sc;
+    };
+
+    if (className) {
+      let bestSel = null;
+      let bestOpt = null;
+      let bestSc = 0;
+      for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+        const hint = `${sel.name || ""} ${sel.id || ""} ${sel.closest("div, td, label, .form-group")?.textContent || ""}`.toLowerCase();
+        const looksClass = /kelas|rombel|rombongan|tingkat/.test(hint);
+        for (const opt of Array.from(sel.options)) {
+          if (!opt.value) continue;
+          const sc = scoreClassOption(opt.textContent || "") + (looksClass ? 20 : 0);
+          if (sc > bestSc) {
+            bestSc = sc;
+            bestSel = sel;
+            bestOpt = opt;
+          }
+        }
+      }
+      if (bestSel && bestOpt && bestSc >= 65) {
+        const changed = triggerSelect(bestSel, bestOpt, true);
+        if (changed) {
+          await sleep(500);
+          if (normSubj || normCode || normDap) {
+            const depStart = Date.now();
+            while (Date.now() - depStart < 3200) {
+              const hasPopulated = Array.from(document.querySelectorAll("select:not([disabled])")).some((s) => {
+                if (s === bestSel) return false;
+                const h = `${s.name || ""} ${s.id || ""}`.toLowerCase();
+                return !/length|entries|per_page|datatable/.test(h) && s.options.length > 1;
+              });
+              if (hasPopulated) break;
+              await sleep(220);
+            }
+          }
+          await waitForDomSettle(2400);
+        }
+      }
+    }
+
+    if (normSubj || normCode || normDap) {
+      let bestSel = null;
+      let bestOpt = null;
+      let bestSc = 0;
+      for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+        const hint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""}`.toLowerCase();
+        if (/length|entries|per_page|datatable/i.test(hint)) continue;
+        for (const opt of Array.from(sel.options)) {
+          if (!opt.value) continue;
+          const sc = scoreSubjectText(`${opt.textContent || ""} ${opt.value || ""}`);
+          if (sc > bestSc) {
+            bestSc = sc;
+            bestSel = sel;
+            bestOpt = opt;
+          }
+        }
+      }
+      if (bestSel && bestOpt && bestSc >= 45) {
+        const changed = triggerSelect(bestSel, bestOpt, true);
+        if (changed) {
+          await sleep(550);
+          await waitForDomSettle(3000);
+        }
+      }
+    }
+
+    const pickVisibleFileInput = () => {
+      const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+      if (inputs.length === 0) return null;
+      if (fileFieldName) {
+        const byName = inputs.find(
+          (i) => (i.getAttribute("name") || i.getAttribute("id") || "") === fileFieldName
+        );
+        if (byName) return byName;
+      }
+      return (
+        inputs.find((i) => i.closest(".modal.show, .modal.in") || i.offsetParent !== null) || inputs[0]
+      );
+    };
+
+    if (!pickVisibleFileInput()) {
+      const isInNavChrome = (el) =>
+        Boolean(el.closest(".sidebar-menu, .main-sidebar, .sidebar-wrapper, .metismenu, nav, header, .topbar"));
+      const matchesImportTrigger = (el) => {
+        if (isInNavChrome(el)) return false;
+        const txt = (el.textContent || el.value || "").replace(/\s+/g, " ").trim();
+        const oc = (el.getAttribute("onclick") || "").trim();
+        const href = (el.getAttribute("href") || "").trim();
+        if (
+          /hapus|delete|logout|keluar|download|unduh|format_import|cetak|pdf|tambah_tujuan|ubah_thema/i.test(
+            `${txt} ${oc} ${href}`
+          )
+        ) {
+          return false;
+        }
+        if (preferredKind === "tp") {
+          return (
+            /import_tujuan|import_tp|impor_tp/i.test(oc) ||
+            /^(?:import|impor|unggah|upload)\s*(?:tp|tujuan)/i.test(txt)
+          );
+        }
+        if (preferredKind === "nilai") {
+          return (
+            /import_nil|buka_format_import|impor_nil/i.test(oc) ||
+            /^(?:import|impor|unggah|upload)\s*(?:nilai|rapor)/i.test(txt)
+          );
+        }
+        if (preferredKind === "ekskul") {
+          return (
+            /import_ekskul|impor_ekskul|buka_import_ekskul/i.test(oc) ||
+            /^(?:import|impor|unggah|upload)\s*(?:ekskul|ekstra)/i.test(txt)
+          );
+        }
+        return false;
+      };
+
+      const allBtns = Array.from(document.querySelectorAll('a, button, input[type="button"]'));
+      const exactTrig = triggerOnclick
+        ? allBtns.find((el) => (el.getAttribute("onclick") || "").trim() === triggerOnclick.trim())
+        : null;
+      const trig = exactTrig || allBtns.find(matchesImportTrigger);
+      if (trig) {
+        trig.click();
+        const waitStart = Date.now();
+        while (Date.now() - waitStart < 4500) {
+          if (pickVisibleFileInput()) break;
+          await sleep(220);
+        }
+        await sleep(300);
+        await waitForDomSettle(1500);
+      }
+    }
+
+    const fileInp = pickVisibleFileInput();
+    if (!fileInp) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Input file pada modal Import tidak ditemukan.",
+      };
+    }
+
+    const raw = atob(fileBase64);
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) {
+      arr[i] = raw.charCodeAt(i);
+    }
+    const fileObj = new File([arr], fileName, { type: mimeType });
+    const dt = new DataTransfer();
+    dt.items.add(fileObj);
+    fileInp.files = dt.files;
+    fileInp.dispatchEvent(new Event("input", { bubbles: true }));
+    fileInp.dispatchEvent(new Event("change", { bubbles: true }));
+    try {
+      const jq = window.jQuery || window.$;
+      if (typeof jq === "function") jq(fileInp).trigger("change");
+    } catch {
+      // Ignore jQuery trigger error
+    }
+    await sleep(300);
+
+    const scope = fileInp.closest("form") || fileInp.closest(".modal") || document;
+    const isVisibleEl = (el) => {
+      const st = window.getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden" && !el.disabled;
+    };
+    const candidates = Array.from(scope.querySelectorAll('button, input[type="submit"], a.btn')).filter(
+      isVisibleEl
+    );
+    let submitBtn = candidates.find(
+      (b) =>
+        (b.tagName === "BUTTON" && (b.getAttribute("type") || "").toLowerCase() === "submit") ||
+        (b.tagName === "INPUT" && (b.getAttribute("type") || "").toLowerCase() === "submit")
+    );
+    if (!submitBtn) {
+      submitBtn = candidates.find((b) => {
+        const lbl = (b.textContent || b.value || "").replace(/\s+/g, " ").trim();
+        return (
+          /import|impor|upload|unggah|simpan|proses|kirim|ok/i.test(lbl) &&
+          !/tutup|batal|close|download|unduh|format|template|hapus|delete/i.test(lbl)
+        );
+      });
+    }
+
+    const activeModal = fileInp.closest(".modal");
+    if (submitBtn) {
+      submitBtn.click();
+    } else if (fileInp.closest("form")) {
+      const form = fileInp.closest("form");
+      if (typeof form.requestSubmit === "function") form.requestSubmit();
+      else form.submit();
+    } else {
+      return {
+        ok: false,
+        status: 404,
+        error: "Tombol Upload/Import pada modal Import tidak ditemukan.",
+      };
+    }
+
+    await sleep(900);
+    const pollStart = Date.now();
+    while (Date.now() - pollStart < 5500) {
+      const modalClosed =
+        !activeModal ||
+        !document.body.contains(activeModal) ||
+        window.getComputedStyle(activeModal).display === "none";
+      const hasPopup = Boolean(document.querySelector(".swal2-popup, .sweet-alert, .swal-modal"));
+      const hasAlert = Boolean(document.querySelector(".alert-success, .alert-danger"));
+      if (modalClosed || hasPopup || hasAlert) {
+        await sleep(300);
+        break;
+      }
+      await sleep(300);
+    }
+
+    if (checkSessionExpired()) {
+      return {
+        ok: false,
+        status: 401,
+        sessionExpired: true,
+        error: "Sesi login guru di tab E-Raport Dapodik habis saat mengirim data.",
+      };
+    }
+
+    const popupEl = document.querySelector(".swal2-popup, .sweet-alert, .swal-modal, .alert-danger, .alert-success");
+    const snippet = (popupEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 400);
+    const isErrPopup =
+      Boolean(document.querySelector(".swal2-icon-error, .sweet-alert .sa-error, .alert-danger")) ||
+      /gagal|error|salah|tidak valid|kosong|format tidak sesuai/i.test(snippet);
+    if (isErrPopup && snippet) {
+      return {
+        ok: false,
+        status: 422,
+        finalUrl: window.location.href,
+        bodySnippet: snippet,
+        error: snippet,
+      };
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      finalUrl: window.location.href,
+      bodySnippet: snippet,
     };
   })();
 }
@@ -4376,6 +4952,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         { useActiveTab: Boolean(payload.useActiveTab) }
       );
       if (!out) return { ok: false, error: "Gagal mengirim nilai langsung via form web E-Raport Dapodik." };
+      return { ok: true, data: out };
+    }
+
+    if (action === "SHADOW_SUBMIT_FILE_UPLOAD") {
+      const targetUrl = payload.pageUrl || undefined;
+      await assertValidTargetTab(payload.tabId, targetUrl);
+      const out = await runInShadowTab(
+        payload.tabId,
+        targetUrl,
+        shadowSubmitFileUploadScript,
+        [
+          {
+            preferredKind: payload.preferredKind || "tp",
+            className: payload.className || "",
+            subjectName: payload.subjectName || "",
+            subjectCode: payload.subjectCode || "",
+            dapodikCode: payload.dapodikCode || "",
+            triggerOnclick: payload.triggerOnclick || "",
+            fileFieldName: payload.fileFieldName || "",
+            fileName: payload.fileName || "import.xlsx",
+            mimeType:
+              payload.mimeType || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            fileBase64: payload.fileBase64 || "",
+          },
+        ],
+        { useActiveTab: Boolean(payload.useActiveTab) }
+      );
+      if (!out) return { ok: false, error: "Gagal mengirim file melalui modal Tab Bayangan." };
       return { ok: true, data: out };
     }
 

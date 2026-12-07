@@ -1748,17 +1748,25 @@ export function isUploadFormMatchingKind(
   pageUrl = ""
 ): boolean {
   if (!form.hasFileInput) return false;
-  const hay = `${stripOriginFromUrl(form.action)} ${form.contextText || ""} ${stripOriginFromUrl(pageUrl)}`.toLowerCase();
+  const actionAndUrl = `${stripOriginFromUrl(form.action)} ${stripOriginFromUrl(pageUrl)}`.toLowerCase();
+  const hay = `${actionAndUrl} ${(form.contextText || "").toLowerCase()}`;
+
   if (kind === "tp") {
+    if (/f_nilai|f_ekskul|ekskul|absen|kehadiran/.test(actionAndUrl)) return false;
+    if (/(?:\btp\b|f_tp|tujuan)/.test(actionAndUrl) && !/nilai/.test(actionAndUrl)) return true;
     if (/f_nilai|f_ekskul|ekskul|absen|kehadiran/.test(hay)) return false;
     if (/nilai/.test(hay) && !/\btp\b|f_tp|tujuan/.test(hay)) return false;
     return true;
   }
   if (kind === "nilai") {
+    if (/f_tp|f_ekskul|ekskul|absen|kehadiran/.test(actionAndUrl)) return false;
+    if (/(?:nilai|f_nilai)/.test(actionAndUrl) && !/(?:\btp\b|tujuan|ekskul)/.test(actionAndUrl)) return true;
     if (/f_tp|f_ekskul|ekskul|absen|kehadiran/.test(hay)) return false;
     if (/(?:\btp\b|tujuan)/.test(hay) && !/nilai|f_nilai/.test(hay)) return false;
     return true;
   }
+  if (/f_tp|absen|kehadiran/.test(actionAndUrl)) return false;
+  if (/ekskul/.test(actionAndUrl) && !/f_tp|absen|kehadiran/.test(actionAndUrl)) return true;
   if (/f_tp|absen|kehadiran/.test(hay)) return false;
   if (/f_nilai/.test(hay) && !/ekskul/.test(hay)) return false;
   if (/(?:nilai|\btp\b|tujuan)/.test(hay) && !/ekskul/.test(hay)) return false;
