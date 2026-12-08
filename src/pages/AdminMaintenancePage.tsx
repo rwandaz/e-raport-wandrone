@@ -98,6 +98,12 @@ export function AdminMaintenancePage() {
       setBannerErr("Pilih atau buka Tab E-Raport Dapodik terlebih dahulu sebelum menjalankan diagnosa.");
       return;
     }
+    if (!selectedTab.loggedIn) {
+      setBannerErr(
+        "Tab E-Raport Dapodik terpilih masih belum login (/login). Silakan login terlebih dahulu lalu klik Scan Ulang Tab."
+      );
+      return;
+    }
     setDiagBusy(true);
     setDiagCopied(false);
     setBannerErr(null);
@@ -250,7 +256,8 @@ export function AdminMaintenancePage() {
                 ) : (
                   tabs.map((t) => (
                     <option key={t.tabId} value={t.tabId}>
-                      [{formatHostTypeLabel(t.hostType)}] {t.title || t.origin}
+                      [{formatHostTypeLabel(t.hostType)}] {t.loggedIn ? "[Login Aktif]" : "[Belum Login]"}{" "}
+                      {t.teacherName || t.title || t.origin}
                     </option>
                   ))
                 )}

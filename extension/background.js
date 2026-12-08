@@ -3373,6 +3373,7 @@ function shadowExtractPageScript(params) {
       let headers = [];
       let rows = [];
       const nilaiWebRows = [];
+      const tpWebRows = [];
       if (bestTable && (!preferredKind || bestTableScore >= 0)) {
         headers = extractFlatHeaders(bestTable);
         const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr"));
@@ -3426,6 +3427,64 @@ function shadowExtractPageScript(params) {
             tpOptimalChecked: tgBoxes.map((b) => Boolean(b.checked)),
             tpNeedsHelpChecked: rdBoxes.map((b) => Boolean(b.checked)),
           });
+        }
+
+        // Deteksi tabel Tujuan Pembelajaran (/tujuan_pembelajaran -> /buka_tujuan & mode tambah_tujuan)
+        const isTpLikeTable =
+          preferredKind === "tp" ||
+          lowerHdrs.some((h) => h.includes("tujuan pembelajaran")) ||
+          Boolean(
+            bestTable.querySelector(
+              'button[onclick*="hapus_tujuan" i], a[onclick*="hapus_tujuan" i], input[name^="id_komp" i], textarea[name^="ringkasan_kompetensi" i]'
+            )
+          );
+        if (isTpLikeTable) {
+          const tingkatColIdx = lowerHdrs.findIndex((h) => /\btingkat\b|\bkelas\b/.test(h));
+          const faseColIdx = lowerHdrs.findIndex((h) => /\bfase\b/.test(h));
+          const semColIdx = lowerHdrs.findIndex((h) => /\bsem/.test(h));
+          const tpColIdx = lowerHdrs.findIndex((h) => h.includes("tujuan") || h.includes("deskripsi"));
+          const statusColIdx = lowerHdrs.findIndex((h) => h.includes("status"));
+          const readCellVal = (trEl, colIdx, namePrefix) => {
+            const ctrl = namePrefix
+              ? trEl.querySelector(`[name^="${namePrefix}" i]:not([type="hidden"])`)
+              : null;
+            if (ctrl) {
+              if (ctrl.tagName === "SELECT") {
+                return (ctrl.options[ctrl.selectedIndex]?.text || ctrl.value || "").trim();
+              }
+              return (ctrl.value || "").trim();
+            }
+            if (colIdx >= 0) {
+              const td = trEl.querySelectorAll("td, th")[colIdx];
+              return td ? (td.textContent || "").replace(/\s+/g, " ").trim() : "";
+            }
+            return "";
+          };
+          for (let rIdx = 0; rIdx < srcRows.length; rIdx++) {
+            const tr = srcRows[rIdx];
+            const idInp = tr.querySelector('input[name^="id_komp" i]');
+            const delBtn = tr.querySelector('[onclick*="hapus_tujuan" i]');
+            const ocMatch = (delBtn?.getAttribute("onclick") || "").match(
+              /hapus_tujuan\s*\(\s*['"]([^'"]+)['"]/i
+            );
+            const idKomp = (idInp?.value || ocMatch?.[1] || "").trim();
+            const tpText = readCellVal(tr, tpColIdx >= 0 ? tpColIdx : 4, "ringkasan_kompetensi");
+            if (!idKomp && !tpText) continue;
+            const tingkatRaw = readCellVal(tr, tingkatColIdx >= 0 ? tingkatColIdx : 1, "tingkat");
+            const faseRaw = readCellVal(tr, faseColIdx >= 0 ? faseColIdx : 2, "jenis");
+            const semRaw = readCellVal(tr, semColIdx >= 0 ? semColIdx : 3, "semester");
+            const statusRaw = readCellVal(tr, statusColIdx >= 0 ? statusColIdx : 5, "status");
+            const semNum = parseInt(String(semRaw).replace(/[^0-9]/g, ""), 10);
+            tpWebRows.push({
+              rowIndex: rIdx + 1,
+              idKomp,
+              tingkat: /^pilih/i.test(tingkatRaw) ? "" : tingkatRaw,
+              fase: /^pilih/i.test(faseRaw) ? "" : faseRaw,
+              semester: Number.isFinite(semNum) && (semNum === 1 || semNum === 2) ? semNum : undefined,
+              text: tpText,
+              status: statusRaw || "Aktif",
+            });
+          }
         }
       }
 
@@ -3594,7 +3653,7 @@ function shadowExtractPageScript(params) {
         return found;
       };
 
-      return { bestTableScore, headers, rows, excelLinks, nilaiWebRows, forms: collectFormsOnPage() };
+      return { bestTableScore, headers, rows, excelLinks, nilaiWebRows, tpWebRows, forms: collectFormsOnPage() };
     };
 
     let extracted = collectPageData();
@@ -3767,7 +3826,7 @@ function shadowExtractPageScript(params) {
       }
     }
 
-    const { headers, rows, excelLinks, nilaiWebRows = [] } = extracted;
+    const { headers, rows, excelLinks, nilaiWebRows = [], tpWebRows = [] } = extracted;
     const forms = mergedForms;
 
     const activeSelectSummary = Array.from(document.querySelectorAll("select"))
@@ -3789,6 +3848,7 @@ function shadowExtractPageScript(params) {
       headers,
       rows,
       nilaiWebRows,
+      tpWebRows,
       excelLinks,
       forms,
       activeSelectSummary,
@@ -5416,6 +5476,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!out?.ok) return -1;
         return (
           (out.nilaiWebRows?.length || 0) * 120 +
+          (out.tpWebRows?.length || 0) * 80 +
           (out.excelLinks?.length || 0) * 100 +
           (out.forms?.length || 0) * 40 +
           (out.rows?.length || 0) * 5
@@ -6035,6 +6096,479 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     }
 
+    if (action === "SHADOW_SYNC_TP_WEB") {
+      const targetUrl = payload.pageUrl || undefined;
+      await assertValidTargetTab(payload.tabId, targetUrl);
+
+      const syncTpWebScript = (args) => {
+        return (async () => {
+          const {
+            subjectName = "",
+            subjectCode = "",
+            dapodikCode = "",
+            edits = [],
+            adds = [],
+            deletes = [],
+          } = args || {};
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const norm = (s) =>
+            String(s || "")
+              .toLowerCase()
+              .replace(/[.,'`’‘-]+/g, "")
+              .replace(/[^a-z0-9\s]/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+          const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+          const p = window.location.pathname.toLowerCase();
+          const visiblePwd = Array.from(
+            document.querySelectorAll('input[type="password"]:not([disabled])')
+          ).find((el) => {
+            const st = window.getComputedStyle(el);
+            return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+          });
+          const hasShell = Boolean(
+            document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+          );
+          if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
+            return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik habis." };
+          }
+
+          const forceTriggerSelect = (sel, opt) => {
+            if (!sel || !opt) return;
+            Array.from(sel.options).forEach((o) => {
+              o.selected = o === opt;
+            });
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event("input", { bubbles: true }));
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function") {
+                jq(sel).val(opt.value).trigger("change");
+                jq(sel).trigger("select2:select");
+              }
+            } catch {
+              // ignore
+            }
+          };
+
+          // 1. Pilih Mapel di #mapel secara ketat agar tidak salah sasaran mapel lain
+          let mapelSelect =
+            document.querySelector('select#mapel, select[name="mapel" i]') || null;
+          if (!mapelSelect) {
+            mapelSelect = Array.from(document.querySelectorAll("select:not([disabled])")).find((sel) => {
+              const hint = `${sel.name || ""} ${sel.id || ""} ${sel.closest("div, td, .form-group")?.textContent || ""}`.toLowerCase();
+              return /mapel|mata\s*pelajaran/.test(hint);
+            }) || null;
+          }
+
+          if (subjectName || subjectCode || dapodikCode) {
+            const normSubj = norm(subjectName);
+            const normCode = norm(subjectCode);
+            const normDap = norm(dapodikCode);
+            const subjTokens = normSubj
+              .split(" ")
+              .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
+            let bestSel = mapelSelect;
+            let bestOpt = null;
+            let bestSc = 0;
+            const candidateSelects = mapelSelect
+              ? [mapelSelect]
+              : Array.from(document.querySelectorAll("select:not([disabled])")).filter(
+                  (s) => !/length|entries|kelas|rombel|tingkat|jenis|semester|status/i.test(`${s.name} ${s.id}`)
+                );
+            for (const sel of candidateSelects) {
+              for (const opt of Array.from(sel.options)) {
+                if (!opt.value) continue;
+                const c = norm(`${opt.textContent || ""} ${opt.value || ""}`);
+                let sc = 0;
+                if (normSubj && c.includes(normSubj)) sc += 100;
+                if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 80;
+                if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+                if (subjTokens.length > 0) {
+                  sc += Math.round((subjTokens.filter((t) => c.includes(t)).length / subjTokens.length) * 60);
+                }
+                if (sc > bestSc) {
+                  bestSc = sc;
+                  bestSel = sel;
+                  bestOpt = opt;
+                }
+              }
+            }
+            if (!bestSel || !bestOpt || bestSc < 45) {
+              return {
+                ok: false,
+                error: `Diblokir demi keamanan: Mata pelajaran "${subjectName || subjectCode}" tidak ditemukan di dropdown /tujuan_pembelajaran.`,
+              };
+            }
+            if (bestSel.value !== bestOpt.value) {
+              forceTriggerSelect(bestSel, bestOpt);
+              await sleep(1400);
+            }
+          }
+
+          // Tunggu area /buka_tujuan selesai termuat
+          for (let i = 0; i < 12; i++) {
+            const ready =
+              document.querySelector('button[onclick*="tambah_tujuan" i], a[onclick*="tambah_tujuan" i]') ||
+              document.querySelector('button[onclick*="hapus_tujuan" i]');
+            if (ready) break;
+            await sleep(350);
+          }
+
+          const readStaticTpRows = () => {
+            const list = [];
+            for (const tr of Array.from(document.querySelectorAll("table tbody tr"))) {
+              const delBtn = tr.querySelector('[onclick*="hapus_tujuan" i]');
+              const idInp = tr.querySelector('input[name^="id_komp" i]');
+              const ocMatch = (delBtn?.getAttribute("onclick") || "").match(
+                /hapus_tujuan\s*\(\s*['"]([^'"]+)['"]/i
+              );
+              const idKomp = (idInp?.value || ocMatch?.[1] || "").trim();
+              const cells = Array.from(tr.querySelectorAll("td, th")).map((td) =>
+                (td.textContent || "").replace(/\s+/g, " ").trim()
+              );
+              const textArea = tr.querySelector('textarea[name^="ringkasan_kompetensi" i]');
+              const text = (textArea ? textArea.value : cells[4] || "").trim();
+              if (!idKomp && !text) continue;
+              const tingkatSel = tr.querySelector('select[name^="tingkat" i]');
+              const faseSel = tr.querySelector('select[name^="jenis" i]');
+              const semSel = tr.querySelector('select[name^="semester" i]');
+              const stSel = tr.querySelector('select[name^="status" i]');
+              list.push({
+                idKomp,
+                tingkat: (tingkatSel ? tingkatSel.options[tingkatSel.selectedIndex]?.text || tingkatSel.value : cells[1] || "").trim(),
+                fase: (faseSel ? faseSel.options[faseSel.selectedIndex]?.text || faseSel.value : cells[2] || "").trim(),
+                semester: parseInt((semSel ? semSel.value : cells[3] || "").replace(/[^0-9]/g, ""), 10) || undefined,
+                text,
+                status: (stSel ? stSel.options[stSel.selectedIndex]?.text || stSel.value : cells[5] || "Aktif").trim(),
+              });
+            }
+            return list;
+          };
+
+          const handlePopupDialogs = async (maxWaitMs = 1500) => {
+            const started = Date.now();
+            let errText = "";
+            while (Date.now() - started < maxWaitMs) {
+              const confirmBtn = document.querySelector(
+                '.swal2-confirm:not([disabled]), .sa-confirm-button-container button.confirm, .bootbox-accept'
+              );
+              const htmlEl = document.querySelector(".swal2-html-container, .swal-text, .sweet-alert p");
+              const titleEl = document.querySelector(".swal2-title, .swal-title, .sweet-alert h2");
+              const modalMsg = `${titleEl?.textContent || ""} ${htmlEl?.textContent || ""}`.replace(/\s+/g, " ").trim();
+              if (/gagal|error|tidak dapat|terpakai|sudah digunakan|sudah dinilai/i.test(modalMsg)) {
+                errText = modalMsg;
+              }
+              if (confirmBtn && confirmBtn.offsetParent !== null) {
+                confirmBtn.click();
+                await sleep(500);
+              } else {
+                await sleep(250);
+              }
+            }
+            return errText;
+          };
+
+          const origConfirm = window.confirm;
+          const origAlert = window.alert;
+          const capturedAlerts = [];
+          const deletedIds = [];
+          const failedDeletes = [];
+          const editedIds = [];
+          const failedEdits = [];
+          let addedCount = 0;
+          const remainingAdds = [];
+
+          try {
+            window.confirm = () => true;
+            window.alert = (msg) => {
+              if (msg) capturedAlerts.push(String(msg));
+            };
+
+            // Fase A: Hapus permanen untuk item ORPHAN yang explicitly dipilih DELETE
+            for (const del of Array.isArray(deletes) ? deletes : []) {
+              const delId = String(del?.idKomp || "").trim();
+              if (!delId) continue;
+              const btn = Array.from(document.querySelectorAll('[onclick*="hapus_tujuan" i]')).find((el) =>
+                (el.getAttribute("onclick") || "").includes(delId)
+              );
+              if (!btn) {
+                failedDeletes.push({ idKomp: delId, reason: "Tombol hapus TP tidak ditemukan di tabel." });
+                continue;
+              }
+              btn.click();
+              const modalErr = await handlePopupDialogs(1800);
+              let removed = false;
+              for (let w = 0; w < 10; w++) {
+                await sleep(400);
+                await handlePopupDialogs(400);
+                const stillThere = Array.from(document.querySelectorAll('[onclick*="hapus_tujuan" i]')).some((el) =>
+                  (el.getAttribute("onclick") || "").includes(delId)
+                );
+                if (!stillThere) {
+                  removed = true;
+                  break;
+                }
+              }
+              if (removed) {
+                deletedIds.push(delId);
+              } else {
+                failedDeletes.push({
+                  idKomp: delId,
+                  reason:
+                    modalErr ||
+                    capturedAlerts[capturedAlerts.length - 1] ||
+                    "TP gagal dihapus (kemungkinan sudah terpakai dalam Nilai Rapor atau membutuhkan konfirmasi manual).",
+                });
+              }
+            }
+
+            const hasFormWork =
+              (Array.isArray(edits) && edits.length > 0) || (Array.isArray(adds) && adds.length > 0);
+
+            if (hasFormWork) {
+              const editTrigger = document.querySelector(
+                'button[onclick*="tambah_tujuan" i], a[onclick*="tambah_tujuan" i]'
+              );
+              if (!editTrigger) {
+                return {
+                  ok: false,
+                  deletedIds,
+                  failedDeletes,
+                  error: "Tombol Tambah/Edit TP tidak ditemukan di halaman /tujuan_pembelajaran.",
+                };
+              }
+              editTrigger.click();
+
+              // Tunggu form edit in-place muncul (textarea ringkasan_kompetensi* + tombol simpankd)
+              let formReady = false;
+              for (let w = 0; w < 16; w++) {
+                if (
+                  document.querySelector('textarea[name^="ringkasan_kompetensi" i]') &&
+                  document.querySelector('[onclick*="simpankd" i]')
+                ) {
+                  formReady = true;
+                  break;
+                }
+                await sleep(350);
+              }
+              if (!formReady) {
+                return {
+                  ok: false,
+                  deletedIds,
+                  failedDeletes,
+                  error: "Form Tambah/Edit TP gagal dimuat di Tab E-Raport Dapodik.",
+                };
+              }
+
+              const setCtrlVal = (el, rawVal) => {
+                if (!el || rawVal === undefined || rawVal === null) return;
+                const valStr = String(rawVal);
+                if (el.tagName === "SELECT") {
+                  const wantNorm = norm(valStr);
+                  const hit = Array.from(el.options).find(
+                    (o) =>
+                      String(o.value) === valStr ||
+                      norm(o.textContent) === wantNorm ||
+                      norm(o.value) === wantNorm
+                  );
+                  if (hit) {
+                    Array.from(el.options).forEach((o) => {
+                      o.selected = o === hit;
+                    });
+                    el.value = hit.value;
+                  }
+                } else {
+                  el.value = valStr;
+                }
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+                el.dispatchEvent(new Event("change", { bubbles: true }));
+                try {
+                  const jq = window.jQuery || window.$;
+                  if (typeof jq === "function") jq(el).trigger("change");
+                } catch {
+                  // ignore
+                }
+              };
+
+              const resolveFaseOptionVal = (faseInput) => {
+                const f = String(faseInput || "").trim().toUpperCase();
+                if (f === "A" || f === "1") return "1";
+                if (f === "B" || f === "2") return "2";
+                if (f === "C" || f === "3") return "3";
+                return f;
+              };
+
+              const resolveStatusOptionVal = (stInput) => {
+                const s = String(stInput || "").trim().toLowerCase();
+                if (s === "2" || s.includes("tidak")) return "2";
+                return "1";
+              };
+
+              const idInputs = Array.from(document.querySelectorAll('input[name^="id_komp" i]'));
+              const rowBindings = [];
+              for (const idInp of idInputs) {
+                const name = idInp.getAttribute("name") || "";
+                const idxMatch = name.match(/^id_komp(\d+)$/i);
+                const idx = idxMatch?.[1] || "";
+                const tr = idInp.closest("tr");
+                const q = (prefix) =>
+                  (tr ? tr.querySelector(`[name="${prefix}${idx}" i]`) : null) ||
+                  document.querySelector(`[name="${prefix}${idx}" i]`);
+                const ta = q("ringkasan_kompetensi");
+                if (!ta) continue;
+                rowBindings.push({
+                  idx,
+                  idKomp: (idInp.value || "").trim(),
+                  tr,
+                  tingkatEl: q("tingkat"),
+                  jenisEl: q("jenis"),
+                  semesterEl: q("semester"),
+                  textEl: ta,
+                  statusEl: q("status"),
+                });
+              }
+
+              // Fase B1: Edit In-Place & Nonaktifkan
+              for (const ed of Array.isArray(edits) ? edits : []) {
+                const targetId = String(ed?.idKomp || "").trim();
+                const row = rowBindings.find((r) => r.idKomp === targetId);
+                if (!row) {
+                  failedEdits.push({
+                    idKomp: targetId,
+                    reason: "Baris TP dengan ID tersebut tidak ditemukan pada form Tambah/Edit TP.",
+                  });
+                  continue;
+                }
+                if (ed.expectedBeforeText) {
+                  const curNorm = norm(row.textEl.value || "");
+                  const expNorm = norm(ed.expectedBeforeText);
+                  if (curNorm && expNorm && curNorm !== expNorm && !curNorm.includes(expNorm.slice(0, 30))) {
+                    failedEdits.push({
+                      idKomp: targetId,
+                      reason: "Teks TP di e-Rapor telah berubah sejak review dibuat; edit dibatalkan demi keamanan.",
+                    });
+                    continue;
+                  }
+                }
+                if (ed.newText !== undefined && ed.newText !== null) {
+                  setCtrlVal(row.textEl, String(ed.newText).slice(0, 100));
+                }
+                if (ed.tingkat) setCtrlVal(row.tingkatEl, String(ed.tingkat));
+                if (ed.fase) setCtrlVal(row.jenisEl, resolveFaseOptionVal(ed.fase));
+                if (ed.semester) setCtrlVal(row.semesterEl, String(ed.semester));
+                if (ed.status) setCtrlVal(row.statusEl, resolveStatusOptionVal(ed.status));
+                editedIds.push(targetId);
+              }
+
+              // Fase B2: Tambah Baru ke slot kosong (id_komp === "")
+              const emptySlots = rowBindings.filter(
+                (r) => !r.idKomp && !(r.textEl.value || "").trim()
+              );
+              const addsList = Array.isArray(adds) ? adds : [];
+              for (let aIdx = 0; aIdx < addsList.length; aIdx++) {
+                const add = addsList[aIdx];
+                if (aIdx < emptySlots.length) {
+                  const slot = emptySlots[aIdx];
+                  if (add.tingkat) setCtrlVal(slot.tingkatEl, String(add.tingkat));
+                  if (add.fase) setCtrlVal(slot.jenisEl, resolveFaseOptionVal(add.fase));
+                  if (add.semester) setCtrlVal(slot.semesterEl, String(add.semester));
+                  setCtrlVal(slot.textEl, String(add.description || "").slice(0, 100));
+                  setCtrlVal(slot.statusEl, resolveStatusOptionVal(add.status || "1"));
+                  addedCount++;
+                } else {
+                  remainingAdds.push(add);
+                }
+              }
+
+              if (editedIds.length > 0 || addedCount > 0) {
+                const saveBtn = document.querySelector(
+                  '[onclick*="simpankd" i], button[type="submit"]'
+                );
+                if (!saveBtn) {
+                  return {
+                    ok: false,
+                    deletedIds,
+                    failedDeletes,
+                    editedIds,
+                    failedEdits,
+                    addedCount,
+                    remainingAdds,
+                    error: "Tombol Simpan Data (simpankd) tidak ditemukan pada form Tambah/Edit TP.",
+                  };
+                }
+                saveBtn.click();
+                const saveErr = await handlePopupDialogs(2400);
+                // Tunggu kembali ke tabel normal /buka_tujuan atau DOM settle
+                for (let w = 0; w < 14; w++) {
+                  await sleep(450);
+                  await handlePopupDialogs(350);
+                  if (!document.querySelector('textarea[name^="ringkasan_kompetensi" i]')) break;
+                }
+                if (saveErr) {
+                  return {
+                    ok: false,
+                    deletedIds,
+                    failedDeletes,
+                    editedIds,
+                    failedEdits,
+                    addedCount,
+                    remainingAdds,
+                    error: saveErr,
+                    finalTps: readStaticTpRows(),
+                  };
+                }
+              }
+            }
+
+            const finalTps = readStaticTpRows();
+            return {
+              ok: failedDeletes.length === 0 && failedEdits.length === 0,
+              deletedIds,
+              failedDeletes,
+              editedIds,
+              failedEdits,
+              addedCount,
+              remainingAdds,
+              finalTps,
+              pageUrl: window.location.href,
+              error:
+                failedDeletes[0]?.reason ||
+                failedEdits[0]?.reason ||
+                capturedAlerts[0] ||
+                undefined,
+            };
+          } finally {
+            window.confirm = origConfirm;
+            window.alert = origAlert;
+          }
+        })();
+      };
+
+      const out = await runInShadowTab(
+        payload.tabId,
+        targetUrl,
+        syncTpWebScript,
+        [
+          {
+            subjectName: payload.subjectName || "",
+            subjectCode: payload.subjectCode || "",
+            dapodikCode: payload.dapodikCode || "",
+            edits: payload.edits || [],
+            adds: payload.adds || [],
+            deletes: payload.deletes || [],
+          },
+        ],
+        { useActiveTab: Boolean(payload.useActiveTab) }
+      );
+      if (!out) {
+        return { ok: false, error: "Gagal menyinkronkan TP melalui form Tambah/Edit TP." };
+      }
+      return { ok: true, data: out };
+    }
+
     if (action === "DIAGNOSE_ERAPOR_STRUCTURE") {
       const sourceTab = await assertValidTargetTab(payload.tabId);
 
@@ -6351,6 +6885,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         snapshotStructureScript,
         ["active_tab", payload.className || "", payload.subjectName || ""]
       ).catch(() => null);
+
+      if (
+        activeSnapRes?.sessionExpired ||
+        (/\/login\b|\/auth\b/i.test(menuData.activeUrl || "") && menuData.links.length <= 5)
+      ) {
+        return {
+          ok: false,
+          error:
+            "Tab E-Raport Dapodik masih berada di halaman login / sesi habis. Silakan login terlebih dahulu lalu klik Scan Ulang Tab.",
+        };
+      }
 
       const categoryMatchers = [
         ["import_nilai", /import.?nil|impor.?nil|import_nil_rapor|unggah.?nil/i],

@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "0.1.0";
+export const REQUIRED_EXTENSION_VERSION = "0.1.1";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -416,6 +416,16 @@ export interface ShadowNilaiWebRow {
   tpNeedsHelpChecked: boolean[];
 }
 
+export interface ShadowTpWebRow {
+  rowIndex: number;
+  idKomp: string;
+  tingkat: string;
+  fase: string;
+  semester?: number;
+  text: string;
+  status: string;
+}
+
 export interface ShadowExtractResult {
   ok: boolean;
   sessionExpired?: boolean;
@@ -428,6 +438,7 @@ export interface ShadowExtractResult {
   headers: string[];
   rows: string[][];
   nilaiWebRows?: ShadowNilaiWebRow[];
+  tpWebRows?: ShadowTpWebRow[];
   excelLinks: (EraporExcelLink & { contextText?: string })[];
   forms: (EraporFormInfo & { contextText?: string })[];
   activeSelectSummary?: { name: string; selectedText: string; selectedValue: string }[];
@@ -501,6 +512,64 @@ export function shadowSubmitNilaiWeb(params: {
   error?: string;
 }> {
   return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 45000);
+}
+
+export interface ShadowTpEditItem {
+  idKomp: string;
+  expectedBeforeText?: string;
+  tingkat?: string;
+  fase?: string;
+  semester?: number;
+  newText?: string;
+  status?: "1" | "2";
+}
+
+export interface ShadowTpAddItem {
+  tingkat?: string;
+  fase?: string;
+  semester?: number;
+  description: string;
+  status?: "1" | "2";
+}
+
+export interface ShadowTpDeleteItem {
+  idKomp: string;
+  expectedText?: string;
+}
+
+export interface ShadowTpWebSyncResult {
+  ok: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+  pageUrl?: string;
+  deletedIds?: string[];
+  failedDeletes?: { idKomp: string; reason: string }[];
+  editedIds?: string[];
+  failedEdits?: { idKomp: string; reason: string }[];
+  addedCount?: number;
+  remainingAdds?: ShadowTpAddItem[];
+  finalTps?: {
+    idKomp: string;
+    tingkat: string;
+    fase: string;
+    semester?: number;
+    text: string;
+    status: string;
+  }[];
+}
+
+export function shadowSyncTpWeb(params: {
+  tabId: number;
+  pageUrl: string;
+  subjectName?: string;
+  subjectCode?: string;
+  dapodikCode?: string;
+  edits?: ShadowTpEditItem[];
+  adds?: ShadowTpAddItem[];
+  deletes?: ShadowTpDeleteItem[];
+  useActiveTab?: boolean;
+}): Promise<ShadowTpWebSyncResult> {
+  return sendBridgeRequest<ShadowTpWebSyncResult>("SHADOW_SYNC_TP_WEB", params, 75000);
 }
 
 export function shadowSubmitFileUpload(params: {

@@ -68,6 +68,7 @@ import {
   shadowSubmitNilaiWeb,
   shadowSubmitSiswaKelengkapan,
   shadowSyncExtract,
+  shadowSyncTpWeb,
   submitAttendanceForm,
   submitFormUpload,
   type EraporFormInfo,
@@ -77,6 +78,9 @@ import {
   type FormUploadResult,
   type ShadowNilaiWebRow,
   type ShadowSiswaKelengkapanRow,
+  type ShadowTpAddItem,
+  type ShadowTpDeleteItem,
+  type ShadowTpEditItem,
   type SiswaKelengkapanFields,
 } from "../utils/eraporExtensionBridge";
 import {
@@ -118,6 +122,7 @@ import {
   analyzePullStudents,
   analyzePushAttendanceAndNotes,
   analyzePushGrades,
+  analyzePushTpPlan,
   analyzePushTps,
   checkTemplateSubjectMatch,
   checkTpSubjectContextMatch,
@@ -128,6 +133,7 @@ import {
   isValidAttendanceTableHeaders,
   mapEraporTpFlagsToWandroneIds,
   resolveSubjectArtifactsFromSiteMap,
+  type EraporExistingTpItem,
   type IncomingEraporStudent,
   type IndicatorTone,
   type PreflightIndicatorKey,
@@ -138,6 +144,9 @@ import {
   type PushGradeDiffRow,
   type PushRowCategory,
   type PushTpDiffRow,
+  type PushTpOrphanAction,
+  type PushTpOrphanRow,
+  type PushTpRowAction,
   type SyncAuditDiffItem,
   type SyncAuditReport,
   type SyncAuditSection,
@@ -760,6 +769,9 @@ export function EraporLiveSyncPage({
   const [pushRombelMismatch, setPushRombelMismatch] = useState(false);
   const [pushMissingEraporTpWarn, setPushMissingEraporTpWarn] = useState(false);
   const [pushTpRows, setPushTpRows] = useState<PushTpDiffRow[]>([]);
+  const [pushTpOrphans, setPushTpOrphans] = useState<PushTpOrphanRow[]>([]);
+  const [pushTpEraporPool, setPushTpEraporPool] = useState<EraporExistingTpItem[]>([]);
+  const [pushTpWebPageUrl, setPushTpWebPageUrl] = useState<string | null>(null);
   const [ekskulRows, setEkskulRows] = useState<StudentExtracurricularRow[]>([]);
   const [ekskulTemplateBuffer, setEkskulTemplateBuffer] = useState<ArrayBuffer | null>(null);
   const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
@@ -780,9 +792,11 @@ export function EraporLiveSyncPage({
     detail?: string;
   } | null>(null);
 
-  // Overwrite double-confirm, fallback dialog & progress
+  // Overwrite double-confirm, TP review gatekeeper, fallback dialog & progress
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
   const [confirmPullTpReplaceOpen, setConfirmPullTpReplaceOpen] = useState(false);
+  const [confirmPushTpReviewOpen, setConfirmPushTpReviewOpen] = useState(false);
+  const [confirmPushTpDangerAck, setConfirmPushTpDangerAck] = useState(false);
   const [overwritePendingCount, setOverwritePendingCount] = useState(0);
   const [manualImportFallback, setManualImportFallback] = useState<{
     kind: "tp" | "nilai" | "ekskul";
@@ -1272,6 +1286,10 @@ export function EraporLiveSyncPage({
     setPullSelectedAbsensiKeys(new Set());
     setLoadedTemplateBuffer(null);
     setPushGradeRows([]);
+    setPushTpRows([]);
+    setPushTpOrphans([]);
+    setPushTpEraporPool([]);
+    setPushTpWebPageUrl(null);
     setPushSiswaRows([]);
     setPushSiswaPageUrl(null);
   }, [academicYearId, activeClass?.id]);
@@ -1299,6 +1317,12 @@ export function EraporLiveSyncPage({
     setPushAnalyzedKind(null);
     setResolvedUploadForm(null);
     setLoadedTpTemplateBuffer(null);
+    setPushTpRows([]);
+    setPushTpOrphans([]);
+    setPushTpEraporPool([]);
+    setPushTpWebPageUrl(null);
+    setConfirmPushTpReviewOpen(false);
+    setConfirmPushTpDangerAck(false);
   }, [
     academicYearId,
     activeClass?.id,
@@ -1518,10 +1542,28 @@ export function EraporLiveSyncPage({
     [pullAttendanceRows, isPullAbsensiEligible, pullSelectedAbsensiKeys]
   );
 
-  const pushTpSelectedCount = useMemo(
-    () => pushTpRows.filter((r) => r.includeInPush).length,
-    [pushTpRows]
-  );
+  const pushTpActionSummary = useMemo(() => {
+    const keepRows = pushTpRows.filter((r) => r.action === "KEEP" || !r.includeInPush);
+    const editRows = pushTpRows.filter(
+      (r) => r.includeInPush && r.action === "EDIT_IN_PLACE" && Boolean(r.targetEraporIdKomp)
+    );
+    const addRows = pushTpRows.filter((r) => r.includeInPush && r.action === "ADD_NEW");
+    const orphanKeep = pushTpOrphans.filter((o) => o.action === "KEEP");
+    const orphanDeactivate = pushTpOrphans.filter((o) => o.action === "DEACTIVATE" && Boolean(o.idKomp));
+    const orphanDelete = pushTpOrphans.filter((o) => o.action === "DELETE" && Boolean(o.idKomp));
+    return {
+      keepRows,
+      editRows,
+      addRows,
+      orphanKeep,
+      orphanDeactivate,
+      orphanDelete,
+      totalChanges:
+        editRows.length + addRows.length + orphanDeactivate.length + orphanDelete.length,
+    };
+  }, [pushTpRows, pushTpOrphans]);
+
+  const pushTpSelectedCount = pushTpActionSummary.totalChanges;
 
   const filledPushGradeCount = useMemo(
     () => gradeRows.filter((g) => g.final_score !== null).length,
@@ -1789,13 +1831,21 @@ export function EraporLiveSyncPage({
     targetSubj: Subject;
     customTpExcelUrl?: string;
     strictMismatchError?: boolean;
+    preferWebRows?: boolean;
   }): Promise<{
-    tps: { text: string; semester?: number }[];
+    tps: EraporExistingTpItem[];
     uploadForm: EraporFormInfo | null;
     templateBuffer?: ArrayBuffer | null;
+    webPageUrl?: string | null;
     mismatchReason?: string;
   }> {
-    const { tab, targetSubj, customTpExcelUrl = "", strictMismatchError = true } = params;
+    const {
+      tab,
+      targetSubj,
+      customTpExcelUrl = "",
+      strictMismatchError = true,
+      preferWebRows = false,
+    } = params;
     const bgTp = resolveSubjectArtifactsFromSiteMap({
       siteMap,
       subject: targetSubj,
@@ -1863,7 +1913,7 @@ export function EraporLiveSyncPage({
           fetchedTemplateBuffer = base64ToArrayBuffer(fetched.base64);
           try {
             const parsedExcelTps = await parseTpsFromEraporExcel(fetchedTemplateBuffer, defaultSem);
-            if (parsedExcelTps.length > 0) {
+            if (parsedExcelTps.length > 0 && !preferWebRows) {
               if (!tpUploadForm) {
                 tpUploadForm = await discoverUploadFormLive({
                   tab,
@@ -1920,7 +1970,7 @@ export function EraporLiveSyncPage({
         }
       }
       const parsed = parseTpsFromHtmlTable(cand.headers, cand.rows, targetSubj);
-      if (parsed.length > 0) {
+      if (parsed.length > 0 && !preferWebRows) {
         if (!tpUploadForm) {
           tpUploadForm = await discoverUploadFormLive({
             tab,
@@ -1981,7 +2031,7 @@ export function EraporLiveSyncPage({
               fetchedTemplateBuffer = base64ToArrayBuffer(fetched.base64);
               try {
                 const parsedExcelTps = await parseTpsFromEraporExcel(fetchedTemplateBuffer, defaultSem);
-                if (parsedExcelTps.length > 0) {
+                if (parsedExcelTps.length > 0 && !preferWebRows) {
                   return {
                     tps: parsedExcelTps.map((r) => ({
                       text: r.description,
@@ -1994,6 +2044,32 @@ export function EraporLiveSyncPage({
               } catch {
                 // fallback to HTML table extracted by shadow tab
               }
+            }
+          }
+
+          if ((shadowRes.tpWebRows?.length || 0) > 0) {
+            const hasMapelCol = shadowRes.headers.some((h) => /mapel|mata\s*pelajaran/i.test(h));
+            const selectCtx = (shadowRes.activeSelectSummary || [])
+              .map((s) => s.selectedText)
+              .join(" ");
+            const ctxOk =
+              hasMapelCol ||
+              shadowRes.subjectSelected ||
+              checkTpSubjectContextMatch(`${shadowRes.pageTitle || ""} ${selectCtx}`, targetSubj).ok;
+            if (ctxOk) {
+              return {
+                tps: shadowRes.tpWebRows!.map((r) => ({
+                  idKomp: r.idKomp,
+                  tingkat: r.tingkat,
+                  fase: r.fase,
+                  semester: r.semester,
+                  text: r.text,
+                  status: r.status,
+                })),
+                uploadForm: tpUploadForm,
+                templateBuffer: fetchedTemplateBuffer,
+                webPageUrl: shadowRes.pageUrl || tpRouteUrl || null,
+              };
             }
           }
 
@@ -2013,6 +2089,7 @@ export function EraporLiveSyncPage({
                   tps: parsed,
                   uploadForm: tpUploadForm,
                   templateBuffer: fetchedTemplateBuffer,
+                  webPageUrl: shadowRes.pageUrl || tpRouteUrl || null,
                 };
               }
             }
@@ -2023,6 +2100,7 @@ export function EraporLiveSyncPage({
               tps: [],
               uploadForm: tpUploadForm,
               templateBuffer: fetchedTemplateBuffer,
+              webPageUrl: shadowRes.pageUrl || tpRouteUrl || null,
             };
           }
         }
@@ -3786,30 +3864,39 @@ export function EraporLiveSyncPage({
           targetSubj,
           customTpExcelUrl: customTemplateUrl,
           strictMismatchError: true,
+          preferWebRows: true,
         });
         setResolvedUploadForm(tpRes.uploadForm);
         setLoadedTpTemplateBuffer(tpRes.templateBuffer ?? null);
-        const existingTps = tpRes.tps.map((t) => t.text);
-        const rawDiff = analyzePushTps(existingTps, freshTps);
+        setPushTpWebPageUrl(tpRes.webPageUrl ?? null);
+        setPushTpEraporPool(tpRes.tps);
+        const plan = analyzePushTpPlan(tpRes.tps, freshTps);
         const diff = pushTpOnlyNew
-          ? rawDiff
-          : rawDiff.map((d) =>
-              d.category === "CONFLICT" ? { ...d, includeInPush: true } : d
+          ? plan.rows
+          : plan.rows.map((d) =>
+              d.category === "CONFLICT" && d.action === "KEEP" && d.targetEraporIdKomp
+                ? { ...d, action: "EDIT_IN_PLACE" as const, includeInPush: true }
+                : d
             );
         setPushTpRows(diff);
+        setPushTpOrphans(plan.orphans);
+        setConfirmPushTpReviewOpen(false);
+        setConfirmPushTpDangerAck(false);
         setPushAnalyzedKind("tp");
 
+        const editCnt = diff.filter((d) => d.includeInPush && d.action === "EDIT_IN_PLACE").length;
+        const addCnt = diff.filter((d) => d.includeInPush && d.action === "ADD_NEW").length;
         const hasConflict = diff.some((d) => d.category === "CONFLICT");
         const allSame = diff.length > 0 && diff.every((d) => d.category === "SAME");
         setSubjectTpStatuses((prev) => ({
           ...prev,
-          [targetSubj.id]: allSame ? "synced" : hasConflict ? "conflict" : "idle",
+          [targetSubj.id]: allSame && plan.orphans.length === 0 ? "synced" : hasConflict ? "conflict" : "idle",
         }));
 
         setBannerMsg(
-          `Langkah 3 siap (TP ${targetSubj.name}): ${
-            diff.filter((d) => d.category === "READY_NEW").length
-          } TP baru siap kirim, ${diff.filter((d) => d.category === "CONFLICT").length} mirip/konflik.`
+          `Langkah 3 siap (Review TP ${targetSubj.name}): ${editCnt} edit di tempat, ${addCnt} tambah baru, ${
+            diff.filter((d) => d.category === "SAME").length
+          } sudah sama, ${plan.orphans.length} hanya ada di E-Raport Dapodik.`
         );
       } else if (targetKind === "ekskul") {
         setProgressText(
@@ -4071,7 +4158,12 @@ export function EraporLiveSyncPage({
       }
       executePushNilai();
     } else if (pushKind === "tp") {
-      executePushTp();
+      if (pushTpActionSummary.totalChanges === 0) {
+        setBannerErr("Tidak ada perubahan TP yang dipilih (semua item berstatus Pertahankan/Lewati).");
+        return;
+      }
+      setConfirmPushTpDangerAck(false);
+      setConfirmPushTpReviewOpen(true);
     } else if (pushKind === "ekskul") {
       executePushEkskul();
     } else if (pushKind === "siswa") {
@@ -4616,56 +4708,275 @@ export function EraporLiveSyncPage({
   }
 
 
+  function rebuildOrphansList(
+    nextRows: PushTpDiffRow[],
+    prevOrphans: PushTpOrphanRow[],
+    overrideOrphanAction?: { idKomp: string; action: PushTpOrphanAction }
+  ): PushTpOrphanRow[] {
+    const claimedIds = new Set(
+      nextRows
+        .filter((r) => (r.category === "SAME" || (r.includeInPush && r.action === "EDIT_IN_PLACE")) && r.targetEraporIdKomp)
+        .map((r) => r.targetEraporIdKomp!)
+    );
+    const prevActionByKey = new Map(prevOrphans.map((o) => [o.key, o.action]));
+    return pushTpEraporPool
+      .filter((item, idx) => {
+        const id = (item.idKomp || "").trim();
+        if (id && claimedIds.has(id)) return false;
+        if (!id) {
+          const sameNorm = nextRows.some(
+            (r) => r.category === "SAME" && r.existingEraporMatch === item.text
+          );
+          if (sameNorm) return false;
+        }
+        return idx >= 0;
+      })
+      .map((item, idx) => {
+        const idKomp = (item.idKomp || "").trim();
+        const key = idKomp ? `id:${idKomp}` : `idx:${idx}`;
+        let action: PushTpOrphanAction = prevActionByKey.get(key) || "KEEP";
+        if (overrideOrphanAction && overrideOrphanAction.idKomp && overrideOrphanAction.idKomp === idKomp) {
+          action = overrideOrphanAction.action;
+        }
+        return {
+          key,
+          idKomp,
+          tingkat: item.tingkat || "",
+          fase: item.fase || "",
+          semester: item.semester,
+          text: item.text,
+          status: item.status || "Aktif",
+          action,
+        };
+      });
+  }
+
+  function applyPushTpRowsWithOrphans(nextRows: PushTpDiffRow[]) {
+    setPushTpRows(nextRows);
+    setPushTpOrphans((prevOrp) => rebuildOrphansList(nextRows, prevOrp));
+  }
+
+  function handleUpdatePushTpRowAction(
+    tpId: string,
+    nextAction: PushTpRowAction,
+    targetIdKompOverride?: string | null
+  ) {
+    const targetId = targetIdKompOverride?.trim() || null;
+    const pickedPoolItem = targetId
+      ? pushTpEraporPool.find((p) => (p.idKomp || "").trim() === targetId) || null
+      : null;
+
+    const updated = pushTpRows.map((row) => {
+      if (row.tpId === tpId) {
+        if (nextAction === "KEEP") {
+          return { ...row, action: "KEEP" as const, includeInPush: false };
+        }
+        if (nextAction === "ADD_NEW") {
+          return {
+            ...row,
+            action: "ADD_NEW" as const,
+            includeInPush: true,
+            targetEraporIdKomp: null,
+            existingEraporMatch: null,
+            targetEraporMeta: null,
+          };
+        }
+        const finalTargetId = targetId || row.targetEraporIdKomp || null;
+        const poolItem =
+          pickedPoolItem ||
+          (finalTargetId
+            ? pushTpEraporPool.find((p) => (p.idKomp || "").trim() === finalTargetId) || null
+            : null);
+        if (!finalTargetId || !poolItem) {
+          return { ...row, action: "KEEP" as const, includeInPush: false };
+        }
+        return {
+          ...row,
+          action: "EDIT_IN_PLACE" as const,
+          includeInPush: true,
+          targetEraporIdKomp: finalTargetId,
+          existingEraporMatch: poolItem.text,
+          targetEraporMeta: {
+            tingkat: poolItem.tingkat,
+            fase: poolItem.fase,
+            semester: poolItem.semester,
+            status: poolItem.status,
+          },
+        };
+      }
+
+      // Pastikan satu UUID e-Rapor tidak diklaim ganda oleh dua baris EDIT_IN_PLACE
+      if (
+        nextAction === "EDIT_IN_PLACE" &&
+        targetId &&
+        row.action === "EDIT_IN_PLACE" &&
+        row.targetEraporIdKomp === targetId
+      ) {
+        return {
+          ...row,
+          action: "KEEP" as const,
+          includeInPush: false,
+          targetEraporIdKomp: null,
+          existingEraporMatch: null,
+          targetEraporMeta: null,
+        };
+      }
+      return row;
+    });
+
+    applyPushTpRowsWithOrphans(updated);
+  }
+
+  function handleUpdatePushTpOrphanAction(key: string, action: PushTpOrphanAction) {
+    setPushTpOrphans((prev) => prev.map((o) => (o.key === key ? { ...o, action } : o)));
+  }
+
   async function executePushTp() {
     if (!selectedTab || !selectedSubject || !activeGrade || !activeClass) return;
-    const pickedTpIds = new Set(pushTpRows.filter((r) => r.includeInPush).map((r) => r.tpId));
-    const tpsToSend = subjectTps.filter((t) => pickedTpIds.has(t.id));
-    if (tpsToSend.length === 0) {
-      setBannerErr("Pilih minimal 1 TP untuk dikirim ke E-Raport Dapodik.");
+    const { editRows, addRows, orphanDeactivate, orphanDelete } = pushTpActionSummary;
+    if (editRows.length + addRows.length + orphanDeactivate.length + orphanDelete.length === 0) {
+      setBannerErr("Pilih minimal 1 perubahan TP untuk dikirim ke E-Raport Dapodik.");
       return;
     }
 
+    const gradeLvlNum = activeGrade.grade_number;
+    const defaultFase =
+      activeGrade.phase_code || (gradeLvlNum <= 2 ? "A" : gradeLvlNum <= 4 ? "B" : "C");
+    const defaultTingkat = String(gradeLvlNum);
+    const subjById = new Map(subjectTps.map((t) => [t.id, t]));
+    const pickedAddTps = addRows
+      .map((r) => subjById.get(r.tpId))
+      .filter((t): t is TujuanPembelajaran => Boolean(t));
+
+    setConfirmPushTpReviewOpen(false);
     setBusyAction(true);
     setActiveBtnKey("exec_push");
     setBannerErr(null);
-    setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab E-Raport Dapodik...`);
+    setProgressText(`Menyiapkan sinkronisasi TP (${selectedSubject.name}) ke Tab E-Raport Dapodik...`);
     try {
       const freshTab = await assertTabSessionFresh();
+      const targetPageUrl =
+        pushTpWebPageUrl ||
+        siteMap?.routeUrls?.tp ||
+        freshTab.detectedRoutes.tp?.url ||
+        collectCandidateRouteUrls("tp", freshTab, siteMap)[0] ||
+        "";
 
-      setProgressText("Memeriksa form upload Import TP di Tab E-Raport Dapodik...");
-      const uploadForm = await resolveUploadFormStrict({
-        freshTab,
-        kind: "tp",
-        subject: selectedSubject,
-      });
+      const webEdits: ShadowTpEditItem[] = [
+        ...editRows.map((r) => ({
+          idKomp: r.targetEraporIdKomp!,
+          expectedBeforeText: r.existingEraporMatch || undefined,
+          tingkat: r.targetEraporMeta?.tingkat || defaultTingkat,
+          fase: r.targetEraporMeta?.fase || defaultFase,
+          semester: r.semester,
+          newText: r.condensedText,
+          status: "1" as const,
+        })),
+        ...orphanDeactivate.map((o) => ({
+          idKomp: o.idKomp,
+          expectedBeforeText: o.text,
+          tingkat: o.tingkat || defaultTingkat,
+          fase: o.fase || defaultFase,
+          semester: o.semester || (activeYear?.semester === 2 ? 2 : 1),
+          newText: o.text,
+          status: "2" as const,
+        })),
+      ];
+      const webAdds: ShadowTpAddItem[] = pickedAddTps.map((tp) => ({
+        tingkat: defaultTingkat,
+        fase: defaultFase,
+        semester: tp.target_semester,
+        description: condenseForEraporTp(tp.description),
+        status: "1",
+      }));
+      const webDeletes: ShadowTpDeleteItem[] = orphanDelete.map((o) => ({
+        idKomp: o.idKomp,
+        expectedText: o.text,
+      }));
 
-      const onclickMatch = uploadForm?.triggerOnclick?.match(
-        /import_tujuan\s*\(\s*['"]?(\d{6,12})['"]?/i
-      );
-      const hiddenCodeEntry = Object.entries(uploadForm?.hiddenFields || {}).find(
-        ([k, v]) => /mapel|kode/i.test(k) && /^\d{6,12}$/.test(String(v || "").trim())
-      );
-      const candidateServerCode = onclickMatch?.[1] || hiddenCodeEntry?.[1]?.trim() || "";
-      const safeServerCode =
-        candidateServerCode && checkTpSubjectContextMatch(candidateServerCode, selectedSubject).ok
-          ? candidateServerCode
-          : null;
+      let webDone = false;
+      let leftoverAddTps: TujuanPembelajaran[] = pickedAddTps;
+      let webResultSummary = { edited: 0, deactivated: 0, deleted: 0, addedViaWeb: 0 };
 
-      setProgressText(`Menyiapkan ${tpsToSend.length} TP untuk dikirim ke Tab E-Raport Dapodik...`);
-      const built = await buildEraporTpExcel({
-        subject: selectedSubject,
-        tps: tpsToSend,
-        activeGrade,
-        templateBuffer: loadedTpTemplateBuffer,
-        overrideDapodikCode: safeServerCode,
-      });
+      if (targetPageUrl && (webEdits.length > 0 || webDeletes.length > 0 || webAdds.length > 0)) {
+        setProgressText(
+          `Menjalankan pembaruan TP pada /tujuan_pembelajaran (${webEdits.length} edit/nonaktif, ${webAdds.length} tambah, ${webDeletes.length} hapus)...`
+        );
+        const webRes = await shadowSyncTpWeb({
+          tabId: freshTab.tabId,
+          pageUrl: targetPageUrl,
+          subjectName: selectedSubject.name,
+          subjectCode: selectedSubject.code || "",
+          dapodikCode: inferDapodikSubjectCode(selectedSubject) || "",
+          edits: webEdits,
+          adds: webAdds,
+          deletes: webDeletes,
+          useActiveTab: !useShadowTab,
+        });
 
-      const finalizeTpUploadSuccess = async () => {
+        if (webRes.sessionExpired) {
+          throw new Error(webRes.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
+        }
+
+        if (webRes.ok) {
+          webDone = true;
+          const editedSet = new Set(webRes.editedIds || []);
+          const actualEdited = editRows.filter((r) => editedSet.has(r.targetEraporIdKomp!)).length;
+          const actualDeactivated = orphanDeactivate.filter((o) => editedSet.has(o.idKomp)).length;
+          webResultSummary = {
+            edited: actualEdited,
+            deactivated: actualDeactivated,
+            deleted: webRes.deletedIds?.length || 0,
+            addedViaWeb: webRes.addedCount || 0,
+          };
+          const remainingCount = webRes.remainingAdds?.length || 0;
+          leftoverAddTps = remainingCount > 0 ? pickedAddTps.slice(pickedAddTps.length - remainingCount) : [];
+        } else if (webEdits.length > 0 || webDeletes.length > 0) {
+          throw new Error(webRes.error || "Gagal menyimpan perubahan TP melalui form Tambah/Edit TP.");
+        }
+      }
+
+      const buildTpDiffRestoreItems = (
+        excelImportedTps: TujuanPembelajaran[]
+      ): { label: string; beforeText: string; afterText: string }[] => [
+        ...editRows.map((r) => ({
+          label: `${r.tpCode} (Edit di Tempat)`,
+          beforeText: r.existingEraporMatch || "(TP lama)",
+          afterText: r.condensedText,
+        })),
+        ...orphanDeactivate.map((o) => ({
+          label: `Nonaktifkan (${o.idKomp.slice(0, 8)})`,
+          beforeText: `${o.text} [Aktif]`,
+          afterText: `${o.text} [Tidak Aktif]`,
+        })),
+        ...orphanDelete.map((o) => ({
+          label: `Hapus Permanen (${o.idKomp.slice(0, 8)})`,
+          beforeText: o.text,
+          afterText: "(Dihapus dari E-Raport Dapodik)",
+        })),
+        ...pickedAddTps
+          .filter((tp) => webResultSummary.addedViaWeb > 0 || excelImportedTps.some((e) => e.id === tp.id))
+          .map((tp) => ({
+            label: `${tp.tp_code} (Tambah Baru)`,
+            beforeText: "(Belum ada di E-Raport Dapodik)",
+            afterText: condenseForEraporTp(tp.description),
+          })),
+      ];
+
+      const finalizeTpUploadSuccess = async (excelImportedTps: TujuanPembelajaran[] = []) => {
+        const totalAdded = webResultSummary.addedViaWeb + excelImportedTps.length;
+        const summaryParts: string[] = [];
+        if (webResultSummary.edited > 0) summaryParts.push(`${webResultSummary.edited} diedit di tempat`);
+        if (totalAdded > 0) summaryParts.push(`${totalAdded} ditambah baru`);
+        if (webResultSummary.deactivated > 0) summaryParts.push(`${webResultSummary.deactivated} dinonaktifkan`);
+        if (webResultSummary.deleted > 0) summaryParts.push(`${webResultSummary.deleted} dihapus`);
+        const summaryLabel = summaryParts.join(", ") || "sinkronisasi selesai";
+
         const nextPoints = await appendRestorePoint({
           direction: "push",
           dataType: "tp",
-          title: `Kirim TP ${selectedSubject.name} (${tpsToSend.length} TP)`,
-          summary: `Mengirim ${tpsToSend.length} TP ke E-Raport Dapodik.`,
+          title: `Sinkron TP ${selectedSubject.name} (${summaryLabel})`,
+          summary: `Sinkronisasi TP ke E-Raport Dapodik: ${summaryLabel}.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -4675,12 +4986,8 @@ export function EraporLiveSyncPage({
           eraporOrigin: freshTab.origin,
           canAutoRollback: false,
           rollbackLimitNote:
-            "Import TP di E-Raport Dapodik hanya menambah data. Jika ingin menghapus TP yang sudah masuk, hapus langsung di menu Daftar TP pada Tab E-Raport Dapodik menggunakan rincian di Detail.",
-          diffItems: tpsToSend.map((tp) => ({
-            label: tp.tp_code,
-            beforeText: "(Belum ada di E-Raport Dapodik)",
-            afterText: tp.description,
-          })),
+            "Gunakan daftar Sebelum → Sesudah di Detail Riwayat bila ingin mengedit atau memulihkan teks TP sebelumnya di E-Raport Dapodik.",
+          diffItems: buildTpDiffRestoreItems(excelImportedTps),
         });
         setRestorePoints(nextPoints);
 
@@ -4691,46 +4998,85 @@ export function EraporLiveSyncPage({
           kind: "tp",
         });
         setPushAnalyzedKind(null);
-        setBannerMsg(`${tpsToSend.length} TP (${selectedSubject.name}) berhasil dikirim ke Tab E-Raport Dapodik!`);
+        setPushTpRows([]);
+        setPushTpOrphans([]);
+        setBannerMsg(`TP ${selectedSubject.name} berhasil disinkronkan ke E-Raport Dapodik (${summaryLabel})!`);
       };
 
-      if (!uploadForm) {
-        setManualImportFallback({
-          kind: "tp",
-          title: `Mode Import Manual — Tujuan Pembelajaran (${selectedSubject.name})`,
-          subtitle: "Form upload Import TP otomatis belum ditemukan di Tab E-Raport Dapodik",
-          reason:
-            "Pengiriman otomatis dihentikan agar tidak salah sasaran ke form Nilai/Ekskul atau kolom lain.",
-          scopeNote:
-            "Isolasi terjamin: hanya mengisi kolom A–E (NO, TINGKAT, FASE, SEMESTER, TUJUAN PEMBELAJARAN).",
-          menuGuide: "Import TP",
-          fileName: built.fileName,
-          summaryLabel: `${tpsToSend.length} TP siap diimport`,
-          buffer: built.buffer,
-          subject: selectedSubject,
-          onSuccessComplete: finalizeTpUploadSuccess,
-        });
+      if (leftoverAddTps.length === 0 && webDone) {
+        await finalizeTpUploadSuccess([]);
         return;
       }
 
-      setProgressText(`Mengirim ${tpsToSend.length} TP langsung ke form Import TP (${uploadForm.action})...`);
-      const res = await uploadFileToEraporForm({
-        tabId: freshTab.tabId,
-        uploadForm,
-        kind: "tp",
-        subject: selectedSubject,
-        fileName: built.fileName,
-        buffer: built.buffer,
-      });
+      if (leftoverAddTps.length > 0) {
+        setProgressText(`Memeriksa form upload Import TP untuk ${leftoverAddTps.length} TP tambahan...`);
+        const uploadForm = await resolveUploadFormStrict({
+          freshTab,
+          kind: "tp",
+          subject: selectedSubject,
+        });
 
-      if (res.sessionExpired) {
-        throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
-      }
-      if (!res.ok) {
-        throw new Error(res.error || "Gagal mengirim file TP ke Tab E-Raport Dapodik.");
+        const onclickMatch = uploadForm?.triggerOnclick?.match(
+          /import_tujuan\s*\(\s*['"]?(\d{6,12})['"]?/i
+        );
+        const hiddenCodeEntry = Object.entries(uploadForm?.hiddenFields || {}).find(
+          ([k, v]) => /mapel|kode/i.test(k) && /^\d{6,12}$/.test(String(v || "").trim())
+        );
+        const candidateServerCode = onclickMatch?.[1] || hiddenCodeEntry?.[1]?.trim() || "";
+        const safeServerCode =
+          candidateServerCode && checkTpSubjectContextMatch(candidateServerCode, selectedSubject).ok
+            ? candidateServerCode
+            : null;
+
+        const built = await buildEraporTpExcel({
+          subject: selectedSubject,
+          tps: leftoverAddTps,
+          activeGrade,
+          templateBuffer: loadedTpTemplateBuffer,
+          overrideDapodikCode: safeServerCode,
+        });
+
+        if (!uploadForm) {
+          setManualImportFallback({
+            kind: "tp",
+            title: `Mode Import Manual — Tujuan Pembelajaran (${selectedSubject.name})`,
+            subtitle: "Form upload Import TP otomatis belum ditemukan untuk sisa TP baru",
+            reason:
+              "Perubahan edit/hapus via form web sudah diterapkan (jika ada). Unggah file Excel ini untuk menambahkan sisa TP baru.",
+            scopeNote:
+              "Isolasi terjamin: hanya mengisi kolom A–E (NO, TINGKAT, FASE, SEMESTER, TUJUAN PEMBELAJARAN).",
+            menuGuide: "Import TP",
+            fileName: built.fileName,
+            summaryLabel: `${leftoverAddTps.length} TP baru siap diimport`,
+            buffer: built.buffer,
+            subject: selectedSubject,
+            onSuccessComplete: async () => finalizeTpUploadSuccess(leftoverAddTps),
+          });
+          return;
+        }
+
+        setProgressText(`Mengirim ${leftoverAddTps.length} TP baru ke form Import TP (${uploadForm.action})...`);
+        const res = await uploadFileToEraporForm({
+          tabId: freshTab.tabId,
+          uploadForm,
+          kind: "tp",
+          subject: selectedSubject,
+          fileName: built.fileName,
+          buffer: built.buffer,
+        });
+
+        if (res.sessionExpired) {
+          throw new Error(res.error || "Sesi login guru di Tab E-Raport Dapodik habis.");
+        }
+        if (!res.ok) {
+          throw new Error(res.error || "Gagal mengirim file TP ke Tab E-Raport Dapodik.");
+        }
+
+        await finalizeTpUploadSuccess(leftoverAddTps);
+        return;
       }
 
-      await finalizeTpUploadSuccess();
+      throw new Error("Tidak ada aksi sinkronisasi TP yang berhasil dijalankan.");
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -7705,83 +8051,244 @@ export function EraporLiveSyncPage({
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display font-bold text-sm text-wan-ink">
-                  Langkah 3 · Pilih TP untuk Dikirim ke Tab E-Raport Dapodik ({selectedSubject?.name})
+                  Langkah 3 · Review Rencana Sinkronisasi TP ke E-Raport Dapodik ({selectedSubject?.name})
                 </h3>
                 {pushTpRows.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const allSelected = pushTpRows.every((r) => r.includeInPush);
-                      setPushTpRows((prev) =>
-                        prev.map((r) => ({ ...r, includeInPush: !allSelected }))
-                      );
-                    }}
-                    className={`text-xs font-semibold px-2.5 py-1 rounded border transition-colors ${
-                      pushTpRows.every((r) => r.includeInPush)
-                        ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
-                        : "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
-                    }`}
-                  >
-                    {pushTpRows.every((r) => r.includeInPush) ? "Kosongkan" : "Pilih Semua"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyPushTpRowsWithOrphans(
+                          pushTpRows.map((r) =>
+                            r.category === "READY_NEW"
+                              ? { ...r, action: "ADD_NEW", includeInPush: true }
+                              : r.category === "CONFLICT" && r.targetEraporIdKomp
+                              ? { ...r, action: "EDIT_IN_PLACE", includeInPush: true }
+                              : r
+                          )
+                        )
+                      }
+                      className="text-xs font-semibold px-2.5 py-1 rounded border border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16] hover:bg-[#99F6E4]"
+                    >
+                      Pilih Semua Perubahan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyPushTpRowsWithOrphans(
+                          pushTpRows.map((r) => ({ ...r, action: "KEEP", includeInPush: false }))
+                        )
+                      }
+                      className="text-xs font-semibold px-2.5 py-1 rounded border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    >
+                      Lewati Semua
+                    </button>
+                  </div>
                 )}
               </div>
+
               <div className="flex flex-wrap gap-3 text-[11px] text-wan-slate bg-[#F3F5F8] border border-[#D6DCE5] rounded-lg px-3 py-2">
-                <span>🟢 <strong>TP Baru:</strong> Belum ada di tabel Tab E-Raport Dapodik — siap dikirim.</span>
-                <span>🟡 <strong>Mirip di E-Raport Dapodik:</strong> Sudah ada TP serupa — periksa agar tidak ganda.</span>
-                <span>⚪ <strong>Sudah Ada:</strong> Teks TP sudah sama persis di E-Raport Dapodik.</span>
+                <span>🔵 <strong>Edit di Tempat ({pushTpActionSummary.editRows.length}):</strong> Menimpa teks TP lama pada ID yang sama — <strong>tidak menumpuk</strong>.</span>
+                <span>🟢 <strong>Tambah Baru ({pushTpActionSummary.addRows.length}):</strong> Dimasukkan sebagai TP baru.</span>
+                <span>⚪ <strong>Sudah Sama ({pushTpRows.filter((r) => r.category === "SAME").length}):</strong> Tidak disentuh.</span>
+                <span>🟣 <strong>Hanya di e-Rapor ({pushTpOrphans.length}):</strong> Tinjau di panel bawah.</span>
               </div>
+
               <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4]">
                     <tr>
-                      <th className="px-3 py-2 w-10">Kirim</th>
-                      <th className="px-3 py-2">Kode</th>
-                      <th className="px-3 py-2">Rumusan TP (Maks 100 Karakter)</th>
-                      <th className="px-3 py-2">Status</th>
+                      <th className="px-3 py-2 w-12">Kode</th>
+                      <th className="px-3 py-2 min-w-[220px]">Teks Lama di E-Raport Dapodik</th>
+                      <th className="px-3 py-2 min-w-[240px]">Teks Baru dari E-Raport WanDrone (Maks 100 Karakter)</th>
+                      <th className="px-3 py-2 w-36">Status Deteksi</th>
+                      <th className="px-3 py-2 min-w-[230px]">Aksi Saat Kirim</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#D6DCE5]">
-                    {pushTpRows.map((row) => (
-                      <tr key={row.tpId} className="bg-white">
-                        <td className="px-3 py-2">
-                          <input
-                            type="checkbox"
-                            checked={row.includeInPush}
-                            onChange={(e) =>
-                              setPushTpRows((prev) =>
-                                prev.map((r) =>
-                                  r.tpId === row.tpId ? { ...r, includeInPush: e.target.checked } : r
-                                )
-                              )
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2 font-mono">{row.tpCode}</td>
-                        <td className="px-3 py-2">{row.condensedText}</td>
-                        <td className="px-3 py-2">
-                          {row.category === "READY_NEW" && (
-                            <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
-                              TP Baru
-                            </span>
-                          )}
-                          {row.category === "SAME" && (
-                            <span className="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-bold">
-                              Sudah Ada
-                            </span>
-                          )}
-                          {row.category === "CONFLICT" && (
-                            <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
-                              Mirip di E-Raport Dapodik
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {pushTpRows.map((row) => {
+                      const editableTargets = pushTpEraporPool.filter(
+                        (item) =>
+                          Boolean(item.idKomp) &&
+                          (!pushTpRows.some(
+                            (other) =>
+                              other.tpId !== row.tpId &&
+                              other.action === "EDIT_IN_PLACE" &&
+                              other.targetEraporIdKomp === item.idKomp
+                          ) ||
+                            row.targetEraporIdKomp === item.idKomp)
+                      );
+
+                      return (
+                        <tr key={row.tpId} className="bg-white align-top">
+                          <td className="px-3 py-2 font-mono font-bold text-wan-ink">
+                            <div>{row.tpCode}</div>
+                            <div className="text-[10px] font-normal text-wan-slate">
+                              Sem {row.semester}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-wan-slate">
+                            {row.existingEraporMatch ? (
+                              <div className="space-y-1">
+                                <div className="text-wan-ink">{row.existingEraporMatch}</div>
+                                {row.targetEraporIdKomp && (
+                                  <div className="text-[10px] font-mono text-slate-500">
+                                    ID: {row.targetEraporIdKomp.slice(0, 8)}...
+                                    {row.targetEraporMeta?.tingkat ? ` · Kls ${row.targetEraporMeta.tingkat}` : ""}
+                                    {row.targetEraporMeta?.fase ? ` · Fase ${row.targetEraporMeta.fase}` : ""}
+                                    {row.targetEraporMeta?.semester ? ` · Sem ${row.targetEraporMeta.semester}` : ""}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="italic text-slate-400">
+                                (Belum ada padanan di E-Raport Dapodik)
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-wan-ink">
+                            <div>{row.condensedText}</div>
+                            {row.originalLength > 100 && (
+                              <div className="text-[10px] text-amber-700 mt-0.5">
+                                Diringkas dari {row.originalLength} → {row.condensedText.length} karakter
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {row.category === "READY_NEW" && (
+                              <span className="inline-block rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
+                                TP Baru
+                              </span>
+                            )}
+                            {row.category === "SAME" && (
+                              <span className="inline-block rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-bold">
+                                Sudah Sama
+                              </span>
+                            )}
+                            {row.category === "CONFLICT" && (
+                              <span className="inline-block rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
+                                Revisi / Mirip
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {row.category === "SAME" ? (
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                Dipertahankan (tidak diubah)
+                              </span>
+                            ) : (
+                              <select
+                                value={
+                                  row.action === "EDIT_IN_PLACE" && row.targetEraporIdKomp
+                                    ? `EDIT:${row.targetEraporIdKomp}`
+                                    : row.action
+                                }
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  if (v === "KEEP") {
+                                    handleUpdatePushTpRowAction(row.tpId, "KEEP");
+                                  } else if (v === "ADD_NEW") {
+                                    handleUpdatePushTpRowAction(row.tpId, "ADD_NEW");
+                                  } else if (v.startsWith("EDIT:")) {
+                                    handleUpdatePushTpRowAction(
+                                      row.tpId,
+                                      "EDIT_IN_PLACE",
+                                      v.slice("EDIT:".length)
+                                    );
+                                  }
+                                }}
+                                className="w-full h-8 rounded-md border border-[#D6DCE5] bg-white px-2 text-[11px] font-semibold text-wan-ink"
+                              >
+                                <option value="KEEP">Lewati (Jangan Kirim)</option>
+                                {row.targetEraporIdKomp && (
+                                  <option value={`EDIT:${row.targetEraporIdKomp}`}>
+                                    Edit di Tempat → timpa padanan saat ini
+                                  </option>
+                                )}
+                                <option value="ADD_NEW">Tambah sebagai TP Baru</option>
+                                {editableTargets
+                                  .filter((it) => it.idKomp !== row.targetEraporIdKomp)
+                                  .map((it) => (
+                                    <option key={it.idKomp} value={`EDIT:${it.idKomp}`}>
+                                      Edit di Tempat → &ldquo;{it.text.slice(0, 36)}
+                                      {it.text.length > 36 ? "..." : ""}&rdquo;
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-              <div className="flex justify-end">
+
+              {pushTpOrphans.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-amber-950">
+                      TP Hanya Ada di E-Raport Dapodik ({pushTpOrphans.length} item — tidak ada di daftar WanDrone saat ini)
+                    </div>
+                    <span className="text-[11px] text-amber-900">
+                      Default aman: <strong>Pertahankan</strong>. Hapus permanen hanya disarankan jika belum dipakai pada Nilai Rapor.
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto rounded-lg border border-amber-200 bg-white">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-amber-950 text-amber-50">
+                        <tr>
+                          <th className="px-3 py-1.5">Teks TP di E-Raport Dapodik</th>
+                          <th className="px-3 py-1.5 w-36">Info</th>
+                          <th className="px-3 py-1.5 w-52">Keputusan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-amber-100">
+                        {pushTpOrphans.map((orp) => (
+                          <tr key={orp.key} className="align-top">
+                            <td className="px-3 py-2 text-wan-ink">
+                              <div>{orp.text}</div>
+                              {orp.idKomp && (
+                                <div className="text-[10px] font-mono text-slate-500">
+                                  ID: {orp.idKomp.slice(0, 8)}...
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-[11px] text-wan-slate">
+                              {orp.tingkat ? `Kls ${orp.tingkat}` : "-"}
+                              {orp.fase ? ` · Fase ${orp.fase}` : ""}
+                              {orp.semester ? ` · Sem ${orp.semester}` : ""}
+                              {` · ${orp.status || "Aktif"}`}
+                            </td>
+                            <td className="px-3 py-2">
+                              <select
+                                value={orp.action}
+                                disabled={!orp.idKomp}
+                                onChange={(e) =>
+                                  handleUpdatePushTpOrphanAction(
+                                    orp.key,
+                                    e.target.value as PushTpOrphanAction
+                                  )
+                                }
+                                className="w-full h-8 rounded-md border border-[#D6DCE5] bg-white px-2 text-[11px] font-semibold text-wan-ink disabled:opacity-50"
+                              >
+                                <option value="KEEP">Pertahankan (Jangan Ubah)</option>
+                                <option value="DEACTIVATE">Nonaktifkan (Status → Tidak Aktif)</option>
+                                <option value="DELETE">Hapus Permanen (hapus_tujuan)</option>
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="text-[11px] text-wan-slate">
+                  Mengklik tombol di kanan akan membuka <strong>Review Final Menyeluruh</strong> sebelum data dikirim.
+                </div>
                 <button
                   type="button"
                   onClick={requestExecutePush}
@@ -7797,8 +8304,8 @@ export function EraporLiveSyncPage({
                   )}
                   <span>
                     {activeBtnKey === "exec_push"
-                      ? "Mengirim TP..."
-                      : `Langkah 4 · Kirim ${pushTpSelectedCount} TP Terpilih ke Tab E-Raport Dapodik`}
+                      ? "Menyinkronkan TP..."
+                      : `Langkah 4 · Review Final & Kirim (${pushTpSelectedCount} Perubahan TP)`}
                   </span>
                 </button>
               </div>
@@ -8503,6 +9010,169 @@ export function EraporLiveSyncPage({
         onConfirm={executePushNilai}
         onCancel={() => setConfirmOverwriteOpen(false)}
       />
+
+      <ModalDialog
+        open={confirmPushTpReviewOpen}
+        title="Review Final Menyeluruh Sebelum Kirim TP"
+        subtitle={`${selectedSubject?.name || "-"} · ${activeClass?.name || "-"} · ${
+          pushTpSemFilter === "ALL" ? `Semester ${activeYear?.semester || 1}` : `Semester ${pushTpSemFilter}`
+        }`}
+        maxWidthClass="max-w-3xl"
+        busy={busyAction}
+        onClose={() => setConfirmPushTpReviewOpen(false)}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <div className="text-[11px] text-wan-slate">Host Tujuan E-Raport Dapodik</div>
+              <div className="font-mono font-bold text-wan-ink truncate">{selectedTab?.origin || "-"}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-wan-slate">Mata Pelajaran Target</div>
+              <div className="font-bold text-wan-ink">
+                {selectedSubject?.name || "-"}{" "}
+                <span className="font-mono text-[11px] text-wan-slate">
+                  (
+                    {selectedSubject
+                      ? inferDapodikSubjectCode(selectedSubject) || selectedSubject.code || "-"
+                      : "-"}
+                  )
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2">
+              <div className="text-base font-bold text-slate-700">
+                {pushTpActionSummary.keepRows.length + pushTpActionSummary.orphanKeep.length}
+              </div>
+              <div className="text-[11px] text-slate-600">Dipertahankan</div>
+            </div>
+            <div className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-2">
+              <div className="text-base font-bold text-sky-800">{pushTpActionSummary.editRows.length}</div>
+              <div className="text-[11px] text-sky-700">Edit di Tempat</div>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-2">
+              <div className="text-base font-bold text-emerald-800">{pushTpActionSummary.addRows.length}</div>
+              <div className="text-[11px] text-emerald-700">Tambah Baru</div>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-2">
+              <div className="text-base font-bold text-amber-800">
+                {pushTpActionSummary.orphanDeactivate.length}
+              </div>
+              <div className="text-[11px] text-amber-700">Dinonaktifkan</div>
+            </div>
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-2">
+              <div className="text-base font-bold text-rose-800">
+                {pushTpActionSummary.orphanDelete.length}
+              </div>
+              <div className="text-[11px] text-rose-700">Hapus Permanen</div>
+            </div>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto rounded-lg border border-[#D6DCE5]">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 w-28">Aksi</th>
+                  <th className="px-3 py-2">Sebelum (E-Raport Dapodik)</th>
+                  <th className="px-3 py-2">Sesudah (Yang Akan Tersimpan)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#D6DCE5]">
+                {pushTpActionSummary.editRows.map((r) => (
+                  <tr key={`rev-ed-${r.tpId}`} className="bg-sky-50/40 align-top">
+                    <td className="px-3 py-2">
+                      <span className="rounded-full bg-sky-100 text-sky-900 px-2 py-0.5 font-bold">
+                        Edit In-Place
+                      </span>
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">{r.tpCode}</div>
+                    </td>
+                    <td className="px-3 py-2 text-wan-slate">{r.existingEraporMatch}</td>
+                    <td className="px-3 py-2 font-medium text-wan-ink">{r.condensedText}</td>
+                  </tr>
+                ))}
+                {pushTpActionSummary.addRows.map((r) => (
+                  <tr key={`rev-add-${r.tpId}`} className="bg-emerald-50/30 align-top">
+                    <td className="px-3 py-2">
+                      <span className="rounded-full bg-emerald-100 text-emerald-900 px-2 py-0.5 font-bold">
+                        Tambah Baru
+                      </span>
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">{r.tpCode}</div>
+                    </td>
+                    <td className="px-3 py-2 italic text-slate-400">(Belum ada di E-Raport Dapodik)</td>
+                    <td className="px-3 py-2 font-medium text-wan-ink">{r.condensedText}</td>
+                  </tr>
+                ))}
+                {pushTpActionSummary.orphanDeactivate.map((o) => (
+                  <tr key={`rev-deact-${o.key}`} className="bg-amber-50/40 align-top">
+                    <td className="px-3 py-2">
+                      <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-bold">
+                        Nonaktifkan
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-wan-slate">{o.text} (Aktif)</td>
+                    <td className="px-3 py-2 text-amber-950">{o.text} (Status → Tidak Aktif)</td>
+                  </tr>
+                ))}
+                {pushTpActionSummary.orphanDelete.map((o) => (
+                  <tr key={`rev-del-${o.key}`} className="bg-rose-50/50 align-top">
+                    <td className="px-3 py-2">
+                      <span className="rounded-full bg-rose-100 text-rose-900 px-2 py-0.5 font-bold">
+                        Hapus Permanen
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-wan-ink">{o.text}</td>
+                    <td className="px-3 py-2 font-bold text-rose-700">(Dihapus dari E-Raport Dapodik)</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {(pushTpActionSummary.editRows.length > 0 || pushTpActionSummary.orphanDelete.length > 0) && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 cursor-pointer text-amber-950">
+              <input
+                type="checkbox"
+                checked={confirmPushTpDangerAck}
+                onChange={(e) => setConfirmPushTpDangerAck(e.target.checked)}
+                className="mt-0.5 shrink-0"
+              />
+              <span className="text-[11px] leading-relaxed">
+                Saya sudah meninjau seluruh daftar perubahan TP di atas: aksi{" "}
+                <strong>Edit di Tempat</strong> akan memperbarui teks TP lama pada ID yang sama, dan aksi{" "}
+                <strong>Hapus Permanen</strong> (jika ada) akan menghapus baris TP dari E-Raport Dapodik.
+              </span>
+            </label>
+          )}
+
+          <div className="pt-2 border-t border-[#D6DCE5] flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={() => setConfirmPushTpReviewOpen(false)}
+              className="h-9 px-3.5 rounded-lg border border-[#D6DCE5] bg-white hover:bg-[#F3F5F8] text-wan-slate font-semibold disabled:opacity-50"
+            >
+              Kembali Periksa
+            </button>
+            <button
+              type="button"
+              disabled={
+                busyAction ||
+                ((pushTpActionSummary.editRows.length > 0 ||
+                  pushTpActionSummary.orphanDelete.length > 0) &&
+                  !confirmPushTpDangerAck)
+              }
+              onClick={executePushTp}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+            >
+              <ArrowUpFromLine className="w-3.5 h-3.5" />
+              <span>Ya, Konfirmasi &amp; Kirim Sekarang</span>
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
 
       <ModalDialog
         open={Boolean(manualImportFallback)}

@@ -1469,6 +1469,18 @@ export function analyzePushGrades(params: {
   };
 }
 
+export interface EraporExistingTpItem {
+  idKomp?: string;
+  tingkat?: string;
+  fase?: string;
+  semester?: number;
+  text: string;
+  status?: string;
+}
+
+export type PushTpRowAction = "KEEP" | "EDIT_IN_PLACE" | "ADD_NEW";
+export type PushTpOrphanAction = "KEEP" | "DEACTIVATE" | "DELETE";
+
 export interface PushTpDiffRow {
   tpId: string;
   tpCode: string;
@@ -1477,24 +1489,61 @@ export interface PushTpDiffRow {
   originalLength: number;
   category: "READY_NEW" | "SAME" | "CONFLICT";
   existingEraporMatch: string | null;
+  targetEraporIdKomp?: string | null;
+  targetEraporMeta?: {
+    tingkat?: string;
+    fase?: string;
+    semester?: number;
+    status?: string;
+  } | null;
+  similarityScore?: number;
+  action: PushTpRowAction;
   includeInPush: boolean;
 }
 
-export function analyzePushTps(
-  eraporExistingTexts: string[],
-  wandroneTps: TujuanPembelajaran[]
-): PushTpDiffRow[] {
-  const normErapor = eraporExistingTexts.map((t) => ({
-    raw: t,
-    norm: normalizeText(t),
-  }));
+export interface PushTpOrphanRow {
+  key: string;
+  idKomp: string;
+  tingkat: string;
+  fase: string;
+  semester?: number;
+  text: string;
+  status: string;
+  action: PushTpOrphanAction;
+}
 
-  return wandroneTps.map((tp) => {
+export function analyzePushTpPlan(
+  eraporItems: EraporExistingTpItem[],
+  wandroneTps: TujuanPembelajaran[]
+): { rows: PushTpDiffRow[]; orphans: PushTpOrphanRow[] } {
+  const pool = eraporItems.map((item, idx) => ({
+    idx,
+    key: item.idKomp ? `id:${item.idKomp}` : `idx:${idx}`,
+    idKomp: (item.idKomp || "").trim(),
+    tingkat: item.tingkat || "",
+    fase: item.fase || "",
+    semester: item.semester,
+    raw: item.text,
+    norm: normalizeText(item.text),
+    status: item.status || "Aktif",
+  }));
+  const claimedPoolIdx = new Set<number>();
+  const rows: PushTpDiffRow[] = new Array(wandroneTps.length);
+
+  // Pass 1: Pasangkan TP yang teksnya sudah identik terlebih dahulu
+  wandroneTps.forEach((tp, wIdx) => {
     const condensed = condenseForEraporTp(tp.description);
     const norm = normalizeText(condensed);
-    const exact = normErapor.find((e) => e.norm === norm);
+    const exact = pool.find(
+      (e) =>
+        !claimedPoolIdx.has(e.idx) &&
+        e.norm === norm &&
+        (!e.semester || !tp.target_semester || e.semester === tp.target_semester)
+    ) || pool.find((e) => !claimedPoolIdx.has(e.idx) && e.norm === norm);
+
     if (exact) {
-      return {
+      claimedPoolIdx.add(exact.idx);
+      rows[wIdx] = {
         tpId: tp.id,
         tpCode: tp.tp_code,
         semester: tp.target_semester,
@@ -1502,25 +1551,65 @@ export function analyzePushTps(
         originalLength: tp.description.trim().length,
         category: "SAME",
         existingEraporMatch: exact.raw,
+        targetEraporIdKomp: exact.idKomp || null,
+        targetEraporMeta: {
+          tingkat: exact.tingkat,
+          fase: exact.fase,
+          semester: exact.semester,
+          status: exact.status,
+        },
+        similarityScore: 1,
+        action: "KEEP",
         includeInPush: false,
       };
     }
+  });
 
-    const near = normErapor.find((e) => tokenSimilarity(e.raw, condensed) >= 0.65);
-    if (near) {
-      return {
+  // Pass 2: Pasangkan TP revisi/mirip ke item e-Rapor tersisa berdasarkan kemiripan tertinggi
+  wandroneTps.forEach((tp, wIdx) => {
+    if (rows[wIdx]) return;
+    const condensed = condenseForEraporTp(tp.description);
+    let best: (typeof pool)[number] | null = null;
+    let bestScore = 0;
+
+    for (const e of pool) {
+      if (claimedPoolIdx.has(e.idx)) continue;
+      let sc = tokenSimilarity(e.raw, condensed);
+      if (e.semester && tp.target_semester && e.semester !== tp.target_semester) {
+        sc *= 0.85;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = e;
+      }
+    }
+
+    if (best && bestScore >= 0.55) {
+      claimedPoolIdx.add(best.idx);
+      const canEditInPlace = Boolean(best.idKomp);
+      rows[wIdx] = {
         tpId: tp.id,
         tpCode: tp.tp_code,
         semester: tp.target_semester,
         condensedText: condensed,
         originalLength: tp.description.trim().length,
         category: "CONFLICT",
-        existingEraporMatch: near.raw,
-        includeInPush: false,
+        existingEraporMatch: best.raw,
+        targetEraporIdKomp: best.idKomp || null,
+        targetEraporMeta: {
+          tingkat: best.tingkat,
+          fase: best.fase,
+          semester: best.semester,
+          status: best.status,
+        },
+        similarityScore: bestScore,
+        action: canEditInPlace ? "EDIT_IN_PLACE" : "KEEP",
+        includeInPush: canEditInPlace,
       };
+      return;
     }
 
-    return {
+    rows[wIdx] = {
       tpId: tp.id,
       tpCode: tp.tp_code,
       semester: tp.target_semester,
@@ -1528,9 +1617,43 @@ export function analyzePushTps(
       originalLength: tp.description.trim().length,
       category: "READY_NEW",
       existingEraporMatch: null,
+      targetEraporIdKomp: null,
+      targetEraporMeta: null,
+      similarityScore: 0,
+      action: "ADD_NEW",
       includeInPush: true,
     };
   });
+
+  const orphans: PushTpOrphanRow[] = pool
+    .filter((e) => !claimedPoolIdx.has(e.idx))
+    .map((e) => ({
+      key: e.key,
+      idKomp: e.idKomp,
+      tingkat: e.tingkat,
+      fase: e.fase,
+      semester: e.semester,
+      text: e.raw,
+      status: e.status,
+      action: "KEEP",
+    }));
+
+  return { rows, orphans };
+}
+
+export function analyzePushTps(
+  eraporExistingTexts: string[],
+  wandroneTps: TujuanPembelajaran[]
+): PushTpDiffRow[] {
+  const { rows } = analyzePushTpPlan(
+    eraporExistingTexts.map((text) => ({ text })),
+    wandroneTps
+  );
+  return rows.map((r) =>
+    r.category === "CONFLICT" && !r.targetEraporIdKomp
+      ? { ...r, action: "KEEP", includeInPush: false }
+      : r
+  );
 }
 
 // ============================================================================
