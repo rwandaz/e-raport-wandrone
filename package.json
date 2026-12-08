@@ -1,11 +1,12 @@
 {
   "name": "e-raport-wandrone-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "pack:extension": "node scripts/pack-extension.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
     "prebuild": "node scripts/pack-extension.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
