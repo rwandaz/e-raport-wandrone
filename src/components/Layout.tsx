@@ -35,7 +35,7 @@ import {
   REQUIRED_EXTENSION_VERSION,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
-import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
+import { isExtensionVersionMismatch } from "../utils/eraporSyncProtections";
 import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "../utils/featureFlags";
 import { HelpGuideModal } from "./HelpGuideModal";
 
@@ -314,7 +314,7 @@ export function Layout({
                   const liveBadge = isLiveSyncItem
                     ? !extStatus.installed
                       ? "PASANG"
-                      : isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)
+                      : isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)
                       ? "UPDATE"
                       : "AKTIF"
                     : item.badge;
@@ -323,7 +323,7 @@ export function Layout({
                       ? "bg-[#0A0E16] text-[#2DD4BF]"
                       : !extStatus.installed
                       ? "bg-rose-950 text-rose-300 border border-rose-500/40"
-                      : isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)
+                      : isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)
                       ? "bg-amber-950 text-amber-300 border border-amber-500/40"
                       : "bg-emerald-950 text-emerald-300 border border-emerald-500/40"
                     : active

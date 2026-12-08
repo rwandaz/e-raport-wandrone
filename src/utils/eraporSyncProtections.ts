@@ -277,19 +277,19 @@ export function evaluatePreflightChecks(params: {
       hardBlock: true,
     });
     hardBlocks.push("Ekstensi WanDrone Bridge (E-Raport ↔ E-Raport Dapodik) belum terdeteksi.");
-  } else if (isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
+  } else if (isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
     indicators.push({
       key: "extension",
       label: `Ekstensi Bridge v${REQUIRED_EXTENSION_VERSION}`,
       tone: "error",
-      detail: `Versi ekstensi lama (v${extStatus.version || "?"}) — wajib perbarui ke v${REQUIRED_EXTENSION_VERSION}.`,
+      detail: `Versi ekstensi tidak sesuai (terpasang v${extStatus.version || "?"}) — wajib samakan ke v${REQUIRED_EXTENSION_VERSION}.`,
       required: true,
       passed: false,
-      fixHint: `Perbarui ekstensi ke v${REQUIRED_EXTENSION_VERSION} agar Tab Bayangan dan pengaman data aktif.`,
+      fixHint: `Samakan/perbarui ekstensi ke v${REQUIRED_EXTENSION_VERSION} (unduh ZIP atau muat ulang folder ekstensi) agar pengaman data aktif.`,
       hardBlock: true,
     });
     hardBlocks.push(
-      `Ekstensi masih versi v${extStatus.version || "?"}; perbarui ke v${REQUIRED_EXTENSION_VERSION} agar fitur sinkronisasi & keamanan berjalan penuh.`
+      `Versi ekstensi terpasang v${extStatus.version || "?"} tidak sesuai dengan v${REQUIRED_EXTENSION_VERSION}; samakan ke v${REQUIRED_EXTENSION_VERSION} terlebih dahulu.`
     );
   } else {
     indicators.push({
@@ -1733,6 +1733,24 @@ export function isExtensionVersionOlder(
     const vb = b[i] ?? 0;
     if (va < vb) return true;
     if (va > vb) return false;
+  }
+  return false;
+}
+
+/**
+ * Mengembalikan true jika versi ekstensi yang terpasang berbeda dari versi yang diwajibkan web
+ * (baik lebih lama maupun berbeda skema versi), sehingga user diminta menyamakan versi.
+ */
+export function isExtensionVersionMismatch(
+  installedVersion: string | undefined,
+  requiredVersion: string
+): boolean {
+  if (!installedVersion) return true;
+  const a = installedVersion.split(".").map((n) => parseInt(n, 10) || 0);
+  const b = requiredVersion.split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(a.length, b.length, 3);
+  for (let i = 0; i < len; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return true;
   }
   return false;
 }

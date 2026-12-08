@@ -122,7 +122,7 @@ import {
   checkTemplateSubjectMatch,
   checkTpSubjectContextMatch,
   evaluatePreflightChecks,
-  isExtensionVersionOlder,
+  isExtensionVersionMismatch,
   isUploadFormMatchingKind,
   isUploadFormMatchingSubject,
   isValidAttendanceTableHeaders,
@@ -1210,7 +1210,7 @@ export function EraporLiveSyncPage({
   useEffect(() => {
     const needsInstallOrUpdate =
       !extStatus.installed ||
-      isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION);
+      isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION);
     if (!needsInstallOrUpdate) return;
 
     const timer = window.setInterval(async () => {
@@ -5611,7 +5611,7 @@ export function EraporLiveSyncPage({
                   Pindai Ulang
                 </button>
                 {(!extStatus.installed ||
-                  isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)) && (
+                  isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)) && (
                   <button
                     type="button"
                     onClick={() => reloadReturningToPage("erapor_live_sync")}
@@ -5661,12 +5661,12 @@ export function EraporLiveSyncPage({
               <span>🔴 <strong>Wajib Diperbaiki</strong> (tombol sinkronisasi dikunci sampai semua syarat lulus)</span>
             </div>
 
-            {isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
+            {isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
               <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  <strong>Pembaruan Ekstensi Tersedia (v{REQUIRED_EXTENSION_VERSION}):</strong>{" "}
-                  Versi Anda saat ini v{extStatus.version}. Perbarui ekstensi ke versi terbaru agar
-                  seluruh fitur deteksi &amp; sinkronisasi berjalan optimal.
+                  <strong>Wajib Samakan Versi Ekstensi (v{REQUIRED_EXTENSION_VERSION}):</strong>{" "}
+                  Versi Anda saat ini v{extStatus.version}. Perbarui atau muat ulang ekstensi ke
+                  v{REQUIRED_EXTENSION_VERSION} agar seluruh fitur deteksi &amp; sinkronisasi sesuai.
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <button

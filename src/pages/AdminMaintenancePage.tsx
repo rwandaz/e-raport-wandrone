@@ -28,7 +28,7 @@ import {
   type EraporTabInfo,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
-import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
+import { isExtensionVersionMismatch } from "../utils/eraporSyncProtections";
 
 export function AdminMaintenancePage() {
   const [extStatus, setExtStatus] = useState<ExtensionStatus>({ installed: false });
@@ -158,7 +158,7 @@ export function AdminMaintenancePage() {
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold border ${
-              extStatus.installed && !isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)
+              extStatus.installed && !isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)
                 ? "bg-emerald-950/60 border-emerald-500/40 text-emerald-300"
                 : "bg-amber-950/60 border-amber-500/40 text-amber-300"
             }`}
@@ -215,11 +215,11 @@ export function AdminMaintenancePage() {
         </div>
       ) : (
         <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-4">
-          {isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
+          {isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION) && (
             <div className="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
               <span>
-                <strong>Pembaruan Ekstensi Tersedia (v{REQUIRED_EXTENSION_VERSION}):</strong>{" "}
-                Versi aktif saat ini v{extStatus.version}. Perbarui ekstensi agar seluruh diagnosa berjalan akurat.
+                <strong>Wajib Samakan Versi Ekstensi (v{REQUIRED_EXTENSION_VERSION}):</strong>{" "}
+                Versi aktif saat ini v{extStatus.version}. Pasang atau reload ekstensi v{REQUIRED_EXTENSION_VERSION} agar diagnosa berjalan sesuai.
               </span>
               <a
                 href={EXTENSION_DOWNLOAD_URL}

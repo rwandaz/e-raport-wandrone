@@ -27,7 +27,7 @@ import {
   type EraporTabInfo,
   type ExtensionStatus,
 } from "../utils/eraporExtensionBridge";
-import { isExtensionVersionOlder } from "../utils/eraporSyncProtections";
+import { isExtensionVersionMismatch } from "../utils/eraporSyncProtections";
 import type { PageId } from "../types";
 
 interface ExtensionSetupModalProps {
@@ -80,7 +80,7 @@ export function ExtensionSetupModal({
 
   const isOutdated =
     extStatus.installed &&
-    isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION);
+    isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION);
   const isReadyLatest = extStatus.installed && !isOutdated;
 
   const runLiveDiagnostic = useCallback(async (alsoScanTabs = false) => {
@@ -204,7 +204,7 @@ export function ExtensionSetupModal({
                 className="font-display font-bold text-sm sm:text-base text-[#E8EEF4] truncate"
               >
                 {isOutdated
-                  ? `Perbarui Ekstensi ke v${REQUIRED_EXTENSION_VERSION}`
+                  ? `Samakan Ekstensi ke v${REQUIRED_EXTENSION_VERSION}`
                   : "Detektor & Panduan Pasang Ekstensi 2-Tab"}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -217,7 +217,7 @@ export function ExtensionSetupModal({
                 ) : isOutdated ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-950 border border-amber-500/50 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                     <AlertTriangle className="w-3 h-3" />
-                    Terpasang v{extStatus.version} → Perlu Update ke v{REQUIRED_EXTENSION_VERSION}
+                    Terpasang v{extStatus.version} → Samakan ke v{REQUIRED_EXTENSION_VERSION}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-950 border border-rose-500/40 px-2.5 py-0.5 text-[10px] font-bold text-rose-300">
@@ -271,7 +271,7 @@ export function ExtensionSetupModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-bold text-sm text-amber-950 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-700" />
-                  Versi Lama Terdeteksi: v{extStatus.version} → v{REQUIRED_EXTENSION_VERSION}
+                  Versi Tidak Sesuai: v{extStatus.version} → Wajib v{REQUIRED_EXTENSION_VERSION}
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full bg-white border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                   <Radio className="w-3 h-3 animate-pulse text-amber-600" />
