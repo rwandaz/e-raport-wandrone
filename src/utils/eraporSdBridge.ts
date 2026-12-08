@@ -1052,6 +1052,324 @@ export async function injectEraporNilaiExcel(params: {
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
+export function buildSyntheticParsedNilaiTemplate(params: {
+  subject: Subject;
+  className: string;
+  gradeNumber?: number;
+  semester?: number;
+  gradeRows: SubjectGradeRow[];
+  tps: TujuanPembelajaran[];
+}): ParsedEraporNilaiTemplate {
+  const sortedTps = [...params.tps].sort((a, b) => {
+    if (a.target_semester !== b.target_semester) return a.target_semester - b.target_semester;
+    return a.tp_code.localeCompare(b.tp_code, "id", { numeric: true });
+  });
+
+  const tpColumns: ParsedEraporTpCol[] = sortedTps.map((tp, i) => {
+    const colIndex = 8 + i;
+    const fallbackCode = `TP.${params.gradeNumber ?? ""}${tp.target_semester ?? params.semester ?? 1}${i + 1}`;
+    return {
+      colIndex,
+      colLetter: colNumberToLetter(colIndex),
+      tpUuid: tp.id,
+      tpText: condenseForEraporTp(tp.description),
+      tpCode: tp.tp_code?.trim() || fallbackCode,
+    };
+  });
+
+  const students: ParsedEraporNilaiStudent[] = params.gradeRows.map((gr, idx) => ({
+    rowIndex: 7 + idx,
+    no: gr.attendance_number ?? idx + 1,
+    nisn: normalizeNisn(gr.nisn) || (gr.nisn || "").trim(),
+    studentName: gr.student_name,
+    existingScore:
+      gr.final_score !== null && gr.final_score !== undefined ? Math.round(gr.final_score) : null,
+    existingTpStatuses: {},
+  }));
+
+  return {
+    title: `FORMAT IMPORT NILAI RAPOR ${params.subject.name.toUpperCase()}, KELAS  ${params.className.toUpperCase()} `,
+    lastRow: 6 + students.length,
+    rombelId: "",
+    dapodikSubjectCode: inferDapodikSubjectCode(params.subject),
+    tpColumns,
+    students,
+  };
+}
+
+export async function buildEraporNilaiExcel(params: {
+  subject: Subject;
+  className: string;
+  parsed: ParsedEraporNilaiTemplate;
+  rows: MatchedEraporNilaiRow[];
+  templateBuffer?: ArrayBuffer | null;
+}): Promise<{
+  buffer: ArrayBuffer;
+  fileName: string;
+  usedTemplate: boolean;
+}> {
+  const slugClass = params.className.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const slugSub = params.subject.name.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const defaultName = `f_nilai__${slugClass || "Kelas"}__${slugSub || params.subject.code}.xlsx`;
+
+  if (params.templateBuffer) {
+    const buffer = await injectEraporNilaiExcel({
+      templateBuffer: params.templateBuffer,
+      rows: params.rows,
+      tpColumns: params.parsed.tpColumns,
+    });
+    return {
+      buffer,
+      fileName: defaultName,
+      usedTemplate: true,
+    };
+  }
+
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "E-RAPORT By WanDrone APP";
+  wb.calcProperties.fullCalcOnLoad = true;
+  const ws = wb.addWorksheet("Worksheet");
+
+  const tpCols = params.parsed.tpColumns;
+  const tpCount = tpCols.length;
+  const firstTpCol = 8;
+  const lastTpCol = tpCount > 0 ? firstTpCol + tpCount - 1 : 7;
+  const trCol = lastTpCol + 1;
+  const opCol = lastTpCol + 2;
+  const validCol = lastTpCol + 3;
+  const lastRow = 6 + params.rows.length;
+
+  ws.getCell("A1").value = sanitizeExcelText(
+    `FORMAT IMPORT NILAI RAPOR ${params.subject.name.toUpperCase()}, KELAS  ${params.className.toUpperCase()} `
+  );
+  ws.getCell("A1").font = { bold: true, size: 12 };
+  ws.getCell("B1").value = validCol;
+  ws.getCell("B2").value = lastRow;
+  if (params.parsed.rombelId) ws.getCell("C2").value = params.parsed.rombelId;
+  const dapCode = params.parsed.dapodikSubjectCode || inferDapodikSubjectCode(params.subject);
+  if (dapCode) {
+    const numCode = Number(dapCode);
+    ws.getCell("D2").value =
+      !dapCode.startsWith("0") && Number.isSafeInteger(numCode) ? numCode : dapCode;
+  }
+
+  const fixedHeaders: [number, string][] = [
+    [1, "NO"],
+    [2, "NILRPT"],
+    [3, "NILRPT"],
+    [4, "NILRPT"],
+    [5, "NISN"],
+    [6, "NAMA SISWA"],
+    [7, "NILAI RAPOR"],
+  ];
+
+  const thinBorder = {
+    top: { style: "thin" as const, color: { argb: "FF94A3B8" } },
+    left: { style: "thin" as const, color: { argb: "FF94A3B8" } },
+    bottom: { style: "thin" as const, color: { argb: "FF94A3B8" } },
+    right: { style: "thin" as const, color: { argb: "FF94A3B8" } },
+  };
+
+  for (const [col, label] of fixedHeaders) {
+    for (let r = 3; r <= 6; r++) {
+      ws.getCell(r, col).value = label;
+    }
+    ws.mergeCells(3, col, 6, col);
+  }
+
+  if (tpCount > 0) {
+    for (let i = 0; i < tpCount; i++) {
+      const col = firstTpCol + i;
+      const tpCol = tpCols[i];
+      ws.getCell(3, col).value = "TINGKAT KETERCAPAIAN TP";
+      ws.getCell(4, col).value = tpCol.tpUuid;
+      ws.getCell(5, col).value = sanitizeExcelText(tpCol.tpText);
+      ws.getCell(6, col).value = sanitizeExcelText(tpCol.tpCode);
+    }
+    if (tpCount > 1) {
+      ws.mergeCells(3, firstTpCol, 3, lastTpCol);
+    }
+  }
+
+  ws.getCell(3, trCol).value = "VALIDASI";
+  ws.getCell(3, opCol).value = "VALIDASI";
+  ws.getCell(3, validCol).value = "VALIDASI";
+  ws.mergeCells(3, trCol, 3, validCol);
+  ws.getCell(6, trCol).value = "TR";
+  ws.getCell(6, opCol).value = "OP";
+  ws.getCell(6, validCol).value = "NILAI";
+
+  ws.getRow(3).height = 25;
+  for (let r = 3; r <= 6; r++) {
+    for (let c = 1; c <= validCol; c++) {
+      const cell = ws.getCell(r, c);
+      cell.font = { bold: true, size: r === 5 ? 9 : 10, color: { argb: "FF0F172A" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = thinBorder;
+    }
+  }
+
+  const trLetter = colNumberToLetter(trCol);
+  const opLetter = colNumberToLetter(opCol);
+  const firstTpLetter = colNumberToLetter(firstTpCol);
+  const lastTpLetter = colNumberToLetter(lastTpCol);
+
+  params.rows.forEach((row, idx) => {
+    const r = 7 + idx;
+    ws.getRow(r).height = 20;
+    ws.getCell(r, 1).value = row.no;
+    ws.getCell(r, 4).value = 1;
+    ws.getCell(r, 5).value = sanitizeExcelText(row.nisn);
+    ws.getCell(r, 6).value = sanitizeExcelText(row.eraporName);
+    ws.getCell(r, 7).value = row.score !== null ? row.score : null;
+
+    let tCount = 0;
+    let rCount = 0;
+    for (const tpCol of tpCols) {
+      const flag = row.tpStatuses[tpCol.colIndex];
+      ws.getCell(r, tpCol.colIndex).value = flag || null;
+      if (flag === "T") tCount++;
+      if (flag === "R") rCount++;
+    }
+
+    const computedStatus = evaluateEraporValidation(row.score, row.tpStatuses, tpCount);
+    if (tpCount > 0) {
+      ws.getCell(r, trCol).value = {
+        formula: `COUNTIF(${firstTpLetter}${r}:${lastTpLetter}${r},"R")`,
+        result: rCount,
+      };
+      ws.getCell(r, opCol).value = {
+        formula: `COUNTIF(${firstTpLetter}${r}:${lastTpLetter}${r},"T")`,
+        result: tCount,
+      };
+      ws.getCell(r, validCol).value = {
+        formula: `IF(G${r}="","",IF(G${r}=100,IF(${trLetter}${r}>0,"Tidak Valid",IF((${trLetter}${r}+${opLetter}${r})>0,"Valid","Tidak Valid")),IF(${trLetter}${r}=0,"Tidak Valid",IF((${trLetter}${r}+${opLetter}${r})>0,"Valid","Tidak Valid"))))`,
+        result: row.score === null ? "" : computedStatus,
+      };
+    } else {
+      ws.getCell(r, trCol).value = 0;
+      ws.getCell(r, opCol).value = 0;
+      ws.getCell(r, validCol).value = row.score === null ? "" : "Valid";
+    }
+
+    for (let c = 1; c <= validCol; c++) {
+      const cell = ws.getCell(r, c);
+      cell.border = thinBorder;
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: c === 6 ? "left" : "center",
+      };
+    }
+  });
+
+  // Footer Keterangan & Catatan Validasi sesuai template e-Rapor SD
+  let footerRow = lastRow + 2;
+  ws.getCell(footerRow, 1).value = "KETERANGAN :";
+  ws.getCell(footerRow, 1).font = { bold: true, size: 10 };
+  footerRow++;
+  for (const tpCol of tpCols) {
+    ws.getCell(footerRow, 1).value = sanitizeExcelText(` > ${tpCol.tpCode} : ${tpCol.tpText}`);
+    footerRow++;
+  }
+  ws.getCell(footerRow, 1).value = "Catatan Validasi:";
+  ws.getCell(footerRow, 1).font = { bold: true, size: 10 };
+  footerRow++;
+  ws.getCell(footerRow, 1).value =
+    " > Jika Nilai Rapor Siswa kurang dari 100, silahkan dipilih Tujuan Pembelajaran mana saja yang masih perlu peningkatan (minimal 1)";
+  ws.getCell(footerRow + 1, 1).value =
+    " > Selain memilih Tujuan Pembelajaran yang masih perlu peningkatan, pilih juga Tujuan Pembelajaran yang mana saja sudah dicapai dengan sangat optimal (minimal 1)";
+  ws.getCell(footerRow + 2, 1).value =
+    " > Tidak mesti semua Tujuan Pembelajaran harus dipilih, minimal pilih satu yang paling optimal dan satu yang paling minimal";
+
+  ws.getColumn(1).width = 6;
+  ws.getColumn(2).hidden = true;
+  ws.getColumn(3).hidden = true;
+  ws.getColumn(4).hidden = true;
+  ws.getColumn(5).width = 14;
+  ws.getColumn(6).width = 32;
+  ws.getColumn(7).width = 12;
+  for (let i = 0; i < tpCount; i++) {
+    ws.getColumn(firstTpCol + i).width = 14;
+  }
+  ws.getColumn(trCol).width = 8;
+  ws.getColumn(opCol).width = 8;
+  ws.getColumn(validCol).width = 14;
+
+  return {
+    buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer,
+    fileName: defaultName,
+    usedTemplate: false,
+  };
+}
+
+export async function buildEraporEkskulExcelFallback(params: {
+  className: string;
+  ekskulRows: StudentExtracurricularRow[];
+}): Promise<{ buffer: ArrayBuffer; fileName: string }> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "E-RAPORT By WanDrone APP";
+  const ws = wb.addWorksheet("Worksheet");
+
+  ws.getCell("A1").value = sanitizeExcelText(
+    `FORMAT IMPORT NILAI EKTRA KURIKULER KELAS  ${params.className.toUpperCase()} `
+  );
+  ws.getCell("A1").font = { bold: true, size: 12 };
+
+  const headers = [
+    "NO",
+    "NAMA SISWA",
+    "kd_nilai_ekstra",
+    "id_kelas_ekskul",
+    "anggota_rombel_id",
+    "peserta_didik_id",
+    "ekskul_rombel_id",
+    "id_ekskul",
+    "NISN",
+    "NIS",
+    "NAMA EKSKUL",
+    "NILAI",
+    "DESKRIPSI",
+  ];
+  const headerRow = ws.getRow(3);
+  headerRow.height = 24;
+  headers.forEach((h, idx) => {
+    const cell = headerRow.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { bold: true, size: 10, color: { argb: "FF0F172A" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+    cell.alignment = { vertical: "middle", horizontal: "center" };
+  });
+
+  params.ekskulRows.forEach((row, idx) => {
+    const r = 4 + idx;
+    ws.getCell(r, 1).value = idx + 1;
+    ws.getCell(r, 2).value = sanitizeExcelText(row.student_name);
+    ws.getCell(r, 9).value = sanitizeExcelText(row.nisn ?? "");
+    ws.getCell(r, 10).value = sanitizeExcelText(row.nis ?? "");
+    ws.getCell(r, 11).value = sanitizeExcelText(row.extracurricular_name);
+    ws.getCell(r, 12).value = sanitizeExcelText(row.predicate);
+    ws.getCell(r, 13).value = sanitizeExcelText(row.description || "");
+  });
+
+  ws.getColumn(1).width = 6;
+  ws.getColumn(2).width = 30;
+  for (let c = 3; c <= 8; c++) ws.getColumn(c).hidden = true;
+  ws.getColumn(9).width = 14;
+  ws.getColumn(10).width = 14;
+  ws.getColumn(11).width = 24;
+  ws.getColumn(12).width = 16;
+  ws.getColumn(13).width = 50;
+
+  const slugClass = params.className.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return {
+    buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer,
+    fileName: `f_nilai_ekskulwalas__${slugClass || "Kelas"}_.xlsx`,
+  };
+}
+
 export interface EraporImportedStudent {
   attendance_number?: number;
   nis?: string;

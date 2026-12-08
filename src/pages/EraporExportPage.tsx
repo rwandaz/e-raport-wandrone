@@ -1,4 +1,4 @@
-import { ChangeEvent, Fragment, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -37,14 +37,17 @@ import type {
   Student,
   StudentExtracurricularRow,
   Subject,
+  SubjectGradeRow,
   TujuanPembelajaran,
 } from "../types";
 import {
+  buildEraporEkskulExcelFallback,
+  buildEraporNilaiExcel,
   buildEraporTpExcel,
+  buildSyntheticParsedNilaiTemplate,
   condenseForEraporTp,
   evaluateEraporValidation,
   inferDapodikSubjectCode,
-  injectEraporNilaiExcel,
   matchAndFillEraporNilai,
   parseEraporNilaiTemplate,
   previewAndInjectEraporEkskul,
@@ -57,6 +60,12 @@ import {
   inferCoreSubjectKey,
   isCompatibleSubjectKeys,
 } from "../utils/eraporSyncProtections";
+import {
+  loadCachedExportTemplates,
+  saveCachedEkskulTemplate,
+  saveCachedNilaiTemplates,
+  saveCachedTpTemplates,
+} from "../utils/eraporTemplateCache";
 import {
   buildAttendanceAndNotesExcel,
   buildAttendanceNotesPlainText,
@@ -167,7 +176,10 @@ export function EraporExportPage({
   const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [previewTpSubjectId, setPreviewTpSubjectId] = useState<string | null>(null);
 
-  const [nilaiSubjectId, setNilaiSubjectId] = useState("");
+  const [subjectGradesBySubId, setSubjectGradesBySubId] = useState<
+    Record<string, SubjectGradeRow[]>
+  >({});
+  const [previewNilaiSubjectId, setPreviewNilaiSubjectId] = useState<string | null>(null);
   const [ekskulRows, setEkskulRows] = useState<StudentExtracurricularRow[]>([]);
   const [attRows, setAttRows] = useState<AttendanceAndNoteRow[]>([]);
   const [p5Projects, setP5Projects] = useState<P5Project[]>([]);
@@ -187,10 +199,13 @@ export function EraporExportPage({
     Record<string, { name: string; buffer: ArrayBuffer }>
   >({});
 
-  // Nilai Template Multi-File State
+  // Nilai Template Multi-File State (disimpan otomatis di IndexedDB per kelas & semester)
   const [nilaiTemplates, setNilaiTemplates] = useState<LoadedNilaiTemplate[]>([]);
-  const [activeNilaiTplId, setActiveNilaiTplId] = useState<string>("");
+  const [syntheticEditsBySubId, setSyntheticEditsBySubId] = useState<
+    Record<string, MatchedEraporNilaiRow[]>
+  >({});
   const [isDirty, setIsDirty] = useState(false);
+  const hydratedScopeRef = useRef<string>("");
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -224,11 +239,14 @@ export function EraporExportPage({
   const classId = activeClass?.id ?? "";
   const classSlug = sanitizeFileSlug(activeClass?.name || "Kelas_SD");
 
-  // Bersihkan seluruh template yang diunggah saat pindah kelas atau semester agar tidak tercampur
+  // Reset state memori saat pindah kelas/semester (kemudian dihidrasi ulang dari IndexedDB jika pernah disimpan)
   useEffect(() => {
+    hydratedScopeRef.current = "";
     setTpTemplateBySubject({});
     setNilaiTemplates([]);
-    setActiveNilaiTplId("");
+    setSyntheticEditsBySubId({});
+    setPreviewNilaiSubjectId(null);
+    setSubjectGradesBySubId({});
     setEkskulBuf(null);
     setEkskulFileName("");
     setMatchedEkskulRows([]);
@@ -247,7 +265,6 @@ export function EraporExportPage({
         setGrades(gList);
         setAllTps(tpList);
         if (sList[0]) {
-          setNilaiSubjectId((prev) => (prev && sList.some((s) => s.id === prev) ? prev : sList[0].id));
           setTpTemplateTargetSubId((prev) =>
             prev && sList.some((s) => s.id === prev) ? prev : sList[0].id
           );
@@ -331,11 +348,206 @@ export function EraporExportPage({
     return map;
   }, [allTps, showAllSemTps, activeYear?.semester]);
 
-  const activeNilaiTemplate = useMemo(
+  const nilaiTemplateBySubjectId = useMemo(() => {
+    const map = new Map<string, LoadedNilaiTemplate>();
+    for (const tpl of nilaiTemplates) {
+      if (tpl.matchedSubjectId && !map.has(tpl.matchedSubjectId)) {
+        map.set(tpl.matchedSubjectId, tpl);
+      }
+    }
+    return map;
+  }, [nilaiTemplates]);
+
+  const unmappedNilaiTemplates = useMemo(
     () =>
-      nilaiTemplates.find((t) => t.id === activeNilaiTplId) ?? nilaiTemplates[0] ?? null,
-    [nilaiTemplates, activeNilaiTplId]
+      nilaiTemplates.filter((tpl) => {
+        const sub = subjects.find((s) => s.id === tpl.matchedSubjectId);
+        if (!sub) return true;
+        return !checkTemplateSubjectMatch(tpl.parsed, sub).ok;
+      }),
+    [nilaiTemplates, subjects]
   );
+
+  const syntheticNilaiBySubjectId = useMemo(() => {
+    const map = new Map<
+      string,
+      { parsed: ParsedEraporNilaiTemplate; rows: MatchedEraporNilaiRow[] }
+    >();
+    const clsName = activeClass?.name || "Kelas";
+    for (const sub of subjects) {
+      const gradeRows = subjectGradesBySubId[sub.id] ?? [];
+      if (gradeRows.length === 0) continue;
+      const subTps = tpsBySubject.get(sub.id) ?? [];
+      const parsed = buildSyntheticParsedNilaiTemplate({
+        subject: sub,
+        className: clsName,
+        gradeNumber: activeGrade?.grade_number,
+        semester: activeYear?.semester,
+        gradeRows,
+        tps: subTps,
+      });
+      const editedRows = syntheticEditsBySubId[sub.id];
+      const rows =
+        editedRows && editedRows.length === parsed.students.length
+          ? editedRows
+          : matchAndFillEraporNilai({
+              parsed,
+              gradeRows,
+              tps: subTps,
+            });
+      map.set(sub.id, { parsed, rows });
+    }
+    return map;
+  }, [
+    subjects,
+    subjectGradesBySubId,
+    tpsBySubject,
+    activeClass?.name,
+    activeGrade?.grade_number,
+    activeYear?.semester,
+    syntheticEditsBySubId,
+  ]);
+
+  // Muat nilai per mapel + pulihkan cache template dari IndexedDB agar tinggal unduh langsung
+  useEffect(() => {
+    if (!classId || !academicYearId || subjects.length === 0) return;
+    let cancelled = false;
+    const scopeKey = `${academicYearId}::${classId}`;
+
+    Promise.all([
+      Promise.all(
+        subjects.map(async (s) => ({
+          id: s.id,
+          rows: await api.listSubjectGrades(academicYearId, classId, s.id, "AKHIR_SEMESTER"),
+        }))
+      ),
+      loadCachedExportTemplates(academicYearId, classId),
+    ])
+      .then(async ([gradeEntries, cached]) => {
+        if (cancelled) return;
+        const gradesMap: Record<string, SubjectGradeRow[]> = {};
+        for (const entry of gradeEntries) {
+          gradesMap[entry.id] = entry.rows;
+        }
+        setSubjectGradesBySubId(gradesMap);
+
+        if (cached && hydratedScopeRef.current !== scopeKey) {
+          hydratedScopeRef.current = scopeKey;
+
+          const restoredTp: Record<string, { name: string; buffer: ArrayBuffer }> = {};
+          for (const [subId, item] of Object.entries(cached.tpTemplates ?? {})) {
+            if (item?.buffer) {
+              restoredTp[subId] = { name: item.name, buffer: item.buffer };
+            }
+          }
+          if (Object.keys(restoredTp).length > 0) {
+            setTpTemplateBySubject(restoredTp);
+          }
+
+          const restoredNilai: LoadedNilaiTemplate[] = [];
+          for (const item of cached.nilaiTemplates ?? []) {
+            try {
+              const parsed = await parseEraporNilaiTemplate(item.buffer);
+              if (cancelled) return;
+              const resolvedSubId =
+                item.matchedSubjectId && subjects.some((s) => s.id === item.matchedSubjectId)
+                  ? item.matchedSubjectId
+                  : guessSubjectIdForParsedNilai(parsed, item.fileName, subjects);
+              const gradeRows = resolvedSubId ? gradesMap[resolvedSubId] ?? [] : [];
+              const subTps = resolvedSubId ? tpsBySubject.get(resolvedSubId) ?? [] : [];
+              const matchedRows = matchAndFillEraporNilai({
+                parsed,
+                gradeRows,
+                tps: subTps,
+              });
+              restoredNilai.push({
+                id: item.id,
+                fileName: item.fileName,
+                buffer: item.buffer,
+                parsed,
+                matchedSubjectId: resolvedSubId,
+                rows: matchedRows,
+              });
+            } catch {
+              // Abaikan entri cache yang rusak
+            }
+          }
+          if (!cancelled && restoredNilai.length > 0) {
+            setNilaiTemplates(restoredNilai);
+          }
+
+          if (cached.ekskulTemplate?.buffer) {
+            try {
+              const mode = cached.ekskulTemplate.overwriteMode ?? "fill_empty";
+              const res = await previewAndInjectEraporEkskul({
+                templateBuffer: cached.ekskulTemplate.buffer,
+                ekskulRows,
+                writeFile: false,
+                overwriteMode: mode,
+              });
+              if (!cancelled) {
+                setEkskulBuf(cached.ekskulTemplate.buffer);
+                setEkskulFileName(cached.ekskulTemplate.fileName);
+                setEkskulOverwriteMode(mode);
+                setMatchedEkskulRows(res.rows);
+              }
+            } catch {
+              // Abaikan cache ekskul yang tidak valid
+            }
+          }
+        } else {
+          hydratedScopeRef.current = scopeKey;
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setErr(e instanceof Error ? e.message : String(e));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [academicYearId, classId, subjects]);
+
+  // Sinkronkan pratinjau template nilai & ekskul jika TP/ekskul baru selesai dimuat (saat belum diedit manual)
+  useEffect(() => {
+    if (isDirty || nilaiTemplates.length === 0 || subjects.length === 0) return;
+    setNilaiTemplates((prev) =>
+      prev.map((tpl) => {
+        const subId = tpl.matchedSubjectId;
+        if (!subId) return tpl;
+        const gradeRows = subjectGradesBySubId[subId] ?? [];
+        const subTps = tpsBySubject.get(subId) ?? [];
+        return {
+          ...tpl,
+          rows: matchAndFillEraporNilai({
+            parsed: tpl.parsed,
+            gradeRows,
+            tps: subTps,
+          }),
+        };
+      })
+    );
+  }, [tpsBySubject, subjectGradesBySubId]);
+
+  useEffect(() => {
+    if (!ekskulBuf) return;
+    let cancelled = false;
+    previewAndInjectEraporEkskul({
+      templateBuffer: ekskulBuf,
+      ekskulRows,
+      writeFile: false,
+      overwriteMode: ekskulOverwriteMode,
+    })
+      .then((res) => {
+        if (!cancelled) setMatchedEkskulRows(res.rows);
+      })
+      .catch(() => {
+        // Biarkan error ditangani saat upload/download
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ekskulRows, ekskulBuf, ekskulOverwriteMode]);
 
   function toggleSection(key: SectionKey) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -368,12 +580,14 @@ export function EraporExportPage({
       return;
     }
     const buf = await file.arrayBuffer();
-    setTpTemplateBySubject((prev) => ({
-      ...prev,
+    const next = {
+      ...tpTemplateBySubject,
       [targetSub.id]: { name: file.name, buffer: buf },
-    }));
+    };
+    setTpTemplateBySubject(next);
+    void saveCachedTpTemplates(academicYearId, classId, next);
     setMsg(
-      `Template TP asli "${file.name}" dimuat khusus untuk ${targetSub.name} (tidak menimpa mapel lain).`
+      `Template TP asli "${file.name}" dimuat & disimpan otomatis khusus untuk ${targetSub.name}.`
     );
     setErr(null);
   }
@@ -382,6 +596,7 @@ export function EraporExportPage({
     setTpTemplateBySubject((prev) => {
       const next = { ...prev };
       delete next[subId];
+      void saveCachedTpTemplates(academicYearId, classId, next);
       return next;
     });
   }
@@ -459,9 +674,7 @@ export function EraporExportPage({
     }
   }
 
-  async function handlePickNilaiTemplates(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
+  async function processLoadedNilaiFiles(files: File[], fallbackSubject?: Subject) {
     if (files.length === 0 || !classId) return;
     setErr(null);
     setMsg(null);
@@ -472,10 +685,17 @@ export function EraporExportPage({
       for (const file of files) {
         const buf = await file.arrayBuffer();
         const parsed = await parseEraporNilaiTemplate(buf);
-        const matchedSubId = guessSubjectIdForParsedNilai(parsed, file.name, subjects);
+        let matchedSubId = guessSubjectIdForParsedNilai(parsed, file.name, subjects);
+        if (!matchedSubId && fallbackSubject) {
+          const check = checkTemplateSubjectMatch(parsed, fallbackSubject);
+          if (check.ok) {
+            matchedSubId = fallbackSubject.id;
+          }
+        }
         if (!matchedSubId) unmatchedSubCount++;
         const gradeRows = matchedSubId
-          ? await api.listSubjectGrades(academicYearId, classId, matchedSubId, "AKHIR_SEMESTER")
+          ? subjectGradesBySubId[matchedSubId] ??
+            (await api.listSubjectGrades(academicYearId, classId, matchedSubId, "AKHIR_SEMESTER"))
           : [];
         const subTps = matchedSubId ? tpsBySubject.get(matchedSubId) ?? [] : [];
         const matchedRows = matchAndFillEraporNilai({
@@ -492,31 +712,33 @@ export function EraporExportPage({
           rows: matchedRows,
         });
       }
-      setNilaiTemplates((prev) => {
-        const merged = [...prev];
-        for (const item of loadedList) {
-          const existingIdx = merged.findIndex(
-            (m) => m.fileName.toLowerCase() === item.fileName.toLowerCase()
-          );
-          if (existingIdx >= 0) {
-            merged[existingIdx] = item;
-          } else {
-            merged.push(item);
-          }
+
+      const nextMerged = [...nilaiTemplates];
+      for (const item of loadedList) {
+        const existingIdx = nextMerged.findIndex(
+          (m) =>
+            (item.matchedSubjectId && m.matchedSubjectId === item.matchedSubjectId) ||
+            m.fileName.toLowerCase() === item.fileName.toLowerCase()
+        );
+        if (existingIdx >= 0) {
+          nextMerged[existingIdx] = item;
+        } else {
+          nextMerged.push(item);
         }
-        return merged;
-      });
-      if (loadedList[0]) {
-        setActiveNilaiTplId(loadedList[0].id);
-        setNilaiSubjectId(loadedList[0].matchedSubjectId);
+      }
+      setNilaiTemplates(nextMerged);
+      void saveCachedNilaiTemplates(academicYearId, classId, nextMerged);
+
+      if (loadedList[0]?.matchedSubjectId) {
+        setPreviewNilaiSubjectId(loadedList[0].matchedSubjectId);
       }
       if (unmatchedSubCount > 0) {
         setErr(
-          `${unmatchedSubCount} file template tidak dapat ditebak mapelnya secara otomatis. Pilih "Mata Pelajaran Sumber Nilai" yang sesuai sebelum mengunduh agar tidak salah mapel.`
+          `${unmatchedSubCount} file template tidak dapat ditebak mapelnya secara otomatis. Pilih mata pelajaran yang sesuai pada bagian pemetaan sebelum mengunduh.`
         );
       } else {
         setMsg(
-          `${loadedList.length} template nilai f_nilai_*.xlsx terbaca dan otomatis dicocokkan dengan nilai mata pelajaran.`
+          `${loadedList.length} template f_nilai_*.xlsx terbaca, dicocokkan dengan nilai terbaru, dan disimpan otomatis di browser (tidak perlu unggah ulang).`
         );
       }
     } catch (er) {
@@ -526,45 +748,70 @@ export function EraporExportPage({
     }
   }
 
+  async function handlePickNilaiTemplates(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    await processLoadedNilaiFiles(files);
+  }
+
+  async function handlePickNilaiTemplateForSubject(
+    targetSub: Subject,
+    e: ChangeEvent<HTMLInputElement>
+  ) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    await processLoadedNilaiFiles(files, targetSub);
+  }
+
   function handleRemoveNilaiTemplate(tplId: string) {
     setNilaiTemplates((prev) => {
       const next = prev.filter((t) => t.id !== tplId);
-      if (activeNilaiTplId === tplId) {
-        setActiveNilaiTplId(next[0]?.id ?? "");
-        setNilaiSubjectId(next[0]?.matchedSubjectId ?? subjects[0]?.id ?? "");
-      }
+      void saveCachedNilaiTemplates(academicYearId, classId, next);
       return next;
     });
   }
 
-  async function handleRemapActiveTemplateSubject(nextSubId: string) {
-    setNilaiSubjectId(nextSubId);
-    if (!activeNilaiTemplate || !classId) return;
+  function handleClearAllNilaiTemplates() {
+    setNilaiTemplates([]);
+    setSyntheticEditsBySubId({});
+    setPreviewNilaiSubjectId(null);
+    setIsDirty(false);
+    void saveCachedNilaiTemplates(academicYearId, classId, []);
+    setMsg("Seluruh template f_nilai_*.xlsx tersimpan untuk kelas ini telah dibersihkan.");
+  }
+
+  async function handleRemapTemplateSubject(tplId: string, nextSubId: string) {
+    const targetTpl = nilaiTemplates.find((t) => t.id === tplId);
+    if (!targetTpl || !classId) return;
     setErr(null);
     try {
       const gradeRows = nextSubId
-        ? await api.listSubjectGrades(academicYearId, classId, nextSubId, "AKHIR_SEMESTER")
+        ? subjectGradesBySubId[nextSubId] ??
+          (await api.listSubjectGrades(academicYearId, classId, nextSubId, "AKHIR_SEMESTER"))
         : [];
       const subTps = nextSubId ? tpsBySubject.get(nextSubId) ?? [] : [];
       const rematched = matchAndFillEraporNilai({
-        parsed: activeNilaiTemplate.parsed,
+        parsed: targetTpl.parsed,
         gradeRows,
         tps: subTps,
       });
-      setNilaiTemplates((prev) =>
-        prev.map((t) =>
-          t.id === activeNilaiTemplate.id
-            ? { ...t, matchedSubjectId: nextSubId, rows: rematched }
-            : t
-        )
+      const nextList = nilaiTemplates.map((t) =>
+        t.id === tplId ? { ...t, matchedSubjectId: nextSubId, rows: rematched } : t
       );
+      setNilaiTemplates(nextList);
+      void saveCachedNilaiTemplates(academicYearId, classId, nextList);
+      if (nextSubId) setPreviewNilaiSubjectId(nextSubId);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
   }
 
-  function updateMatchedNilaiScore(idx: number, nextScoreStr: string) {
-    if (!activeNilaiTemplate) return;
+  function updateMatchedNilaiScore(
+    subId: string,
+    tplId: string | null,
+    idx: number,
+    nextScoreStr: string
+  ) {
     let score: number | null = null;
     if (nextScoreStr.trim() !== "") {
       const parsedNum = Number(nextScoreStr.replace(",", "."));
@@ -572,104 +819,147 @@ export function EraporExportPage({
       score = Math.max(0, Math.min(100, Math.round(parsedNum)));
     }
     setIsDirty(true);
-    setNilaiTemplates((prev) =>
-      prev.map((tpl) => {
-        if (tpl.id !== activeNilaiTemplate.id) return tpl;
+    const applyRowScore = (rows: MatchedEraporNilaiRow[], tpCount: number) =>
+      rows.map((r, i) => {
+        if (i !== idx) return r;
+        const nextStatuses = { ...r.tpStatuses };
+        if (score === 100) {
+          for (const k of Object.keys(nextStatuses)) {
+            if (nextStatuses[Number(k)] === "R") nextStatuses[Number(k)] = "T";
+          }
+        }
         return {
-          ...tpl,
-          rows: tpl.rows.map((r, i) => {
-            if (i !== idx) return r;
-            const nextStatuses = { ...r.tpStatuses };
-            if (score === 100) {
-              for (const k of Object.keys(nextStatuses)) {
-                if (nextStatuses[Number(k)] === "R") nextStatuses[Number(k)] = "T";
-              }
-            }
-            return {
-              ...r,
-              score,
-              tpStatuses: nextStatuses,
-              validStatus: evaluateEraporValidation(
-                score,
-                nextStatuses,
-                tpl.parsed.tpColumns.length
-              ),
-            };
-          }),
+          ...r,
+          score,
+          tpStatuses: nextStatuses,
+          validStatus: evaluateEraporValidation(score, nextStatuses, tpCount),
         };
-      })
-    );
+      });
+
+    if (tplId) {
+      setNilaiTemplates((prev) =>
+        prev.map((tpl) =>
+          tpl.id === tplId
+            ? { ...tpl, rows: applyRowScore(tpl.rows, tpl.parsed.tpColumns.length) }
+            : tpl
+        )
+      );
+    } else {
+      const syn = syntheticNilaiBySubjectId.get(subId);
+      if (!syn) return;
+      setSyntheticEditsBySubId((prev) => ({
+        ...prev,
+        [subId]: applyRowScore(syn.rows, syn.parsed.tpColumns.length),
+      }));
+    }
   }
 
-  function cycleTpStatus(idx: number, colIndex: number) {
-    if (!activeNilaiTemplate) return;
+  function cycleTpStatus(
+    subId: string,
+    tplId: string | null,
+    idx: number,
+    colIndex: number
+  ) {
     setIsDirty(true);
-    setNilaiTemplates((prev) =>
-      prev.map((tpl) => {
-        if (tpl.id !== activeNilaiTemplate.id) return tpl;
+    const applyTpFlag = (rows: MatchedEraporNilaiRow[], tpCount: number) =>
+      rows.map((r, i) => {
+        if (i !== idx) return r;
+        const cur = r.tpStatuses[colIndex] ?? "";
+        const nextFlag: "" | "T" | "R" =
+          r.score === 100
+            ? cur === "T"
+              ? ""
+              : "T"
+            : cur === ""
+            ? "T"
+            : cur === "T"
+            ? "R"
+            : "";
+        const nextStatuses = { ...r.tpStatuses, [colIndex]: nextFlag };
         return {
-          ...tpl,
-          rows: tpl.rows.map((r, i) => {
-            if (i !== idx) return r;
-            const cur = r.tpStatuses[colIndex] ?? "";
-            const nextFlag: "" | "T" | "R" =
-              r.score === 100
-                ? cur === "T"
-                  ? ""
-                  : "T"
-                : cur === ""
-                ? "T"
-                : cur === "T"
-                ? "R"
-                : "";
-            const nextStatuses = { ...r.tpStatuses, [colIndex]: nextFlag };
-            return {
-              ...r,
-              tpStatuses: nextStatuses,
-              validStatus: evaluateEraporValidation(
-                r.score,
-                nextStatuses,
-                tpl.parsed.tpColumns.length
-              ),
-            };
-          }),
+          ...r,
+          tpStatuses: nextStatuses,
+          validStatus: evaluateEraporValidation(r.score, nextStatuses, tpCount),
         };
-      })
-    );
+      });
+
+    if (tplId) {
+      setNilaiTemplates((prev) =>
+        prev.map((tpl) =>
+          tpl.id === tplId
+            ? { ...tpl, rows: applyTpFlag(tpl.rows, tpl.parsed.tpColumns.length) }
+            : tpl
+        )
+      );
+    } else {
+      const syn = syntheticNilaiBySubjectId.get(subId);
+      if (!syn) return;
+      setSyntheticEditsBySubId((prev) => ({
+        ...prev,
+        [subId]: applyTpFlag(syn.rows, syn.parsed.tpColumns.length),
+      }));
+    }
   }
 
-  async function handleDownloadInjectedNilai() {
-    if (!activeNilaiTemplate) return;
-    const matchedSub = subjects.find((s) => s.id === activeNilaiTemplate.matchedSubjectId);
-    if (!matchedSub) {
-      setErr("Pilih Mata Pelajaran Sumber Nilai yang sesuai terlebih dahulu sebelum mengunduh.");
-      return;
-    }
-    const subCheck = checkTemplateSubjectMatch(activeNilaiTemplate.parsed, matchedSub);
-    if (!subCheck.ok) {
-      setErr(subCheck.reason || "Mapel template tidak cocok dengan mapel yang dipilih.");
-      return;
-    }
+  async function handleDownloadNilaiForSubject(sub: Subject) {
+    const tpl = nilaiTemplateBySubjectId.get(sub.id) ?? null;
+    const validTpl =
+      tpl && checkTemplateSubjectMatch(tpl.parsed, sub).ok ? tpl : null;
+    const syn = syntheticNilaiBySubjectId.get(sub.id) ?? null;
+    if (!validTpl && !syn) return;
+
     setErr(null);
     setMsg(null);
-    setDlBusy(`Menyiapkan file ${activeNilaiTemplate.fileName}...`);
-    setDlKey("nilai_active");
+    setDlBusy(`Menyiapkan f_nilai ${sub.name}...`);
+    setDlKey(`nilai:${sub.id}`);
     try {
-      const outBuf = await injectEraporNilaiExcel({
-        templateBuffer: activeNilaiTemplate.buffer,
-        rows: activeNilaiTemplate.rows,
-        tpColumns: activeNilaiTemplate.parsed.tpColumns,
+      const built = await buildEraporNilaiExcel({
+        subject: sub,
+        className: activeClass?.name || "Kelas",
+        parsed: validTpl ? validTpl.parsed : syn!.parsed,
+        rows: validTpl ? validTpl.rows : syn!.rows,
+        templateBuffer: validTpl ? validTpl.buffer : null,
       });
-      const outName = activeNilaiTemplate.fileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx");
-      triggerExcelDownload(outBuf, outName);
+      const outName = validTpl
+        ? validTpl.fileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
+        : built.fileName;
+      triggerExcelDownload(built.buffer, outName);
       setIsDirty(false);
-      const invalidRows = activeNilaiTemplate.rows.filter((r) => r.validStatus === "Tidak Valid").length;
+      const activeRows = validTpl ? validTpl.rows : syn!.rows;
+      const invalidRows = activeRows.filter((r) => r.validStatus === "Tidak Valid").length;
       setMsg(
-        `File "${outName}" berhasil diunduh dengan seluruh UUID Dapodik utuh.${
+        `Berhasil mengunduh "${outName}" (${activeRows.length} siswa${
+          built.usedTemplate
+            ? ", UUID Dapodik utuh dari template"
+            : ", dibuat langsung sesuai format f_nilai E-Raport Dapodik"
+        })${
           invalidRows > 0
-            ? ` Perhatian: ada ${invalidRows} baris berstatus "Tidak Valid" — lengkapi penanda T/R jika diperlukan E-Raport Dapodik.`
-            : " Langsung unggah ke menu Import Nilai Rapor E-Raport Dapodik."
+            ? `. Perhatian: ${invalidRows} baris berstatus "Tidak Valid" — lengkapi penanda T/R bila perlu.`
+            : "."
         }`
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
+      setDlKey(null);
+    }
+  }
+
+  async function handleDownloadClassLegerExcel() {
+    if (!activeClass) return;
+    setErr(null);
+    setMsg(null);
+    setDlBusy("Menyiapkan Leger & Rekap Nilai Kelas (.xlsx)...");
+    setDlKey("nilai_leger");
+    try {
+      const fileName = await api.exportClassRecapExcel(
+        academicYearId,
+        activeClass.id,
+        activeClass.name
+      );
+      setMsg(
+        `Leger nilai kelas ${activeClass.name} (${fileName}) berhasil diunduh (.xlsx).`
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -682,25 +972,23 @@ export function EraporExportPage({
   async function buildAllNilaiZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
     const entries: ZipEntryInput[] = [];
     const usedPaths = new Set<string>();
-    for (const tpl of nilaiTemplates) {
-      const matchedSub = subjects.find((s) => s.id === tpl.matchedSubjectId);
-      if (!matchedSub) {
-        throw new Error(
-          `Template "${tpl.fileName}" belum dipetakan ke Mata Pelajaran Sumber Nilai. Pilih mapelnya terlebih dahulu sebelum membuat ZIP.`
-        );
-      }
-      const subCheck = checkTemplateSubjectMatch(tpl.parsed, matchedSub);
-      if (!subCheck.ok) {
-        throw new Error(
-          `Template "${tpl.fileName}" tidak cocok dengan mapel "${matchedSub.name}". Perbaiki pilihan mapel terlebih dahulu.`
-        );
-      }
-      const outBuf = await injectEraporNilaiExcel({
-        templateBuffer: tpl.buffer,
-        rows: tpl.rows,
-        tpColumns: tpl.parsed.tpColumns,
+    for (const sub of subjects) {
+      const tpl = nilaiTemplateBySubjectId.get(sub.id) ?? null;
+      const validTpl =
+        tpl && checkTemplateSubjectMatch(tpl.parsed, sub).ok ? tpl : null;
+      const syn = syntheticNilaiBySubjectId.get(sub.id) ?? null;
+      if (!validTpl && !syn) continue;
+
+      const built = await buildEraporNilaiExcel({
+        subject: sub,
+        className: activeClass?.name || "Kelas",
+        parsed: validTpl ? validTpl.parsed : syn!.parsed,
+        rows: validTpl ? validTpl.rows : syn!.rows,
+        templateBuffer: validTpl ? validTpl.buffer : null,
       });
-      const baseName = tpl.fileName.replace(/(\.xlsx)?$/i, "_SIAP_IMPORT.xlsx");
+      const baseName = validTpl
+        ? validTpl.fileName.replace(/(\.xlsx)?$/i, "_SIAP_IMPORT.xlsx")
+        : built.fileName;
       let entryPath = `${prefixDir}${baseName}`;
       let dupIdx = 2;
       while (usedPaths.has(entryPath.toLowerCase())) {
@@ -708,22 +996,25 @@ export function EraporExportPage({
         dupIdx += 1;
       }
       usedPaths.add(entryPath.toLowerCase());
-      entries.push({ path: entryPath, data: outBuf });
+      entries.push({ path: entryPath, data: built.buffer });
     }
     return entries;
   }
 
   async function handleDownloadAllNilaiZip() {
-    if (nilaiTemplates.length === 0) return;
     setZipBusy("nilai");
     setErr(null);
     setMsg(null);
     try {
       const entries = await buildAllNilaiZipEntries();
+      if (entries.length === 0) {
+        setErr("Belum ada siswa atau mata pelajaran siap ekspor untuk di-ZIP.");
+        return;
+      }
       const zipName = `Nilai_ERaport_Dapodik_${classSlug}.zip`;
       await downloadEntriesAsZip(entries, zipName);
       setIsDirty(false);
-      setMsg(`Berhasil mengunduh ${zipName} berisi ${entries.length} file nilai siap import.`);
+      setMsg(`Berhasil mengunduh ${zipName} berisi ${entries.length} file f_nilai_*.xlsx.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -748,15 +1039,34 @@ export function EraporExportPage({
       setEkskulBuf(buf);
       setEkskulFileName(file.name);
       setMatchedEkskulRows(res.rows);
-      setMsg(`Template ekstrakurikuler "${file.name}" terbaca (${res.rows.length} baris).`);
+      void saveCachedEkskulTemplate(academicYearId, classId, {
+        fileName: file.name,
+        buffer: buf,
+        overwriteMode: ekskulOverwriteMode,
+      });
+      setMsg(
+        `Template ekstrakurikuler "${file.name}" terbaca (${res.rows.length} baris) & disimpan otomatis di browser.`
+      );
     } catch (er) {
       setErr(er instanceof Error ? er.message : String(er));
     }
   }
 
+  function handleClearEkskulTemplate() {
+    setEkskulBuf(null);
+    setEkskulFileName("");
+    setMatchedEkskulRows([]);
+    void saveCachedEkskulTemplate(academicYearId, classId, null);
+  }
+
   async function handleChangeEkskulMode(nextMode: "fill_empty" | "overwrite_all") {
     setEkskulOverwriteMode(nextMode);
     if (!ekskulBuf) return;
+    void saveCachedEkskulTemplate(academicYearId, classId, {
+      fileName: ekskulFileName,
+      buffer: ekskulBuf,
+      overwriteMode: nextMode,
+    });
     try {
       const res = await previewAndInjectEraporEkskul({
         templateBuffer: ekskulBuf,
@@ -770,24 +1080,54 @@ export function EraporExportPage({
     }
   }
 
+  async function handleDownloadEkskulRecapExcel() {
+    if (!activeClass || ekskulRows.length === 0) return;
+    setErr(null);
+    setDlBusy("Menyiapkan Rekap Excel Ekstrakurikuler...");
+    setDlKey("ekskul_recap");
+    try {
+      const recapBuf = await buildEkskulRecapExcel({
+        className: activeClass.name,
+        gradeLabel: activeClass.grade_label ?? "SD",
+        rows: ekskulRows,
+      });
+      triggerExcelDownload(recapBuf, `Rekap_Ekskul_${classSlug}.xlsx`);
+      setMsg(`Rekap Excel Ekstrakurikuler_${classSlug}.xlsx berhasil diunduh.`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
+      setDlKey(null);
+    }
+  }
+
   async function handleDownloadEkskul() {
-    if (!ekskulBuf) return;
+    if (!ekskulBuf && ekskulRows.length === 0) return;
     setErr(null);
     setDlBusy("Menyiapkan file Excel Ekstrakurikuler...");
     setDlKey("ekskul_single");
     try {
-      const res = await previewAndInjectEraporEkskul({
-        templateBuffer: ekskulBuf,
-        ekskulRows,
-        writeFile: true,
-        overwriteMode: ekskulOverwriteMode,
-      });
-      if (res.outputBuffer) {
-        const outName = ekskulFileName
-          ? ekskulFileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
-          : "f_nilai_ekskulwalas_siap_import.xlsx";
-        triggerExcelDownload(res.outputBuffer, outName);
-        setMsg(`File "${outName}" berhasil diunduh untuk di-import ke E-Raport Dapodik.`);
+      if (ekskulBuf) {
+        const res = await previewAndInjectEraporEkskul({
+          templateBuffer: ekskulBuf,
+          ekskulRows,
+          writeFile: true,
+          overwriteMode: ekskulOverwriteMode,
+        });
+        if (res.outputBuffer) {
+          const outName = ekskulFileName
+            ? ekskulFileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
+            : "f_nilai_ekskulwalas_siap_import.xlsx";
+          triggerExcelDownload(res.outputBuffer, outName);
+          setMsg(`File "${outName}" berhasil diunduh untuk di-import ke E-Raport Dapodik.`);
+        }
+      } else if (activeClass) {
+        const built = await buildEraporEkskulExcelFallback({
+          className: activeClass.name,
+          ekskulRows,
+        });
+        triggerExcelDownload(built.buffer, built.fileName);
+        setMsg(`File "${built.fileName}" berhasil diunduh sesuai format f_nilai_ekskulwalas.`);
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -812,6 +1152,12 @@ export function EraporExportPage({
           : "f_nilai_ekskulwalas_siap_import.xlsx";
         entries.push({ path: `${prefixDir}${outName}`, data: res.outputBuffer });
       }
+    } else if (ekskulRows.length > 0 && activeClass) {
+      const built = await buildEraporEkskulExcelFallback({
+        className: activeClass.name,
+        ekskulRows,
+      });
+      entries.push({ path: `${prefixDir}${built.fileName}`, data: built.buffer });
     }
     if (ekskulRows.length > 0 && activeClass) {
       const recapBuf = await buildEkskulRecapExcel({
@@ -977,12 +1323,17 @@ export function EraporExportPage({
     setErr(null);
     setMsg(null);
     try {
+      const tpEntries = await buildAllTpZipEntries("1_Tujuan_Pembelajaran/");
+      const nilaiEntries = await buildAllNilaiZipEntries("2_Nilai_Rapor/");
+      const ekskulEntries = await buildEkskulZipEntries("3_Ekstrakurikuler/");
+      const attEntries = await buildAttendanceZipEntries("4_Absensi_dan_Catatan_Walas/");
+      const kokuEntries = await buildKokurikulerZipEntries("5_Kokurikuler/");
       const entries: ZipEntryInput[] = [
-        ...(await buildAllTpZipEntries("1_Tujuan_Pembelajaran/")),
-        ...(await buildAllNilaiZipEntries("2_Nilai_Rapor/")),
-        ...(await buildEkskulZipEntries("3_Ekstrakurikuler/")),
-        ...(await buildAttendanceZipEntries("4_Absensi_dan_Catatan_Walas/")),
-        ...(await buildKokurikulerZipEntries("5_Kokurikuler/")),
+        ...tpEntries,
+        ...nilaiEntries,
+        ...ekskulEntries,
+        ...attEntries,
+        ...kokuEntries,
       ];
       if (entries.length === 0) {
         setErr("Belum ada data siap ekspor di kelas ini.");
@@ -990,8 +1341,9 @@ export function EraporExportPage({
       }
       const zipName = `Paket_Lengkap_ERaport_Dapodik_${classSlug}.zip`;
       await downloadEntriesAsZip(entries, zipName);
+      setIsDirty(false);
       setMsg(
-        `Berhasil mengunduh Paket Lengkap "${zipName}" (${entries.length} file terstruktur).`
+        `Berhasil mengunduh "${zipName}" (${entries.length} file: TP ${tpEntries.length}, Nilai ${nilaiEntries.length}, Ekskul ${ekskulEntries.length}, Absensi ${attEntries.length}, Kokurikuler ${kokuEntries.length}).`
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -1040,16 +1392,11 @@ export function EraporExportPage({
     (acc, list) => acc + list.length,
     0
   );
-  const activeRows = activeNilaiTemplate?.rows ?? [];
-  const validCount = activeRows.filter((r) => r.validStatus === "Valid").length;
-  const invalidCount = activeRows.filter((r) => r.validStatus === "Tidak Valid").length;
-  const activeNilaiMatchedSubject = activeNilaiTemplate
-    ? subjects.find((s) => s.id === activeNilaiTemplate.matchedSubjectId) ?? null
-    : null;
-  const activeNilaiSubjectCheck =
-    activeNilaiTemplate && activeNilaiMatchedSubject
-      ? checkTemplateSubjectMatch(activeNilaiTemplate.parsed, activeNilaiMatchedSubject)
-      : null;
+  const readyNilaiSubjectsCount = subjects.filter((s) => {
+    const tpl = nilaiTemplateBySubjectId.get(s.id);
+    if (tpl && checkTemplateSubjectMatch(tpl.parsed, s).ok) return true;
+    return syntheticNilaiBySubjectId.has(s.id);
+  }).length;
   const loadedTpTemplateCount = Object.keys(tpTemplateBySubject).length;
 
   function jumpToSection(key: SectionKey) {
@@ -1135,11 +1482,11 @@ export function EraporExportPage({
             <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
               <span>2. Nilai Intrakurikuler</span>
               <span className="font-mono text-[10px] text-[#0F766E]">
-                {nilaiTemplates.length} template
+                {readyNilaiSubjectsCount}/{subjects.length}
               </span>
             </div>
             <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Isi template f_nilai_*.xlsx dari E-Raport Dapodik
+              Unduh f_nilai_*.xlsx per mapel langsung
             </div>
           </button>
           <button
@@ -1606,7 +1953,7 @@ export function EraporExportPage({
         )}
       </section>
 
-      {/* BAGIAN 2: SUNTIK FORMAT NILAI RAPOR */}
+      {/* BAGIAN 2: DAFTAR LENGKAP EKSPOR NILAI RAPOR PER MATA PELAJARAN (SEPERTI TP) */}
       <section
         id="erapor-sec-nilai"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -1615,38 +1962,37 @@ export function EraporExportPage({
           <div className="flex flex-wrap items-center gap-2">
             <ClipboardCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
-              2. Format Nilai Rapor (f_nilai_*.xlsx)
+              2. Nilai Rapor per Mata Pelajaran (f_nilai_*.xlsx)
             </span>
-            {activeNilaiTemplate ? (
-              <span className="rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 text-[11px] font-bold">
-                {nilaiTemplates.length} File Dimuat · {validCount} Valid · {invalidCount} Perlu Cek
-              </span>
-            ) : (
-              <span className="rounded-md bg-white border border-wan-line text-slate-700 px-2 py-0.5 text-[11px] font-semibold">
-                Bisa pilih 1 atau banyak file f_nilai_*.xlsx sekaligus
-              </span>
-            )}
+            <span
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                readyNilaiSubjectsCount === subjects.length && subjects.length > 0
+                  ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                  : "bg-amber-100 text-amber-950 border border-amber-300"
+              }`}
+            >
+              {readyNilaiSubjectsCount === subjects.length && subjects.length > 0 ? (
+                <CheckCircle2 className="w-3 h-3" />
+              ) : (
+                <AlertTriangle className="w-3 h-3" />
+              )}
+              {readyNilaiSubjectsCount}/{subjects.length} Mata Pelajaran Siap Unduh
+            </span>
           </div>
           <div className="flex items-center gap-1.5">
-            {nilaiTemplates.length > 0 && (
-              <button
-                type="button"
-                disabled={zipBusy !== null}
-                onClick={handleDownloadAllNilaiZip}
-                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-              >
-                {zipBusy === "nilai" ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-                ) : (
-                  <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                )}
-                <span>
-                  {zipBusy === "nilai"
-                    ? "Membuat ZIP..."
-                    : `Unduh Nilai (.zip)`}
-                </span>
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={readyNilaiSubjectsCount === 0 || zipBusy !== null}
+              onClick={handleDownloadAllNilaiZip}
+              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
+            >
+              {zipBusy === "nilai" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
+              ) : (
+                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              )}
+              <span>{zipBusy === "nilai" ? "Membuat ZIP..." : "Unduh Nilai (.zip)"}</span>
+            </button>
             <button
               type="button"
               onClick={() => toggleSection("nilai")}
@@ -1667,260 +2013,613 @@ export function EraporExportPage({
 
         {openSections.nilai && (
           <div className="p-3.5 sm:p-4 space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-end gap-2.5">
-                <div className="w-full sm:w-auto">
-                  <label className="block font-bold text-slate-900 mb-1">
-                    1. Mata Pelajaran Sumber Nilai
-                  </label>
-                  <select
-                    value={activeNilaiTemplate ? activeNilaiTemplate.matchedSubjectId : nilaiSubjectId}
-                    onChange={(e) => handleRemapActiveTemplateSubject(e.target.value)}
-                    className={`h-9 rounded-lg border bg-white px-3 font-semibold w-full sm:min-w-[240px] ${
-                      activeNilaiTemplate && !activeNilaiTemplate.matchedSubjectId
-                        ? "border-rose-400 bg-rose-50 text-rose-900"
-                        : "border-slate-300"
-                    }`}
-                  >
-                    <option value="">-- Pilih Mata Pelajaran Sumber --</option>
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-900 mb-1">
-                    2. Unggah 1 atau Banyak Template f_nilai_*.xlsx
-                  </label>
-                  <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                    <span>
-                      {nilaiTemplates.length > 0
-                        ? `${nilaiTemplates.length} template dipilih (Tambah / Perbarui)`
-                        : "Pilih File f_nilai_*.xlsx (Bisa Multi-File)"}
-                    </span>
-                    <input
-                      type="file"
-                      accept=".xlsx"
-                      multiple
-                      onChange={handlePickNilaiTemplates}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {activeNilaiTemplate && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={dlKey === "nilai_active"}
-                    onClick={handleDownloadInjectedNilai}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3.5 font-bold shadow-sm disabled:opacity-60"
-                  >
-                    {dlKey === "nilai_active" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    <span>{dlKey === "nilai_active" ? "Menyiapkan..." : "Unduh .xlsx Aktif"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={zipBusy !== null}
-                    onClick={handleDownloadAllNilaiZip}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                  >
-                    {zipBusy === "nilai" ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-[#2DD4BF]" />
-                    ) : (
-                      <Archive className="w-4 h-4 text-[#2DD4BF]" />
-                    )}
-                    <span>{zipBusy === "nilai" ? "Membuat ZIP..." : `Unduh ZIP (${nilaiTemplates.length})`}</span>
-                  </button>
-                </div>
-              )}
+            <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Tujuan Unggah:</strong> Menu <code>/import_nil_rapor</code> di aplikasi E-Raport Dapodik. Klik{" "}
+                <strong>Unduh f_nilai.xlsx</strong> untuk unduh satuan atau <strong>Unduh Nilai (.zip)</strong> untuk semua mapel sekaligus.{" "}
+                <em>(Opsional: jika E-Raport Dapodik sekolah Anda meminta UUID internal dari file template kosongnya, muat <code>f_nilai_*.xlsx</code> asli sekali — akan tersimpan otomatis di browser.)</em>
+              </span>
+              <button
+                type="button"
+                disabled={students.length === 0 || dlKey === "nilai_leger"}
+                onClick={handleDownloadClassLegerExcel}
+                className="h-7 inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 font-semibold text-slate-800 disabled:opacity-50"
+                title="Unduh rekap leger semua mapel kelas"
+              >
+                {dlKey === "nilai_leger" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-[#0F766E]" />
+                )}
+                <span>Unduh Rekap Leger (.xlsx)</span>
+              </button>
             </div>
 
-            {activeNilaiTemplate &&
-              (!activeNilaiTemplate.matchedSubjectId ||
-                (activeNilaiSubjectCheck && !activeNilaiSubjectCheck.ok)) && (
-                <div className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs text-rose-900 font-medium flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600">
+                Semua mata pelajaran yang memiliki peserta didik dapat langsung diunduh format <code>f_nilai_*.xlsx</code> seperti TP.
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-semibold cursor-pointer">
+                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span>
-                    {!activeNilaiTemplate.matchedSubjectId
-                      ? `Mapel untuk file "${activeNilaiTemplate.fileName}" belum dipilih. Pilih Mata Pelajaran Sumber Nilai yang cocok sebelum mengunduh.`
-                      : activeNilaiSubjectCheck?.reason}
+                    {nilaiTemplates.length > 0
+                      ? `(Opsional) Perbarui Template f_nilai_*.xlsx (${nilaiTemplates.length})`
+                      : "(Opsional) Muat Template f_nilai_*.xlsx"}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".xlsx"
+                    multiple
+                    onChange={handlePickNilaiTemplates}
+                    className="hidden"
+                  />
+                </label>
+                {nilaiTemplates.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllNilaiTemplates}
+                    className="h-8 inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 px-2.5 font-semibold"
+                    title="Hapus semua template nilai tersimpan di browser untuk kelas ini"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Reset Template</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {unmappedNilaiTemplates.length > 0 && (
+              <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 space-y-2 text-xs text-rose-950">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>
+                    {unmappedNilaiTemplates.length} file template perlu dipetakan ke Mata Pelajaran yang sesuai:
                   </span>
                 </div>
-              )}
-
-            {nilaiTemplates.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="font-semibold text-slate-700">Template Dimuat:</span>
-                {nilaiTemplates.map((tpl) => {
-                  const isAct = tpl.id === activeNilaiTemplate?.id;
-                  const subName =
-                    subjects.find((s) => s.id === tpl.matchedSubjectId)?.short_name ||
-                    "Belum Dipetakan";
-                  return (
-                    <div
-                      key={tpl.id}
-                      className={`h-7 inline-flex items-center rounded-md border overflow-hidden ${
-                        isAct
-                          ? "bg-[#0A0E16] border-[#0A0E16] text-white"
-                          : "bg-slate-100 border-slate-300 text-slate-800"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveNilaiTplId(tpl.id);
-                          setNilaiSubjectId(tpl.matchedSubjectId);
-                        }}
-                        className={`h-full inline-flex items-center px-2.5 font-semibold ${
-                          isAct ? "hover:bg-[#1E293B]" : "hover:bg-slate-200"
-                        }`}
+                <div className="space-y-1.5">
+                  {unmappedNilaiTemplates.map((tpl) => {
+                    const sub = subjects.find((s) => s.id === tpl.matchedSubjectId);
+                    const subCheck = sub ? checkTemplateSubjectMatch(tpl.parsed, sub) : null;
+                    return (
+                      <div
+                        key={tpl.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded bg-white border border-rose-200 px-2.5 py-1.5"
                       >
-                        {subName} ({tpl.fileName})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveNilaiTemplate(tpl.id)}
-                        title="Hapus template ini dari daftar"
-                        className={`h-full inline-flex items-center px-1.5 border-l ${
-                          isAct
-                            ? "border-slate-700 hover:bg-rose-700 text-slate-300 hover:text-white"
-                            : "border-slate-300 hover:bg-rose-100 text-slate-500 hover:text-rose-700"
-                        }`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  );
-                })}
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">{tpl.fileName}</div>
+                          {subCheck && !subCheck.ok && (
+                            <div className="text-[11px] text-rose-700">{subCheck.reason}</div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={tpl.matchedSubjectId}
+                            onChange={(e) => handleRemapTemplateSubject(tpl.id, e.target.value)}
+                            className="h-8 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800"
+                          >
+                            <option value="">-- Pilih Mapel --</option>
+                            {subjects.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name} ({s.code})
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveNilaiTemplate(tpl.id)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded border border-rose-300 text-rose-700 hover:bg-rose-100"
+                            title="Hapus template ini"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
-            {!activeNilaiTemplate ? (
-              <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
-                <strong>Tujuan Unggah (/import_nilai):</strong> Unggah satu atau beberapa file kosong <strong>f_nilai_*.xlsx</strong> dari menu
-                Import Nilai Rapor E-Raport Dapodik. Setiap file dicocokkan menggunakan Kode Dapodik &amp; NISN/NIS siswa (UUID Dapodik tetap utuh) lalu siap diunduh per file atau dalam satu <strong>ZIP</strong>.
-              </div>
+            {subjects.length === 0 ? (
+              <EmptyStateBanner
+                title="Belum Ada Mata Pelajaran"
+                description="Tambahkan mata pelajaran SD terlebih dahulu agar daftar ekspor nilai muncul."
+                actionLabel="Buka Mata Pelajaran"
+                targetPage="subjects"
+                onNavigate={onNavigate}
+              />
             ) : (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 border border-slate-300 px-3.5 py-2 text-xs">
-                  <span>
-                    Siswa template: <strong>{activeRows.length}</strong>
-                  </span>
-                  <span className="text-emerald-800 font-bold">
-                    Valid: <strong>{validCount}</strong>
-                  </span>
-                  {invalidCount > 0 && (
-                    <span className="text-rose-700 font-bold">
-                      Tidak Valid: <strong>{invalidCount}</strong> (klik sel T/R untuk melengkapi)
-                    </span>
-                  )}
-                  <span className="text-slate-600 sm:ml-auto font-mono text-[11px]">
-                    Klik sel T/R untuk ubah langsung (T = Optimal · R = Perlu Peningkatan)
-                  </span>
+              <>
+                <div className="md:hidden space-y-2.5">
+                  {subjects.map((sub, idx) => {
+                    const rawTpl = nilaiTemplateBySubjectId.get(sub.id) ?? null;
+                    const tpl =
+                      rawTpl && checkTemplateSubjectMatch(rawTpl.parsed, sub).ok ? rawTpl : null;
+                    const syn = syntheticNilaiBySubjectId.get(sub.id) ?? null;
+                    const entry = tpl ?? syn;
+                    const gradeRows = subjectGradesBySubId[sub.id] ?? [];
+                    const filledGradesCount = gradeRows.filter((g) => g.final_score !== null).length;
+                    const isPreview = previewNilaiSubjectId === sub.id && Boolean(entry);
+                    const dapCode = inferDapodikSubjectCode(sub);
+                    const validRowsCount = entry
+                      ? entry.rows.filter((r) => r.validStatus === "Valid").length
+                      : 0;
+                    const invalidRowsCount = entry
+                      ? entry.rows.filter((r) => r.validStatus === "Tidak Valid").length
+                      : 0;
+                    const isReady = Boolean(entry);
+
+                    return (
+                      <div
+                        key={`mnilai-${sub.id}`}
+                        className={`rounded-lg border p-3 space-y-2.5 text-xs ${
+                          isPreview
+                            ? "border-[#0F766E] bg-[#CCFBF1]"
+                            : "border-slate-300 bg-white"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-slate-900">
+                              {idx + 1}. {sub.name}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                              <span className="rounded bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-slate-700">
+                                {sub.code}
+                              </span>
+                              <span className="rounded bg-wan-mist border border-wan-line px-1.5 py-0.5 font-semibold text-[#0F766E]">
+                                Dapodik: {dapCode || "-"}
+                              </span>
+                              <span className="rounded bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-slate-700">
+                                {filledGradesCount}/{gradeRows.length} Nilai
+                              </span>
+                            </div>
+                          </div>
+                          {isReady ? (
+                            <span className="shrink-0 inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-bold text-[11px]">
+                              <CheckCircle2 className="w-3 h-3" /> {validRowsCount} Valid
+                            </span>
+                          ) : (
+                            <span className="shrink-0 inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-950 px-2 py-0.5 font-bold text-[11px]">
+                              0 Siswa
+                            </span>
+                          )}
+                        </div>
+
+                        {entry ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewNilaiSubjectId(isPreview ? null : sub.id)
+                              }
+                              className={`h-9 inline-flex items-center justify-center rounded-lg border px-2.5 font-semibold ${
+                                isPreview
+                                  ? "border-[#0F766E] bg-white text-[#0A0E16]"
+                                  : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {isPreview ? "Tutup Pratinjau" : "Pratinjau"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={dlKey === `nilai:${sub.id}`}
+                              onClick={() => handleDownloadNilaiForSubject(sub)}
+                              className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold disabled:opacity-60"
+                            >
+                              {dlKey === `nilai:${sub.id}` ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {dlKey === `nilai:${sub.id}` ? "Menyiapkan..." : "Unduh f_nilai.xlsx"}
+                              </span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate("input_nilai")}
+                            className="w-full h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-950 px-3 font-bold"
+                          >
+                            Isi Nilai / Siswa terlebih dahulu →
+                          </button>
+                        )}
+
+                        {isPreview && entry && (
+                          <div className="rounded-lg border border-wan-line bg-white overflow-hidden">
+                            <div className="px-3 py-2 bg-wan-mist border-b border-wan-line flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#0A0E16] truncate">
+                                {tpl ? tpl.fileName : `${sub.name} (Langsung)`} ({validRowsCount} Valid
+                                {invalidRowsCount > 0 ? `, ${invalidRowsCount} Cek` : ""})
+                              </span>
+                              {tpl && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveNilaiTemplate(tpl.id)}
+                                  className="text-rose-700 font-bold"
+                                >
+                                  Hapus Template
+                                </button>
+                              )}
+                            </div>
+                            <div className="divide-y divide-slate-200">
+                              {entry.rows.map((r, rIdx) => (
+                                <div key={r.rowIndex} className="p-2.5 space-y-1.5 text-[11px]">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-900">
+                                      {r.no}. {r.eraporName}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                        r.validStatus === "Valid"
+                                          ? "bg-emerald-100 text-emerald-900"
+                                          : r.validStatus === "Tidak Valid"
+                                          ? "bg-rose-100 text-rose-900"
+                                          : "bg-slate-100 text-slate-600"
+                                      }`}
+                                    >
+                                      {r.validStatus}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={100}
+                                      value={r.score ?? ""}
+                                      onChange={(e) =>
+                                        updateMatchedNilaiScore(
+                                          sub.id,
+                                          tpl?.id ?? null,
+                                          rIdx,
+                                          e.target.value
+                                        )
+                                      }
+                                      className="w-16 h-7 rounded border border-slate-300 text-center font-mono font-bold"
+                                    />
+                                    {entry.parsed.tpColumns.map((col) => {
+                                      const flag = r.tpStatuses[col.colIndex] ?? "";
+                                      return (
+                                        <button
+                                          key={col.colIndex}
+                                          type="button"
+                                          onClick={() =>
+                                            cycleTpStatus(
+                                              sub.id,
+                                              tpl?.id ?? null,
+                                              rIdx,
+                                              col.colIndex
+                                            )
+                                          }
+                                          className={`px-2 h-7 rounded border font-mono font-bold text-[10px] ${
+                                            flag === "T"
+                                              ? "bg-emerald-100 border-emerald-500 text-emerald-950"
+                                              : flag === "R"
+                                              ? "bg-amber-100 border-amber-500 text-amber-950"
+                                              : "bg-white border-slate-300 text-slate-500"
+                                          }`}
+                                          title={col.tpText}
+                                        >
+                                          {col.tpCode || col.colLetter}:{flag || "-"}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
-                <div className="overflow-x-auto border border-slate-300 rounded-lg">
-                  <table className="w-full text-xs min-w-[680px]">
+                <div className="hidden md:block overflow-x-auto border border-slate-300 rounded-lg">
+                  <table className="w-full text-xs min-w-[660px]">
                     <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
                       <tr>
-                        <th className="px-2.5 py-2 text-left w-10">No</th>
-                        <th className="px-2.5 py-2 text-left w-28">NISN</th>
-                        <th className="px-2.5 py-2 text-left min-w-[160px]">Nama (E-Raport Dapodik)</th>
-                        <th className="px-2.5 py-2 text-center w-20">Cocok</th>
-                        <th className="px-2.5 py-2 text-center w-20 bg-[#CCFBF1] text-[#0A0E16]">Nilai</th>
-                        {activeNilaiTemplate.parsed.tpColumns.map((col) => (
-                          <th
-                            key={col.colIndex}
-                            title={col.tpText}
-                            className="px-2 py-2 text-center w-14 font-mono"
-                          >
-                            {col.tpCode || col.colLetter}
-                          </th>
-                        ))}
-                        <th className="px-2.5 py-2 text-center w-24">Validasi</th>
+                        <th className="px-3 py-2.5 text-left w-10">No</th>
+                        <th className="px-3 py-2.5 text-left">Mata Pelajaran</th>
+                        <th className="px-3 py-2.5 text-left w-28 bg-wan-mist">Kode Dapodik</th>
+                        <th className="px-3 py-2.5 text-center w-44">Status Nilai</th>
+                        <th className="px-3 py-2.5 text-right w-64">Aksi Unduh Langsung</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {activeRows.map((r, idx) => (
-                        <tr key={r.rowIndex} className="even:bg-slate-100 hover:bg-wan-mist">
-                          <td className="px-2.5 py-1.5 font-mono">{r.no}</td>
-                          <td className="px-2.5 py-1.5 font-mono text-slate-600">{r.nisn}</td>
-                          <td className="px-2.5 py-1.5 font-semibold text-slate-900">
-                            {r.eraporName}
-                          </td>
-                          <td className="px-2.5 py-1.5 text-center">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                                r.matchedBy === "NISN"
-                                  ? "bg-emerald-100 text-emerald-900"
-                                  : r.matchedBy === "NAMA"
-                                  ? "bg-[#CCFBF1] text-[#0F766E]"
-                                  : "bg-slate-200 text-slate-700"
+                      {subjects.map((sub, idx) => {
+                        const rawTpl = nilaiTemplateBySubjectId.get(sub.id) ?? null;
+                        const tpl =
+                          rawTpl && checkTemplateSubjectMatch(rawTpl.parsed, sub).ok ? rawTpl : null;
+                        const syn = syntheticNilaiBySubjectId.get(sub.id) ?? null;
+                        const entry = tpl ?? syn;
+                        const gradeRows = subjectGradesBySubId[sub.id] ?? [];
+                        const filledGradesCount = gradeRows.filter((g) => g.final_score !== null).length;
+                        const isPreview = previewNilaiSubjectId === sub.id && Boolean(entry);
+                        const dapCode = inferDapodikSubjectCode(sub);
+                        const validRowsCount = entry
+                          ? entry.rows.filter((r) => r.validStatus === "Valid").length
+                          : 0;
+                        const invalidRowsCount = entry
+                          ? entry.rows.filter((r) => r.validStatus === "Tidak Valid").length
+                          : 0;
+                        const isReady = Boolean(entry);
+
+                        return (
+                          <Fragment key={`d-nilai-${sub.id}`}>
+                            <tr
+                              className={`transition-colors ${
+                                isPreview
+                                  ? "bg-[#CCFBF1]"
+                                  : "even:bg-slate-50 hover:bg-wan-mist"
                               }`}
                             >
-                              {r.matchedBy}
-                            </span>
-                          </td>
-                          <td className={`px-2.5 py-1.5 text-center ${r.score === null ? "bg-amber-50" : ""}`}>
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={r.score ?? ""}
-                              onChange={(e) => updateMatchedNilaiScore(idx, e.target.value)}
-                              className={`w-16 h-8 rounded border text-center font-mono font-bold ${r.score === null ? "border-amber-400 bg-amber-50 text-amber-900" : "border-slate-300 bg-white"}`}
-                            />
-                          </td>
-                          {activeNilaiTemplate.parsed.tpColumns.map((col) => {
-                            const flag = r.tpStatuses[col.colIndex] ?? "";
-                            return (
-                              <td key={col.colIndex} className="px-1.5 py-1.5 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => cycleTpStatus(idx, col.colIndex)}
-                                  className={`w-9 h-8 rounded border font-mono font-bold text-xs ${
-                                    flag === "T"
-                                      ? "bg-emerald-100 border-emerald-500 text-emerald-950"
-                                      : flag === "R"
-                                      ? "bg-amber-100 border-amber-500 text-amber-950"
-                                      : r.validStatus === "Tidak Valid"
-                                      ? "bg-rose-50 border-rose-300 text-rose-500"
-                                      : "bg-white border-slate-300 text-slate-400 hover:bg-slate-50"
-                                  }`}
-                                >
-                                  {flag || "-"}
-                                </button>
+                              <td className="px-3 py-2 font-mono font-semibold text-slate-700">
+                                {idx + 1}
                               </td>
-                            );
-                          })}
-                          <td className="px-2.5 py-1.5 text-center font-semibold">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                r.validStatus === "Valid"
-                                  ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                                  : r.validStatus === "Tidak Valid"
-                                  ? "bg-rose-100 text-rose-900 border border-rose-300"
-                                  : "bg-slate-100 text-slate-600"
-                              }`}
-                            >
-                              {r.validStatus}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                              <td className="px-3 py-2 font-semibold text-slate-900">
+                                <div>
+                                  {sub.name}{" "}
+                                  <span className="font-mono text-[11px] text-slate-500">
+                                    ({sub.code})
+                                  </span>
+                                </div>
+                                {tpl && (
+                                  <div className="text-[10px] font-mono text-[#0F766E] truncate max-w-[280px]">
+                                    Pakai template UUID: {tpl.fileName}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 font-mono font-semibold text-[#0F766E] bg-wan-mist">
+                                {dapCode || <span className="text-slate-400">-</span>}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                <div className="inline-flex flex-wrap items-center justify-center gap-1">
+                                  <span className="inline-flex items-center rounded bg-slate-100 border border-slate-300 text-slate-700 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                                    {filledGradesCount}/{gradeRows.length} Nilai
+                                  </span>
+                                  {isReady ? (
+                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-bold text-[11px]">
+                                      <CheckCircle2 className="w-3 h-3" /> {validRowsCount} Valid
+                                      {invalidRowsCount > 0 ? ` · ${invalidRowsCount} Cek` : ""}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-950 px-2 py-0.5 font-bold text-[11px]">
+                                      0 Siswa
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap space-x-1.5">
+                                {entry ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewNilaiSubjectId(isPreview ? null : sub.id)
+                                      }
+                                      className={`h-8 inline-flex items-center gap-1 rounded-md border px-2.5 font-semibold ${
+                                        isPreview
+                                          ? "border-[#0F766E] bg-[#CCFBF1] text-[#0A0E16]"
+                                          : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+                                      }`}
+                                    >
+                                      {isPreview ? "Tutup" : "Pratinjau"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={dlKey === `nilai:${sub.id}`}
+                                      onClick={() => handleDownloadNilaiForSubject(sub)}
+                                      className="h-8 inline-flex items-center gap-1 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold shadow-sm disabled:opacity-60"
+                                    >
+                                      {dlKey === `nilai:${sub.id}` ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Download className="w-3.5 h-3.5" />
+                                      )}
+                                      <span>
+                                        {dlKey === `nilai:${sub.id}`
+                                          ? "Menyiapkan..."
+                                          : "Unduh f_nilai.xlsx"}
+                                      </span>
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => onNavigate("input_nilai")}
+                                    className="h-8 inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-100 hover:bg-amber-200 text-amber-950 px-3 font-bold"
+                                  >
+                                    Isi Nilai di Input Nilai →
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+
+                            {isPreview && entry && (
+                              <tr className="bg-wan-mist">
+                                <td colSpan={5} className="px-3 py-2.5 border-t border-wan-line">
+                                  <div className="rounded-lg border border-wan-line bg-white overflow-hidden shadow-sm">
+                                    <div className="px-3 py-2 bg-[#CCFBF1] border-b border-[#0F766E] flex flex-wrap items-center justify-between gap-2 text-xs">
+                                      <span className="font-bold text-[#0A0E16]">
+                                        Pratinjau &amp; Edit Nilai · {sub.name} ({entry.rows.length}{" "}
+                                        siswa · {validRowsCount} Valid
+                                        {invalidRowsCount > 0
+                                          ? `, ${invalidRowsCount} Perlu Cek`
+                                          : ""}
+                                        {tpl ? ` · Template: ${tpl.fileName}` : " · Format Langsung"})
+                                      </span>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <label className="inline-flex items-center gap-1 rounded border border-[#0F766E] bg-white px-2 py-0.5 font-semibold text-[#0A0E16] cursor-pointer hover:bg-slate-50">
+                                          <Upload className="w-3 h-3 text-[#0F766E]" />
+                                          <span>
+                                            {tpl ? "Ganti Template" : "(Opsional) Muat f_nilai.xlsx"}
+                                          </span>
+                                          <input
+                                            type="file"
+                                            accept=".xlsx"
+                                            onChange={(e) => handlePickNilaiTemplateForSubject(sub, e)}
+                                            className="hidden"
+                                          />
+                                        </label>
+                                        {tpl && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveNilaiTemplate(tpl.id)}
+                                            className="text-rose-700 hover:underline font-bold"
+                                          >
+                                            Hapus Template
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewNilaiSubjectId(null)}
+                                          className="text-[#0F766E] hover:underline font-bold"
+                                        >
+                                          Tutup Pratinjau
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-xs min-w-[680px]">
+                                        <thead className="bg-slate-100 text-slate-800 border-b border-slate-300">
+                                          <tr>
+                                            <th className="px-2.5 py-2 text-left w-10">No</th>
+                                            <th className="px-2.5 py-2 text-left w-28">NISN</th>
+                                            <th className="px-2.5 py-2 text-left min-w-[160px]">
+                                              Nama Siswa
+                                            </th>
+                                            <th className="px-2.5 py-2 text-center w-20">Cocok</th>
+                                            <th className="px-2.5 py-2 text-center w-20 bg-[#CCFBF1] text-[#0A0E16]">
+                                              Nilai
+                                            </th>
+                                            {entry.parsed.tpColumns.map((col) => (
+                                              <th
+                                                key={col.colIndex}
+                                                title={col.tpText}
+                                                className="px-2 py-2 text-center w-14 font-mono"
+                                              >
+                                                {col.tpCode || col.colLetter}
+                                              </th>
+                                            ))}
+                                            <th className="px-2.5 py-2 text-center w-24">Validasi</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200">
+                                          {entry.rows.map((r, rIdx) => (
+                                            <tr
+                                              key={r.rowIndex}
+                                              className="even:bg-slate-100 hover:bg-wan-mist"
+                                            >
+                                              <td className="px-2.5 py-1.5 font-mono">{r.no}</td>
+                                              <td className="px-2.5 py-1.5 font-mono text-slate-600">
+                                                {r.nisn}
+                                              </td>
+                                              <td className="px-2.5 py-1.5 font-semibold text-slate-900">
+                                                {r.eraporName}
+                                              </td>
+                                              <td className="px-2.5 py-1.5 text-center">
+                                                <span
+                                                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                                                    r.matchedBy === "NISN"
+                                                      ? "bg-emerald-100 text-emerald-900"
+                                                      : r.matchedBy === "NAMA"
+                                                      ? "bg-[#CCFBF1] text-[#0F766E]"
+                                                      : "bg-slate-200 text-slate-700"
+                                                  }`}
+                                                >
+                                                  {r.matchedBy}
+                                                </span>
+                                              </td>
+                                              <td
+                                                className={`px-2.5 py-1.5 text-center ${
+                                                  r.score === null ? "bg-amber-50" : ""
+                                                }`}
+                                              >
+                                                <input
+                                                  type="number"
+                                                  min={0}
+                                                  max={100}
+                                                  value={r.score ?? ""}
+                                                  onChange={(e) =>
+                                                    updateMatchedNilaiScore(
+                                                      sub.id,
+                                                      tpl?.id ?? null,
+                                                      rIdx,
+                                                      e.target.value
+                                                    )
+                                                  }
+                                                  className={`w-16 h-8 rounded border text-center font-mono font-bold ${
+                                                    r.score === null
+                                                      ? "border-amber-400 bg-amber-50 text-amber-900"
+                                                      : "border-slate-300 bg-white"
+                                                  }`}
+                                                />
+                                              </td>
+                                              {entry.parsed.tpColumns.map((col) => {
+                                                const flag = r.tpStatuses[col.colIndex] ?? "";
+                                                return (
+                                                  <td
+                                                    key={col.colIndex}
+                                                    className="px-1.5 py-1.5 text-center"
+                                                  >
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        cycleTpStatus(
+                                                          sub.id,
+                                                          tpl?.id ?? null,
+                                                          rIdx,
+                                                          col.colIndex
+                                                        )
+                                                      }
+                                                      className={`w-9 h-8 rounded border font-mono font-bold text-xs ${
+                                                        flag === "T"
+                                                          ? "bg-emerald-100 border-emerald-500 text-emerald-950"
+                                                          : flag === "R"
+                                                          ? "bg-amber-100 border-amber-500 text-amber-950"
+                                                          : r.validStatus === "Tidak Valid"
+                                                          ? "bg-rose-50 border-rose-300 text-rose-500"
+                                                          : "bg-white border-slate-300 text-slate-400 hover:bg-slate-50"
+                                                      }`}
+                                                    >
+                                                      {flag || "-"}
+                                                    </button>
+                                                  </td>
+                                                );
+                                              })}
+                                              <td className="px-2.5 py-1.5 text-center font-semibold">
+                                                <span
+                                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                                    r.validStatus === "Valid"
+                                                      ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                                                      : r.validStatus === "Tidak Valid"
+                                                      ? "bg-rose-100 text-rose-900 border border-rose-300"
+                                                      : "bg-slate-100 text-slate-600"
+                                                  }`}
+                                                >
+                                                  {r.validStatus}
+                                                </span>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </>
             )}
           </div>
         )}
@@ -2005,7 +2704,7 @@ export function EraporExportPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {ekskulBuf && (
+                {(ekskulBuf || ekskulRows.length > 0) && (
                   <button
                     type="button"
                     disabled={dlKey === "ekskul_single"}
@@ -2017,7 +2716,38 @@ export function EraporExportPage({
                     ) : (
                       <Download className="w-4 h-4" />
                     )}
-                    <span>{dlKey === "ekskul_single" ? "Menyiapkan..." : "Unduh File Ekstrakurikuler (.xlsx)"}</span>
+                    <span>
+                      {dlKey === "ekskul_single"
+                        ? "Menyiapkan..."
+                        : "Unduh f_nilai_ekskulwalas (.xlsx)"}
+                    </span>
+                  </button>
+                )}
+                {ekskulBuf && (
+                  <button
+                    type="button"
+                    onClick={handleClearEkskulTemplate}
+                    title="Hapus template ekstrakurikuler tersimpan"
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                {ekskulRows.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={dlKey === "ekskul_recap"}
+                    onClick={handleDownloadEkskulRecapExcel}
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 px-3 font-semibold disabled:opacity-60"
+                  >
+                    {dlKey === "ekskul_recap" ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4 text-[#0F766E]" />
+                    )}
+                    <span>
+                      {dlKey === "ekskul_recap" ? "Menyiapkan..." : "Unduh Rekap Excel (.xlsx)"}
+                    </span>
                   </button>
                 )}
                 <button
