@@ -49,6 +49,44 @@ function isSyntheticEmail(email?: string | null): boolean {
   return Boolean(email && SYNTHETIC_EMAIL_RE.test(email.trim()));
 }
 
+async function findDuplicateUserFieldError(
+  admin: ReturnType<typeof createClient>,
+  fields: { username?: string | null; phone?: string | null; email?: string | null },
+  excludeUserId?: string
+): Promise<string | null> {
+  if (fields.username) {
+    let q = admin.from("users").select("id").ilike("username", fields.username).limit(1);
+    if (excludeUserId) q = q.neq("id", excludeUserId);
+    const { data, error } = await q;
+    if (error) return error.message;
+    if (data && data.length > 0) {
+      return `Username "@${fields.username}" sudah digunakan akun lain.`;
+    }
+  }
+
+  if (fields.phone) {
+    let q = admin.from("users").select("id").eq("phone", fields.phone).limit(1);
+    if (excludeUserId) q = q.neq("id", excludeUserId);
+    const { data, error } = await q;
+    if (error) return error.message;
+    if (data && data.length > 0) {
+      return `Nomor HP "${fields.phone}" sudah terdaftar pada akun lain.`;
+    }
+  }
+
+  if (fields.email) {
+    let q = admin.from("users").select("id").ilike("email", fields.email).limit(1);
+    if (excludeUserId) q = q.neq("id", excludeUserId);
+    const { data, error } = await q;
+    if (error) return error.message;
+    if (data && data.length > 0) {
+      return `Email "${fields.email}" sudah digunakan akun lain.`;
+    }
+  }
+
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -198,8 +236,32 @@ Deno.serve(async (req) => {
           400
         );
       }
+      if (rawUsername && !USERNAME_RE.test(rawUsername)) {
+        return jsonResponse(
+          {
+            error:
+              "Username harus 4–32 karakter huruf kecil, angka, titik, garis bawah, atau tanda hubung (tanpa spasi/@).",
+          },
+          400
+        );
+      }
+      if (rawEmail && (isSyntheticEmail(rawEmail) || !EMAIL_RE.test(rawEmail))) {
+        return jsonResponse({ error: "Format email tidak valid." }, 400);
+      }
+      if (phone && (phone.length < 9 || phone.length > 16)) {
+        return jsonResponse({ error: "Nomor HP tidak valid (minimal 9 digit)." }, 400);
+      }
 
       const authEmail = rawEmail || `${phone}@phone.eraport.local`;
+
+      const dupErr = await findDuplicateUserFieldError(admin, {
+        username: rawUsername,
+        phone,
+        email: authEmail,
+      });
+      if (dupErr) {
+        return jsonResponse({ error: dupErr }, 400);
+      }
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email: authEmail,
@@ -214,7 +276,17 @@ Deno.serve(async (req) => {
         },
       });
       if (createErr || !created?.user) {
-        return jsonResponse({ error: createErr?.message ?? "Gagal membuat akun" }, 400);
+        const msg = createErr?.message ?? "Gagal membuat akun";
+        if (/database error saving new user/i.test(msg)) {
+          return jsonResponse(
+            {
+              error:
+                "Gagal menyimpan user baru di database (trigger pendaftaran). Pastikan migrasi 018/021 sudah dijalankan di Supabase.",
+            },
+            400
+          );
+        }
+        return jsonResponse({ error: msg }, 400);
       }
 
       if (role !== "user") {
@@ -299,16 +371,12 @@ Deno.serve(async (req) => {
           );
         }
         if (nextUsername) {
-          const { data: dupUser, error: dupErr } = await admin
-            .from("users")
-            .select("id")
-            .ilike("username", nextUsername)
-            .neq("id", targetId)
-            .limit(1);
-          if (dupErr) return jsonResponse({ error: dupErr.message }, 400);
-          if (dupUser && dupUser.length > 0) {
-            return jsonResponse({ error: `Username "@${nextUsername}" sudah digunakan akun lain.` }, 400);
-          }
+          const dupErrMsg = await findDuplicateUserFieldError(
+            admin,
+            { username: nextUsername },
+            targetId
+          );
+          if (dupErrMsg) return jsonResponse({ error: dupErrMsg }, 400);
         }
         updates.username = nextUsername;
       }
@@ -324,16 +392,12 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: "Nomor HP tidak valid (minimal 9 digit)." }, 400);
         }
         if (nextPhone) {
-          const { data: dupPhone, error: dupPhoneErr } = await admin
-            .from("users")
-            .select("id")
-            .eq("phone", nextPhone)
-            .neq("id", targetId)
-            .limit(1);
-          if (dupPhoneErr) return jsonResponse({ error: dupPhoneErr.message }, 400);
-          if (dupPhone && dupPhone.length > 0) {
-            return jsonResponse({ error: `Nomor HP "${nextPhone}" sudah terdaftar pada akun lain.` }, 400);
-          }
+          const dupErrMsg = await findDuplicateUserFieldError(
+            admin,
+            { phone: nextPhone },
+            targetId
+          );
+          if (dupErrMsg) return jsonResponse({ error: dupErrMsg }, 400);
         }
         updates.phone = nextPhone;
       }
@@ -364,16 +428,12 @@ Deno.serve(async (req) => {
 
         const nextAuthEmail = targetRealEmail || `${nextPhone}@phone.eraport.local`;
         if (nextAuthEmail !== currentEmail) {
-          const { data: dupEmail, error: dupEmailErr } = await admin
-            .from("users")
-            .select("id")
-            .ilike("email", nextAuthEmail)
-            .neq("id", targetId)
-            .limit(1);
-          if (dupEmailErr) return jsonResponse({ error: dupEmailErr.message }, 400);
-          if (dupEmail && dupEmail.length > 0) {
-            return jsonResponse({ error: `Email "${nextAuthEmail}" sudah digunakan akun lain.` }, 400);
-          }
+          const dupErrMsg = await findDuplicateUserFieldError(
+            admin,
+            { email: nextAuthEmail },
+            targetId
+          );
+          if (dupErrMsg) return jsonResponse({ error: dupErrMsg }, 400);
 
           const { error: authEmailErr } = await admin.auth.admin.updateUserById(targetId, {
             email: nextAuthEmail,

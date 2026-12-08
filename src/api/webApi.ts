@@ -516,14 +516,39 @@ export const webApi = {
     if (!rawEmail && !normPhone) {
       throw new Error("Isi minimal Email atau Nomor Telepon.");
     }
-    if (input.password.length < 6) {
-      throw new Error("Kata sandi minimal 6 karakter.");
+    if (rawEmail && (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) === false || /@phone\.eraport\.local$/i.test(rawEmail))) {
+      throw new Error("Format email tidak valid.");
+    }
+    if (input.phone?.trim() && (normPhone.length < 9 || normPhone.length > 16)) {
+      throw new Error("Nomor telepon tidak valid (minimal 9 digit).");
+    }
+    if (input.password.trim().length < 6 || input.password.length > 72) {
+      throw new Error("Kata sandi harus 6–72 karakter (tidak boleh hanya spasi).");
     }
 
     invalidateSessionCache();
     await clearLocalSupabaseSession();
 
     const authEmail = rawEmail || `${normPhone}@phone.eraport.local`;
+
+    // Pre-check konflik email/no. HP agar tidak jatuh ke pesan generik "Database error saving new user"
+    try {
+      const { data: conflictData, error: conflictErr } = await sb.rpc("check_signup_conflicts", {
+        p_email: authEmail,
+        p_phone: normPhone || null,
+      });
+      if (!conflictErr && conflictData && typeof conflictData === "object") {
+        const res = conflictData as { ok?: boolean; message?: string };
+        if (res.ok === false && res.message) {
+          throw new Error(res.message);
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && /terdaftar|digunakan/i.test(err.message)) {
+        throw err;
+      }
+      // Abaikan jika RPC migrasi 021 belum tersedia di database remote
+    }
 
     const { data, error } = await sb.auth.signUp({
       email: authEmail,
@@ -541,6 +566,14 @@ export const webApi = {
     });
 
     if (error) {
+      if (/database error saving new user/i.test(error.message)) {
+        throw new Error(
+          "Gagal menyimpan akun baru di database (trigger pendaftaran). Pastikan migrasi database 018/021 sudah dijalankan di Supabase dan nomor telepon/email belum terdaftar."
+        );
+      }
+      if (/already registered|already exists/i.test(error.message)) {
+        throw new Error("Email atau nomor telepon sudah terdaftar. Silakan masuk atau gunakan akun lain.");
+      }
       throw new Error(error.message);
     }
     if (!data.session) {
