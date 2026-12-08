@@ -34,7 +34,6 @@ import type {
   P5AssessmentRow,
   P5Project,
   PageId,
-  Student,
   StudentExtracurricularRow,
   Subject,
   SubjectGradeRow,
@@ -67,11 +66,8 @@ import {
   saveCachedTpTemplates,
 } from "../utils/eraporTemplateCache";
 import {
-  buildAttendanceAndNotesExcel,
   buildAttendanceNotesPlainText,
-  buildEkskulRecapExcel,
   buildKokurikulerNotesPlainText,
-  buildKokurikulerRecapExcel,
   downloadEntriesAsZip,
   type ZipEntryInput,
 } from "../utils/eraporZipExport";
@@ -171,7 +167,6 @@ export function EraporExportPage({
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
   const [allTps, setAllTps] = useState<TujuanPembelajaran[]>([]);
   const [showAllSemTps, setShowAllSemTps] = useState(false);
   const [previewTpSubjectId, setPreviewTpSubjectId] = useState<string | null>(null);
@@ -282,14 +277,12 @@ export function EraporExportPage({
     if (!classId) return;
     let cancelled = false;
     Promise.all([
-      api.listStudents(academicYearId, classId),
       api.listStudentExtracurriculars(classId),
       api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER"),
       api.listP5Projects(academicYearId, activeClass?.grade_level_id),
     ])
-      .then(async ([stuList, eks, att, projs]) => {
+      .then(async ([eks, att, projs]) => {
         if (cancelled) return;
-        setStudents(stuList);
         setEkskulRows(eks);
         setAttRows(att);
         setP5Projects(projs);
@@ -315,16 +308,6 @@ export function EraporExportPage({
       cancelled = true;
     };
   }, [classId, academicYearId, activeClass?.grade_level_id]);
-
-  const nisnByEnrollmentId = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const s of students) {
-      if (s.enrollment_id && s.nisn?.trim()) {
-        map[s.enrollment_id] = s.nisn.trim();
-      }
-    }
-    return map;
-  }, [students]);
 
   const activeGrade = useMemo(() => {
     if (!grades.length) return null;
@@ -946,29 +929,6 @@ export function EraporExportPage({
     }
   }
 
-  async function handleDownloadClassLegerExcel() {
-    if (!activeClass) return;
-    setErr(null);
-    setMsg(null);
-    setDlBusy("Menyiapkan Leger & Rekap Nilai Kelas (.xlsx)...");
-    setDlKey("nilai_leger");
-    try {
-      const fileName = await api.exportClassRecapExcel(
-        academicYearId,
-        activeClass.id,
-        activeClass.name
-      );
-      setMsg(
-        `Leger nilai kelas ${activeClass.name} (${fileName}) berhasil diunduh (.xlsx).`
-      );
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setDlBusy(null);
-      setDlKey(null);
-    }
-  }
-
   async function buildAllNilaiZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
     const entries: ZipEntryInput[] = [];
     const usedPaths = new Set<string>();
@@ -1080,27 +1040,6 @@ export function EraporExportPage({
     }
   }
 
-  async function handleDownloadEkskulRecapExcel() {
-    if (!activeClass || ekskulRows.length === 0) return;
-    setErr(null);
-    setDlBusy("Menyiapkan Rekap Excel Ekstrakurikuler...");
-    setDlKey("ekskul_recap");
-    try {
-      const recapBuf = await buildEkskulRecapExcel({
-        className: activeClass.name,
-        gradeLabel: activeClass.grade_label ?? "SD",
-        rows: ekskulRows,
-      });
-      triggerExcelDownload(recapBuf, `Rekap_Ekskul_${classSlug}.xlsx`);
-      setMsg(`Rekap Excel Ekstrakurikuler_${classSlug}.xlsx berhasil diunduh.`);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setDlBusy(null);
-      setDlKey(null);
-    }
-  }
-
   async function handleDownloadEkskul() {
     if (!ekskulBuf && ekskulRows.length === 0) return;
     setErr(null);
@@ -1159,17 +1098,6 @@ export function EraporExportPage({
       });
       entries.push({ path: `${prefixDir}${built.fileName}`, data: built.buffer });
     }
-    if (ekskulRows.length > 0 && activeClass) {
-      const recapBuf = await buildEkskulRecapExcel({
-        className: activeClass.name,
-        gradeLabel: activeClass.grade_label ?? "SD",
-        rows: ekskulRows,
-      });
-      entries.push({
-        path: `${prefixDir}Rekap_Ekskul_${classSlug}.xlsx`,
-        data: recapBuf,
-      });
-    }
     return entries;
   }
 
@@ -1193,131 +1121,6 @@ export function EraporExportPage({
     }
   }
 
-  async function handleDownloadAttendanceExcel() {
-    if (!activeClass || attRows.length === 0) return;
-    setErr(null);
-    setDlBusy("Menyiapkan Excel Absensi & Catatan...");
-    setDlKey("absensi_single");
-    try {
-      const buf = await buildAttendanceAndNotesExcel({
-        className: activeClass.name,
-        gradeLabel: activeClass.grade_label ?? "SD",
-        rows: attRows,
-        nisnByEnrollmentId,
-      });
-      triggerExcelDownload(buf, `Absensi_Catatan_${classSlug}.xlsx`);
-      setMsg(`Rekap absensi & catatan wali kelas berhasil diunduh (.xlsx).`);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setDlBusy(null);
-      setDlKey(null);
-    }
-  }
-
-  async function buildAttendanceZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
-    if (!activeClass || attRows.length === 0) return [];
-    const excelBuf = await buildAttendanceAndNotesExcel({
-      className: activeClass.name,
-      gradeLabel: activeClass.grade_label ?? "SD",
-      rows: attRows,
-      nisnByEnrollmentId,
-    });
-    const txt = buildAttendanceNotesPlainText({
-      className: activeClass.name,
-      rows: attRows,
-    });
-    return [
-      { path: `${prefixDir}Absensi_Catatan_${classSlug}.xlsx`, data: excelBuf },
-      { path: `${prefixDir}Catatan_Walas_${classSlug}.txt`, data: txt },
-    ];
-  }
-
-  async function handleDownloadAttendanceZip() {
-    setZipBusy("absensi");
-    setErr(null);
-    setMsg(null);
-    try {
-      const entries = await buildAttendanceZipEntries();
-      if (entries.length === 0) {
-        setErr("Belum ada data kehadiran & catatan siswa untuk di-ZIP.");
-        return;
-      }
-      const zipName = `Absensi_Catatan_ERaport_Dapodik_${classSlug}.zip`;
-      await downloadEntriesAsZip(entries, zipName);
-      setMsg(`Berhasil mengunduh ${zipName} (berisi Excel & file Teks catatan siap salin).`);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setZipBusy(null);
-    }
-  }
-
-  async function buildKokurikulerZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
-    if (!activeClass || p5Projects.length === 0) return [];
-    const totalRows = Object.values(p5AssessmentsByProject).reduce((acc, a) => acc + a.length, 0);
-    if (totalRows === 0) return [];
-    const excelBuf = await buildKokurikulerRecapExcel({
-      className: activeClass.name,
-      gradeLabel: activeClass.grade_label ?? "SD",
-      projects: p5Projects,
-      assessmentsByProject: p5AssessmentsByProject,
-      nisnByEnrollmentId,
-    });
-    const txt = buildKokurikulerNotesPlainText({
-      className: activeClass.name,
-      projects: p5Projects,
-      assessmentsByProject: p5AssessmentsByProject,
-    });
-    return [
-      { path: `${prefixDir}Rekap_Kokurikuler_${classSlug}.xlsx`, data: excelBuf },
-      { path: `${prefixDir}Catatan_Kokurikuler_${classSlug}.txt`, data: txt },
-    ];
-  }
-
-  async function handleDownloadKokurikulerExcel() {
-    if (!activeClass || p5Projects.length === 0) return;
-    setErr(null);
-    setDlBusy("Menyiapkan Rekap Excel Kokurikuler...");
-    setDlKey("kokurikuler_single");
-    try {
-      const excelBuf = await buildKokurikulerRecapExcel({
-        className: activeClass.name,
-        gradeLabel: activeClass.grade_label ?? "SD",
-        projects: p5Projects,
-        assessmentsByProject: p5AssessmentsByProject,
-        nisnByEnrollmentId,
-      });
-      triggerExcelDownload(excelBuf, `Rekap_Kokurikuler_${classSlug}.xlsx`);
-      setMsg("Rekap asesmen Kokurikuler SD (8 Dimensi Profil Lulusan) berhasil diunduh (.xlsx).");
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setDlBusy(null);
-      setDlKey(null);
-    }
-  }
-
-  async function handleDownloadKokurikulerZip() {
-    setZipBusy("kokurikuler");
-    setErr(null);
-    setMsg(null);
-    try {
-      const entries = await buildKokurikulerZipEntries();
-      if (entries.length === 0) {
-        setErr("Belum ada kegiatan atau penilaian kokurikuler SD untuk diunduh.");
-        return;
-      }
-      const zipName = `Kokurikuler_ERaport_Dapodik_${classSlug}.zip`;
-      await downloadEntriesAsZip(entries, zipName);
-      setMsg(`Berhasil mengunduh ${zipName} (berisi Rekap Excel & Teks siap salin).`);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setZipBusy(null);
-    }
-  }
-
   async function handleDownloadFullBundleZip() {
     setZipBusy("all");
     setErr(null);
@@ -1326,24 +1129,20 @@ export function EraporExportPage({
       const tpEntries = await buildAllTpZipEntries("1_Tujuan_Pembelajaran/");
       const nilaiEntries = await buildAllNilaiZipEntries("2_Nilai_Rapor/");
       const ekskulEntries = await buildEkskulZipEntries("3_Ekstrakurikuler/");
-      const attEntries = await buildAttendanceZipEntries("4_Absensi_dan_Catatan_Walas/");
-      const kokuEntries = await buildKokurikulerZipEntries("5_Kokurikuler/");
       const entries: ZipEntryInput[] = [
         ...tpEntries,
         ...nilaiEntries,
         ...ekskulEntries,
-        ...attEntries,
-        ...kokuEntries,
       ];
       if (entries.length === 0) {
-        setErr("Belum ada data siap ekspor di kelas ini.");
+        setErr("Belum ada file format impor E-Raport Dapodik (TP, Nilai, atau Ekstrakurikuler) yang siap diunduh.");
         return;
       }
       const zipName = `Paket_Lengkap_ERaport_Dapodik_${classSlug}.zip`;
       await downloadEntriesAsZip(entries, zipName);
       setIsDirty(false);
       setMsg(
-        `Berhasil mengunduh "${zipName}" (${entries.length} file: TP ${tpEntries.length}, Nilai ${nilaiEntries.length}, Ekskul ${ekskulEntries.length}, Absensi ${attEntries.length}, Kokurikuler ${kokuEntries.length}).`
+        `Berhasil mengunduh "${zipName}" (${entries.length} file impor Excel E-Raport Dapodik: TP ${tpEntries.length}, Nilai ${nilaiEntries.length}, Ekskul ${ekskulEntries.length}). Absensi & Kokurikuler gunakan tombol Salin pada bagian 4 & 5.`
       );
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -1516,7 +1315,7 @@ export function EraporExportPage({
               </span>
             </div>
             <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Salin cepat atau unduh Excel/ZIP
+              Salin cepat S/I/A &amp; catatan wali kelas
             </div>
           </button>
           <button
@@ -1531,7 +1330,7 @@ export function EraporExportPage({
               </span>
             </div>
             <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Rekap 8 Dimensi Profil Lulusan
+              Salin cepat capaian &amp; deskripsi kokurikuler
             </div>
           </button>
         </div>
@@ -2013,26 +1812,10 @@ export function EraporExportPage({
 
         {openSections.nilai && (
           <div className="p-3.5 sm:p-4 space-y-3">
-            <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <strong>Tujuan Unggah:</strong> Menu <code>/import_nil_rapor</code> di aplikasi E-Raport Dapodik. Klik{" "}
-                <strong>Unduh f_nilai.xlsx</strong> untuk unduh satuan atau <strong>Unduh Nilai (.zip)</strong> untuk semua mapel sekaligus.{" "}
-                <em>(Opsional: jika E-Raport Dapodik sekolah Anda meminta UUID internal dari file template kosongnya, muat <code>f_nilai_*.xlsx</code> asli sekali — akan tersimpan otomatis di browser.)</em>
-              </span>
-              <button
-                type="button"
-                disabled={students.length === 0 || dlKey === "nilai_leger"}
-                onClick={handleDownloadClassLegerExcel}
-                className="h-7 inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 font-semibold text-slate-800 disabled:opacity-50"
-                title="Unduh rekap leger semua mapel kelas"
-              >
-                {dlKey === "nilai_leger" ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-                )}
-                <span>Unduh Rekap Leger (.xlsx)</span>
-              </button>
+            <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed">
+              <strong>Tujuan Unggah:</strong> Menu <code>/import_nil_rapor</code> di aplikasi E-Raport Dapodik. Klik{" "}
+              <strong>Unduh f_nilai.xlsx</strong> untuk unduh satuan atau <strong>Unduh Nilai (.zip)</strong> untuk semua mapel sekaligus.{" "}
+              <em>(Opsional: jika E-Raport Dapodik sekolah Anda meminta UUID internal dari file template kosongnya, muat <code>f_nilai_*.xlsx</code> asli sekali — akan tersimpan otomatis di browser.)</em>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2733,23 +2516,6 @@ export function EraporExportPage({
                     <X className="w-4 h-4" />
                   </button>
                 )}
-                {ekskulRows.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={dlKey === "ekskul_recap"}
-                    onClick={handleDownloadEkskulRecapExcel}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 px-3 font-semibold disabled:opacity-60"
-                  >
-                    {dlKey === "ekskul_recap" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4 text-[#0F766E]" />
-                    )}
-                    <span>
-                      {dlKey === "ekskul_recap" ? "Menyiapkan..." : "Unduh Rekap Excel (.xlsx)"}
-                    </span>
-                  </button>
-                )}
                 <button
                   type="button"
                   disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
@@ -2768,9 +2534,9 @@ export function EraporExportPage({
 
             {!ekskulBuf ? (
               <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
-                <strong>Tujuan Unggah (/import_ekskul):</strong> Unggah template <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport Dapodik
-                untuk diisi otomatis tanpa merusak struktur UUID, atau klik <strong>Unduh Ekstrakurikuler (.zip)</strong> untuk
-                mengunduh rekap Excel ekstrakurikuler kelas Anda.
+                <strong>Tujuan Unggah (/input_nilai_ekskulwalas):</strong> Klik{" "}
+                <strong>Unduh f_nilai_ekskulwalas (.xlsx)</strong> jika sudah ada data ekstrakurikuler, atau unggah template kosong{" "}
+                <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport Dapodik agar diisi tanpa merusak struktur UUID.
               </div>
             ) : matchedEkskulRows.length === 0 ? (
               <EmptyStateBanner
@@ -2809,7 +2575,7 @@ export function EraporExportPage({
         )}
       </section>
 
-      {/* BAGIAN 4: SALIN & UNDUH ZIP ABSENSI & CATATAN WALI KELAS */}
+      {/* BAGIAN 4: SALIN CEPAT ABSENSI & CATATAN WALI KELAS (TANPA IMPORT EXCEL DAPODIK) */}
       <section
         id="erapor-sec-absensi"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2818,7 +2584,7 @@ export function EraporExportPage({
           <div className="flex flex-wrap items-center gap-2">
             <GraduationCap className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
-              4. Absensi &amp; Catatan Wali Kelas
+              4. Absensi &amp; Catatan Wali Kelas (Salin ke E-Raport Dapodik)
             </span>
             <span
               className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
@@ -2831,19 +2597,33 @@ export function EraporExportPage({
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={attRows.length === 0 || zipBusy !== null}
-              onClick={handleDownloadAttendanceZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {zipBusy === "absensi" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-              ) : (
-                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              )}
-              <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Unduh Absensi (.zip)"}</span>
-            </button>
+            {attRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopyText(
+                    "att_all_notes",
+                    buildAttendanceNotesPlainText({
+                      className: activeClass.name,
+                      rows: attRows,
+                    })
+                  )
+                }
+                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-xs font-bold shadow-sm"
+              >
+                {copiedId === "att_all_notes" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Semua Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Salin Semua Catatan</span>
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => toggleSection("absensi")}
@@ -2865,46 +2645,46 @@ export function EraporExportPage({
         {openSections.absensi && (
           <div className="p-3.5 sm:p-4 space-y-3">
             {attRows.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-600">
-                  Salin per baris ke <code>/input_absensi</code> &amp;{" "}
-                  <code>/input_catatan_wali</code> atau unduh arsip Excel + TXT sekaligus.
+              <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Mode Salin (Copas):</strong> Menu <code>/input_absensi</code> &amp;{" "}
+                  <code>/input_catatan_wali</code> di E-Raport Dapodik diisi langsung tanpa file Excel. Gunakan tombol{" "}
+                  <strong>Salin</strong> di setiap baris (atau klik angka Sakit/Izin/Alpa).
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={dlKey === "absensi_single"}
-                    onClick={handleDownloadAttendanceExcel}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold disabled:opacity-60"
-                  >
-                    {dlKey === "absensi_single" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                    <span>{dlKey === "absensi_single" ? "Menyiapkan..." : "Unduh Excel (.xlsx)"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={zipBusy !== null}
-                    onClick={handleDownloadAttendanceZip}
-                    className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                  >
-                    {zipBusy === "absensi" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-                    ) : (
-                      <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                    )}
-                    <span>{zipBusy === "absensi" ? "Membuat ZIP..." : "Unduh Absensi (.zip)"}</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleCopyText(
+                      "att_all_sia",
+                      attRows
+                        .map(
+                          (r, i) =>
+                            `${r.attendance_number ?? i + 1}\t${r.student_name}\t${r.sick_days}\t${r.permission_days}\t${r.absent_days}\t${(r.teacher_note ?? "").trim()}`
+                        )
+                        .join("\n")
+                    )
+                  }
+                  className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 font-semibold text-slate-800"
+                >
+                  {copiedId === "att_all_sia" ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span className="text-emerald-700">Tabel Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Salin Tabel S/I/A + Catatan</span>
+                    </>
+                  )}
+                </button>
               </div>
             )}
 
             {attRows.length === 0 ? (
               <EmptyStateBanner
                 title="Belum Ada Data Kehadiran & Catatan"
-                description="Lengkapi data pada menu Kehadiran & Catatan agar siap disalin atau diunduh sebagai ZIP."
+                description="Lengkapi data pada menu Kehadiran & Catatan agar siap disalin ke E-Raport Dapodik."
                 actionLabel="Buka Kehadiran & Catatan"
                 targetPage="kehadiran"
                 onNavigate={onNavigate}
@@ -2914,7 +2694,10 @@ export function EraporExportPage({
                 <div className="md:hidden divide-y divide-slate-200 border border-slate-300 rounded-lg overflow-hidden">
                   {attRows.map((r, i) => {
                     const noteText = (r.teacher_note ?? "").trim();
-                    const isCopied = copiedId === r.student_enrollment_id;
+                    const isNoteCopied = copiedId === r.student_enrollment_id;
+                    const siaKey = `sia:${r.student_enrollment_id}`;
+                    const isSiaCopied = copiedId === siaKey;
+                    const siaVal = `${r.sick_days}\t${r.permission_days}\t${r.absent_days}`;
                     return (
                       <div key={`ma-${r.student_enrollment_id}`} className="p-3.5 space-y-2 text-xs bg-white">
                         <div className="flex items-start justify-between gap-2">
@@ -2928,31 +2711,50 @@ export function EraporExportPage({
                         <p className={`leading-relaxed ${noteText ? "text-slate-700" : "text-slate-400 italic"}`}>
                           {noteText || "(Belum diisi)"}
                         </p>
-                        <button
-                          type="button"
-                          disabled={!noteText}
-                          onClick={() => handleCopyText(r.student_enrollment_id, noteText)}
-                          className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-wan-mist hover:bg-slate-200 px-3 font-semibold text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              <span className="text-emerald-700">Catatan Tersalin</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Salin Catatan Wali Kelas</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(siaKey, siaVal)}
+                            className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-3 font-semibold text-slate-800"
+                          >
+                            {isSiaCopied ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <span className="text-emerald-700">S/I/A Tersalin</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Salin S/I/A</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!noteText}
+                            onClick={() => handleCopyText(r.student_enrollment_id, noteText)}
+                            className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-3 font-semibold text-[#0A0E16] disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {isNoteCopied ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                <span>Catatan Tersalin</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Salin Catatan</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
 
                 <div className="hidden md:block overflow-x-auto border border-slate-300 rounded-lg">
-                <table className="w-full text-xs min-w-[600px]">
+                <table className="w-full text-xs min-w-[640px]">
                   <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
                     <tr>
                       <th className="px-3 py-2 text-left w-10">No</th>
@@ -2961,41 +2763,113 @@ export function EraporExportPage({
                       <th className="px-3 py-2 text-center w-14">Izin</th>
                       <th className="px-3 py-2 text-center w-14">Alpa</th>
                       <th className="px-3 py-2 text-left">Catatan Wali Kelas</th>
-                      <th className="px-3 py-2 text-right w-24">Salin</th>
+                      <th className="px-3 py-2 text-right w-44">Salin (Copas)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {attRows.map((r, i) => {
                       const noteText = (r.teacher_note ?? "").trim();
                       const isCopied = copiedId === r.student_enrollment_id;
+                      const siaKey = `sia:${r.student_enrollment_id}`;
+                      const isSiaCopied = copiedId === siaKey;
+                      const siaVal = `${r.sick_days}\t${r.permission_days}\t${r.absent_days}`;
                       return (
                         <tr key={r.student_enrollment_id} className="even:bg-slate-50">
                           <td className="px-3 py-1.5 font-mono">{r.attendance_number ?? i + 1}</td>
                           <td className="px-3 py-1.5 font-semibold text-slate-900">
                             {r.student_name}
                           </td>
-                          <td className="px-3 py-1.5 text-center font-mono">{r.sick_days}</td>
-                          <td className="px-3 py-1.5 text-center font-mono">{r.permission_days}</td>
-                          <td className="px-3 py-1.5 text-center font-mono">{r.absent_days}</td>
+                          <td className="px-3 py-1.5 text-center font-mono">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyText(`s:${r.student_enrollment_id}`, String(r.sick_days))
+                              }
+                              title="Klik untuk salin jumlah Sakit"
+                              className={`px-2 py-0.5 rounded hover:bg-[#CCFBF1] ${
+                                copiedId === `s:${r.student_enrollment_id}`
+                                  ? "bg-emerald-100 text-emerald-800 font-bold"
+                                  : ""
+                              }`}
+                            >
+                              {r.sick_days}
+                            </button>
+                          </td>
+                          <td className="px-3 py-1.5 text-center font-mono">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyText(
+                                  `i:${r.student_enrollment_id}`,
+                                  String(r.permission_days)
+                                )
+                              }
+                              title="Klik untuk salin jumlah Izin"
+                              className={`px-2 py-0.5 rounded hover:bg-[#CCFBF1] ${
+                                copiedId === `i:${r.student_enrollment_id}`
+                                  ? "bg-emerald-100 text-emerald-800 font-bold"
+                                  : ""
+                              }`}
+                            >
+                              {r.permission_days}
+                            </button>
+                          </td>
+                          <td className="px-3 py-1.5 text-center font-mono">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyText(
+                                  `a:${r.student_enrollment_id}`,
+                                  String(r.absent_days)
+                                )
+                              }
+                              title="Klik untuk salin jumlah Alpa"
+                              className={`px-2 py-0.5 rounded hover:bg-[#CCFBF1] ${
+                                copiedId === `a:${r.student_enrollment_id}`
+                                  ? "bg-emerald-100 text-emerald-800 font-bold"
+                                  : ""
+                              }`}
+                            >
+                              {r.absent_days}
+                            </button>
+                          </td>
                           <td className={`px-3 py-1.5 ${noteText ? "text-slate-700" : "text-slate-400 italic"}`}>
                             {noteText || "(Belum diisi)"}
                           </td>
-                          <td className="px-3 py-1.5 text-right">
+                          <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(siaKey, siaVal)}
+                              title="Salin Sakit, Izin, Alpa (dipisah Tab)"
+                              className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 px-2 font-semibold text-slate-700"
+                            >
+                              {isSiaCopied ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span className="text-emerald-700">S/I/A</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>S/I/A</span>
+                                </>
+                              )}
+                            </button>
                             <button
                               type="button"
                               disabled={!noteText}
                               onClick={() => handleCopyText(r.student_enrollment_id, noteText)}
-                              className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-100 px-2.5 font-semibold text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="h-7 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-semibold text-[#0A0E16] disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               {isCopied ? (
                                 <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                  <span className="text-emerald-700">Tersalin</span>
+                                  <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                  <span>Tersalin</span>
                                 </>
                               ) : (
                                 <>
                                   <Copy className="w-3.5 h-3.5" />
-                                  <span>Salin</span>
+                                  <span>Catatan</span>
                                 </>
                               )}
                             </button>
@@ -3012,7 +2886,7 @@ export function EraporExportPage({
         )}
       </section>
 
-      {/* BAGIAN 5: REKAP KOKURIKULER SD (8 DIMENSI PROFIL LULUSAN) */}
+      {/* BAGIAN 5: SALIN CEPAT KOKURIKULER SD (TANPA FORMAT EXCEL) */}
       <section
         id="erapor-sec-kokurikuler"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -3021,7 +2895,7 @@ export function EraporExportPage({
           <div className="flex flex-wrap items-center gap-2">
             <Compass className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
-              5. Kokurikuler SD (8 Dimensi Profil Lulusan)
+              5. Kokurikuler SD — 8 Dimensi Profil Lulusan (Salin ke E-Raport Dapodik)
             </span>
             <span
               className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
@@ -3034,19 +2908,34 @@ export function EraporExportPage({
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={kokurikulerRowsCount === 0 || zipBusy !== null}
-              onClick={handleDownloadKokurikulerZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {zipBusy === "kokurikuler" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-              ) : (
-                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              )}
-              <span>{zipBusy === "kokurikuler" ? "Membuat ZIP..." : "Unduh Kokurikuler (.zip)"}</span>
-            </button>
+            {kokurikulerRowsCount > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopyText(
+                    "koku_all",
+                    buildKokurikulerNotesPlainText({
+                      className: activeClass.name,
+                      projects: p5Projects,
+                      assessmentsByProject: p5AssessmentsByProject,
+                    })
+                  )
+                }
+                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-xs font-bold shadow-sm"
+              >
+                {copiedId === "koku_all" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Semua Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Salin Semua Kokurikuler</span>
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => toggleSection("kokurikuler")}
@@ -3077,51 +2966,152 @@ export function EraporExportPage({
               />
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-600">
-                    Unduh rekap Excel &amp; file teks siap salin sebagai panduan input menu Kokurikuler SD di E-Raport Dapodik.
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={dlKey === "kokurikuler_single"}
-                      onClick={handleDownloadKokurikulerExcel}
-                      className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 font-bold disabled:opacity-60"
-                    >
-                      {dlKey === "kokurikuler_single" ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5" />
-                      )}
-                      <span>{dlKey === "kokurikuler_single" ? "Menyiapkan..." : "Unduh Rekap Excel (.xlsx)"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={zipBusy !== null}
-                      onClick={handleDownloadKokurikulerZip}
-                      className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                    >
-                      {zipBusy === "kokurikuler" ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-                      ) : (
-                        <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                      )}
-                      <span>{zipBusy === "kokurikuler" ? "Membuat ZIP..." : "Unduh Kokurikuler (.zip)"}</span>
-                    </button>
-                  </div>
+                <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800">
+                  <strong>Mode Salin (Copas):</strong> Tidak memakai upload/download Excel. Gunakan tombol{" "}
+                  <strong>Salin</strong> pada tiap baris siswa untuk menyalin capaian &amp; catatan perkembangan langsung ke{" "}
+                  <code>/input_deskripsikokurikuler</code> atau <code>/input_nilkokurikuler</code> E-Raport Dapodik.
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                <div className="space-y-3">
                   {p5Projects.map((proj) => {
                     const pRows = p5AssessmentsByProject[proj.id] ?? [];
+                    const rubricDesc: Record<string, string> = {
+                      MB: "Mulai Berkembang",
+                      SB: "Sedang Berkembang",
+                      BSH: "Berkembang Sesuai Harapan",
+                      SAB: "Sangat Berkembang",
+                    };
                     return (
                       <div
                         key={proj.id}
-                        className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-1"
+                        className="rounded-lg border border-slate-300 bg-white overflow-hidden"
                       >
-                        <div className="font-bold text-slate-900">{proj.project_title}</div>
-                        <div className="text-[11px] text-slate-600">
-                          Tema: <strong>{proj.theme_name}</strong> · {pRows.length} entri capaian dimensi
+                        <div className="px-3 py-2 bg-slate-100 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <span className="font-bold text-slate-900">{proj.project_title}</span>{" "}
+                            <span className="text-slate-600">
+                              · Tema: <strong>{proj.theme_name}</strong> ({pRows.length} entri)
+                            </span>
+                          </div>
                         </div>
+                        {pRows.length === 0 ? (
+                          <div className="p-3 text-xs text-slate-500 italic">
+                            Belum ada penilaian siswa pada kegiatan ini.
+                          </div>
+                        ) : (
+                          <>
+                            <div className="md:hidden divide-y divide-slate-200">
+                              {pRows.map((row, idx) => {
+                                const copyKey = `koku:${proj.id}:${row.student_enrollment_id}:${row.p5_dimension_id}`;
+                                const lbl =
+                                  rubricDesc[row.achievement_level] ?? row.achievement_level;
+                                const copyPayload =
+                                  (row.process_note ?? "").trim() ||
+                                  `Dalam kegiatan ${proj.project_title}, ananda menunjukkan capaian ${lbl} (${row.achievement_level}) pada dimensi ${row.dimension_name}.`;
+                                const isCopied = copiedId === copyKey;
+                                return (
+                                  <div key={`${copyKey}-${idx}`} className="p-3 space-y-1.5 text-xs">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <span className="font-bold text-slate-900">
+                                        {row.student_name}
+                                      </span>
+                                      <span className="shrink-0 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-1.5 py-0.5 font-mono font-bold text-[10px]">
+                                        {row.achievement_level}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] font-semibold text-[#0F766E]">
+                                      {row.dimension_name}
+                                    </div>
+                                    <p className="text-[11px] text-slate-700 leading-relaxed">
+                                      {copyPayload}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyText(copyKey, copyPayload)}
+                                      className="w-full h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] font-semibold text-[#0A0E16]"
+                                    >
+                                      {isCopied ? (
+                                        <>
+                                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                          <span>Tersalin</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy className="w-3.5 h-3.5" />
+                                          <span>Salin Deskripsi</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            <div className="hidden md:block overflow-x-auto">
+                              <table className="w-full text-xs min-w-[600px]">
+                                <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
+                                  <tr>
+                                    <th className="px-3 py-2 text-left w-10">No</th>
+                                    <th className="px-3 py-2 text-left min-w-[150px]">Nama Siswa</th>
+                                    <th className="px-3 py-2 text-left min-w-[160px]">Dimensi</th>
+                                    <th className="px-3 py-2 text-center w-20">Capaian</th>
+                                    <th className="px-3 py-2 text-left">Catatan / Deskripsi Siap Salin</th>
+                                    <th className="px-3 py-2 text-right w-24">Salin</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200">
+                                  {pRows.map((row, idx) => {
+                                    const copyKey = `koku:${proj.id}:${row.student_enrollment_id}:${row.p5_dimension_id}`;
+                                    const lbl =
+                                      rubricDesc[row.achievement_level] ?? row.achievement_level;
+                                    const copyPayload =
+                                      (row.process_note ?? "").trim() ||
+                                      `Dalam kegiatan ${proj.project_title}, ananda menunjukkan capaian ${lbl} (${row.achievement_level}) pada dimensi ${row.dimension_name}.`;
+                                    const isCopied = copiedId === copyKey;
+                                    return (
+                                      <tr key={`${copyKey}-${idx}`} className="even:bg-slate-50">
+                                        <td className="px-3 py-1.5 font-mono">{idx + 1}</td>
+                                        <td className="px-3 py-1.5 font-semibold text-slate-900">
+                                          {row.student_name}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-slate-700">
+                                          {row.dimension_name}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-center">
+                                          <span
+                                            title={lbl}
+                                            className="inline-block rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-mono font-bold text-[10px]"
+                                          >
+                                            {row.achievement_level}
+                                          </span>
+                                        </td>
+                                        <td className="px-3 py-1.5 text-slate-700">{copyPayload}</td>
+                                        <td className="px-3 py-1.5 text-right">
+                                          <button
+                                            type="button"
+                                            onClick={() => handleCopyText(copyKey, copyPayload)}
+                                            className="h-7 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 font-semibold text-[#0A0E16]"
+                                          >
+                                            {isCopied ? (
+                                              <>
+                                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                                <span>Tersalin</span>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Copy className="w-3.5 h-3.5" />
+                                                <span>Salin</span>
+                                              </>
+                                            )}
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </>
+                        )}
                       </div>
                     );
                   })}
