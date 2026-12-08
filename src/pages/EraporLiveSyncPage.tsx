@@ -127,6 +127,8 @@ import {
   checkTemplateSubjectMatch,
   checkTpSubjectContextMatch,
   evaluatePreflightChecks,
+  inferCoreSubjectKey,
+  isCompatibleSubjectKeys,
   isExtensionVersionMismatch,
   isUploadFormMatchingKind,
   isUploadFormMatchingSubject,
@@ -576,11 +578,17 @@ function parseTpsFromHtmlTable(
       if (cellMapel) {
         const matchRes = checkTpSubjectContextMatch(cellMapel, subject);
         if (!matchRes.ok) continue;
+        const cellCore = inferCoreSubjectKey(cellMapel);
+        const subjCore = inferCoreSubjectKey(`${subject.name} ${subject.code}`);
+        const exactCoreAlias = Boolean(cellCore && subjCore && isCompatibleSubjectKeys(cellCore, subjCore));
         const normCell = cellMapel.toLowerCase();
         const normName = subject.name.toLowerCase();
         const normShort = (subject.short_name || subject.code || "").toLowerCase();
-        const coreOk = matchRes.ok;
-        if (coreOk && !normCell.includes(normName) && !(normShort.length >= 2 && normCell.includes(normShort))) {
+        if (
+          !exactCoreAlias &&
+          !normCell.includes(normName) &&
+          !(normShort.length >= 2 && normCell.includes(normShort))
+        ) {
           const cleanName = normName.replace(/[^a-z0-9\s]/g, " ");
           const cleanCell = normCell.replace(/[^a-z0-9\s]/g, " ");
           const subjWords = cleanName.split(/\s+/).filter((w) => w.length >= 4);

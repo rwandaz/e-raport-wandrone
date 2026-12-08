@@ -2080,11 +2080,13 @@ function fetchTpForSubjectScript(params) {
       "ipas",
       "ilmu pengetahuan alam dan sosial",
     ]);
-    addAlias(/\bpjok\b|jasmani|olahraga|500010000/, [
+    addAlias(/\bpjok\b|\bpenjas\w*\b|jasmani|olahraga|500010000/, [
       "pjok",
       "penjas",
       "penjasorkes",
+      "penjasorket",
       "pendidikan jasmani",
+      "pendidikan jasmani olahraga dan kesehatan",
     ]);
 
     // Pisahkan cabang seni bila spesifik; hanya gabung bila mapel memang generik "Seni dan Budaya"
@@ -5750,9 +5752,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
           // 2. Pilih Mapel & paksa trigger AJAX
           if (subjectName || subjectCode || dapodikCode) {
+            const SUBJECT_GROUPS = [
+              ["pak", /\bkristen\b|\bprotestan\b|\bpak\b|\b100021070\b/],
+              ["pakat", /\bkatolik\b|\bpakat\b|\b100031070\b/],
+              ["pah", /\bhindu\b|\bpah\b|\b100041070\b/],
+              ["pab", /\bbuddha?\b|\bpab\b|\b100051070\b/],
+              ["pakh", /\bkh?onghucu\b|\bpakh\b|\b100061070\b/],
+              ["pai", /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b|\b100011070\b/],
+              ["ppkn", /\bpancasila\b|\bppkn\b|\bpkn\b|\bkewarganegaraan\b|\b200010000\b/],
+              ["bind", /\bbahasa\s+indonesia\b|\bb\s*indo(?:nesia)?\b|\bbind\b|\b300110000\b/],
+              ["bing", /\bbahasa\s+inggris\b|\bb\s*ing(?:gris)?\b|\bbing\b|\b300210000\b/],
+              ["mtk", /\bmatematika\b|\bmtk\b|\b401000000\b/],
+              ["ipas", /\bipas\b|alam\s+dan\s+sosial|\b401900000\b/],
+              ["pjok", /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga|\b500010000\b/],
+              ["sbd_musik", /\bseni\s+musik\b|\bsbd[\s_]*musik\b|\b843020200\b/],
+              ["sbd_rupa", /\bseni\s+rupa\b|\bsbd[\s_]*rupa\b|\b843020100\b/],
+              ["sbd_tari", /\bseni\s+tari\b|\bsbd[\s_]*tari\b|\b843020300\b/],
+              ["sbd_teater", /\bseni\s+teater\b|\bsbd[\s_]*teater\b|\b843020400\b/],
+              ["sbd", /\bseni\b|\bsbdp\b|\bsbd\b/],
+              ["kka", /\bkoding\b|kecerdasan\s+artifisial|\bkka\b/],
+              ["mulok", /\bmuatan\s+lokal\b|\bmulok\b|\bbahasa\s+(?:jawa|sunda|bali|daerah|madura|minang|batak|bugis|banjar)\b/],
+              ["pbp", /berbasis\s+projek|\bpbp\b|\b200040000\b/],
+            ];
+            const detectGroupKey = (raw) => {
+              const h = norm(raw);
+              if (!h) return null;
+              const hit = SUBJECT_GROUPS.find(([, re]) => re.test(h));
+              return hit ? hit[0] : null;
+            };
+            const isCompatGroup = (a, b) => {
+              if (!a || !b) return false;
+              if (a === b) return true;
+              if (a === "sbd" && b.startsWith("sbd_")) return true;
+              if (b === "sbd" && a.startsWith("sbd_")) return true;
+              return false;
+            };
+
             const normSubj = norm(subjectName);
             const normCode = norm(subjectCode);
             const normDap = norm(dapodikCode);
+            const targetGroup = detectGroupKey(`${normSubj} ${normCode}`) || detectGroupKey(normDap);
             const subjTokens = normSubj
               .split(" ")
               .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
@@ -5767,10 +5806,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               for (const opt of Array.from(sel.options)) {
                 if (!opt.value) continue;
                 const c = norm(`${opt.textContent || ""} ${opt.value || ""}`);
+                if (!c || /^(?:pilih|semua)/i.test(c) || /^--/.test(String(opt.textContent || "").trim())) continue;
+                const candGroup = detectGroupKey(c);
+                if (targetGroup && candGroup && !isCompatGroup(targetGroup, candGroup)) continue;
                 let sc = 0;
                 if (normSubj && c.includes(normSubj)) sc += 100;
                 if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
                 if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+                if (targetGroup && candGroup) sc += targetGroup === candGroup ? 80 : 65;
                 if (subjTokens.length > 0) {
                   sc += Math.round((subjTokens.filter((t) => c.includes(t)).length / subjTokens.length) * 60);
                 }
@@ -6164,9 +6207,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
 
           if (subjectName || subjectCode || dapodikCode) {
+            const SUBJECT_GROUPS = [
+              ["pak", /\bkristen\b|\bprotestan\b|\bpak\b|\b100021070\b/],
+              ["pakat", /\bkatolik\b|\bpakat\b|\b100031070\b/],
+              ["pah", /\bhindu\b|\bpah\b|\b100041070\b/],
+              ["pab", /\bbuddha?\b|\bpab\b|\b100051070\b/],
+              ["pakh", /\bkh?onghucu\b|\bpakh\b|\b100061070\b/],
+              ["pai", /agama\s+islam|\bislam\b|\bpai\b|\bpabp\b|\bpendidikan\s+agama\b|\b100011070\b/],
+              ["ppkn", /\bpancasila\b|\bppkn\b|\bpkn\b|\bkewarganegaraan\b|\b200010000\b/],
+              ["bind", /\bbahasa\s+indonesia\b|\bb\s*indo(?:nesia)?\b|\bbind\b|\b300110000\b/],
+              ["bing", /\bbahasa\s+inggris\b|\bb\s*ing(?:gris)?\b|\bbing\b|\b300210000\b/],
+              ["mtk", /\bmatematika\b|\bmtk\b|\b401000000\b/],
+              ["ipas", /\bipas\b|alam\s+dan\s+sosial|\b401900000\b/],
+              ["pjok", /\bpjok\b|\bpenjas\w*\b|jasmani|olahraga|\b500010000\b/],
+              ["sbd_musik", /\bseni\s+musik\b|\bsbd[\s_]*musik\b|\b843020200\b/],
+              ["sbd_rupa", /\bseni\s+rupa\b|\bsbd[\s_]*rupa\b|\b843020100\b/],
+              ["sbd_tari", /\bseni\s+tari\b|\bsbd[\s_]*tari\b|\b843020300\b/],
+              ["sbd_teater", /\bseni\s+teater\b|\bsbd[\s_]*teater\b|\b843020400\b/],
+              ["sbd", /\bseni\b|\bsbdp\b|\bsbd\b/],
+              ["kka", /\bkoding\b|kecerdasan\s+artifisial|\bkka\b/],
+              ["mulok", /\bmuatan\s+lokal\b|\bmulok\b|\bbahasa\s+(?:jawa|sunda|bali|daerah|madura|minang|batak|bugis|banjar)\b/],
+              ["pbp", /berbasis\s+projek|\bpbp\b|\b200040000\b/],
+            ];
+            const detectGroupKey = (raw) => {
+              const h = norm(raw);
+              if (!h) return null;
+              const hit = SUBJECT_GROUPS.find(([, re]) => re.test(h));
+              return hit ? hit[0] : null;
+            };
+            const isCompatGroup = (a, b) => {
+              if (!a || !b) return false;
+              if (a === b) return true;
+              if (a === "sbd" && b.startsWith("sbd_")) return true;
+              if (b === "sbd" && a.startsWith("sbd_")) return true;
+              return false;
+            };
+
             const normSubj = norm(subjectName);
             const normCode = norm(subjectCode);
             const normDap = norm(dapodikCode);
+            const targetGroup = detectGroupKey(`${normSubj} ${normCode}`) || detectGroupKey(normDap);
             const subjTokens = normSubj
               .split(" ")
               .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
@@ -6182,10 +6262,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               for (const opt of Array.from(sel.options)) {
                 if (!opt.value) continue;
                 const c = norm(`${opt.textContent || ""} ${opt.value || ""}`);
+                if (!c || /^(?:pilih|semua)/i.test(c) || /^--/.test(String(opt.textContent || "").trim())) continue;
+                const candGroup = detectGroupKey(c);
+                if (targetGroup && candGroup && !isCompatGroup(targetGroup, candGroup)) continue;
                 let sc = 0;
                 if (normSubj && c.includes(normSubj)) sc += 100;
                 if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 80;
                 if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+                if (targetGroup && candGroup) sc += targetGroup === candGroup ? 80 : 65;
                 if (subjTokens.length > 0) {
                   sc += Math.round((subjTokens.filter((t) => c.includes(t)).length / subjTokens.length) * 60);
                 }
