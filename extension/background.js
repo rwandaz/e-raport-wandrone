@@ -1,3 +1,43 @@
+const tabSchoolIdentityCache = new Map();
+const originSchoolIdentityCache = new Map();
+
+function normalizeIdentityText(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getCachedSchoolIdentity(tabId, origin, teacherName) {
+  const tabKey = `${tabId}|${origin}`;
+  const entry = tabSchoolIdentityCache.get(tabKey) || originSchoolIdentityCache.get(origin);
+  if (!entry) return null;
+  const curT = normalizeIdentityText(teacherName);
+  const cachedT = normalizeIdentityText(entry.teacherName);
+  if (curT && cachedT && curT !== cachedT) return null;
+  return entry;
+}
+
+function setCachedSchoolIdentity(tabId, origin, data) {
+  if (!origin || (!data?.npsn && !data?.schoolName)) return;
+  const prev = tabSchoolIdentityCache.get(`${tabId}|${origin}`) || originSchoolIdentityCache.get(origin);
+  const next = {
+    npsn: data.npsn || (prev && prev.npsn) || "",
+    schoolName: data.schoolName || (prev && prev.schoolName) || "",
+    teacherName: data.teacherName || (prev && prev.teacherName) || "",
+    updatedAt: Date.now(),
+  };
+  tabSchoolIdentityCache.set(`${tabId}|${origin}`, next);
+  originSchoolIdentityCache.set(origin, next);
+}
+
+function clearCachedSchoolIdentity(tabId, origin) {
+  if (origin) {
+    tabSchoolIdentityCache.delete(`${tabId}|${origin}`);
+    originSchoolIdentityCache.delete(origin);
+  }
+}
+
 function classifyHost(urlStr) {
   try {
     const u = new URL(urlStr);
@@ -186,7 +226,7 @@ function probeTabDomScript() {
     for (const tr of Array.from(document.querySelectorAll("tr"))) {
       const cells = Array.from(tr.querySelectorAll("th, td"));
       if (cells.length >= 2 && /\bnpsn\b/i.test(cells[0].textContent || "")) {
-        const m = (cells[1].textContent || "").match(/\b(\d{8})\b/);
+        const m = (cells[cells.length - 1].textContent || "").match(/\b(\d{8})\b/);
         if (m) {
           npsn = m[1];
           break;
@@ -234,6 +274,25 @@ function probeTabDomScript() {
       if (tailWords.every((w) => fakeTailRe.test(w))) return false;
       return true;
     };
+
+    const schInp = document.querySelector(
+      'input[name*="nama_sekolah" i], input[id*="nama_sekolah" i], input[name*="sekolah" i]'
+    );
+    if (schInp?.value) {
+      const c = cleanMatch(schInp.value);
+      if (isValidSchoolCandidate(c)) return c;
+    }
+
+    for (const tr of Array.from(document.querySelectorAll("tr"))) {
+      const cells = Array.from(tr.querySelectorAll("th, td"));
+      if (cells.length < 2) continue;
+      const lbl = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const valText = (cells[cells.length - 1].textContent || "").replace(/^[:\s]+/, "").replace(/\s+/g, " ").trim();
+      if (/(nama\s+sekolah|satuan\s+pendidikan|nama\s+lembaga)/i.test(lbl)) {
+        const c = cleanMatch(valText);
+        if (isValidSchoolCandidate(c)) return c;
+      }
+    }
 
     const priorityPatterns = [
       /\b((?:UPTD?[ \t]+(?:SATUAN[ \t]+PENDIDIKAN[ \t]+)?)?(?:SD[ \t]*N(?:EGERI)?|SDN|SDK|SD[ \t]+(?:NEGERI|SWASTA|IT|INPRES|KATOLIK|KRISTEN|MUHAMMADIYAH|MA['’]?ARIF|ISLAM|PLUS|TERPADU)|SDS|SDIT|MIN|MIS|MI)[ \t]+[A-Z0-9][^\r\n|•;]{1,60})/gi,
@@ -384,10 +443,10 @@ function probeTabDomScript() {
     profil: {
       rules: [
         /profil.?sekolah|data.?sekolah|identitas.?sekolah|ref.?sekolah|setting.?sekolah/i,
-        /\bsekolah\b|\bprofil\b/i,
         /dashboard|beranda|\bhome\b/i,
+        /\bsekolah\b|\bprofil\b/i,
       ],
-      exclude: /ubah.?password|ganti.?password|cetak|rekap|pdf|siswa|guru|ekskul|nilai|absen/i,
+      exclude: /ubah.?password|ganti.?password|cetak|rekap|pdf|siswa|guru|ekskul|nilai|absen|lulusan|kokurikuler|projek|\bp5\b/i,
     },
   };
 
@@ -398,6 +457,36 @@ function probeTabDomScript() {
     detectedRoutes[k] = items[0] || null;
     candidateRoutes[k] = items.map((x) => x.url);
   }
+
+  // Sertakan link brand/logo (AdminLTE .brand-link / .navbar-brand) karena umumnya mengarah langsung ke Dashboard/root e-Rapor
+  const brandUrls = Array.from(
+    document.querySelectorAll("a.brand-link[href], a.navbar-brand[href], .logo a[href], .main-header a.logo[href]")
+  )
+    .map((a) => {
+      try {
+        const href = a.getAttribute("href") || "";
+        if (!href || href.startsWith("#") || href.startsWith("javascript:")) return "";
+        const u = new URL(href, url);
+        return u.origin === origin && !/logout|keluar/i.test(u.pathname) ? u.href : "";
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean);
+  for (const bu of brandUrls) {
+    if (!candidateRoutes.profil.includes(bu)) {
+      candidateRoutes.profil.push(bu);
+    }
+  }
+
+  const hasEraporMenuSignal = Boolean(
+    detectedRoutes.siswa ||
+      detectedRoutes.tp ||
+      detectedRoutes.nilai ||
+      detectedRoutes.ekskul ||
+      detectedRoutes.catatan ||
+      detectedRoutes.kokurikuler
+  );
 
   // Scan current page upload forms, Excel links, and tables
   const extractCleanFormContext = (f) => {
@@ -499,7 +588,7 @@ function probeTabDomScript() {
     pathname,
     title,
     loggedIn,
-    looksLikeErapor,
+    looksLikeErapor: looksLikeErapor || hasEraporMenuSignal,
     teacherName,
     schoolName,
     npsn,
@@ -541,8 +630,18 @@ function fetchProfileIdentityScript(candidateUrls) {
       return true;
     };
 
+    const extractCleanText = (doc) => {
+      if (!doc?.body) return "";
+      const clone = doc.body.cloneNode(true);
+      clone.querySelectorAll("script, style, noscript, template, svg").forEach((el) => el.remove());
+      clone
+        .querySelectorAll("tr, td, th, li, p, div, br, h1, h2, h3, h4, h5, h6, dt, dd")
+        .forEach((el) => el.appendChild(doc.createTextNode("\n")));
+      return (clone.textContent || "").replace(/[ \t]+/g, " ").slice(0, 40000);
+    };
+
     const extractFromDoc = (doc) => {
-      const text = (doc.body?.innerText || doc.body?.textContent || "").slice(0, 12000);
+      const text = extractCleanText(doc);
       let npsn = "";
       let schoolName = "";
 
@@ -596,25 +695,35 @@ function fetchProfileIdentityScript(candidateUrls) {
       return { npsn, schoolName };
     };
 
+    const urls = Array.isArray(candidateUrls) ? candidateUrls.slice(0, 6) : [];
+    const results = await Promise.all(
+      urls.map(async (u) => {
+        try {
+          const res = await fetch(u, { credentials: "include", redirect: "follow" });
+          if (!res.ok) return null;
+          const finalPath = new URL(res.url || u).pathname.toLowerCase();
+          if ((finalPath.includes("/login") || finalPath.includes("/auth") || finalPath === "/masuk") && !u.toLowerCase().includes("/login")) {
+            return null;
+          }
+          const html = await res.text();
+          if (/<input[^>]+type=["']password["']/i.test(html.slice(0, 10000)) && !/logout|main-sidebar/i.test(html.slice(0, 10000))) {
+            return null;
+          }
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          return extractFromDoc(doc);
+        } catch {
+          return null;
+        }
+      })
+    );
+
     let foundNpsn = "";
     let foundSchool = "";
-    const urls = Array.isArray(candidateUrls) ? candidateUrls.slice(0, 3) : [];
-    for (const u of urls) {
-      try {
-        const res = await fetch(u, { credentials: "include", redirect: "follow" });
-        if (!res.ok) continue;
-        const html = await res.text();
-        if (/<input[^>]+type=["']password["']/i.test(html.slice(0, 10000)) && !/logout|main-sidebar/i.test(html.slice(0, 10000))) {
-          continue;
-        }
-        const doc = new DOMParser().parseFromString(html, "text/html");
-        const parsed = extractFromDoc(doc);
-        if (!foundNpsn && parsed.npsn) foundNpsn = parsed.npsn;
-        if (!foundSchool && parsed.schoolName) foundSchool = parsed.schoolName;
-        if (foundNpsn && foundSchool) break;
-      } catch {
-        // ignore fetch error
-      }
+    for (const parsed of results) {
+      if (!parsed) continue;
+      if (!foundNpsn && parsed.npsn) foundNpsn = parsed.npsn;
+      if (!foundSchool && parsed.schoolName) foundSchool = parsed.schoolName;
+      if (foundNpsn && foundSchool) break;
     }
     return { npsn: foundNpsn, schoolName: foundSchool };
   })();
@@ -629,38 +738,68 @@ async function inspectTab(tab) {
   let info = res && res[0] ? res[0].result : null;
   if (!info || info.isWandrone) return null;
 
-  // Jika login aktif di E-Raport Dapodik tetapi NPSN atau nama sekolah belum tampil di halaman aktif,
-  // intip halaman Profil Sekolah / Dashboard untuk mengambil identitas sekolah asli.
-  if (info.loggedIn && info.looksLikeErapor && (!info.npsn || !info.schoolName)) {
-    const profileUrls = [];
-    for (const u of info.candidateRoutes?.profil || []) {
-      if (u && !profileUrls.includes(u)) profileUrls.push(u);
-    }
-    if (info.origin && !profileUrls.includes(info.origin + "/")) {
-      profileUrls.push(info.origin + "/");
-    }
-    if (profileUrls.length > 0) {
-      try {
-        const profRes = await withTimeout(
-          chrome.scripting.executeScript({
-            target: { tabId: tab.id },
-            func: fetchProfileIdentityScript,
-            args: [profileUrls],
-          }),
-          3500,
-          null
-        );
-        const prof = profRes?.[0]?.result;
-        if (prof) {
-          info = {
-            ...info,
-            npsn: info.npsn || prof.npsn || "",
-            schoolName: info.schoolName || prof.schoolName || "",
-          };
-        }
-      } catch {
-        // Ignore profile peek failure
+  if (!info.loggedIn) {
+    clearCachedSchoolIdentity(tab.id, info.origin);
+  } else {
+    // Jika login aktif di E-Raport Dapodik tetapi NPSN atau nama sekolah belum tampil di halaman aktif,
+    // intip halaman Profil Sekolah / Dashboard untuk mengambil identitas sekolah asli secara paralel.
+    if (info.looksLikeErapor && (!info.npsn || !info.schoolName)) {
+      const profileUrls = [];
+      const pushUrl = (u) => {
+        if (u && !profileUrls.includes(u)) profileUrls.push(u);
+      };
+      for (const u of info.candidateRoutes?.profil || []) {
+        pushUrl(u);
       }
+      if (info.origin && info.pathname) {
+        const segs = info.pathname.split("/").filter(Boolean);
+        if (segs.length > 0 && !/^(login|auth|masuk)$/i.test(segs[0])) {
+          pushUrl(`${info.origin}/${segs[0]}/`);
+          pushUrl(`${info.origin}/${segs[0]}/dashboard`);
+        }
+      }
+      if (info.origin) {
+        pushUrl(info.origin + "/");
+        pushUrl(info.origin + "/dashboard");
+      }
+      if (profileUrls.length > 0) {
+        try {
+          const profRes = await withTimeout(
+            chrome.scripting.executeScript({
+              target: { tabId: tab.id },
+              func: fetchProfileIdentityScript,
+              args: [profileUrls],
+            }),
+            4500,
+            null
+          );
+          const prof = profRes?.[0]?.result;
+          if (prof) {
+            info = {
+              ...info,
+              npsn: info.npsn || prof.npsn || "",
+              schoolName: info.schoolName || prof.schoolName || "",
+            };
+          }
+        } catch {
+          // Ignore profile peek failure
+        }
+      }
+    }
+
+    const cached = getCachedSchoolIdentity(tab.id, info.origin, info.teacherName);
+    const npsnDiffersFromCache = Boolean(
+      info.npsn && cached?.npsn && info.npsn !== cached.npsn
+    );
+    if (!npsnDiffersFromCache && cached) {
+      info = {
+        ...info,
+        npsn: info.npsn || cached.npsn || "",
+        schoolName: info.schoolName || cached.schoolName || "",
+      };
+    }
+    if (info.npsn || info.schoolName) {
+      setCachedSchoolIdentity(tab.id, info.origin, info);
     }
   }
 
@@ -681,12 +820,12 @@ async function scanEraporTabs() {
   const candidates = tabs.filter((t) => shouldProbeCandidateTab(t));
   const results = [];
 
-  // Bounded concurrency (4 tab paralel) dengan batas 4,5 detik per tab (termasuk intip Profil Sekolah bila perlu)
+  // Bounded concurrency (4 tab paralel) dengan batas 6 detik per tab (termasuk intip Profil Sekolah bila perlu)
   const poolSize = 4;
   for (let i = 0; i < candidates.length; i += poolSize) {
     const batch = candidates.slice(i, i + poolSize);
     const inspectedList = await Promise.all(
-      batch.map((tab) => withTimeout(inspectTab(tab), 4500, null))
+      batch.map((tab) => withTimeout(inspectTab(tab), 6000, null))
     );
     for (const inspected of inspectedList) {
       if (!inspected) continue;
@@ -1607,9 +1746,10 @@ function discoverEraporSiteMapScript() {
       profil: {
         rules: [
           /profil.?sekolah|data.?sekolah|identitas.?sekolah|ref.?sekolah|setting.?sekolah/i,
+          /dashboard|beranda|\bhome\b/i,
           /\bsekolah\b|\bprofil\b/i,
         ],
-        exclude: /ubah.?password|ganti.?password|cetak|rekap|pdf|siswa|guru|ekskul|nilai|absen/i,
+        exclude: /ubah.?password|ganti.?password|cetak|rekap|pdf|siswa|guru|ekskul|nilai|absen|lulusan|kokurikuler|projek|\bp5\b/i,
       },
     };
 
@@ -1621,11 +1761,101 @@ function discoverEraporSiteMapScript() {
       candidateRoutes[k] = urls;
     }
 
+    for (const el of Array.from(
+      document.querySelectorAll("a.brand-link[href], a.navbar-brand[href], .logo a[href], .main-header a.logo[href]")
+    )) {
+      const bu = resolveAbs(el.getAttribute("href") || "", activeUrl);
+      if (bu && !/logout|keluar/i.test(pathOf(bu)) && !candidateRoutes.profil.includes(bu)) {
+        candidateRoutes.profil.push(bu);
+      }
+    }
+
     const pages = { active: activePage };
     let detectedNpsn = "";
     let detectedSchoolName = "";
     const fetchedCache = new Map();
     fetchedCache.set(`${activeUrl}|active`, activePage);
+
+    const fakeTailRe =
+      /^(?:dashboard|beranda|home|login|masuk|versi|terbaru|resmi|kurikulum|merdeka|dapodik|kemendikbud|kemdikbud|kemendikdasmen|semester|tahun|ajaran|pelajaran|ganjil|genap|nilai|ekskul|absensi|rapor|leger|cetak|pengaturan|profil|administrator|admin|operator|guru|wali|kelas|user|aplikasi|sistem|menu|berbasis|v?\d+(?:\.\d+)*)$/i;
+
+    const cleanSchoolMatch = (raw) =>
+      String(raw || "")
+        .replace(/^e-?rapor[ \t]+/i, "")
+        .replace(/[ \t]+-[ \t]+(?:dashboard|beranda|e-?rapor.*|login.*)$/i, "")
+        .replace(/[ \t]+/g, " ")
+        .replace(/[-–:\s]+$/, "")
+        .trim();
+
+    const isValidSchoolCandidate = (cand) => {
+      if (!cand || cand.length < 5 || /^e-?rapor\b/i.test(cand)) return false;
+      const tail = cand
+        .replace(
+          /^(?:uptd?[ \t]+(?:satuan[ \t]+pendidikan[ \t]+)?)?(?:sd[ \t]*n(?:egeri)?|sdn|sdk|sd[ \t]+(?:negeri|swasta|it|inpres|katolik|kristen|muhammadiyah|ma['’]?arif|islam|plus|terpadu)|sds|sdit|min|mis|mi|sd)[ \t]+/i,
+          ""
+        )
+        .trim();
+      if (!tail || tail.length < 2) return false;
+      const tailWords = tail.split(/\s+/).filter(Boolean);
+      if (tailWords.every((w) => fakeTailRe.test(w))) return false;
+      return true;
+    };
+
+    const extractIdentityFromDoc = (doc) => {
+      if (!doc?.body) return;
+      const clone = doc.body.cloneNode(true);
+      clone.querySelectorAll("script, style, noscript, template, svg").forEach((el) => el.remove());
+      clone
+        .querySelectorAll("tr, td, th, li, p, div, br, h1, h2, h3, h4, h5, h6, dt, dd")
+        .forEach((el) => el.appendChild(doc.createTextNode("\n")));
+      const pText = (clone.textContent || "").replace(/[ \t]+/g, " ").slice(0, 40000);
+
+      const npsnInp = doc.querySelector('input[name*="npsn" i], input[id*="npsn" i]');
+      const valN = (npsnInp?.value || "").replace(/[^0-9]/g, "");
+      if (!detectedNpsn && /^\d{8}$/.test(valN)) detectedNpsn = valN;
+      if (!detectedNpsn) {
+        const mN = pText.match(/NPSN\s*[:\-]?\s*(\d{8})\b/i);
+        if (mN) detectedNpsn = mN[1];
+      }
+      if (!detectedSchoolName) {
+        const sInp = doc.querySelector(
+          'input[name*="nama_sekolah" i], input[id*="nama_sekolah" i], input[name*="sekolah" i]'
+        );
+        const rawS = cleanSchoolMatch(sInp?.value || "");
+        if (isValidSchoolCandidate(rawS)) detectedSchoolName = rawS;
+      }
+      for (const tr of Array.from(doc.querySelectorAll("tr"))) {
+        const cells = Array.from(tr.querySelectorAll("th, td"));
+        if (cells.length < 2) continue;
+        const lbl = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const val = (cells[cells.length - 1].textContent || "").replace(/^[:\s]+/, "").replace(/\s+/g, " ").trim();
+        if (!detectedNpsn && /\bnpsn\b/i.test(lbl)) {
+          const m = val.match(/\b(\d{8})\b/);
+          if (m) detectedNpsn = m[1];
+        }
+        if (!detectedSchoolName && /(nama\s+sekolah|satuan\s+pendidikan|nama\s+lembaga)/i.test(lbl)) {
+          const c = cleanSchoolMatch(val);
+          if (isValidSchoolCandidate(c)) detectedSchoolName = c;
+        }
+      }
+      if (!detectedSchoolName) {
+        const re =
+          /\b((?:UPTD?[ \t]+(?:SATUAN[ \t]+PENDIDIKAN[ \t]+)?)?(?:SD[ \t]*N(?:EGERI)?|SDN|SDK|SD[ \t]+(?:NEGERI|SWASTA|IT|INPRES|KATOLIK|KRISTEN|MUHAMMADIYAH|MA['’]?ARIF|ISLAM|PLUS|TERPADU)|SDS|SDIT|MIN|MIS|MI)[ \t]+[A-Z0-9][^\r\n|•;]{1,60})/gi;
+        for (const line of `${doc.title || ""}\n${pText}`.split(/[\r\n|•]+/)) {
+          re.lastIndex = 0;
+          const m = re.exec(line.trim());
+          if (m) {
+            const c = cleanSchoolMatch(m[1]);
+            if (isValidSchoolCandidate(c)) {
+              detectedSchoolName = c;
+              break;
+            }
+          }
+        }
+      }
+    };
+
+    extractIdentityFromDoc(document);
 
     async function fetchAndParse(url, pageKey = "active") {
       if (!url || Date.now() > deadline) return null;
@@ -1649,39 +1879,7 @@ function discoverEraporSiteMapScript() {
         const doc = new DOMParser().parseFromString(html, "text/html");
         const parsed = extractPageArtifacts(doc, finalUrl, pageKey);
         if (pageKey === "profil" || !detectedNpsn || !detectedSchoolName) {
-          const pText = (doc.body?.innerText || doc.body?.textContent || "").slice(0, 12000);
-          const npsnInp = doc.querySelector('input[name*="npsn" i], input[id*="npsn" i]');
-          const valN = (npsnInp?.value || "").replace(/[^0-9]/g, "");
-          if (!detectedNpsn && /^\d{8}$/.test(valN)) detectedNpsn = valN;
-          if (!detectedNpsn) {
-            const mN = pText.match(/NPSN\s*[:\-]?\s*(\d{8})\b/i);
-            if (mN) detectedNpsn = mN[1];
-          }
-          if (!detectedSchoolName) {
-            const sInp = doc.querySelector(
-              'input[name*="nama_sekolah" i], input[id*="nama_sekolah" i], input[name*="sekolah" i]'
-            );
-            const rawS = (sInp?.value || "").replace(/\s+/g, " ").trim();
-            if (rawS.length >= 5 && !/^e-?rapor/i.test(rawS)) detectedSchoolName = rawS;
-          }
-          for (const tr of Array.from(doc.querySelectorAll("tr"))) {
-            const cells = Array.from(tr.querySelectorAll("th, td"));
-            if (cells.length < 2) continue;
-            const lbl = (cells[0].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-            const val = (cells[cells.length - 1].textContent || "").replace(/^[:\s]+/, "").replace(/\s+/g, " ").trim();
-            if (!detectedNpsn && /\bnpsn\b/i.test(lbl)) {
-              const m = val.match(/\b(\d{8})\b/);
-              if (m) detectedNpsn = m[1];
-            }
-            if (
-              !detectedSchoolName &&
-              /(nama\s+sekolah|satuan\s+pendidikan|nama\s+lembaga)/i.test(lbl) &&
-              val.length >= 5 &&
-              !/^e-?rapor/i.test(val)
-            ) {
-              detectedSchoolName = val;
-            }
-          }
+          extractIdentityFromDoc(doc);
         }
         fetchedCache.set(cacheKey, parsed);
         fetchedCache.set(`${finalUrl}|${pageKey}`, parsed);
@@ -1709,6 +1907,17 @@ function discoverEraporSiteMapScript() {
         if (parsed) {
           pages[key] = parsed;
         }
+      }
+    }
+
+    // Jika identitas sekolah/NPSN belum ditemukan dari route utama, cek kandidat profil/dashboard lainnya
+    if ((!detectedNpsn || !detectedSchoolName) && Date.now() < deadline) {
+      const extraProfileUrls = [...(candidateRoutes.profil || []).slice(1, 5)];
+      if (origin && !extraProfileUrls.includes(origin + "/") && routeUrls.profil !== origin + "/") {
+        extraProfileUrls.push(origin + "/");
+      }
+      if (extraProfileUrls.length > 0) {
+        await Promise.all(extraProfileUrls.map((u) => fetchAndParse(u, "profil")));
       }
     }
 
@@ -5105,13 +5314,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (action === "DISCOVER_ERAPOR_MAP") {
-      await assertValidTargetTab(payload.tabId);
+      const tab = await assertValidTargetTab(payload.tabId);
       const res = await chrome.scripting.executeScript({
         target: { tabId: payload.tabId },
         func: discoverEraporSiteMapScript,
       });
       const out = res[0]?.result;
       if (!out) return { ok: false, error: "Gagal memindai peta menu Tab E-Raport Dapodik." };
+      if (out.ok && !out.sessionExpired) {
+        const origin = out.origin || (tab?.url ? new URL(tab.url).origin : "");
+        if (out.detectedNpsn || out.detectedSchoolName) {
+          setCachedSchoolIdentity(payload.tabId, origin, {
+            npsn: out.detectedNpsn || "",
+            schoolName: out.detectedSchoolName || "",
+          });
+        } else {
+          const cached = getCachedSchoolIdentity(payload.tabId, origin, "");
+          if (cached) {
+            if (!out.detectedNpsn && cached.npsn) out.detectedNpsn = cached.npsn;
+            if (!out.detectedSchoolName && cached.schoolName) out.detectedSchoolName = cached.schoolName;
+          }
+        }
+      }
       return { ok: true, data: out };
     }
 
@@ -5920,7 +6144,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               const hint = `${sel.name} ${sel.id} ${sel.closest("div, td, .form-group")?.textContent || ""}`.toLowerCase();
               if (/length|entries|kelas|rombel/.test(hint)) continue;
               const hit = Array.from(sel.options).find((o) => o.value && norm(o.textContent).includes(sn));
-              if (hit && triggerSelect(sel, hit)) await sleep(900);
+              if (hit && triggerSelect(sel, hit)) await sleep(1200);
+            }
+          } else if (category === "tp") {
+            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+              const hint = `${sel.name} ${sel.id} ${sel.closest("div, td, .form-group")?.textContent || ""}`.toLowerCase();
+              if (!/mapel|pelajaran/.test(hint) || sel.value) continue;
+              const firstOpt = Array.from(sel.options).find((o) => Boolean(o.value));
+              if (firstOpt && triggerSelect(sel, firstOpt)) await sleep(1200);
             }
           }
 
@@ -5989,6 +6220,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       name: ctrl.getAttribute("name") || "",
                       id: ctrl.getAttribute("id") || "",
                       className: (ctrl.getAttribute("class") || "").slice(0, 60),
+                      onclick: (ctrl.getAttribute("onclick") || "").replace(/\s+/g, " ").trim().slice(0, 120) || undefined,
                       placeholder: (ctrl.getAttribute("placeholder") || ctrl.getAttribute("title") || "").slice(0, 40),
                       optionsCount: ctrl.tagName === "SELECT" ? ctrl.options.length : undefined,
                     }));
@@ -6038,7 +6270,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
 
           const contentRoot =
-            document.querySelector(".content-wrapper, main, #main, .container-fluid, .content") || document.body;
+            document.querySelector(".page-content, .page-wrapper, .content-wrapper, main, #main, .content") ||
+            document.body;
+          const isChromeOrThemeAction = (el, text, hrefPath, onclick) =>
+            Boolean(
+              el.closest(
+                ".sidebar-wrapper, .sidebar-menu, .main-sidebar, .metismenu, nav, header, .topbar, .switcher-wrapper, footer"
+              )
+            ) ||
+            /logout|keluar|profil|ubah_thema|info_apperapor|temanya|warnaheader|warnaside|reset_thema/i.test(
+              `${text} ${hrefPath} ${onclick}`
+            );
           const actions = [];
           const seenAct = new Set();
           for (const el of Array.from(contentRoot.querySelectorAll("a[href], button, [onclick], [data-href], [data-url]"))) {
@@ -6056,19 +6298,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               // ignore
             }
             if (!text && !onclick && !hrefPath && !dataUrl) continue;
-            if (/logout|keluar|profil|sidebar/i.test(`${text} ${hrefPath}`)) continue;
+            if (isChromeOrThemeAction(el, text, hrefPath, onclick)) continue;
             const k = `${text}|${hrefPath}|${onclick}|${dataUrl}`;
             if (seenAct.has(k)) continue;
             seenAct.add(k);
             actions.push({ tag: el.tagName.toLowerCase(), text, hrefPath, onclick, dataUrl });
-            if (actions.length >= 25) break;
+            if (actions.length >= 40) break;
           }
 
           const ajaxHints = [];
           const seenHints = new Set();
           for (const sc of Array.from(document.querySelectorAll("script:not([src])"))) {
             const body = sc.textContent || "";
-            if (!body || body.length > 40000) continue;
+            if (!body || body.length > 80000) continue;
             const re = /(?:url\s*:\s*['"]|fetch\s*\(\s*['"]|axios\.[a-z]+\s*\(\s*['"]|\$\.(?:post|get|ajax)\s*\(\s*['"]|href\s*=\s*['"])([^'"\s<>]{2,120})['"]/gi;
             let m;
             while ((m = re.exec(body)) !== null) {
@@ -6076,10 +6318,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               if (!seenHints.has(ep)) {
                 seenHints.add(ep);
                 ajaxHints.push(ep);
-                if (ajaxHints.length >= 20) break;
+                if (ajaxHints.length >= 35) break;
               }
             }
-            if (ajaxHints.length >= 20) break;
+            if (ajaxHints.length >= 35) break;
           }
 
           return {

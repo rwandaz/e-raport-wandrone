@@ -827,6 +827,9 @@ export function EraporLiveSyncPage({
   const pullGradeReqSeqRef = useRef(0);
   const focusScanTimerRef = useRef<number | null>(null);
   const activeContextKeyRef = useRef<string>("");
+  const verifiedIdentityByOriginRef = useRef<
+    Map<string, { npsn?: string; schoolName?: string; teacherName?: string }>
+  >(new Map());
 
   useEffect(() => {
     selectedTabIdRef.current = selectedTabId;
@@ -1046,10 +1049,77 @@ export function EraporLiveSyncPage({
       });
   }, [academicYearId, activeClass, pullSubjectId]);
 
+  const applyTabIdentityCache = useCallback((rawTabs: EraporTabInfo[]): EraporTabInfo[] => {
+    const cache = verifiedIdentityByOriginRef.current;
+    return rawTabs.map((t) => {
+      if (!t.origin) return t;
+      if (!t.loggedIn) {
+        cache.delete(t.origin);
+        return t;
+      }
+      const prev = cache.get(t.origin);
+      const normT = (s?: string) => (s || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const teacherChanged = Boolean(
+        normT(t.teacherName) && normT(prev?.teacherName) && normT(t.teacherName) !== normT(prev?.teacherName)
+      );
+      const npsnChanged = Boolean(t.npsn && prev?.npsn && t.npsn !== prev.npsn);
+      const activePrev = teacherChanged || npsnChanged ? undefined : prev;
+      if (teacherChanged) cache.delete(t.origin);
+
+      const merged: EraporTabInfo = {
+        ...t,
+        npsn: t.npsn || activePrev?.npsn || "",
+        schoolName: t.schoolName || activePrev?.schoolName || "",
+      };
+      if (merged.npsn || merged.schoolName) {
+        cache.set(t.origin, {
+          npsn: merged.npsn || undefined,
+          schoolName: merged.schoolName || undefined,
+          teacherName: merged.teacherName || activePrev?.teacherName || undefined,
+        });
+      }
+      return merged;
+    });
+  }, []);
+
   const runSiteMapDiscovery = useCallback(async (tabId: number) => {
     try {
       const map = await discoverEraporSiteMap(tabId);
-      setSiteMap(map);
+      if (map?.ok && !map.sessionExpired && map.origin) {
+        const cache = verifiedIdentityByOriginRef.current;
+        const prev = cache.get(map.origin);
+        const npsnChanged = Boolean(map.detectedNpsn && prev?.npsn && map.detectedNpsn !== prev.npsn);
+        const activePrev = npsnChanged ? undefined : prev;
+        const resolvedNpsn = map.detectedNpsn || activePrev?.npsn;
+        const resolvedSchool = map.detectedSchoolName || activePrev?.schoolName;
+        if (resolvedNpsn || resolvedSchool) {
+          cache.set(map.origin, {
+            npsn: resolvedNpsn,
+            schoolName: resolvedSchool,
+            teacherName: activePrev?.teacherName,
+          });
+        }
+        setSiteMap({
+          ...map,
+          detectedNpsn: resolvedNpsn,
+          detectedSchoolName: resolvedSchool,
+        });
+        if (resolvedNpsn || resolvedSchool) {
+          setTabs((cur) =>
+            cur.map((t) =>
+              t.tabId === tabId && t.loggedIn
+                ? {
+                    ...t,
+                    npsn: t.npsn || resolvedNpsn || "",
+                    schoolName: t.schoolName || resolvedSchool || "",
+                  }
+                : t
+            )
+          );
+        }
+      } else {
+        setSiteMap(map);
+      }
     } catch {
       // Fallback safely when older extension version or page doesn't support site map
       setSiteMap(null);
@@ -1063,7 +1133,8 @@ export function EraporLiveSyncPage({
       setExtStatus(status);
       if (status.installed) {
         setScanningTabs(true);
-        const found = await scanEraporTabs();
+        const foundRaw = await scanEraporTabs();
+        const found = applyTabIdentityCache(foundRaw);
         setTabs(found);
         if (found.length > 0) {
           const prevId = selectedTabIdRef.current;
@@ -1093,7 +1164,7 @@ export function EraporLiveSyncPage({
       setCheckingExt(false);
       setScanningTabs(false);
     }
-  }, [runSiteMapDiscovery]);
+  }, [applyTabIdentityCache, runSiteMapDiscovery]);
 
   const handleModalExtDetected = useCallback(
     (st: ExtensionStatus) => {
