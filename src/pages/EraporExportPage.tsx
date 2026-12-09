@@ -281,8 +281,7 @@ export function EraporExportPage({
   const [dlBusy, setDlBusy] = useState<string | null>(null);
   const [dlKey, setDlKey] = useState<string | null>(null);
 
-  // TP Template state per-mata pelajaran (agar template 1 mapel tidak pernah merusak mapel lain)
-  const [tpTemplateTargetSubId, setTpTemplateTargetSubId] = useState<string>("");
+  // TP Template state per-mata pelajaran (hanya dipakai jika mapel lokal belum memiliki kode Dapodik)
   const [tpTemplateBySubject, setTpTemplateBySubject] = useState<
     Record<string, { name: string; buffer: ArrayBuffer }>
   >({});
@@ -320,7 +319,7 @@ export function EraporExportPage({
   const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [dragTarget, setDragTarget] = useState<"tp" | "nilai" | "ekskul" | null>(null);
+  const [dragTarget, setDragTarget] = useState<"nilai" | "ekskul" | null>(null);
 
   const classId = activeClass?.id ?? "";
   const classSlug = sanitizeFileSlug(activeClass?.name || "Kelas_SD");
@@ -351,11 +350,6 @@ export function EraporExportPage({
         setSubjects(sList);
         setGrades(gList);
         setAllTps(tpList);
-        if (sList[0]) {
-          setTpTemplateTargetSubId((prev) =>
-            prev && sList.some((s) => s.id === prev) ? prev : sList[0].id
-          );
-        }
       })
       .catch((e) => {
         if (!cancelled) setErr(e instanceof Error ? e.message : String(e));
@@ -616,12 +610,7 @@ export function EraporExportPage({
     return tpl;
   }
 
-  async function processTpTemplateFile(file: File) {
-    const targetSub = subjects.find((s) => s.id === tpTemplateTargetSubId) ?? subjects[0];
-    if (!targetSub) {
-      setErr("Pilih mata pelajaran tujuan terlebih dahulu.");
-      return;
-    }
+  async function processTpTemplateFile(file: File, targetSub: Subject) {
     setErr(null);
     setMsg(null);
     try {
@@ -652,13 +641,6 @@ export function EraporExportPage({
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
-  }
-
-  async function handlePickTpTemplate(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    await processTpTemplateFile(file);
   }
 
   function clearTpTemplateForSubject(subId: string) {
@@ -1388,7 +1370,7 @@ export function EraporExportPage({
 
   function renderStepGuidePanel(stepKey: SectionKey) {
     const meta = STEP_GUIDES[stepKey];
-    const isCopyOnly = stepKey === "absensi" || stepKey === "kokurikuler";
+    const isTwoCol = stepKey === "tp" || stepKey === "absensi" || stepKey === "kokurikuler";
 
     return (
       <div className="rounded-lg border border-[#0F766E]/25 bg-[#F0FDFA]/60 p-3 space-y-2.5 text-xs">
@@ -1412,68 +1394,20 @@ export function EraporExportPage({
           )}
         </div>
 
-        <div className={`grid grid-cols-1 ${isCopyOnly ? "md:grid-cols-2" : "md:grid-cols-3"} gap-2.5`}>
+        <div className={`grid grid-cols-1 ${isTwoCol ? "md:grid-cols-2" : "md:grid-cols-3"} gap-2.5`}>
           {stepKey === "tp" && (
             <>
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragTarget("tp");
-                }}
-                onDragLeave={() => setDragTarget((c) => (c === "tp" ? null : c))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragTarget(null);
-                  const f = e.dataTransfer.files?.[0];
-                  if (f) void processTpTemplateFile(f);
-                }}
-                className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
-                  dragTarget === "tp"
-                    ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/60"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Template Mapel (Opsional)</span>
-                  {loadedTpTemplateCount > 0 && (
-                    <span className="rounded bg-emerald-100 text-emerald-900 px-1.5 py-0.5 text-[10px] font-bold">
-                      {loadedTpTemplateCount} dimuat
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={tpTemplateTargetSubId}
-                    onChange={(e) => setTpTemplateTargetSubId(e.target.value)}
-                    className="h-8 flex-1 min-w-0 rounded border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-800"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.short_name || s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="h-8 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                    <span>Pilih / Jatuhkan</span>
-                    <input
-                      type="file"
-                      accept=".xlsx"
-                      onChange={handlePickTpTemplate}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">② Unduh File TP</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Unduh Excel TP (Langsung)</span>
                   <span className="font-mono text-[10px] font-bold text-[#0F766E]">
                     {readyTpSubjectsCount}/{subjects.length} siap
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  1. Tanpa upload template — klik <strong>Unduh Semua TP (.zip)</strong> atau per mapel di bawah.
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
                     disabled={readyTpSubjectsCount === 0 || zipBusy !== null}
@@ -1501,9 +1435,12 @@ export function EraporExportPage({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
-                <div className="font-bold text-slate-900 text-[11px]">③ Import di Dapodik</div>
-                <div className="text-[11px] text-slate-500">Upload f_tp__*.xlsx lalu lanjut Nilai</div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
+                <div className="font-bold text-slate-900 text-[11px]">② Upload ke e-Rapor Dapodik</div>
+                <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
+                  <li>2. Buka <strong>Tujuan Pembelajaran → Import TP</strong> di Dapodik.</li>
+                  <li>3. Unggah seluruh file <code>f_tp__*.xlsx</code> lalu <strong>Import TP</strong> sebelum lanjut ke Nilai.</li>
+                </ol>
                 {renderStepCompletionFooter("tp")}
               </div>
             </>
@@ -1532,7 +1469,7 @@ export function EraporExportPage({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Muat Template Dapodik</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format Dapodik</span>
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                       templateMatchedNilaiCount > 0
@@ -1542,6 +1479,9 @@ export function EraporExportPage({
                   >
                     {templateMatchedNilaiCount}/{subjects.length} UUID
                   </span>
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  1. Di Dapodik <strong>/import_nil_rapor</strong>, download format kosong lalu muat ke sini *(tersimpan otomatis)*.
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
@@ -1568,12 +1508,15 @@ export function EraporExportPage({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-bold text-slate-900 text-[11px]">② Cek Valid &amp; Unduh</span>
                   <span className="font-mono text-[10px] font-bold text-[#0F766E]">
                     {readyNilaiSubjectsCount}/{subjects.length} siap
                   </span>
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  2. Pastikan <strong>Valid</strong> &amp; <strong>UUID Asli ✓</strong> (klik <em>Perbaiki T/R</em> bila merah), lalu unduh.
                 </div>
                 <button
                   type="button"
@@ -1590,9 +1533,11 @@ export function EraporExportPage({
                 </button>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
-                <div className="font-bold text-slate-900 text-[11px]">③ Import di Dapodik</div>
-                <div className="text-[11px] text-slate-500">Upload f_nilai_*.xlsx ke Import Nilai</div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
+                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke e-Rapor Dapodik</div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  3. Kembali ke <strong>/import_nil_rapor</strong> → pilih <code>_SIAP_IMPORT.xlsx</code> → <strong>Import Nilai</strong> → Simpan.
+                </div>
                 {renderStepCompletionFooter("nilai")}
               </div>
             </>
@@ -1619,7 +1564,7 @@ export function EraporExportPage({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Template Ekskul (Wajib Dapodik)</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format Dapodik</span>
                   {ekskulBuf && (
                     <button
                       type="button"
@@ -1630,6 +1575,9 @@ export function EraporExportPage({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  1. Pastikan peserta &gt; 0, unduh <strong>Format Nilai</strong> di <strong>/input_nilai_ekskulwalas</strong>, lalu muat di sini.
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label className="h-8 flex-1 min-w-0 inline-flex items-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
@@ -1658,12 +1606,15 @@ export function EraporExportPage({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-bold text-slate-900 text-[11px]">② Unduh File Ekskul</span>
                   <span className={`font-mono text-[10px] font-bold ${ekskulReady ? "text-[#0F766E]" : "text-amber-700"}`}>
                     {ekskulReady ? `${matchedEkskulRows.length} siap` : "Butuh template"}
                   </span>
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  2. Pilih mode pengisian lalu unduh file Excel siap import.
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -1693,9 +1644,11 @@ export function EraporExportPage({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
-                <div className="font-bold text-slate-900 text-[11px]">③ Import di Dapodik</div>
-                <div className="text-[11px] text-slate-500">Pastikan peserta &gt; 0 lalu Import Nilai</div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
+                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke e-Rapor Dapodik</div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  3. Kembali ke <strong>/input_nilai_ekskulwalas</strong> → pilih <code>_SIAP_IMPORT.xlsx</code> → <strong>Import Nilai</strong> → Simpan.
+                </div>
                 {renderStepCompletionFooter("ekskul")}
               </div>
             </>
@@ -1703,12 +1656,15 @@ export function EraporExportPage({
 
           {stepKey === "absensi" && (
             <>
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Salin Cepat (Tanpa Excel)</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Salin Data (Tanpa Excel)</span>
                   <span className="font-mono text-[10px] font-bold text-[#0F766E]">
                     {filledAttCount}/{attRows.length} terisi
                   </span>
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  1. Gunakan tombol salin di bawah atau klik langsung angka <strong>S / I / A</strong> &amp; tombol <strong>Salin</strong> di setiap siswa.
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
@@ -1750,9 +1706,12 @@ export function EraporExportPage({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="font-bold text-slate-900 text-[11px]">② Tempel &amp; Simpan di Dapodik</div>
-                <div className="text-[11px] text-slate-500">Klik angka S/I/A atau tombol Salin di tabel bawah</div>
+                <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
+                  <li>2. Buka <strong>/input_absensi</strong> &amp; <strong>/input_catatan_wali</strong> di e-Rapor Dapodik.</li>
+                  <li>3. Tempel hasil salinan pada kelas aktif lalu klik <strong>Simpan Data</strong>.</li>
+                </ol>
                 {renderStepCompletionFooter("absensi")}
               </div>
             </>
@@ -1760,12 +1719,15 @@ export function EraporExportPage({
 
           {stepKey === "kokurikuler" && (
             <>
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Salin Deskripsi (Tanpa Excel)</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Salin Capaian &amp; Deskripsi (Tanpa Excel)</span>
                   <span className="font-mono text-[10px] font-bold text-[#0F766E]">
                     {p5Projects.length} keg.
                   </span>
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug">
+                  1. Pastikan kegiatan sudah ada di Dapodik, lalu salin deskripsi per siswa atau klik tombol di bawah.
                 </div>
                 <button
                   type="button"
@@ -1787,9 +1749,12 @@ export function EraporExportPage({
                 </button>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
-                <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan</div>
-                <div className="text-[11px] text-slate-500">Cocokkan MB/SB/BSH/SAB &amp; tempel deskripsi</div>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
+                <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan di Dapodik</div>
+                <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
+                  <li>2. Samakan predikat <strong>MB / SB / BSH / SAB</strong> di <strong>/input_nilkokurikuler</strong>.</li>
+                  <li>3. Tempel deskripsi di <strong>/input_deskripsikokurikuler</strong> lalu klik <strong>Simpan</strong>.</li>
+                </ol>
                 {renderStepCompletionFooter("kokurikuler")}
               </div>
             </>
@@ -2105,10 +2070,9 @@ export function EraporExportPage({
                                   type="file"
                                   accept=".xlsx"
                                   onChange={(e) => {
-                                    setTpTemplateTargetSubId(sub.id);
                                     const f = e.target.files?.[0];
                                     e.target.value = "";
-                                    if (f) void processTpTemplateFile(f);
+                                    if (f) void processTpTemplateFile(f, sub);
                                   }}
                                   className="hidden"
                                 />
@@ -2238,10 +2202,9 @@ export function EraporExportPage({
                                         type="file"
                                         accept=".xlsx"
                                         onChange={(e) => {
-                                          setTpTemplateTargetSubId(sub.id);
                                           const f = e.target.files?.[0];
                                           e.target.value = "";
-                                          if (f) void processTpTemplateFile(f);
+                                          if (f) void processTpTemplateFile(f, sub);
                                         }}
                                         className="hidden"
                                       />
