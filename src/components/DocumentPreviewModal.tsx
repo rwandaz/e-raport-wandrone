@@ -327,7 +327,7 @@ export function DocumentPreviewModal({
   closeLabel?: string;
   onClose: () => void;
 }) {
-  const [pdfTab, setPdfTab] = useState<"pdf_blob" | "a4_layout">("pdf_blob");
+  const [pdfTab, setPdfTab] = useState<"pdf_blob" | "a4_layout">("a4_layout");
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [excelSheets, setExcelSheets] = useState<ParsedSheetPreview[]>([]);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
@@ -348,7 +348,7 @@ export function DocumentPreviewModal({
       setPdfBlobUrl(null);
       return;
     }
-    setPdfTab("pdf_blob");
+    setPdfTab("a4_layout");
     const url = URL.createObjectURL(preview.blob);
     setPdfBlobUrl(url);
     return () => {
@@ -466,6 +466,18 @@ export function DocumentPreviewModal({
             <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#161F2E] p-0.5 border border-[#232B38]">
               <button
                 type="button"
+                onClick={() => setPdfTab("a4_layout")}
+                title="Tampilkan pratinjau lembar A4 (default, siap cetak)"
+                className={`h-7 inline-flex items-center gap-1 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
+                  pdfTab === "a4_layout"
+                    ? "bg-[#2DD4BF] text-[#0A0E16]"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Eye className="w-3 h-3" /> A4
+              </button>
+              <button
+                type="button"
                 onClick={() => setPdfTab("pdf_blob")}
                 title="Tampilkan file PDF asli"
                 className={`h-7 inline-flex items-center gap-1 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
@@ -475,18 +487,6 @@ export function DocumentPreviewModal({
                 }`}
               >
                 <FileText className="w-3 h-3" /> PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => setPdfTab("a4_layout")}
-                title="Tampilkan lembar A4 (cocok untuk seluler / cetak)"
-                className={`h-7 inline-flex items-center gap-1 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
-                  pdfTab === "a4_layout"
-                    ? "bg-[#2DD4BF] text-[#0A0E16]"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                <Eye className="w-3 h-3" /> A4
               </button>
             </div>
           )}
