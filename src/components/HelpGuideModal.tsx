@@ -127,13 +127,13 @@ export const PAGE_HELP_GUIDES: Record<
   },
   pusat_download: {
     title: "Panduan Pusat Download Dokumen",
-    summary: "Pratinjau terlebih dahulu berkas Excel (.xlsx) dan PDF (.pdf) yang akan diunduh dalam satu tempat dengan nama file otomatis sesuai dokumen, siswa, mata pelajaran, kelas, dan semester.",
+    summary: "Buka pratinjau penuh (layar penuh di tab baru) untuk setiap berkas Excel (.xlsx) dan PDF (.pdf) dengan nama file otomatis sesuai dokumen, siswa, mata pelajaran, kelas, dan semester.",
     steps: [
       "Pilih nama siswa langsung di bagian atas kelompok Dokumen Rapor & Kesiswaan (untuk Rapor, Sampul & Biodata, dan Buku Induk individu), atau pilih mata pelajaran di kelompok Dokumen Per Mata Pelajaran.",
       "Gunakan kotak pencarian atau filter format (Semua / PDF / Excel / Pedoman & Arsip) untuk menemukan berkas dengan cepat.",
-      "Klik Pratinjau & Unduh pada dokumen mana pun untuk memeriksa file PDF asli atau tabel Excel terlebih dahulu, lalu tekan tombol Unduh di dalam modal pratinjau.",
+      "Klik Buka Pratinjau untuk membuka pratinjau layar penuh di tab baru; Anda juga dapat mengganti siswa, mata pelajaran, atau tahun ajaran langsung dari dropdown di tab pratinjau sebelum mengunduh.",
     ],
-    tip: "File PDF yang ditampilkan pada tab File PDF Asli adalah berkas persis yang akan tersimpan ke perangkat Anda.",
+    tip: "File PDF yang ditampilkan di tab pratinjau adalah berkas persis yang akan tersimpan ke perangkat Anda, dan pratinjau Excel menyesuaikan lebar kolom & tinggi baris aslinya.",
   },
   erapor_live_sync: {
     title: "Panduan Sinkronisasi Live 2-Tab",

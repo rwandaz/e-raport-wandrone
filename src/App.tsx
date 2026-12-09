@@ -69,6 +69,9 @@ const BukuIndukPage = lazy(() =>
 const PusatDownloadPage = lazy(() =>
   import("./pages/PusatDownloadPage").then((m) => ({ default: m.PusatDownloadPage }))
 );
+const StandalonePreviewPage = lazy(() =>
+  import("./pages/StandalonePreviewPage").then((m) => ({ default: m.StandalonePreviewPage }))
+);
 
 function RouteSuspenseFallback() {
   return (
@@ -377,6 +380,23 @@ export function App() {
 
   if (!session) {
     return <LoginPage onSuccess={handleLoginSuccess} />;
+  }
+
+  const previewSearchParams = new URLSearchParams(window.location.search);
+  const previewDocId = previewSearchParams.get("preview_doc");
+  if (previewDocId) {
+    return (
+      <Suspense fallback={<LoadingScreen subtitle="Menyiapkan layar pratinjau dokumen..." />}>
+        <StandalonePreviewPage
+          session={session}
+          initialDocId={previewDocId}
+          initialYearId={previewSearchParams.get("yearId") ?? undefined}
+          initialClassId={previewSearchParams.get("classId") ?? undefined}
+          initialStudentId={previewSearchParams.get("studentId") ?? undefined}
+          initialSubjectId={previewSearchParams.get("subjectId") ?? undefined}
+        />
+      </Suspense>
+    );
   }
 
   // Pilihan Role Login Khusus Super Admin & Admin

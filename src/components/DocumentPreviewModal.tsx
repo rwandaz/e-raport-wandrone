@@ -10,8 +10,11 @@ interface ParsedCellPreview {
   rowSpan: number;
   hiddenByMerge: boolean;
   align: "left" | "center" | "right";
+  vAlign: "top" | "middle" | "bottom";
+  wrapText: boolean;
   bold: boolean;
   italic: boolean;
+  fontSizePx: number;
   fillArgb?: string;
   textArgb?: string;
   isUuid?: boolean;
@@ -19,6 +22,7 @@ interface ParsedCellPreview {
 
 interface ParsedRowPreview {
   rowNumber: number;
+  heightPx: number;
   cells: ParsedCellPreview[];
   isBlankSpacer: boolean;
 }
@@ -28,6 +32,7 @@ interface ParsedSheetPreview {
   colCount: number;
   colLetters: string[];
   colWidthsPx: number[];
+  totalWidthPx: number;
   rows: ParsedRowPreview[];
   truncatedEmptyRowsCount: number;
 }
@@ -97,6 +102,7 @@ function cellToPreviewText(val: unknown): string {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PT_TO_PX = 96 / 72;
 
 async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSheetPreview[]> {
   const ExcelJS = (await import("exceljs")).default;
@@ -150,7 +156,6 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
     }
     maxCol = Math.max(1, maxCol);
 
-    // Pangkas baris kosong di ekor & deteksi baris template kosong bernomor (mis. f_tp 1..100)
     const isRowContentMeaningful = (rowNum: number): boolean => {
       const row = ws.getRow(rowNum);
       for (let c = 1; c <= maxCol; c++) {
@@ -166,7 +171,6 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
     }
     const trimmedRowNums = visibleRowNumbers.slice(0, lastMeaningfulIdx + 1);
 
-    // Deteksi baris template yang hanya berisi nomor urut di kolom A (kolom B..maxCol kosong)
     const isNumberOnlyTemplateRow = (rowNum: number): boolean => {
       if (maxCol < 2) return false;
       const row = ws.getRow(rowNum);
@@ -193,14 +197,23 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
         : trimmedRowNums;
 
     const colLetters = Array.from({ length: maxCol }, (_, i) => colIndexToLetters(i + 1));
+
+    // Sesuaikan lebar kolom 1:1 dengan lebar kolom Excel asli (1 char width ≈ 7.5px + padding)
+    const defaultColW = ws.properties?.defaultColWidth ?? 11;
     const colWidthsPx = Array.from({ length: maxCol }, (_, i) => {
-      const w = ws.getColumn(i + 1).width;
-      if (!w) return 110;
-      return Math.min(340, Math.max(48, Math.round(w * 7.5)));
+      const col = ws.getColumn(i + 1);
+      if (col.hidden) return 0;
+      const rawW = typeof col.width === "number" && col.width > 0 ? col.width : defaultColW;
+      return Math.max(44, Math.round(rawW * 7.5 + 10));
     });
+    const totalWidthPx = 42 + colWidthsPx.reduce((acc, w) => acc + w, 0);
+
+    const defaultRowPt = ws.properties?.defaultRowHeight ?? 16;
 
     const rows: ParsedRowPreview[] = finalRowNums.map((rowNumber) => {
       const row = ws.getRow(rowNumber);
+      const rawPt = typeof row.height === "number" && row.height > 0 ? row.height : defaultRowPt;
+      const heightPx = Math.max(10, Math.round(rawPt * PT_TO_PX));
       const cells: ParsedCellPreview[] = [];
       let hasAnyText = false;
 
@@ -225,6 +238,13 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
         const align: "left" | "center" | "right" =
           hAlign === "center" ? "center" : hAlign === "right" ? "right" : "left";
 
+        const vAlignRaw = cell.alignment?.vertical;
+        const vAlign: "top" | "middle" | "bottom" =
+          vAlignRaw === "top" ? "top" : vAlignRaw === "bottom" ? "bottom" : "middle";
+
+        const rawSize = typeof cell.font?.size === "number" ? cell.font.size : 10;
+        const fontSizePx = Math.min(16, Math.max(10, Math.round(rawSize * 1.15)));
+
         cells.push({
           col: c,
           text,
@@ -232,8 +252,11 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
           rowSpan: span.rowSpan,
           hiddenByMerge,
           align,
+          vAlign,
+          wrapText: Boolean(cell.alignment?.wrapText) || span.colSpan > 1,
           bold: Boolean(cell.font?.bold),
           italic: Boolean(cell.font?.italic),
+          fontSizePx,
           fillArgb,
           textArgb,
           isUuid: UUID_RE.test(text.trim()),
@@ -242,6 +265,7 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
 
       return {
         rowNumber,
+        heightPx,
         cells,
         isBlankSpacer: !hasAnyText,
       };
@@ -252,6 +276,7 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
       colCount: maxCol,
       colLetters,
       colWidthsPx,
+      totalWidthPx,
       rows,
       truncatedEmptyRowsCount,
     });
@@ -288,10 +313,18 @@ export type DocumentPreviewState =
 export function DocumentPreviewModal({
   preview,
   busyDownload,
+  loadingPreview = false,
+  loadingLabel,
+  contextControl,
+  closeLabel = "Tutup",
   onClose,
 }: {
   preview: DocumentPreviewState | null;
   busyDownload: boolean;
+  loadingPreview?: boolean;
+  loadingLabel?: string;
+  contextControl?: ReactNode;
+  closeLabel?: string;
   onClose: () => void;
 }) {
   const [pdfTab, setPdfTab] = useState<"pdf_blob" | "a4_layout">("pdf_blob");
@@ -351,315 +384,315 @@ export function DocumentPreviewModal({
     };
   }, [preview]);
 
-  if (!preview) return null;
+  if (!preview && !loadingPreview) return null;
 
-  const isPdf = preview.kind === "generated_pdf" || preview.kind === "static_pdf";
+  const isPdf = preview?.kind === "generated_pdf" || preview?.kind === "static_pdf";
   const currentSheet = excelSheets[activeSheetIdx] ?? excelSheets[0] ?? null;
 
   return (
     <div className="fixed inset-0 z-50 w-screen h-screen flex flex-col bg-white print:static print:w-auto print:h-auto">
-      {/* Header Fullscreen */}
-      <div className="no-print px-4 sm:px-5 py-3 bg-[#0A0E16] text-white flex flex-wrap items-center justify-between gap-2.5 shrink-0 border-b border-[#232B38]">
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {isPdf ? (
+      {/* Toolbar Tunggal Ramping Fullscreen */}
+      <div className="no-print px-3 sm:px-4 py-2 bg-[#0A0E16] text-white flex flex-wrap items-center justify-between gap-2 shrink-0 border-b border-[#232B38]">
+        {/* Kiri: Identitas File */}
+        <div className="min-w-0 flex items-center gap-2 flex-1">
+          {preview ? (
+            isPdf ? (
               <FileText className="w-4 h-4 text-rose-400 shrink-0" />
             ) : (
               <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+            )
+          ) : (
+            <Loader2 className="w-4 h-4 text-[#2DD4BF] animate-spin shrink-0" />
+          )}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="font-display font-bold text-xs sm:text-sm text-white truncate max-w-[260px] sm:max-w-[420px]">
+                {preview ? preview.title : "Menyiapkan Pratinjau..."}
+              </h3>
+              {preview && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                    isPdf
+                      ? "bg-rose-500/20 text-rose-200 border border-rose-400/40"
+                      : "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
+                  }`}
+                >
+                  {isPdf ? "PDF" : "XLSX"}
+                </span>
+              )}
+              {preview?.kind === "generated_pdf" && (
+                <span className="hidden md:inline rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#161F2E] text-[#CBD5E1] border border-[#232B38]">
+                  {preview.pageCount} Hal · {formatBytes(preview.blob.size)}
+                </span>
+              )}
+              {preview?.kind === "excel" && (
+                <span className="hidden md:inline rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#161F2E] text-[#CBD5E1] border border-[#232B38]">
+                  {formatBytes(preview.buffer.byteLength)}
+                </span>
+              )}
+            </div>
+            {preview && (
+              <div className="text-[10.5px] text-[#9FB0C4] font-mono truncate max-w-[320px] sm:max-w-[520px]">
+                {preview.fileName}
+              </div>
             )}
-            <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
-              Pratinjau Berkas: {preview.title}
-            </h3>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                isPdf
-                  ? "bg-rose-500/20 text-rose-200 border border-rose-400/40"
-                  : "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
-              }`}
-            >
-              {isPdf ? "PDF" : "XLSX"}
-            </span>
-            {preview.kind === "generated_pdf" && (
-              <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#161F2E] text-[#CBD5E1] border border-[#232B38]">
-                {preview.pageCount} Halaman · {formatBytes(preview.blob.size)}
-              </span>
-            )}
-            {preview.kind === "excel" && (
-              <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#161F2E] text-[#CBD5E1] border border-[#232B38]">
-                {formatBytes(preview.buffer.byteLength)}
-              </span>
-            )}
-          </div>
-          <div className="text-[11px] text-[#9FB0C4] truncate">
-            Nama file saat diunduh:{" "}
-            <code className="text-[#2DD4BF] font-mono">{preview.fileName}</code>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {preview.kind === "generated_pdf" && pdfTab === "a4_layout" && (
-            <ActionButton
-              variant="soft"
-              size="sm"
-              icon={<Printer className="w-3.5 h-3.5 text-[#0F766E]" />}
+        {/* Tengah & Kanan: Dropdown Kontekstual, Sheet Tabs, Toggle Ringkas, Unduh, Tutup */}
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {contextControl}
+
+          {preview?.kind === "excel" && excelSheets.length > 1 && (
+            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#161F2E] p-0.5 border border-[#232B38]">
+              {excelSheets.map((sh, idx) => (
+                <button
+                  key={sh.name}
+                  type="button"
+                  onClick={() => setActiveSheetIdx(idx)}
+                  className={`h-7 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
+                    idx === activeSheetIdx
+                      ? "bg-[#2DD4BF] text-[#0A0E16]"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {sh.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {preview?.kind === "generated_pdf" && (
+            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#161F2E] p-0.5 border border-[#232B38]">
+              <button
+                type="button"
+                onClick={() => setPdfTab("pdf_blob")}
+                title="Tampilkan file PDF asli"
+                className={`h-7 inline-flex items-center gap-1 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
+                  pdfTab === "pdf_blob"
+                    ? "bg-[#2DD4BF] text-[#0A0E16]"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <FileText className="w-3 h-3" /> PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setPdfTab("a4_layout")}
+                title="Tampilkan lembar A4 (cocok untuk seluler / cetak)"
+                className={`h-7 inline-flex items-center gap-1 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
+                  pdfTab === "a4_layout"
+                    ? "bg-[#2DD4BF] text-[#0A0E16]"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Eye className="w-3 h-3" /> A4
+              </button>
+            </div>
+          )}
+
+          {preview?.kind === "generated_pdf" && pdfTab === "a4_layout" && (
+            <button
+              type="button"
               onClick={() => void triggerA4Print(preview.fileName)}
+              title="Cetak / Simpan PDF"
+              className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#161F2E] hover:bg-slate-700 border border-[#334155] text-slate-100 text-xs font-semibold transition-colors"
             >
-              Cetak A4
+              <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span className="hidden sm:inline">Cetak</span>
+            </button>
+          )}
+
+          {preview && (
+            <ActionButton
+              variant="primary"
+              size="sm"
+              loading={busyDownload}
+              loadingText="Mengunduh..."
+              icon={<Download className="w-3.5 h-3.5" />}
+              onClick={() =>
+                void (preview.kind === "excel"
+                  ? preview.onDownloadExcel()
+                  : preview.onDownloadPdf())
+              }
+            >
+              Unduh {isPdf ? "PDF" : "XLSX"}
             </ActionButton>
           )}
-          <ActionButton
-            variant="primary"
-            size="sm"
-            loading={busyDownload}
-            loadingText="Mengunduh..."
-            icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() =>
-              void (preview.kind === "excel"
-                ? preview.onDownloadExcel()
-                : preview.onDownloadPdf())
-            }
-          >
-            Unduh {isPdf ? "PDF" : "XLSX"}
-          </ActionButton>
+
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup pratinjau"
-            title="Tutup (Esc)"
-            className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#161F2E] hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+            aria-label={closeLabel}
+            title={`${closeLabel} (Esc)`}
+            className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg bg-[#161F2E] hover:bg-rose-600 border border-[#334155] hover:border-rose-600 text-slate-200 hover:text-white text-xs font-semibold transition-colors"
           >
-            <X className="w-4 h-4" />
-            <span className="hidden sm:inline">Tutup</span>
+            <X className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{closeLabel}</span>
           </button>
         </div>
       </div>
 
-      {/* Sub-bar Pemilih Mode Pratinjau untuk PDF Hasil Generate */}
-      {preview.kind === "generated_pdf" && (
-        <div className="no-print px-4 sm:px-5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1 rounded-lg bg-white p-0.5 border border-slate-300">
-            <button
-              type="button"
-              onClick={() => setPdfTab("pdf_blob")}
-              className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
-                pdfTab === "pdf_blob"
-                  ? "bg-[#0A0E16] text-[#2DD4BF]"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" /> File PDF Asli (.pdf)
-            </button>
-            <button
-              type="button"
-              onClick={() => setPdfTab("a4_layout")}
-              className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
-                pdfTab === "a4_layout"
-                  ? "bg-[#0A0E16] text-[#2DD4BF]"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" /> Pratinjau Lembar A4
-            </button>
+      {/* Area Pratinjau Edge-to-Edge 100% Layar */}
+      <div className="flex-1 min-h-0 flex flex-col bg-slate-200 print:bg-white print:block print:overflow-visible">
+        {loadingPreview ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-2.5 bg-slate-50 text-xs font-semibold text-wan-slate">
+            <Loader2 className="w-6 h-6 animate-spin text-[#0F766E]" />
+            <span>{loadingLabel || "Menyiapkan pratinjau dokumen..."}</span>
           </div>
-          <span className="text-[11px] text-slate-600">
-            {pdfTab === "pdf_blob"
-              ? "Menampilkan berkas PDF asli yang akan tersimpan saat Anda klik Unduh PDF."
-              : "Mode pratinjau lembar A4 (direkomendasikan untuk perangkat seluler atau cetak langsung)."}
-          </span>
-        </div>
-      )}
-
-      {/* Isi Pratinjau Mengisi Penuh Sisa Layar */}
-      <div className="flex-1 min-h-0 flex flex-col bg-slate-100 print:bg-white print:block print:overflow-visible">
-        {preview.kind === "generated_pdf" && (
-          <>
-            {pdfTab === "pdf_blob" ? (
-              <div className="flex-1 min-h-0 flex flex-col p-2 sm:p-3 gap-1.5">
-                {pdfBlobUrl && (
-                  <iframe
-                    src={`${pdfBlobUrl}#view=FitH`}
-                    title={preview.title}
-                    className="w-full flex-1 min-h-0 rounded-lg border border-slate-300 bg-white shadow-sm"
-                  />
-                )}
-                <p className="text-[11px] text-slate-600 text-center shrink-0">
-                  Jika tampilan PDF tertahan di browser seluler, beralih ke tab{" "}
-                  <button
-                    type="button"
-                    onClick={() => setPdfTab("a4_layout")}
-                    className="font-bold text-[#0F766E] underline"
-                  >
-                    Pratinjau Lembar A4
-                  </button>{" "}
-                  atau langsung klik <strong>Unduh PDF</strong> di kanan atas.
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 print:p-0 print:overflow-visible">
-                {preview.fallbackA4Content}
-              </div>
-            )}
-          </>
-        )}
-
-        {preview.kind === "static_pdf" && (
-          <div className="flex-1 min-h-0 flex flex-col p-2 sm:p-3 gap-1.5">
-            <iframe
-              src={`${preview.publicUrl}#view=FitH`}
-              title={preview.title}
-              className="w-full flex-1 min-h-0 rounded-lg border border-slate-300 bg-white shadow-sm"
-            />
-            <p className="text-[11px] text-slate-600 text-center shrink-0">
-              Jika pratinjau PDF tidak tampil pada browser seluler, gunakan tombol{" "}
-              <strong>Unduh PDF</strong> di kanan atas untuk membuka berkas secara langsung.
-            </p>
-          </div>
-        )}
-
-        {preview.kind === "excel" && (
-          <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-2.5">
-            {loadingExcel ? (
-              <div className="flex-1 rounded-lg bg-white border border-wan-line flex items-center justify-center gap-2 text-xs font-semibold text-wan-slate">
-                <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
-                <span>Membaca lembar kerja Excel...</span>
-              </div>
-            ) : excelErr ? (
-              <div className="rounded-lg bg-rose-50 border border-rose-300 p-4 text-xs text-rose-900 font-medium">
-                {excelErr}
-              </div>
-            ) : excelSheets.length === 0 ? (
-              <div className="flex-1 rounded-lg bg-white border border-wan-line flex items-center justify-center text-xs text-slate-600">
-                Lembar kerja Excel kosong.
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {excelSheets.map((sh, idx) => (
-                      <button
-                        key={sh.name}
-                        type="button"
-                        onClick={() => setActiveSheetIdx(idx)}
-                        className={`h-8 px-3 rounded-lg text-xs font-bold border transition-colors ${
-                          idx === activeSheetIdx
-                            ? "bg-[#0A0E16] text-[#2DD4BF] border-[#0A0E16]"
-                            : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
-                        }`}
+        ) : preview?.kind === "generated_pdf" ? (
+          pdfTab === "pdf_blob" ? (
+            pdfBlobUrl ? (
+              <iframe
+                src={`${pdfBlobUrl}#view=FitH`}
+                title={preview.title}
+                className="w-full flex-1 min-h-0 border-0 bg-white"
+              />
+            ) : null
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 bg-slate-100 print:p-0 print:overflow-visible">
+              {preview.fallbackA4Content}
+            </div>
+          )
+        ) : preview?.kind === "static_pdf" ? (
+          <iframe
+            src={`${preview.publicUrl}#view=FitH`}
+            title={preview.title}
+            className="w-full flex-1 min-h-0 border-0 bg-white"
+          />
+        ) : preview?.kind === "excel" ? (
+          loadingExcel ? (
+            <div className="flex-1 flex items-center justify-center gap-2 bg-white text-xs font-semibold text-wan-slate">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+              <span>Membaca lembar kerja Excel...</span>
+            </div>
+          ) : excelErr ? (
+            <div className="m-4 rounded-lg bg-rose-50 border border-rose-300 p-4 text-xs text-rose-900 font-medium">
+              {excelErr}
+            </div>
+          ) : !currentSheet ? (
+            <div className="flex-1 flex items-center justify-center bg-white text-xs text-slate-600">
+              Lembar kerja Excel kosong.
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 w-full overflow-auto bg-[#F8FAFC]">
+              <table
+                style={{ width: `${currentSheet.totalWidthPx}px` }}
+                className="table-fixed border-collapse bg-white select-text"
+              >
+                <colgroup>
+                  <col style={{ width: "42px" }} />
+                  {currentSheet.colWidthsPx.map((wPx, idx) => (
+                    <col key={idx} style={{ width: `${wPx}px` }} />
+                  ))}
+                </colgroup>
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-slate-200 text-slate-700" style={{ height: "24px" }}>
+                    <th className="sticky left-0 z-20 border border-slate-300 bg-slate-200 px-1 text-center font-mono text-[10px] font-bold">
+                      #
+                    </th>
+                    {currentSheet.colLetters.map((letter) => (
+                      <th
+                        key={letter}
+                        className="border border-slate-300 bg-slate-200 px-1 text-center font-mono text-[10px] font-bold"
                       >
-                        {sh.name}
-                      </button>
+                        {letter}
+                      </th>
                     ))}
-                  </div>
-                  {currentSheet && (
-                    <span className="text-[11px] font-semibold text-slate-600">
-                      Menampilkan {currentSheet.rows.length} baris · {currentSheet.colCount} kolom
-                      {currentSheet.truncatedEmptyRowsCount > 0
-                        ? ` (+${currentSheet.truncatedEmptyRowsCount} baris kosong template)`
-                        : ""}
-                    </span>
-                  )}
-                </div>
-
-                {currentSheet && (
-                  <div className="flex-1 min-h-0 rounded-lg bg-white border border-slate-300 shadow-sm overflow-auto">
-                    <table className="min-w-full border-collapse text-[11px] bg-white">
-                      <thead className="sticky top-0 z-10">
-                        <tr className="bg-slate-200 text-slate-700">
-                          <th className="sticky left-0 z-20 w-10 min-w-[40px] border border-slate-300 bg-slate-200 px-1.5 py-1 text-center font-mono text-[10px] font-bold">
-                            #
-                          </th>
-                          {currentSheet.colLetters.map((letter, idx) => (
-                            <th
-                              key={letter}
-                              style={{ minWidth: `${currentSheet.colWidthsPx[idx]}px` }}
-                              className="border border-slate-300 bg-slate-200 px-2 py-1 text-center font-mono text-[10px] font-bold"
-                            >
-                              {letter}
-                            </th>
-                          ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {currentSheet.rows.map((r) => {
+                    if (r.isBlankSpacer) {
+                      return (
+                        <tr key={r.rowNumber} style={{ height: `${r.heightPx}px` }}>
+                          <td className="sticky left-0 z-10 border border-slate-200 bg-slate-100 text-center font-mono text-[9px] text-slate-400">
+                            {r.rowNumber}
+                          </td>
+                          <td
+                            colSpan={currentSheet.colCount}
+                            className="border border-slate-200 bg-slate-50/70"
+                          />
                         </tr>
-                      </thead>
-                      <tbody>
-                        {currentSheet.rows.map((r) => {
-                          if (r.isBlankSpacer) {
-                            return (
-                              <tr key={r.rowNumber} className="h-2 bg-slate-50">
-                                <td className="sticky left-0 z-10 border border-slate-200 bg-slate-100 text-center font-mono text-[9px] text-slate-400 px-1">
-                                  {r.rowNumber}
-                                </td>
-                                <td
-                                  colSpan={currentSheet.colCount}
-                                  className="border border-slate-200 bg-slate-50"
-                                />
-                              </tr>
-                            );
-                          }
+                      );
+                    }
+                    return (
+                      <tr
+                        key={r.rowNumber}
+                        style={{ height: `${r.heightPx}px` }}
+                        className="hover:bg-teal-50/30"
+                      >
+                        <td className="sticky left-0 z-10 border border-slate-300 bg-slate-100 px-1 text-center font-mono text-[10px] font-semibold text-slate-500">
+                          {r.rowNumber}
+                        </td>
+                        {r.cells.map((cell) => {
+                          if (cell.hiddenByMerge) return null;
+                          const bgHex = argbToCssHex(cell.fillArgb);
+                          const fgHex = argbToCssHex(cell.textArgb);
+                          const isDarkBg =
+                            cell.fillArgb?.toUpperCase() === "FF0A0E16" ||
+                            cell.fillArgb?.toUpperCase() === "FF0F766E" ||
+                            cell.fillArgb?.toUpperCase() === "FF0284C7" ||
+                            cell.fillArgb?.toUpperCase() === "FF4F81BD";
                           return (
-                            <tr key={r.rowNumber} className="hover:bg-teal-50/30">
-                              <td className="sticky left-0 z-10 border border-slate-300 bg-slate-100 px-1.5 py-1.5 text-center font-mono text-[10px] font-semibold text-slate-500">
-                                {r.rowNumber}
-                              </td>
-                              {r.cells.map((cell) => {
-                                if (cell.hiddenByMerge) return null;
-                                const bgHex = argbToCssHex(cell.fillArgb);
-                                const fgHex = argbToCssHex(cell.textArgb);
-                                const isDarkBg =
-                                  cell.fillArgb?.toUpperCase() === "FF0A0E16" ||
-                                  cell.fillArgb?.toUpperCase() === "FF0F766E" ||
-                                  cell.fillArgb?.toUpperCase() === "FF0284C7" ||
-                                  cell.fillArgb?.toUpperCase() === "FF4F81BD";
-                                return (
-                                  <td
-                                    key={cell.col}
-                                    colSpan={cell.colSpan}
-                                    rowSpan={cell.rowSpan}
-                                    title={cell.isUuid ? cell.text : undefined}
-                                    style={{
-                                      backgroundColor: bgHex ?? "#ffffff",
-                                      color: fgHex ?? (isDarkBg ? "#ffffff" : "#0f172a"),
-                                    }}
-                                    className={`border border-slate-300 px-2.5 py-1.5 align-middle whitespace-pre-wrap break-words ${
-                                      cell.align === "center"
-                                        ? "text-center"
-                                        : cell.align === "right"
-                                        ? "text-right"
-                                        : "text-left"
-                                    } ${cell.bold ? "font-bold" : "font-normal"} ${
-                                      cell.italic ? "italic" : ""
-                                    } ${
-                                      cell.isUuid
-                                        ? "max-w-[115px] truncate font-mono text-[10px] opacity-60 whitespace-nowrap"
-                                        : "max-w-[360px]"
-                                    }`}
-                                  >
-                                    {cell.text}
-                                  </td>
-                                );
-                              })}
-                            </tr>
+                            <td
+                              key={cell.col}
+                              colSpan={cell.colSpan}
+                              rowSpan={cell.rowSpan}
+                              title={cell.text || undefined}
+                              style={{
+                                backgroundColor: bgHex ?? "#ffffff",
+                                color: fgHex ?? (isDarkBg ? "#ffffff" : "#0f172a"),
+                                fontSize: `${cell.fontSizePx}px`,
+                                height: cell.rowSpan === 1 ? `${r.heightPx}px` : undefined,
+                              }}
+                              className={`border border-slate-300 px-2 py-0.5 leading-snug ${
+                                cell.align === "center"
+                                  ? "text-center"
+                                  : cell.align === "right"
+                                  ? "text-right"
+                                  : "text-left"
+                              } ${
+                                cell.vAlign === "top"
+                                  ? "align-top"
+                                  : cell.vAlign === "bottom"
+                                  ? "align-bottom"
+                                  : "align-middle"
+                              } ${cell.bold ? "font-bold" : "font-normal"} ${
+                                cell.italic ? "italic" : ""
+                              } ${
+                                cell.isUuid
+                                  ? "truncate font-mono text-[10px] opacity-60 whitespace-nowrap"
+                                  : cell.wrapText
+                                  ? "whitespace-pre-wrap break-words"
+                                  : "truncate whitespace-nowrap"
+                              }`}
+                            >
+                              {cell.text}
+                            </td>
                           );
                         })}
-                        {currentSheet.truncatedEmptyRowsCount > 0 && (
-                          <tr className="bg-slate-50">
-                            <td className="sticky left-0 border border-slate-300 bg-slate-100 px-1 py-2 text-center font-mono text-[10px] text-slate-400">
-                              …
-                            </td>
-                            <td
-                              colSpan={currentSheet.colCount}
-                              className="border border-slate-300 px-3 py-2 text-center text-[11px] italic text-slate-500"
-                            >
-                              {currentSheet.truncatedEmptyRowsCount} baris kosong template berikutnya disembunyikan di pratinjau (tetap ada pada file Excel unduhan).
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
+                      </tr>
+                    );
+                  })}
+                  {currentSheet.truncatedEmptyRowsCount > 0 && (
+                    <tr className="bg-slate-50" style={{ height: "28px" }}>
+                      <td className="sticky left-0 border border-slate-300 bg-slate-100 px-1 text-center font-mono text-[10px] text-slate-400">
+                        …
+                      </td>
+                      <td
+                        colSpan={currentSheet.colCount}
+                        className="border border-slate-300 px-3 text-center text-[11px] italic text-slate-500"
+                      >
+                        {currentSheet.truncatedEmptyRowsCount} baris kosong template berikutnya disembunyikan di pratinjau (tetap ada pada file Excel unduhan).
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
       </div>
     </div>
   );
