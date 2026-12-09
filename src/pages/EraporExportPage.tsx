@@ -1167,28 +1167,6 @@ export function EraporExportPage({
     return entries;
   }
 
-  async function handleDownloadEkskulZip() {
-    setZipBusy("ekskul");
-    setErr(null);
-    setMsg(null);
-    try {
-      const entries = await buildEkskulZipEntries();
-      if (entries.length === 0) {
-        setErr(
-          "Muat template f_nilai_ekskulwalas_*.xlsx dari E-Raport Dapodik yang memiliki baris peserta terlebih dahulu."
-        );
-        return;
-      }
-      const zipName = `Ekskul_ERaport_Dapodik_${classSlug}.zip`;
-      await downloadEntriesAsZip(entries, zipName);
-      setMsg(`Berhasil mengunduh ${zipName} berisi ${entries.length} file.`);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setZipBusy(null);
-    }
-  }
-
   async function handleDownloadFullBundleZip() {
     setZipBusy("all");
     setErr(null);
@@ -1357,7 +1335,7 @@ export function EraporExportPage({
             {nextKey
               ? isDone
                 ? `Lanjut Langkah ${idx + 2}`
-                : "Sudah di Dapodik → Lanjut"
+                : "Sudah di E-Raport Dapodik → Lanjut"
               : isDone
               ? "Semua Selesai ✓"
               : "Tandai Selesai ✓"}
@@ -1389,7 +1367,7 @@ export function EraporExportPage({
               className="inline-flex items-center gap-1 rounded bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-950"
             >
               <AlertTriangle className="w-3 h-3" />
-              <span>Upload TP di Dapodik dulu →</span>
+              <span>Upload TP di E-Raport Dapodik dulu →</span>
             </button>
           )}
         </div>
@@ -1436,9 +1414,9 @@ export function EraporExportPage({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
-                <div className="font-bold text-slate-900 text-[11px]">② Upload ke e-Rapor Dapodik</div>
+                <div className="font-bold text-slate-900 text-[11px]">② Upload ke E-Raport Dapodik</div>
                 <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
-                  <li>2. Buka <strong>Tujuan Pembelajaran → Import TP</strong> di Dapodik.</li>
+                  <li>2. Buka <strong>Tujuan Pembelajaran → Import TP</strong> di E-Raport Dapodik.</li>
                   <li>3. Unggah seluruh file <code>f_tp__*.xlsx</code> lalu <strong>Import TP</strong> sebelum lanjut ke Nilai.</li>
                 </ol>
                 {renderStepCompletionFooter("tp")}
@@ -1469,7 +1447,7 @@ export function EraporExportPage({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format Dapodik</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format E-Raport Dapodik</span>
                   <span
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                       templateMatchedNilaiCount > 0
@@ -1481,7 +1459,8 @@ export function EraporExportPage({
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  1. Di Dapodik <strong>/import_nil_rapor</strong>, download format kosong lalu muat ke sini *(tersimpan otomatis)*.
+                  1. Di E-Raport Dapodik <strong>/import_nil_rapor</strong>, download format kosong lalu muat ke sini{" "}
+                  <em>(tersimpan otomatis)</em>.
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
@@ -1534,9 +1513,9 @@ export function EraporExportPage({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
-                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke e-Rapor Dapodik</div>
+                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke E-Raport Dapodik</div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  3. Kembali ke <strong>/import_nil_rapor</strong> → pilih <code>_SIAP_IMPORT.xlsx</code> → <strong>Import Nilai</strong> → Simpan.
+                  3. Kembali ke <strong>/import_nil_rapor</strong> di E-Raport Dapodik → pilih <code>_SIAP_IMPORT.xlsx</code> → <strong>Import Nilai</strong> → Simpan.
                 </div>
                 {renderStepCompletionFooter("nilai")}
               </div>
@@ -1564,7 +1543,7 @@ export function EraporExportPage({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format Dapodik</span>
+                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format E-Raport Dapodik</span>
                   {ekskulBuf && (
                     <button
                       type="button"
@@ -1577,7 +1556,7 @@ export function EraporExportPage({
                   )}
                 </div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  1. Pastikan peserta &gt; 0, unduh <strong>Format Nilai</strong> di <strong>/input_nilai_ekskulwalas</strong>, lalu muat di sini.
+                  1. Pastikan peserta &gt; 0 di E-Raport Dapodik, unduh <strong>Format Nilai</strong> di <strong>/input_nilai_ekskulwalas</strong>, lalu muat di sini.
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label className="h-8 flex-1 min-w-0 inline-flex items-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
@@ -1616,38 +1595,26 @@ export function EraporExportPage({
                 <div className="text-[11px] text-slate-600 leading-snug">
                   2. Pilih mode pengisian lalu unduh file Excel siap import.
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={!ekskulReady || dlKey === "ekskul_single"}
-                    onClick={handleDownloadEkskul}
-                    className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-                    title={ekskulReady ? "Unduh f_nilai_ekskulwalas siap import" : "Muat template f_nilai_ekskulwalas dari Dapodik terlebih dahulu"}
-                  >
-                    {dlKey === "ekskul_single" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                    <span>{ekskulReady ? "Unduh .xlsx" : "Muat Template Dulu"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!ekskulReady || zipBusy !== null}
-                    onClick={handleDownloadEkskulZip}
-                    className="h-8 inline-flex items-center justify-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-[11px] font-bold text-slate-800 disabled:opacity-50"
-                    title="Unduh sebagai ZIP"
-                  >
-                    <Archive className="w-3.5 h-3.5" />
-                    <span>.zip</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={!ekskulReady || dlKey === "ekskul_single"}
+                  onClick={handleDownloadEkskul}
+                  className="h-8 w-full inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  title={ekskulReady ? "Unduh f_nilai_ekskulwalas siap import" : "Muat template f_nilai_ekskulwalas dari Dapodik terlebih dahulu"}
+                >
+                  {dlKey === "ekskul_single" ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{ekskulReady ? "Unduh .xlsx" : "Muat Template Dulu"}</span>
+                </button>
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
-                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke e-Rapor Dapodik</div>
+                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke E-Raport Dapodik</div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  3. Kembali ke <strong>/input_nilai_ekskulwalas</strong> → pilih <code>_SIAP_IMPORT.xlsx</code> → <strong>Import Nilai</strong> → Simpan.
+                  3. Kembali ke <strong>/input_nilai_ekskulwalas</strong> di E-Raport Dapodik → pilih <code>_SIAP_IMPORT.xlsx</code> → <strong>Import Nilai</strong> → Simpan.
                 </div>
                 {renderStepCompletionFooter("ekskul")}
               </div>
@@ -1707,9 +1674,9 @@ export function EraporExportPage({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
-                <div className="font-bold text-slate-900 text-[11px]">② Tempel &amp; Simpan di Dapodik</div>
+                <div className="font-bold text-slate-900 text-[11px]">② Tempel &amp; Simpan di E-Raport Dapodik</div>
                 <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
-                  <li>2. Buka <strong>/input_absensi</strong> &amp; <strong>/input_catatan_wali</strong> di e-Rapor Dapodik.</li>
+                  <li>2. Buka <strong>/input_absensi</strong> &amp; <strong>/input_catatan_wali</strong> di E-Raport Dapodik.</li>
                   <li>3. Tempel hasil salinan pada kelas aktif lalu klik <strong>Simpan Data</strong>.</li>
                 </ol>
                 {renderStepCompletionFooter("absensi")}
@@ -1727,7 +1694,7 @@ export function EraporExportPage({
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  1. Pastikan kegiatan sudah ada di Dapodik, lalu salin deskripsi per siswa atau klik tombol di bawah.
+                  1. Pastikan kegiatan sudah ada di E-Raport Dapodik, lalu salin deskripsi per siswa atau klik tombol di bawah.
                 </div>
                 <button
                   type="button"
@@ -1750,9 +1717,9 @@ export function EraporExportPage({
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
-                <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan di Dapodik</div>
+                <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan di E-Raport Dapodik</div>
                 <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
-                  <li>2. Samakan predikat <strong>MB / SB / BSH / SAB</strong> di <strong>/input_nilkokurikuler</strong>.</li>
+                  <li>2. Samakan predikat <strong>MB / SB / BSH / SAB</strong> di <strong>/input_nilkokurikuler</strong> E-Raport Dapodik.</li>
                   <li>3. Tempel deskripsi di <strong>/input_deskripsikokurikuler</strong> lalu klik <strong>Simpan</strong>.</li>
                 </ol>
                 {renderStepCompletionFooter("kokurikuler")}
@@ -1922,20 +1889,7 @@ export function EraporExportPage({
               {readyTpSubjectsCount}/{subjects.length} Mata Pelajaran Siap Unduh
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={readyTpSubjectsCount === 0 || zipBusy !== null}
-              onClick={handleDownloadAllTpZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {zipBusy === "tp" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-              ) : (
-                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              )}
-              <span>{zipBusy === "tp" ? "Membuat ZIP..." : "Unduh TP (.zip)"}</span>
-            </button>
+          {viewMode === "all" && (
             <button
               type="button"
               onClick={() => toggleSection("tp")}
@@ -1951,7 +1905,7 @@ export function EraporExportPage({
                 </>
               )}
             </button>
-          </div>
+          )}
         </div>
 
         {openSections.tp && (
@@ -2314,20 +2268,7 @@ export function EraporExportPage({
               {readyNilaiSubjectsCount}/{subjects.length} Mata Pelajaran Siap Unduh
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={readyNilaiSubjectsCount === 0 || zipBusy !== null}
-              onClick={handleDownloadAllNilaiZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {zipBusy === "nilai" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-              ) : (
-                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              )}
-              <span>{zipBusy === "nilai" ? "Membuat ZIP..." : "Unduh Nilai (.zip)"}</span>
-            </button>
+          {viewMode === "all" && (
             <button
               type="button"
               onClick={() => toggleSection("nilai")}
@@ -2343,7 +2284,7 @@ export function EraporExportPage({
                 </>
               )}
             </button>
-          </div>
+          )}
         </div>
 
         {openSections.nilai && (
@@ -2509,7 +2450,7 @@ export function EraporExportPage({
                         ) : (
                           <label className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-bold cursor-pointer">
                             <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                            <span>Muat f_nilai_*.xlsx dari Dapodik</span>
+                            <span>Muat f_nilai_*.xlsx dari E-Raport Dapodik</span>
                             <input
                               type="file"
                               accept=".xlsx"
@@ -2968,23 +2909,10 @@ export function EraporExportPage({
                   : "bg-amber-100 border-amber-300 text-amber-950"
               }`}
             >
-              {ekskulReady ? `${matchedEkskulRows.length} Baris Siap Unduh` : "Perlu Template Dapodik"}
+              {ekskulReady ? `${matchedEkskulRows.length} Baris Siap Unduh` : "Perlu Template E-Raport Dapodik"}
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={!ekskulReady || zipBusy !== null}
-              onClick={handleDownloadEkskulZip}
-              className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-2.5 text-xs font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-            >
-              {zipBusy === "ekskul" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2DD4BF]" />
-              ) : (
-                <Archive className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              )}
-              <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Unduh Ekstrakurikuler (.zip)"}</span>
-            </button>
+          {viewMode === "all" && (
             <button
               type="button"
               onClick={() => toggleSection("ekskul")}
@@ -3000,7 +2928,7 @@ export function EraporExportPage({
                 </>
               )}
             </button>
-          </div>
+          )}
         </div>
 
         {openSections.ekskul && (
@@ -3067,34 +2995,7 @@ export function EraporExportPage({
               {filledAttCount}/{attRows.length} Catatan Terisi
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            {attRows.length > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleCopyText(
-                    "att_all_notes",
-                    buildAttendanceNotesPlainText({
-                      className: activeClass.name,
-                      rows: attRows,
-                    })
-                  )
-                }
-                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-xs font-bold shadow-sm"
-              >
-                {copiedId === "att_all_notes" ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Semua Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Salin Semua Catatan</span>
-                  </>
-                )}
-              </button>
-            )}
+          {viewMode === "all" && (
             <button
               type="button"
               onClick={() => toggleSection("absensi")}
@@ -3110,7 +3011,7 @@ export function EraporExportPage({
                 </>
               )}
             </button>
-          </div>
+          )}
         </div>
 
         {openSections.absensi && (
@@ -3345,35 +3246,7 @@ export function EraporExportPage({
               {p5Projects.length} Kegiatan · {kokurikulerRowsCount} Baris Penilaian
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            {kokurikulerRowsCount > 0 && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleCopyText(
-                    "koku_all",
-                    buildKokurikulerNotesPlainText({
-                      className: activeClass.name,
-                      projects: p5Projects,
-                      assessmentsByProject: p5AssessmentsByProject,
-                    })
-                  )
-                }
-                className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-xs font-bold shadow-sm"
-              >
-                {copiedId === "koku_all" ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Semua Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Salin Semua Kokurikuler</span>
-                  </>
-                )}
-              </button>
-            )}
+          {viewMode === "all" && (
             <button
               type="button"
               onClick={() => toggleSection("kokurikuler")}
@@ -3389,7 +3262,7 @@ export function EraporExportPage({
                 </>
               )}
             </button>
-          </div>
+          )}
         </div>
 
         {openSections.kokurikuler && (
