@@ -129,7 +129,7 @@ export const PAGE_HELP_GUIDES: Record<
     title: "Panduan Pusat Download Dokumen",
     summary: "Pratinjau terlebih dahulu berkas Excel (.xlsx) dan PDF (.pdf) yang akan diunduh dalam satu tempat dengan nama file otomatis sesuai dokumen, siswa, mata pelajaran, kelas, dan semester.",
     steps: [
-      "Pilih Siswa Target dan Mata Pelajaran Target pada panel atas agar dokumen per-individu (Rapor, Sampul & Biodata, Buku Induk, Buku Nilai, Daftar Nilai) langsung mengarah ke target yang diinginkan.",
+      "Pilih nama siswa langsung di bagian atas kelompok Dokumen Rapor & Kesiswaan (untuk Rapor, Sampul & Biodata, dan Buku Induk individu), atau pilih mata pelajaran di kelompok Dokumen Per Mata Pelajaran.",
       "Gunakan kotak pencarian atau filter format (Semua / PDF / Excel / Pedoman & Arsip) untuk menemukan berkas dengan cepat.",
       "Klik Pratinjau & Unduh pada dokumen mana pun untuk memeriksa file PDF asli atau tabel Excel terlebih dahulu, lalu tekan tombol Unduh di dalam modal pratinjau.",
     ],

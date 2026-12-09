@@ -678,7 +678,9 @@ export function PusatDownloadPage({
       {
         id: "pdf_rapor_single",
         group: "rapor",
-        title: "Rapor Semester (Siswa Terpilih)",
+        title: selectedStudent
+          ? `Rapor Semester — ${selectedStudent.full_name}`
+          : "Rapor Semester (Per Siswa)",
         description:
           "Laporan Hasil Belajar A4 lengkap (Intrakurikuler, Kokurikuler, Ekskul, Absensi, Catatan).",
         format: "PDF",
@@ -722,7 +724,9 @@ export function PusatDownloadPage({
       {
         id: "pdf_cover_single",
         group: "rapor",
-        title: "Sampul & Biodata Rapor (Siswa Terpilih)",
+        title: selectedStudent
+          ? `Sampul & Biodata Rapor — ${selectedStudent.full_name}`
+          : "Sampul & Biodata Rapor (Per Siswa)",
         description:
           "3 halaman A4 (Sampul Depan, Identitas Sekolah, dan Biodata Peserta Didik) margin 2,5 cm.",
         format: "PDF",
@@ -762,7 +766,9 @@ export function PusatDownloadPage({
       {
         id: "pdf_buku_induk",
         group: "rapor",
-        title: "Buku Induk Peserta Didik (Siswa Terpilih)",
+        title: selectedStudent
+          ? `Buku Induk Peserta Didik — ${selectedStudent.full_name}`
+          : "Buku Induk Peserta Didik (Per Siswa)",
         description: "Rekam jejak biodata tetap serta riwayat nilai lintas semester siswa.",
         format: "PDF",
         fileName: buildBukuIndukPdfFileName({
@@ -1240,8 +1246,8 @@ export function PusatDownloadPage({
         {msg && <AlertBanner tone="success" message={msg} onClose={() => setMsg(null)} />}
         {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
-        {/* Panel Filter & Konteks Dokumen */}
-        <div className="bg-white rounded-xl border border-wan-line shadow-sm p-3.5 space-y-3">
+        {/* Panel Filter Pencarian & Format */}
+        <div className="bg-white rounded-xl border border-wan-line shadow-sm p-3.5">
           <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1278,53 +1284,6 @@ export function PusatDownloadPage({
               ))}
             </div>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1 border-t border-slate-100">
-            <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-slate-700">
-                Siswa Target (untuk Rapor, Sampul &amp; Buku Induk)
-              </span>
-              <select
-                value={selectedStudent?.id ?? ""}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                disabled={studentPool.length === 0}
-                className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink disabled:bg-slate-100"
-              >
-                {studentPool.length === 0 ? (
-                  <option value="">-- Belum Ada Peserta Didik --</option>
-                ) : (
-                  studentPool.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.attendance_number ? `${s.attendance_number}. ` : ""}
-                      {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-slate-700">
-                Mata Pelajaran Target (untuk Buku Nilai, Daftar Nilai &amp; TP)
-              </span>
-              <select
-                value={selectedSubject?.id ?? ""}
-                onChange={(e) => setSelectedSubjectId(e.target.value)}
-                disabled={subjects.length === 0}
-                className="w-full h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink disabled:bg-slate-100"
-              >
-                {subjects.length === 0 ? (
-                  <option value="">-- Belum Ada Mata Pelajaran --</option>
-                ) : (
-                  subjects.map((sub) => (
-                    <option key={sub.id} value={sub.id}>
-                      {sub.name} ({sub.code})
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
-          </div>
         </div>
 
         {/* Daftar Kelompok Dokumen */}
@@ -1349,14 +1308,65 @@ export function PusatDownloadPage({
                   key={grp.key}
                   className="bg-white rounded-xl border border-wan-line shadow-sm overflow-hidden"
                 >
-                  <div className="px-4 py-3 bg-slate-50 border-b border-wan-line flex items-start gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0 mt-0.5">
-                      <GrpIcon className="w-4 h-4" />
+                  <div className="px-4 py-3 bg-slate-50 border-b border-wan-line flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0 mt-0.5">
+                        <GrpIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-wan-ink">{grp.title}</h3>
+                        <p className="text-[11px] text-wan-slate">{grp.subtitle}</p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-wan-ink">{grp.title}</h3>
-                      <p className="text-[11px] text-wan-slate">{grp.subtitle}</p>
-                    </div>
+
+                    {grp.key === "rapor" && (
+                      <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 shrink-0">
+                        <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                          Pilih Siswa (Individu):
+                        </span>
+                        <select
+                          value={selectedStudent?.id ?? ""}
+                          onChange={(e) => setSelectedStudentId(e.target.value)}
+                          disabled={studentPool.length === 0}
+                          className="h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink min-w-[230px] max-w-full disabled:bg-slate-100"
+                        >
+                          {studentPool.length === 0 ? (
+                            <option value="">-- Belum Ada Peserta Didik --</option>
+                          ) : (
+                            studentPool.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.attendance_number ? `${s.attendance_number}. ` : ""}
+                                {s.full_name} ({s.nisn || s.nis || "Tanpa NIS"})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+                    )}
+
+                    {grp.key === "mapel" && (
+                      <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 shrink-0">
+                        <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                          Pilih Mata Pelajaran:
+                        </span>
+                        <select
+                          value={selectedSubject?.id ?? ""}
+                          onChange={(e) => setSelectedSubjectId(e.target.value)}
+                          disabled={subjects.length === 0}
+                          className="h-9 rounded-lg border border-wan-line bg-white px-2.5 text-xs font-semibold text-wan-ink min-w-[230px] max-w-full disabled:bg-slate-100"
+                        >
+                          {subjects.length === 0 ? (
+                            <option value="">-- Belum Ada Mata Pelajaran --</option>
+                          ) : (
+                            subjects.map((sub) => (
+                              <option key={sub.id} value={sub.id}>
+                                {sub.name} ({sub.code})
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </label>
+                    )}
                   </div>
 
                   <div className="divide-y divide-slate-100">
