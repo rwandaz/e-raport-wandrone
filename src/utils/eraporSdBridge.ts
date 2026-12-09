@@ -775,7 +775,7 @@ export function validateEraporNilaiTemplateCompatibility(
     return {
       ok: false,
       reason:
-        "Template f_nilai_*.xlsx memiliki kurang dari 2 TP. Pastikan TP sudah di-import ke Dapodik lalu unduh ulang template Nilai.",
+        "Template f_nilai_*.xlsx memiliki kurang dari 2 TP. Pastikan TP sudah di-import ke menu Tujuan Pembelajaran → Import TP di E-Raport Dapodik lalu unduh ulang template Nilai.",
     };
   }
   if (parsed.tpColumns.some((c) => !c.tpUuid.trim())) {
@@ -2113,7 +2113,7 @@ export async function previewAndInjectEraporEkskul(params: {
 
   if (outRows.length > 0 && missingDapodikIdsCount === outRows.length) {
     throw new Error(
-      "Template ekstrakurikuler tidak membawa UUID peserta didik asli dari E-Raport Dapodik. Unduh template langsung dari menu /input_nilai_ekskulwalas."
+      "Template ekstrakurikuler tidak membawa UUID peserta didik asli dari E-Raport Dapodik. Unduh template f_nilai_ekskulwalas_*.xlsx langsung dari menu Wali Kelas → Input Kelengkapan → Input Nilai Ekskul di E-Raport Dapodik."
     );
   }
 
