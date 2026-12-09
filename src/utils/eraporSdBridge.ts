@@ -610,16 +610,23 @@ export async function buildEraporTpExcel(params: {
   if (!wroteFromTemplate) {
     const ws = wb.addWorksheet("Worksheet");
     const dapodikCode = effectiveDapodikCode;
+    const blackThinBorder = {
+      top: { style: "thin" as const, color: { argb: "FF000000" } },
+      left: { style: "thin" as const, color: { argb: "FF000000" } },
+      bottom: { style: "thin" as const, color: { argb: "FF000000" } },
+      right: { style: "thin" as const, color: { argb: "FF000000" } },
+    };
 
-    ws.getCell("A1").value = `FORMAT IMPORT TP ${params.subject.name.toUpperCase()} , JENJANG SD`;
-    ws.getCell("A1").font = { bold: true, size: 12 };
+    ws.getCell("A1").value = `FORMAT IMPORT TP  ${params.subject.name.toUpperCase()}  , JENJANG SD`;
+    ws.getCell("A1").font = { name: "Calibri", bold: true, size: 13, color: { argb: "FF000000" } };
     if (dapodikCode) {
       const numCode = Number(dapodikCode);
       ws.getCell("C2").value =
         !dapodikCode.startsWith("0") && Number.isSafeInteger(numCode) ? numCode : dapodikCode;
+      ws.getCell("C2").font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
     }
     ws.getCell("D2").value = "SD";
-    ws.getRow(2).height = 4;
+    ws.getCell("D2").font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
 
     const headerRow = ws.getRow(3);
     const headers = [
@@ -629,25 +636,21 @@ export async function buildEraporTpExcel(params: {
       "SEMESTER",
       "TUJUAN PEMBELAJARAN (Maximal 100 Karakter)",
     ];
-    headerRow.height = 24;
+    headerRow.height = 30;
     headers.forEach((h, idx) => {
       const cell = headerRow.getCell(idx + 1);
       cell.value = h;
-      cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
-      cell.alignment = { vertical: "middle", horizontal: idx === 4 ? "left" : "center" };
-      cell.border = {
-        top: { style: "thin" },
-        left: { style: "thin" },
-        bottom: { style: "thin" },
-        right: { style: "thin" },
-      };
+      cell.font = { name: "Calibri", bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F81BD" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: false };
+      cell.border = blackThinBorder;
     });
 
     for (let i = 0; i < 100; i++) {
       const r = 4 + i;
       const item = prepared[i];
       const row = ws.getRow(r);
+      row.height = 22;
       row.getCell(1).value = i + 1;
       row.getCell(2).value = item ? item.tingkat : null;
       row.getCell(3).value = item ? item.fase : null;
@@ -656,37 +659,40 @@ export async function buildEraporTpExcel(params: {
 
       for (let c = 1; c <= 5; c++) {
         const cell = row.getCell(c);
-        cell.border = {
-          top: { style: "thin", color: { argb: "FFCBD5E1" } },
-          left: { style: "thin", color: { argb: "FFCBD5E1" } },
-          bottom: { style: "thin", color: { argb: "FFCBD5E1" } },
-          right: { style: "thin", color: { argb: "FFCBD5E1" } },
-        };
-        cell.alignment = {
-          vertical: "middle",
-          horizontal: c === 5 ? "left" : "center",
-          wrapText: c === 5,
-        };
+        cell.font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
+        cell.border = blackThinBorder;
+        cell.alignment =
+          c === 5
+            ? { vertical: "top", wrapText: true }
+            : { vertical: "top", horizontal: "center", wrapText: true };
       }
 
       row.getCell(2).dataValidation = { type: "list", allowBlank: true, formulae: ['"1,2,3,4,5,6"'] };
       row.getCell(3).dataValidation = { type: "list", allowBlank: true, formulae: ['"A,B,C"'] };
       row.getCell(4).dataValidation = { type: "list", allowBlank: true, formulae: ['"1,2"'] };
-      row.getCell(5).dataValidation = { type: "custom", allowBlank: true, formulae: [`LEN(E${r})<=100`] };
+      row.getCell(5).dataValidation = {
+        type: "custom",
+        allowBlank: true,
+        formulae: [`LEN(E${r})<=100`],
+        showErrorMessage: true,
+        errorStyle: "stop",
+        errorTitle: "Input Terlalu Panjang",
+        error: "Isi tidak boleh lebih dari 100 karakter.",
+      };
     }
 
-    ws.getColumn(1).width = 6;
-    ws.getColumn(2).width = 11;
-    ws.getColumn(3).width = 9;
+    ws.getColumn(1).width = 5;
+    ws.getColumn(2).width = 12;
+    ws.getColumn(3).width = 12;
     ws.getColumn(4).width = 12;
-    ws.getColumn(5).width = 76;
+    ws.getColumn(5).width = 100;
   }
 
   const out = await wb.xlsx.writeBuffer();
   const safeName = params.subject.name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
   return {
     buffer: out as ArrayBuffer,
-    fileName: `f_tp_${safeName}_siap_import.xlsx`,
+    fileName: `f_tp__${safeName}_.xlsx`,
     exportedCount: prepared.length,
     truncatedCount,
     droppedCount,
@@ -1143,15 +1149,21 @@ export async function buildEraporNilaiExcel(params: {
   ws.getCell("A1").value = sanitizeExcelText(
     `FORMAT IMPORT NILAI RAPOR ${params.subject.name.toUpperCase()}, KELAS  ${params.className.toUpperCase()} `
   );
-  ws.getCell("A1").font = { bold: true, size: 12 };
+  ws.getCell("A1").font = { name: "Calibri", bold: true, size: 14, color: { argb: "FF000000" } };
   ws.getCell("B1").value = validCol;
+  ws.getCell("B1").font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
   ws.getCell("B2").value = lastRow;
-  if (params.parsed.rombelId) ws.getCell("C2").value = params.parsed.rombelId;
+  ws.getCell("B2").font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
+  if (params.parsed.rombelId) {
+    ws.getCell("C2").value = params.parsed.rombelId;
+    ws.getCell("C2").font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
+  }
   const dapCode = params.parsed.dapodikSubjectCode || inferDapodikSubjectCode(params.subject);
   if (dapCode) {
     const numCode = Number(dapCode);
     ws.getCell("D2").value =
       !dapCode.startsWith("0") && Number.isSafeInteger(numCode) ? numCode : dapCode;
+    ws.getCell("D2").font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
   }
 
   const fixedHeaders: [number, string][] = [
@@ -1165,10 +1177,10 @@ export async function buildEraporNilaiExcel(params: {
   ];
 
   const thinBorder = {
-    top: { style: "thin" as const, color: { argb: "FF94A3B8" } },
-    left: { style: "thin" as const, color: { argb: "FF94A3B8" } },
-    bottom: { style: "thin" as const, color: { argb: "FF94A3B8" } },
-    right: { style: "thin" as const, color: { argb: "FF94A3B8" } },
+    top: { style: "thin" as const, color: { argb: "FF000000" } },
+    left: { style: "thin" as const, color: { argb: "FF000000" } },
+    bottom: { style: "thin" as const, color: { argb: "FF000000" } },
+    right: { style: "thin" as const, color: { argb: "FF000000" } },
   };
 
   for (const [col, label] of fixedHeaders) {
@@ -1204,9 +1216,18 @@ export async function buildEraporNilaiExcel(params: {
   for (let r = 3; r <= 6; r++) {
     for (let c = 1; c <= validCol; c++) {
       const cell = ws.getCell(r, c);
-      cell.font = { bold: true, size: r === 5 ? 9 : 10, color: { argb: "FF0F172A" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
-      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.font = {
+        name: "Calibri",
+        bold: true,
+        size: r === 3 ? 12 : 11,
+        color: { argb: "FFFFFFFF" },
+      };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F81BD" } };
+      cell.alignment = {
+        vertical: r === 3 ? "middle" : "top",
+        horizontal: "center",
+        wrapText: r >= 4,
+      };
       cell.border = thinBorder;
     }
   }
@@ -1256,46 +1277,49 @@ export async function buildEraporNilaiExcel(params: {
 
     for (let c = 1; c <= validCol; c++) {
       const cell = ws.getCell(r, c);
+      cell.font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
       cell.border = thinBorder;
-      cell.alignment = {
-        vertical: "middle",
-        horizontal: c === 6 ? "left" : "center",
-      };
+      cell.alignment =
+        c === trCol || c === opCol
+          ? { vertical: "top", horizontal: "center", wrapText: true }
+          : { vertical: "top", wrapText: true };
     }
   });
 
   // Footer Keterangan & Catatan Validasi sesuai template e-Rapor SD
   let footerRow = lastRow + 2;
   ws.getCell(footerRow, 1).value = "KETERANGAN :";
-  ws.getCell(footerRow, 1).font = { bold: true, size: 10 };
+  ws.getCell(footerRow, 1).font = { name: "Calibri", bold: true, size: 11 };
   footerRow++;
   for (const tpCol of tpCols) {
     ws.getCell(footerRow, 1).value = sanitizeExcelText(` > ${tpCol.tpCode} : ${tpCol.tpText}`);
     footerRow++;
   }
   ws.getCell(footerRow, 1).value = "Catatan Validasi:";
-  ws.getCell(footerRow, 1).font = { bold: true, size: 10 };
+  ws.getCell(footerRow, 1).font = { name: "Calibri", bold: true, size: 11 };
   footerRow++;
   ws.getCell(footerRow, 1).value =
-    " > Jika Nilai Rapor Siswa kurang dari 100, silahkan dipilih Tujuan Pembelajaran mana saja yang masih perlu peningkatan (minimal 1)";
+    " > Jika Nilai Rapor Siswa kurang dari 100, silahkah dipilih Tujuan Pembelajaran mana saja yang masih perlu peningkatan (minimal 1)";
   ws.getCell(footerRow + 1, 1).value =
     " > Selain memilih Tujuan Pembelajaran yang masih perlu peningkatan, pilih juga Tujuan Pembelajaran yang mana saja sudah dicapai dengan sangat optimal (minimal 1)";
   ws.getCell(footerRow + 2, 1).value =
-    " > Tidak mesti semua Tujuan Pembelajaran harus dipilih, minimal pilih satu yang paling optimal dan satu yang paling minimal";
+    " > Tidak mesti semua Tujuan Pembelajaran yarus dipilih, minimal pilih satu yang paling optimal dan satu yang paling minimal";
+  ws.getCell(footerRow + 3, 1).value =
+    " > Pahami Konsep Pembelajaran dan Asesmen sebagaimana telah dimuat pada Buku Panduan PPA agar tidak keliru dalam memahami format nilai rapor ini.";
 
-  ws.getColumn(1).width = 6;
-  ws.getColumn(2).hidden = true;
-  ws.getColumn(3).hidden = true;
-  ws.getColumn(4).hidden = true;
-  ws.getColumn(5).width = 14;
-  ws.getColumn(6).width = 32;
-  ws.getColumn(7).width = 12;
+  ws.getColumn(1).width = 5;
+  ws.getColumn(2).width = 0;
+  ws.getColumn(3).width = 0;
+  ws.getColumn(4).width = 0;
+  ws.getColumn(5).width = 13;
+  ws.getColumn(6).width = 18.71;
+  ws.getColumn(7).width = 17.71;
   for (let i = 0; i < tpCount; i++) {
-    ws.getColumn(firstTpCol + i).width = 14;
+    ws.getColumn(firstTpCol + i).width = 10;
   }
-  ws.getColumn(trCol).width = 8;
-  ws.getColumn(opCol).width = 8;
-  ws.getColumn(validCol).width = 14;
+  ws.getColumn(trCol).width = 0;
+  ws.getColumn(opCol).width = 0;
+  ws.getColumn(validCol).width = 15;
 
   return {
     buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer,
@@ -1316,7 +1340,14 @@ export async function buildEraporEkskulExcelFallback(params: {
   ws.getCell("A1").value = sanitizeExcelText(
     `FORMAT IMPORT NILAI EKTRA KURIKULER KELAS  ${params.className.toUpperCase()} `
   );
-  ws.getCell("A1").font = { bold: true, size: 12 };
+  ws.getCell("A1").font = { name: "Calibri", bold: true, size: 14, color: { argb: "FF000000" } };
+
+  const blackThinBorder = {
+    top: { style: "thin" as const, color: { argb: "FF000000" } },
+    left: { style: "thin" as const, color: { argb: "FF000000" } },
+    bottom: { style: "thin" as const, color: { argb: "FF000000" } },
+    right: { style: "thin" as const, color: { argb: "FF000000" } },
+  };
 
   const headers = [
     "NO",
@@ -1334,13 +1365,14 @@ export async function buildEraporEkskulExcelFallback(params: {
     "DESKRIPSI",
   ];
   const headerRow = ws.getRow(3);
-  headerRow.height = 24;
+  headerRow.height = 30;
   headers.forEach((h, idx) => {
     const cell = headerRow.getCell(idx + 1);
     cell.value = h;
-    cell.font = { bold: true, size: 10, color: { argb: "FF0F172A" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
-    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.font = { name: "Calibri", bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF4F81BD" } };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: false };
+    cell.border = blackThinBorder;
   });
 
   params.ekskulRows.forEach((row, idx) => {
@@ -1352,16 +1384,22 @@ export async function buildEraporEkskulExcelFallback(params: {
     ws.getCell(r, 11).value = sanitizeExcelText(row.extracurricular_name);
     ws.getCell(r, 12).value = sanitizeExcelText(row.predicate);
     ws.getCell(r, 13).value = sanitizeExcelText(row.description || "");
+    for (let c = 1; c <= 13; c++) {
+      const cell = ws.getCell(r, c);
+      cell.font = { name: "Calibri", bold: true, size: 11, color: { argb: "FF000000" } };
+      cell.alignment = { vertical: "top", wrapText: true };
+      cell.border = blackThinBorder;
+    }
   });
 
-  ws.getColumn(1).width = 6;
-  ws.getColumn(2).width = 30;
-  for (let c = 3; c <= 8; c++) ws.getColumn(c).hidden = true;
-  ws.getColumn(9).width = 14;
-  ws.getColumn(10).width = 14;
-  ws.getColumn(11).width = 24;
-  ws.getColumn(12).width = 16;
-  ws.getColumn(13).width = 50;
+  ws.getColumn(1).width = 4;
+  ws.getColumn(2).width = 16.425;
+  for (let c = 3; c <= 8; c++) ws.getColumn(c).width = 0;
+  ws.getColumn(9).width = 8.855;
+  ws.getColumn(10).width = 7.427;
+  ws.getColumn(11).width = 17.71;
+  ws.getColumn(12).width = 10;
+  ws.getColumn(13).width = 70;
 
   const slugClass = params.className.trim().replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
   return {

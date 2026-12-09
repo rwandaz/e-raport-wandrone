@@ -2,6 +2,8 @@ import { ChangeEvent, Fragment, useEffect, useMemo, useRef, useState } from "rea
 import {
   AlertTriangle,
   Archive,
+  ArrowLeft,
+  ArrowRight,
   Award,
   Check,
   CheckCircle2,
@@ -16,6 +18,7 @@ import {
   FileSpreadsheet,
   FileUp,
   GraduationCap,
+  Info,
   Loader2,
   Sparkles,
   Upload,
@@ -73,6 +76,204 @@ import {
 } from "../utils/eraporZipExport";
 
 type SectionKey = "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler";
+
+const STEP_ORDER: SectionKey[] = ["tp", "nilai", "ekskul", "absensi", "kokurikuler"];
+
+interface StepGuideMeta {
+  stepNumber: number;
+  title: string;
+  dapodikMenu: string;
+  dapodikPath: string;
+  prerequisite?: string;
+  steps: { label: string; detail: string }[];
+  warningNote: string;
+}
+
+const STEP_GUIDES: Record<SectionKey, StepGuideMeta> = {
+  tp: {
+    stepNumber: 1,
+    title: "Tujuan Pembelajaran (TP)",
+    dapodikMenu: "Tujuan Pembelajaran → Import TP",
+    dapodikPath: "/tujuan_pembelajaran",
+    steps: [
+      {
+        label: "1. Cek TP",
+        detail: "Pastikan setiap mapel sudah memiliki TP (maksimal 100 TP/mapel, ≤100 karakter).",
+      },
+      {
+        label: "2. Unduh Excel",
+        detail: "Klik Unduh f_tp.xlsx per mapel atau Unduh TP (.zip) untuk semua mapel sekaligus.",
+      },
+      {
+        label: "3. Unggah ke Dapodik",
+        detail: "Di E-Raport Dapodik buka Tujuan Pembelajaran → Import TP → pilih f_tp__*.xlsx → Import.",
+      },
+      {
+        label: "4. Wajib Pertama",
+        detail: "Selesaikan semua mapel di sini terlebih dahulu sebelum mengunduh template Nilai.",
+      },
+    ],
+    warningNote:
+      "Urutan wajib: TP harus masuk ke E-Raport Dapodik terlebih dahulu agar kolom & UUID TP muncul saat Anda mengunduh format nilai di Langkah 2.",
+  },
+  nilai: {
+    stepNumber: 2,
+    title: "Nilai Rapor Intrakurikuler",
+    dapodikMenu: "Input Nilai Rapor → Import Nilai Rapor",
+    dapodikPath: "/import_nil_rapor",
+    prerequisite: "TP pada Langkah 1 sudah di-import ke E-Raport Dapodik",
+    steps: [
+      {
+        label: "1. Unduh Format Dapodik",
+        detail:
+          "Di E-Raport Dapodik buka Import Nilai Rapor → pilih Kelas & Mapel → klik Download Format Nilai Kelas ini.",
+      },
+      {
+        label: "2. Muat Sekali di Sini",
+        detail:
+          "Klik Muat Template f_nilai_*.xlsx (bisa pilih semua mapel sekaligus). Template tersimpan otomatis di browser!",
+      },
+      {
+        label: "3. Cek Validasi",
+        detail:
+          "Pastikan kolom Validasi bernilai Valid (nilai <100 wajib ada minimal 1 T dan 1 R; nilai 100 tidak boleh ada R).",
+      },
+      {
+        label: "4. Unduh & Upload",
+        detail:
+          "Klik Unduh f_nilai.xlsx (atau Unduh Nilai .zip), lalu unggah kembali di menu Import Nilai Rapor E-Raport Dapodik.",
+      },
+    ],
+    warningNote:
+      "File yang memakai Template UUID Asli terjamin membawa ID rombel, ID siswa, dan ID TP milik server E-Raport Dapodik sekolah Anda. Jika kolom masih berstatus Format Tanpa UUID, muat template kosongnya 1 kali dari Dapodik.",
+  },
+  ekskul: {
+    stepNumber: 3,
+    title: "Nilai Ekstrakurikuler",
+    dapodikMenu: "Menu Wali Kelas → Input Kelengkapan → Input Nilai Ekskul",
+    dapodikPath: "/input_nilai_ekskulwalas",
+    steps: [
+      {
+        label: "1. Cek Peserta Dapodik",
+        detail:
+          "Pastikan nama ekskul dan peserta ekskul sudah didaftarkan di E-Raport Dapodik (bukan 0 peserta).",
+      },
+      {
+        label: "2. Unduh Format Nilai",
+        detail:
+          "Di /input_nilai_ekskulwalas E-Raport Dapodik klik Format Nilai untuk mengunduh f_nilai_ekskulwalas_*.xlsx.",
+      },
+      {
+        label: "3. Muat & Unduh Hasil",
+        detail:
+          "Unggah template tersebut sekali di sini (otomatis tersimpan), lalu klik Unduh f_nilai_ekskulwalas (.xlsx).",
+      },
+      {
+        label: "4. Import di Dapodik",
+        detail:
+          "Kembali ke /input_nilai_ekskulwalas di E-Raport Dapodik → Pilih File Nilai → klik Import Nilai.",
+      },
+    ],
+    warningNote:
+      "Jika jumlah peserta ekskul di E-Raport Dapodik masih 0, file template kosong tidak memiliki baris siswa sehingga import belum dapat memproses nilai.",
+  },
+  absensi: {
+    stepNumber: 4,
+    title: "Absensi & Catatan Wali Kelas",
+    dapodikMenu: "Menu Wali Kelas → Input Kehadiran & Input Catatan Walas",
+    dapodikPath: "/input_absensi & /input_catatan_wali",
+    steps: [
+      {
+        label: "1. Tanpa Excel",
+        detail:
+          "E-Raport Dapodik tidak menyediakan import Excel untuk Absensi & Catatan Wali Kelas.",
+      },
+      {
+        label: "2. Buka Menu Dapodik",
+        detail: "Buka /input_absensi lalu /input_catatan_wali pada kelas aktif Anda di E-Raport Dapodik.",
+      },
+      {
+        label: "3. Salin 1-Klik",
+        detail:
+          "Gunakan tombol Salin S/I/A, klik angka Sakit/Izin/Alpa, atau Salin Catatan pada tiap baris di bawah.",
+      },
+      {
+        label: "4. Simpan Data",
+        detail: "Setelah ditempel pada form E-Raport Dapodik, jangan lupa klik Simpan Data.",
+      },
+    ],
+    warningNote:
+      "Pastikan urutan siswa di E-Raport Dapodik sudah cocok sebelum menempelkan data agar catatan tidak tertukar.",
+  },
+  kokurikuler: {
+    stepNumber: 5,
+    title: "Kokurikuler SD (8 Dimensi)",
+    dapodikMenu: "Nilai Kokurikuler → Input Nilai & Deskripsi Kokurikuler",
+    dapodikPath: "/input_nilkokurikuler & /input_deskripsikokurikuler",
+    steps: [
+      {
+        label: "1. Siapkan Kegiatan",
+        detail: "Pastikan kegiatan & dimensi kokurikuler sudah dibuat di E-Raport Dapodik.",
+      },
+      {
+        label: "2. Input Rubrik",
+        detail: "Cocokkan capaian (MB / SB / BSH / SAB) pada tabel di bawah ke menu Input Nilai Kokurikuler.",
+      },
+      {
+        label: "3. Salin Deskripsi",
+        detail:
+          "Klik tombol Salin per siswa (atau Salin Semua) lalu tempel ke menu Deskripsi Kokurikuler di Dapodik.",
+      },
+      {
+        label: "4. Finalisasi",
+        detail: "Klik Simpan di E-Raport Dapodik, lalu tandai langkah ini selesai!",
+      },
+    ],
+    warningNote:
+      "Menu Kokurikuler di sini menggunakan mode Salin (Copas) agar langsung siap tempel tanpa risiko salah format Excel.",
+  },
+};
+
+function loadCompletedStepsStorage(academicYearId: string, classId: string): Record<SectionKey, boolean> {
+  const empty: Record<SectionKey, boolean> = {
+    tp: false,
+    nilai: false,
+    ekskul: false,
+    absensi: false,
+    kokurikuler: false,
+  };
+  if (!academicYearId || !classId || typeof window === "undefined") return empty;
+  try {
+    const raw = window.localStorage.getItem(`eraport_export_steps_v1_${academicYearId}_${classId}`);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<Record<SectionKey, boolean>>;
+    return {
+      tp: Boolean(parsed.tp),
+      nilai: Boolean(parsed.nilai),
+      ekskul: Boolean(parsed.ekskul),
+      absensi: Boolean(parsed.absensi),
+      kokurikuler: Boolean(parsed.kokurikuler),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function saveCompletedStepsStorage(
+  academicYearId: string,
+  classId: string,
+  steps: Record<SectionKey, boolean>
+): void {
+  if (!academicYearId || !classId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `eraport_export_steps_v1_${academicYearId}_${classId}`,
+      JSON.stringify(steps)
+    );
+  } catch {
+    // Abaikan jika penyimpanan penuh
+  }
+}
 
 interface LoadedNilaiTemplate {
   id: string;
@@ -164,6 +365,11 @@ export function EraporExportPage({
     absensi: true,
     kokurikuler: true,
   });
+  const [activeStep, setActiveStep] = useState<SectionKey>("tp");
+  const [viewMode, setViewMode] = useState<"guided" | "all">("guided");
+  const [completedSteps, setCompletedSteps] = useState<Record<SectionKey, boolean>>(() =>
+    loadCompletedStepsStorage(academicYearId, activeClass?.id ?? "")
+  );
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [grades, setGrades] = useState<GradeLevel[]>([]);
@@ -245,6 +451,8 @@ export function EraporExportPage({
     setEkskulBuf(null);
     setEkskulFileName("");
     setMatchedEkskulRows([]);
+    setCompletedSteps(loadCompletedStepsStorage(academicYearId, classId));
+    setActiveStep("tp");
   }, [classId, academicYearId]);
 
   useEffect(() => {
@@ -535,13 +743,6 @@ export function EraporExportPage({
   function toggleSection(key: SectionKey) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }
-
-  const allSectionsOpen =
-    openSections.tp &&
-    openSections.nilai &&
-    openSections.ekskul &&
-    openSections.absensi &&
-    openSections.kokurikuler;
 
   function setAllSections(open: boolean) {
     setOpenSections({
@@ -1197,20 +1398,135 @@ export function EraporExportPage({
     return syntheticNilaiBySubjectId.has(s.id);
   }).length;
   const loadedTpTemplateCount = Object.keys(tpTemplateBySubject).length;
+  const templateMatchedNilaiCount = subjects.filter((s) => {
+    const tpl = nilaiTemplateBySubjectId.get(s.id);
+    return Boolean(tpl && checkTemplateSubjectMatch(tpl.parsed, s).ok);
+  }).length;
+  const completedStepsCount = STEP_ORDER.filter((k) => completedSteps[k]).length;
 
-  function jumpToSection(key: SectionKey) {
-    setOpenSections((prev) => ({ ...prev, [key]: true }));
+  function toggleStepCompleted(stepKey: SectionKey, forceValue?: boolean) {
+    setCompletedSteps((prev) => {
+      const next = {
+        ...prev,
+        [stepKey]: forceValue !== undefined ? forceValue : !prev[stepKey],
+      };
+      saveCompletedStepsStorage(academicYearId, classId, next);
+      return next;
+    });
+  }
+
+  function goToStep(stepKey: SectionKey) {
+    setActiveStep(stepKey);
+    setOpenSections((prev) => ({ ...prev, [stepKey]: true }));
     setTimeout(() => {
-      document.getElementById(`erapor-sec-${key}`)?.scrollIntoView({
+      document.getElementById(`erapor-sec-${stepKey}`)?.scrollIntoView({
         behavior: "smooth",
         block: "start",
       });
     }, 30);
   }
 
+  function renderStepGuidePanel(stepKey: SectionKey) {
+    const meta = STEP_GUIDES[stepKey];
+    const idx = STEP_ORDER.indexOf(stepKey);
+    const prevKey = idx > 0 ? STEP_ORDER[idx - 1] : null;
+    const nextKey = idx < STEP_ORDER.length - 1 ? STEP_ORDER[idx + 1] : null;
+    const isDone = completedSteps[stepKey];
+
+    return (
+      <div className="rounded-lg border border-[#0F766E]/30 bg-gradient-to-br from-[#F0FDFA] to-white p-3 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center justify-center rounded-md bg-[#0A0E16] text-[#2DD4BF] px-2 py-0.5 font-mono font-bold text-[11px]">
+              PANDUAN LANGKAH {meta.stepNumber}/5
+            </span>
+            <span className="font-bold text-slate-900">
+              Menu E-Raport Dapodik: <span className="text-[#0F766E]">{meta.dapodikMenu}</span>
+            </span>
+            <code className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-700">
+              {meta.dapodikPath}
+            </code>
+          </div>
+          {meta.prerequisite && (
+            <span
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold ${
+                completedSteps.tp
+                  ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                  : "bg-amber-100 text-amber-950 border border-amber-300"
+              }`}
+            >
+              {completedSteps.tp ? (
+                <CheckCircle2 className="w-3 h-3" />
+              ) : (
+                <AlertTriangle className="w-3 h-3" />
+              )}
+              Prasyarat: {meta.prerequisite}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          {meta.steps.map((st, i) => (
+            <div
+              key={`${stepKey}-st-${i}`}
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-2 space-y-0.5"
+            >
+              <div className="font-bold text-[#0A0E16] text-[11px]">{st.label}</div>
+              <div className="text-[11px] text-slate-600 leading-snug">{st.detail}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80">
+          <div className="flex items-start gap-1.5 text-[11px] text-slate-700 max-w-2xl">
+            <Info className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
+            <span>{meta.warningNote}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+            {prevKey && (
+              <button
+                type="button"
+                onClick={() => goToStep(prevKey)}
+                className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Langkah {idx}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => toggleStepCompleted(stepKey)}
+              className={`h-8 inline-flex items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-bold transition-colors ${
+                isDone
+                  ? "border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700"
+                  : "border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0A0E16]"
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{isDone ? "Selesai di Dapodik ✓" : "Tandai Selesai di Dapodik"}</span>
+            </button>
+            {nextKey && (
+              <button
+                type="button"
+                onClick={() => {
+                  toggleStepCompleted(stepKey, true);
+                  goToStep(nextKey);
+                }}
+                className="h-8 inline-flex items-center gap-1 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 text-[11px] font-bold"
+              >
+                <span>Selesai &amp; Lanjut Langkah {idx + 2}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3 w-full">
-      {/* Header Ringkas + Unduh Paket Lengkap ZIP + Tampilkan/Sembunyikan Semua */}
+      {/* Header Ringkas + Progress Bar + Mode Panduan / Tampilkan Semua */}
       <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -1219,15 +1535,14 @@ export function EraporExportPage({
             </div>
             <div className="min-w-0">
               <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink truncate">
-                Ekspor Siap Unggah ke E-Raport Dapodik
+                Panduan Interaktif Ekspor &amp; Unggah ke E-Raport Dapodik
               </h3>
               <p className="text-xs text-wan-slate">
-                Unduh satuan per file <code>.xlsx</code> atau unduh sekaligus per arsip{" "}
-                <code>.zip</code> sesuai urutan unggah E-Raport Dapodik.
+                Ikuti urutan <strong>Langkah 1 → 5</strong> dari persiapan, unduh/salin, hingga simpan di E-Raport Dapodik (progres tersimpan otomatis).
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <ActionButton
               variant="primary"
               disabled={zipBusy !== null}
@@ -1240,99 +1555,111 @@ export function EraporExportPage({
               Unduh Semua (.zip)
             </ActionButton>
             <ActionButton
-              variant={allSectionsOpen ? "secondary" : "soft"}
+              variant={viewMode === "all" ? "secondary" : "soft"}
               icon={
-                allSectionsOpen ? (
+                viewMode === "all" ? (
                   <EyeOff className="w-3.5 h-3.5" />
                 ) : (
                   <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
                 )
               }
-              onClick={() => setAllSections(!allSectionsOpen)}
+              onClick={() => {
+                if (viewMode === "guided") {
+                  setViewMode("all");
+                  setAllSections(true);
+                } else {
+                  setViewMode("guided");
+                }
+              }}
               className="flex-1 sm:flex-none"
             >
-              {allSectionsOpen ? "Sembunyikan Semua" : "Tampilkan Semua"}
+              {viewMode === "all" ? "Fokus 1 Langkah" : "Tampilkan Semua"}
             </ActionButton>
           </div>
         </div>
 
+        {/* Progress Bar Progres Upload ke E-Raport Dapodik */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-slate-700">
+              Progres Pengerjaan ke E-Raport Dapodik ({activeClass.name})
+            </span>
+            <span className="font-mono font-bold text-[#0F766E]">
+              {completedStepsCount}/5 Langkah Selesai
+            </span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+            <div
+              className="h-full bg-[#2DD4BF] transition-all duration-300"
+              style={{ width: `${(completedStepsCount / 5) * 100}%` }}
+            />
+          </div>
+        </div>
+
         {/* Ringkasan Alur 5 Langkah Interaktif */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2.5 border-t border-wan-line text-xs">
-          <button
-            type="button"
-            onClick={() => jumpToSection("tp")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
-          >
-            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
-              <span>1. Unggah TP</span>
-              <span className="font-mono text-[10px] text-[#0F766E]">
-                {readyTpSubjectsCount}/{subjects.length}
-              </span>
-            </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Unduh &amp; unggah f_tp_*.xlsx dulu
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToSection("nilai")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
-          >
-            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
-              <span>2. Nilai Intrakurikuler</span>
-              <span className="font-mono text-[10px] text-[#0F766E]">
-                {readyNilaiSubjectsCount}/{subjects.length}
-              </span>
-            </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Unduh f_nilai_*.xlsx per mapel langsung
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToSection("ekskul")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
-          >
-            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
-              <span>3. Ekstrakurikuler</span>
-              <span className="font-mono text-[10px] text-[#0F766E]">
-                {ekskulRows.length} data
-              </span>
-            </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Isi template nilai ekstrakurikuler
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToSection("absensi")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
-          >
-            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
-              <span>4. Absensi &amp; Catatan</span>
-              <span className="font-mono text-[10px] text-[#0F766E]">
-                {filledAttCount}/{attRows.length}
-              </span>
-            </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Salin cepat S/I/A &amp; catatan wali kelas
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpToSection("kokurikuler")}
-            className="text-left rounded-lg border border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1] px-3 py-2.5 transition-colors"
-          >
-            <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
-              <span>5. Kokurikuler SD</span>
-              <span className="font-mono text-[10px] text-[#0F766E]">
-                {p5Projects.length} kegiatan
-              </span>
-            </div>
-            <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">
-              Salin cepat capaian &amp; deskripsi kokurikuler
-            </div>
-          </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-1.5 text-xs">
+          {(
+            [
+              {
+                key: "tp" as SectionKey,
+                label: "1. Unggah TP",
+                badge: `${readyTpSubjectsCount}/${subjects.length}`,
+                sub: "Unduh f_tp & import ke Dapodik dulu",
+              },
+              {
+                key: "nilai" as SectionKey,
+                label: "2. Nilai Rapor",
+                badge: `${templateMatchedNilaiCount}/${subjects.length} UUID`,
+                sub: "Muat template 1x, cek Valid, unduh",
+              },
+              {
+                key: "ekskul" as SectionKey,
+                label: "3. Ekstrakurikuler",
+                badge: `${ekskulRows.length} data`,
+                sub: "Muat f_nilai_ekskul & import",
+              },
+              {
+                key: "absensi" as SectionKey,
+                label: "4. Absensi & Catatan",
+                badge: `${filledAttCount}/${attRows.length}`,
+                sub: "Salin S/I/A & catatan wali kelas",
+              },
+              {
+                key: "kokurikuler" as SectionKey,
+                label: "5. Kokurikuler SD",
+                badge: `${p5Projects.length} keg.`,
+                sub: "Salin capaian & deskripsi dimensi",
+              },
+            ] as const
+          ).map((item) => {
+            const isCurrent = viewMode === "guided" && activeStep === item.key;
+            const isDone = completedSteps[item.key];
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => goToStep(item.key)}
+                className={`text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                  isCurrent
+                    ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/50"
+                    : isDone
+                    ? "border-emerald-300 bg-emerald-50 hover:bg-emerald-100/70"
+                    : "border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1]/60"
+                }`}
+              >
+                <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
+                  <span className="inline-flex items-center gap-1 truncate">
+                    {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="font-mono text-[10px] text-[#0F766E] shrink-0">
+                    {item.badge}
+                  </span>
+                </div>
+                <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">{item.sub}</div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1351,6 +1678,7 @@ export function EraporExportPage({
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {/* BAGIAN 1: DAFTAR LENGKAP EKSPOR TP SEMUA MATA PELAJARAN */}
+      {(viewMode === "all" || activeStep === "tp") && (
       <section
         id="erapor-sec-tp"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -1410,6 +1738,7 @@ export function EraporExportPage({
 
         {openSections.tp && (
           <div className="p-3.5 sm:p-4 space-y-3">
+            {renderStepGuidePanel("tp")}
             <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
               <span>
                 <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport Dapodik{" "}
@@ -1751,8 +2080,10 @@ export function EraporExportPage({
           </div>
         )}
       </section>
+      )}
 
       {/* BAGIAN 2: DAFTAR LENGKAP EKSPOR NILAI RAPOR PER MATA PELAJARAN (SEPERTI TP) */}
+      {(viewMode === "all" || activeStep === "nilai") && (
       <section
         id="erapor-sec-nilai"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -1812,6 +2143,7 @@ export function EraporExportPage({
 
         {openSections.nilai && (
           <div className="p-3.5 sm:p-4 space-y-3">
+            {renderStepGuidePanel("nilai")}
             <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed">
               <strong>Tujuan Unggah:</strong> Menu <code>/import_nil_rapor</code> di aplikasi E-Raport Dapodik. Klik{" "}
               <strong>Unduh f_nilai.xlsx</strong> untuk unduh satuan atau <strong>Unduh Nilai (.zip)</strong> untuk semua mapel sekaligus.{" "}
@@ -2165,10 +2497,26 @@ export function EraporExportPage({
                                     {filledGradesCount}/{gradeRows.length} Nilai
                                   </span>
                                   {isReady ? (
-                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-bold text-[11px]">
-                                      <CheckCircle2 className="w-3 h-3" /> {validRowsCount} Valid
-                                      {invalidRowsCount > 0 ? ` · ${invalidRowsCount} Cek` : ""}
-                                    </span>
+                                    <>
+                                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 text-emerald-900 px-2 py-0.5 font-bold text-[11px]">
+                                        <CheckCircle2 className="w-3 h-3" /> {validRowsCount} Valid
+                                        {invalidRowsCount > 0 ? ` · ${invalidRowsCount} Cek` : ""}
+                                      </span>
+                                      <span
+                                        className={`inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                                          tpl
+                                            ? "bg-[#CCFBF1] border border-[#0F766E]/40 text-[#0F766E]"
+                                            : "bg-amber-50 border border-amber-300 text-amber-900"
+                                        }`}
+                                        title={
+                                          tpl
+                                            ? "Menggunakan UUID asli dari template E-Raport Dapodik Anda"
+                                            : "Struktur sama, tetapi belum membawa UUID asli dari template Dapodik"
+                                        }
+                                      >
+                                        {tpl ? "UUID Asli ✓" : "Tanpa UUID"}
+                                      </span>
+                                    </>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-950 px-2 py-0.5 font-bold text-[11px]">
                                       0 Siswa
@@ -2407,8 +2755,10 @@ export function EraporExportPage({
           </div>
         )}
       </section>
+      )}
 
       {/* BAGIAN 3: FORMAT EKSTRAKURIKULER */}
+      {(viewMode === "all" || activeStep === "ekskul") && (
       <section
         id="erapor-sec-ekskul"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2457,6 +2807,7 @@ export function EraporExportPage({
 
         {openSections.ekskul && (
           <div className="p-3.5 sm:p-4 space-y-3">
+            {renderStepGuidePanel("ekskul")}
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
@@ -2574,8 +2925,10 @@ export function EraporExportPage({
           </div>
         )}
       </section>
+      )}
 
       {/* BAGIAN 4: SALIN CEPAT ABSENSI & CATATAN WALI KELAS (TANPA IMPORT EXCEL DAPODIK) */}
+      {(viewMode === "all" || activeStep === "absensi") && (
       <section
         id="erapor-sec-absensi"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2644,6 +2997,7 @@ export function EraporExportPage({
 
         {openSections.absensi && (
           <div className="p-3.5 sm:p-4 space-y-3">
+            {renderStepGuidePanel("absensi")}
             {attRows.length > 0 && (
               <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <span>
@@ -2885,8 +3239,10 @@ export function EraporExportPage({
           </div>
         )}
       </section>
+      )}
 
       {/* BAGIAN 5: SALIN CEPAT KOKURIKULER SD (TANPA FORMAT EXCEL) */}
+      {(viewMode === "all" || activeStep === "kokurikuler") && (
       <section
         id="erapor-sec-kokurikuler"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2956,6 +3312,7 @@ export function EraporExportPage({
 
         {openSections.kokurikuler && (
           <div className="p-3.5 sm:p-4 space-y-3">
+            {renderStepGuidePanel("kokurikuler")}
             {kokurikulerRowsCount === 0 ? (
               <EmptyStateBanner
                 title="Belum Ada Data Penilaian Kokurikuler"
@@ -3121,6 +3478,7 @@ export function EraporExportPage({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

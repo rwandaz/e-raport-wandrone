@@ -136,12 +136,13 @@ export const PAGE_HELP_GUIDES: Record<
     tip: "Semua prasyarat seperti kunci semester, sesi tab, kecocokan mapel, dan kelengkapan siswa saling mengunci otomatis agar data aman dari salah kirim.",
   },
   erapor_export: {
-    title: "Panduan E-Raport Dapodik (Ekspor Siap Unggah)",
-    summary: "Unduh file Excel TP, Nilai, Ekstrakurikuler, Kehadiran, dan Rekap Kokurikuler yang kompatibel 100% dengan E-Raport Dapodik Kemendikdasmen.",
+    title: "Panduan E-Raport Dapodik (Ekspor & Salin Terpandu)",
+    summary: "Ikuti alur terpandu 5 langkah untuk mengunduh file Excel resmi (TP, Nilai, Ekstrakurikuler) dan menyalin cepat Absensi, Catatan Wali Kelas, serta Kokurikuler ke E-Raport Dapodik.",
     steps: [
-      "Bagian 1 (TP): Klik langsung Unduh pada setiap mata pelajaran untuk mendapatkan file f_tp_*.xlsx (maksimal 100 karakter, siap unggah ke /tujuan_pembelajaran).",
-      "Bagian 2 (Nilai): Unduh dulu template kosong f_nilai_*.xlsx dari menu Import Nilai E-Raport Dapodik, unggah di sini untuk otomatis terisi Nilai & T/R sesuai UUID Dapodik, lalu unduh hasilnya.",
-      "Bagian 3–5 (Ekstrakurikuler, Absensi/Catatan, & Kokurikuler SD): Unduh Excel/ZIP atau gunakan tombol Salin 1-klik untuk memindahkan data dengan cepat.",
+      "Langkah 1 (TP): Unduh langsung file f_tp__*.xlsx lalu unggah ke menu /tujuan_pembelajaran di E-Raport Dapodik terlebih dahulu sebelum Nilai.",
+      "Langkah 2 (Nilai): Setelah TP masuk Dapodik, unduh template kosong f_nilai_*.xlsx dari /import_nil_rapor Dapodik, muat sekali di sini (tersimpan otomatis di browser), pastikan seluruh baris Valid, lalu unduh & unggah kembali ke Dapodik.",
+      "Langkah 3 (Ekstrakurikuler): Pastikan peserta ekskul sudah ada di Dapodik, muat f_nilai_ekskulwalas_*.xlsx sekali di sini, lalu unduh & import ke /input_nilai_ekskulwalas.",
+      "Langkah 4–5 (Absensi, Catatan & Kokurikuler SD): Tidak memakai import Excel di Dapodik — gunakan tombol Salin (Copas) 1-klik lalu simpan di E-Raport Dapodik.",
     ],
   },
   account_settings: {
