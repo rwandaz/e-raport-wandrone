@@ -7,14 +7,10 @@ import {
   Award,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   ClipboardCheck,
   Compass,
   Copy,
   Download,
-  Eye,
-  EyeOff,
   FileSpreadsheet,
   FileUp,
   GraduationCap,
@@ -245,15 +241,7 @@ export function EraporExportPage({
   onNavigate: (page: PageId) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
-    tp: true,
-    nilai: true,
-    ekskul: true,
-    absensi: true,
-    kokurikuler: true,
-  });
   const [activeStep, setActiveStep] = useState<SectionKey>("tp");
-  const [viewMode, setViewMode] = useState<"guided" | "all">("guided");
   const [completedSteps, setCompletedSteps] = useState<Record<SectionKey, boolean>>(() =>
     loadCompletedStepsStorage(academicYearId, activeClass?.id ?? "")
   );
@@ -581,20 +569,6 @@ export function EraporExportPage({
       cancelled = true;
     };
   }, [ekskulRows, ekskulBuf, ekskulOverwriteMode]);
-
-  function toggleSection(key: SectionKey) {
-    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
-
-  function setAllSections(open: boolean) {
-    setOpenSections({
-      tp: open,
-      nilai: open,
-      ekskul: open,
-      absensi: open,
-      kokurikuler: open,
-    });
-  }
 
   function isTpSubjectExportable(sub: Subject): boolean {
     const subTps = tpsBySubject.get(sub.id) ?? [];
@@ -1266,7 +1240,6 @@ export function EraporExportPage({
 
   function goToStep(stepKey: SectionKey) {
     setActiveStep(stepKey);
-    setOpenSections((prev) => ({ ...prev, [stepKey]: true }));
     setTimeout(() => {
       document.getElementById(`erapor-sec-${stepKey}`)?.scrollIntoView({
         behavior: "smooth",
@@ -1760,26 +1733,6 @@ export function EraporExportPage({
             >
               Unduh Semua (.zip)
             </ActionButton>
-            <ActionButton
-              variant={viewMode === "all" ? "secondary" : "soft"}
-              icon={
-                viewMode === "all" ? (
-                  <EyeOff className="w-3.5 h-3.5" />
-                ) : (
-                  <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
-                )
-              }
-              onClick={() => {
-                if (viewMode === "guided") {
-                  setViewMode("all");
-                  setAllSections(true);
-                } else {
-                  setViewMode("guided");
-                }
-              }}
-            >
-              {viewMode === "all" ? "Mode 1 Langkah" : "Tampilkan Semua"}
-            </ActionButton>
           </div>
         </div>
 
@@ -1820,7 +1773,7 @@ export function EraporExportPage({
               },
             ] as const
           ).map((item) => {
-            const isCurrent = viewMode === "guided" && activeStep === item.key;
+            const isCurrent = activeStep === item.key;
             const isDone = completedSteps[item.key];
             return (
               <button
@@ -1863,7 +1816,7 @@ export function EraporExportPage({
       {err && <AlertBanner tone="error" message={err} onClose={() => setErr(null)} />}
 
       {/* BAGIAN 1: DAFTAR LENGKAP EKSPOR TP SEMUA MATA PELAJARAN */}
-      {(viewMode === "all" || activeStep === "tp") && (
+      {activeStep === "tp" && (
       <section
         id="erapor-sec-tp"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -1889,27 +1842,9 @@ export function EraporExportPage({
               {readyTpSubjectsCount}/{subjects.length} Mata Pelajaran Siap Unduh
             </span>
           </div>
-          {viewMode === "all" && (
-            <button
-              type="button"
-              onClick={() => toggleSection("tp")}
-              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
-            >
-              {openSections.tp ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" /> Sembunyikan
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" /> Tampilkan
-                </>
-              )}
-            </button>
-          )}
         </div>
 
-        {openSections.tp && (
-          <div className="p-3.5 sm:p-4 space-y-3">
+        <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("tp")}
             {loadedTpTemplateCount > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -2237,12 +2172,11 @@ export function EraporExportPage({
               </>
             )}
           </div>
-        )}
       </section>
       )}
 
       {/* BAGIAN 2: DAFTAR LENGKAP EKSPOR NILAI RAPOR PER MATA PELAJARAN (SEPERTI TP) */}
-      {(viewMode === "all" || activeStep === "nilai") && (
+      {activeStep === "nilai" && (
       <section
         id="erapor-sec-nilai"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2268,27 +2202,9 @@ export function EraporExportPage({
               {readyNilaiSubjectsCount}/{subjects.length} Mata Pelajaran Siap Unduh
             </span>
           </div>
-          {viewMode === "all" && (
-            <button
-              type="button"
-              onClick={() => toggleSection("nilai")}
-              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
-            >
-              {openSections.nilai ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" /> Sembunyikan
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" /> Tampilkan
-                </>
-              )}
-            </button>
-          )}
         </div>
 
-        {openSections.nilai && (
-          <div className="p-3.5 sm:p-4 space-y-3">
+        <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("nilai")}
 
             {unmappedNilaiTemplates.length > 0 && (
@@ -2886,12 +2802,11 @@ export function EraporExportPage({
               </>
             )}
           </div>
-        )}
       </section>
       )}
 
       {/* BAGIAN 3: FORMAT EKSTRAKURIKULER */}
-      {(viewMode === "all" || activeStep === "ekskul") && (
+      {activeStep === "ekskul" && (
       <section
         id="erapor-sec-ekskul"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2912,27 +2827,9 @@ export function EraporExportPage({
               {ekskulReady ? `${matchedEkskulRows.length} Baris Siap Unduh` : "Perlu Template E-Raport Dapodik"}
             </span>
           </div>
-          {viewMode === "all" && (
-            <button
-              type="button"
-              onClick={() => toggleSection("ekskul")}
-              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
-            >
-              {openSections.ekskul ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" /> Sembunyikan
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" /> Tampilkan
-                </>
-              )}
-            </button>
-          )}
         </div>
 
-        {openSections.ekskul && (
-          <div className="p-3.5 sm:p-4 space-y-3">
+        <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("ekskul")}
 
             {ekskulBuf && matchedEkskulRows.length === 0 ? (
@@ -2969,12 +2866,11 @@ export function EraporExportPage({
               </div>
             ) : null}
           </div>
-        )}
       </section>
       )}
 
       {/* BAGIAN 4: SALIN CEPAT ABSENSI & CATATAN WALI KELAS (TANPA IMPORT EXCEL DAPODIK) */}
-      {(viewMode === "all" || activeStep === "absensi") && (
+      {activeStep === "absensi" && (
       <section
         id="erapor-sec-absensi"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -2995,27 +2891,9 @@ export function EraporExportPage({
               {filledAttCount}/{attRows.length} Catatan Terisi
             </span>
           </div>
-          {viewMode === "all" && (
-            <button
-              type="button"
-              onClick={() => toggleSection("absensi")}
-              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
-            >
-              {openSections.absensi ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" /> Sembunyikan
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" /> Tampilkan
-                </>
-              )}
-            </button>
-          )}
         </div>
 
-        {openSections.absensi && (
-          <div className="p-3.5 sm:p-4 space-y-3">
+        <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("absensi")}
 
             {attRows.length === 0 ? (
@@ -3220,12 +3098,11 @@ export function EraporExportPage({
               </>
             )}
           </div>
-        )}
       </section>
       )}
 
       {/* BAGIAN 5: SALIN CEPAT KOKURIKULER SD (TANPA FORMAT EXCEL) */}
-      {(viewMode === "all" || activeStep === "kokurikuler") && (
+      {activeStep === "kokurikuler" && (
       <section
         id="erapor-sec-kokurikuler"
         className="bg-white rounded-lg border border-wan-line shadow-sm overflow-hidden"
@@ -3246,27 +3123,9 @@ export function EraporExportPage({
               {p5Projects.length} Kegiatan · {kokurikulerRowsCount} Baris Penilaian
             </span>
           </div>
-          {viewMode === "all" && (
-            <button
-              type="button"
-              onClick={() => toggleSection("kokurikuler")}
-              className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-xs font-semibold text-slate-800"
-            >
-              {openSections.kokurikuler ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" /> Sembunyikan
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" /> Tampilkan
-                </>
-              )}
-            </button>
-          )}
         </div>
 
-        {openSections.kokurikuler && (
-          <div className="p-3.5 sm:p-4 space-y-3">
+        <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("kokurikuler")}
             {kokurikulerRowsCount === 0 ? (
               <EmptyStateBanner
@@ -3426,7 +3285,6 @@ export function EraporExportPage({
               </>
             )}
           </div>
-        )}
       </section>
       )}
     </div>
