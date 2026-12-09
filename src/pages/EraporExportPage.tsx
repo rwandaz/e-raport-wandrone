@@ -18,7 +18,6 @@ import {
   FileSpreadsheet,
   FileUp,
   GraduationCap,
-  Info,
   Loader2,
   Sparkles,
   Upload,
@@ -81,156 +80,44 @@ const STEP_ORDER: SectionKey[] = ["tp", "nilai", "ekskul", "absensi", "kokurikul
 
 interface StepGuideMeta {
   stepNumber: number;
-  title: string;
+  shortTitle: string;
   dapodikMenu: string;
   dapodikPath: string;
-  prerequisite?: string;
-  steps: { label: string; detail: string }[];
-  warningNote: string;
+  dapodikPaths?: string[];
 }
 
 const STEP_GUIDES: Record<SectionKey, StepGuideMeta> = {
   tp: {
     stepNumber: 1,
-    title: "Tujuan Pembelajaran (TP)",
+    shortTitle: "1. TP",
     dapodikMenu: "Tujuan Pembelajaran → Import TP",
     dapodikPath: "/tujuan_pembelajaran",
-    steps: [
-      {
-        label: "1. Cek TP",
-        detail: "Pastikan setiap mapel sudah memiliki TP (maksimal 100 TP/mapel, ≤100 karakter).",
-      },
-      {
-        label: "2. Unduh Excel",
-        detail: "Klik Unduh f_tp.xlsx per mapel atau Unduh TP (.zip) untuk semua mapel sekaligus.",
-      },
-      {
-        label: "3. Unggah ke Dapodik",
-        detail: "Di E-Raport Dapodik buka Tujuan Pembelajaran → Import TP → pilih f_tp__*.xlsx → Import.",
-      },
-      {
-        label: "4. Wajib Pertama",
-        detail: "Selesaikan semua mapel di sini terlebih dahulu sebelum mengunduh template Nilai.",
-      },
-    ],
-    warningNote:
-      "Urutan wajib: TP harus masuk ke E-Raport Dapodik terlebih dahulu agar kolom & UUID TP muncul saat Anda mengunduh format nilai di Langkah 2.",
   },
   nilai: {
     stepNumber: 2,
-    title: "Nilai Rapor Intrakurikuler",
-    dapodikMenu: "Input Nilai Rapor → Import Nilai Rapor",
+    shortTitle: "2. Nilai",
+    dapodikMenu: "Nilai Rapor → Import Nilai Rapor",
     dapodikPath: "/import_nil_rapor",
-    prerequisite: "TP pada Langkah 1 sudah di-import ke E-Raport Dapodik",
-    steps: [
-      {
-        label: "1. Unduh Format Dapodik",
-        detail:
-          "Di E-Raport Dapodik buka Import Nilai Rapor → pilih Kelas & Mapel → klik Download Format Nilai Kelas ini.",
-      },
-      {
-        label: "2. Muat Sekali di Sini",
-        detail:
-          "Klik Muat Template f_nilai_*.xlsx (bisa pilih semua mapel sekaligus). Template tersimpan otomatis di browser!",
-      },
-      {
-        label: "3. Cek Validasi",
-        detail:
-          "Pastikan kolom Validasi bernilai Valid (nilai <100 wajib ada minimal 1 T dan 1 R; nilai 100 tidak boleh ada R).",
-      },
-      {
-        label: "4. Unduh & Upload",
-        detail:
-          "Klik Unduh f_nilai.xlsx (atau Unduh Nilai .zip), lalu unggah kembali di menu Import Nilai Rapor E-Raport Dapodik.",
-      },
-    ],
-    warningNote:
-      "File yang memakai Template UUID Asli terjamin membawa ID rombel, ID siswa, dan ID TP milik server E-Raport Dapodik sekolah Anda. Jika kolom masih berstatus Format Tanpa UUID, muat template kosongnya 1 kali dari Dapodik.",
   },
   ekskul: {
     stepNumber: 3,
-    title: "Nilai Ekstrakurikuler",
-    dapodikMenu: "Menu Wali Kelas → Input Kelengkapan → Input Nilai Ekskul",
+    shortTitle: "3. Ekskul",
+    dapodikMenu: "Wali Kelas → Input Nilai Ekskul",
     dapodikPath: "/input_nilai_ekskulwalas",
-    steps: [
-      {
-        label: "1. Cek Peserta Dapodik",
-        detail:
-          "Pastikan nama ekskul dan peserta ekskul sudah didaftarkan di E-Raport Dapodik (bukan 0 peserta).",
-      },
-      {
-        label: "2. Unduh Format Nilai",
-        detail:
-          "Di /input_nilai_ekskulwalas E-Raport Dapodik klik Format Nilai untuk mengunduh f_nilai_ekskulwalas_*.xlsx.",
-      },
-      {
-        label: "3. Muat & Unduh Hasil",
-        detail:
-          "Unggah template tersebut sekali di sini (otomatis tersimpan), lalu klik Unduh f_nilai_ekskulwalas (.xlsx).",
-      },
-      {
-        label: "4. Import di Dapodik",
-        detail:
-          "Kembali ke /input_nilai_ekskulwalas di E-Raport Dapodik → Pilih File Nilai → klik Import Nilai.",
-      },
-    ],
-    warningNote:
-      "Jika jumlah peserta ekskul di E-Raport Dapodik masih 0, file template kosong tidak memiliki baris siswa sehingga import belum dapat memproses nilai.",
   },
   absensi: {
     stepNumber: 4,
-    title: "Absensi & Catatan Wali Kelas",
-    dapodikMenu: "Menu Wali Kelas → Input Kehadiran & Input Catatan Walas",
-    dapodikPath: "/input_absensi & /input_catatan_wali",
-    steps: [
-      {
-        label: "1. Tanpa Excel",
-        detail:
-          "E-Raport Dapodik tidak menyediakan import Excel untuk Absensi & Catatan Wali Kelas.",
-      },
-      {
-        label: "2. Buka Menu Dapodik",
-        detail: "Buka /input_absensi lalu /input_catatan_wali pada kelas aktif Anda di E-Raport Dapodik.",
-      },
-      {
-        label: "3. Salin 1-Klik",
-        detail:
-          "Gunakan tombol Salin S/I/A, klik angka Sakit/Izin/Alpa, atau Salin Catatan pada tiap baris di bawah.",
-      },
-      {
-        label: "4. Simpan Data",
-        detail: "Setelah ditempel pada form E-Raport Dapodik, jangan lupa klik Simpan Data.",
-      },
-    ],
-    warningNote:
-      "Pastikan urutan siswa di E-Raport Dapodik sudah cocok sebelum menempelkan data agar catatan tidak tertukar.",
+    shortTitle: "4. Absensi",
+    dapodikMenu: "Wali Kelas → Kehadiran & Catatan",
+    dapodikPath: "/input_absensi",
+    dapodikPaths: ["/input_absensi", "/input_catatan_wali"],
   },
   kokurikuler: {
     stepNumber: 5,
-    title: "Kokurikuler SD (8 Dimensi)",
-    dapodikMenu: "Nilai Kokurikuler → Input Nilai & Deskripsi Kokurikuler",
-    dapodikPath: "/input_nilkokurikuler & /input_deskripsikokurikuler",
-    steps: [
-      {
-        label: "1. Siapkan Kegiatan",
-        detail: "Pastikan kegiatan & dimensi kokurikuler sudah dibuat di E-Raport Dapodik.",
-      },
-      {
-        label: "2. Input Rubrik",
-        detail: "Cocokkan capaian (MB / SB / BSH / SAB) pada tabel di bawah ke menu Input Nilai Kokurikuler.",
-      },
-      {
-        label: "3. Salin Deskripsi",
-        detail:
-          "Klik tombol Salin per siswa (atau Salin Semua) lalu tempel ke menu Deskripsi Kokurikuler di Dapodik.",
-      },
-      {
-        label: "4. Finalisasi",
-        detail: "Klik Simpan di E-Raport Dapodik, lalu tandai langkah ini selesai!",
-      },
-    ],
-    warningNote:
-      "Menu Kokurikuler di sini menggunakan mode Salin (Copas) agar langsung siap tempel tanpa risiko salah format Excel.",
+    shortTitle: "5. Kokurikuler",
+    dapodikMenu: "Kokurikuler → Nilai & Deskripsi",
+    dapodikPath: "/input_nilkokurikuler",
+    dapodikPaths: ["/input_nilkokurikuler", "/input_deskripsikokurikuler"],
   },
 };
 
@@ -436,6 +323,7 @@ export function EraporExportPage({
   const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<"tp" | "nilai" | "ekskul" | null>(null);
 
   const classId = activeClass?.id ?? "";
   const classSlug = sanitizeFileSlug(activeClass?.name || "Kelas_SD");
@@ -754,13 +642,10 @@ export function EraporExportPage({
     });
   }
 
-  async function handlePickTpTemplate(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    const targetSub = subjects.find((s) => s.id === tpTemplateTargetSubId);
+  async function processTpTemplateFile(file: File) {
+    const targetSub = subjects.find((s) => s.id === tpTemplateTargetSubId) ?? subjects[0];
     if (!targetSub) {
-      setErr("Pilih mata pelajaran tujuan sebelum memuat template f_tp.xlsx.");
+      setErr("Pilih mata pelajaran tujuan terlebih dahulu.");
       return;
     }
     const buf = await file.arrayBuffer();
@@ -770,10 +655,15 @@ export function EraporExportPage({
     };
     setTpTemplateBySubject(next);
     void saveCachedTpTemplates(academicYearId, classId, next);
-    setMsg(
-      `Template TP asli "${file.name}" dimuat & disimpan otomatis khusus untuk ${targetSub.name}.`
-    );
+    setMsg(`Template TP "${file.name}" siap untuk ${targetSub.short_name || targetSub.name}.`);
     setErr(null);
+  }
+
+  async function handlePickTpTemplate(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await processTpTemplateFile(file);
   }
 
   function clearTpTemplateForSubject(subId: string) {
@@ -1183,10 +1073,7 @@ export function EraporExportPage({
     }
   }
 
-  async function handlePickEkskulTemplate(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  async function processEkskulTemplateFile(file: File) {
     setErr(null);
     setMsg(null);
     try {
@@ -1206,11 +1093,18 @@ export function EraporExportPage({
         overwriteMode: ekskulOverwriteMode,
       });
       setMsg(
-        `Template ekstrakurikuler "${file.name}" terbaca (${res.rows.length} baris) & disimpan otomatis di browser.`
+        `Template ekstrakurikuler "${file.name}" terbaca (${res.rows.length} baris) & disimpan otomatis.`
       );
     } catch (er) {
       setErr(er instanceof Error ? er.message : String(er));
     }
+  }
+
+  async function handlePickEkskulTemplate(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    await processEkskulTemplateFile(file);
   }
 
   function handleClearEkskulTemplate() {
@@ -1426,99 +1320,484 @@ export function EraporExportPage({
     }, 30);
   }
 
-  function renderStepGuidePanel(stepKey: SectionKey) {
-    const meta = STEP_GUIDES[stepKey];
+  function renderDapodikPathChip(pathStr: string) {
+    const copyId = `dpath:${pathStr}`;
+    const isCopied = copiedId === copyId;
+    return (
+      <button
+        key={pathStr}
+        type="button"
+        onClick={() => handleCopyText(copyId, pathStr)}
+        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] border transition-colors ${
+          isCopied
+            ? "border-emerald-400 bg-emerald-100 text-emerald-900 font-bold"
+            : "border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+        }`}
+        title="Klik untuk salin rute menu E-Raport Dapodik"
+      >
+        {isCopied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+        <span>{isCopied ? "Tersalin" : pathStr}</span>
+      </button>
+    );
+  }
+
+  function renderStepCompletionFooter(stepKey: SectionKey) {
     const idx = STEP_ORDER.indexOf(stepKey);
     const prevKey = idx > 0 ? STEP_ORDER[idx - 1] : null;
     const nextKey = idx < STEP_ORDER.length - 1 ? STEP_ORDER[idx + 1] : null;
     const isDone = completedSteps[stepKey];
 
     return (
-      <div className="rounded-lg border border-[#0F766E]/30 bg-gradient-to-br from-[#F0FDFA] to-white p-3 space-y-2.5 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+        {prevKey && (
+          <button
+            type="button"
+            onClick={() => goToStep(prevKey)}
+            className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2 text-[11px] font-semibold text-slate-700"
+            title={`Kembali ke Langkah ${idx}`}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (nextKey) {
+              toggleStepCompleted(stepKey, true);
+              goToStep(nextKey);
+            } else {
+              toggleStepCompleted(stepKey);
+            }
+          }}
+          className={`flex-1 h-8 inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 text-[11px] font-bold transition-colors ${
+            isDone && !nextKey
+              ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+              : "bg-[#0A0E16] hover:bg-[#1E293B] text-white"
+          }`}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
+          <span>
+            {nextKey
+              ? isDone
+                ? `Lanjut Langkah ${idx + 2}`
+                : "Sudah di Dapodik → Lanjut"
+              : isDone
+              ? "Semua Selesai ✓"
+              : "Tandai Selesai ✓"}
+          </span>
+          {nextKey && <ArrowRight className="w-3.5 h-3.5 text-[#2DD4BF]" />}
+        </button>
+      </div>
+    );
+  }
+
+  function renderStepGuidePanel(stepKey: SectionKey) {
+    const meta = STEP_GUIDES[stepKey];
+    const isCopyOnly = stepKey === "absensi" || stepKey === "kokurikuler";
+
+    return (
+      <div className="rounded-lg border border-[#0F766E]/25 bg-[#F0FDFA]/60 p-3 space-y-2.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center justify-center rounded-md bg-[#0A0E16] text-[#2DD4BF] px-2 py-0.5 font-mono font-bold text-[11px]">
-              PANDUAN LANGKAH {meta.stepNumber}/5
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-[#0A0E16] text-[#2DD4BF] px-2 py-0.5 font-mono font-bold text-[10px]">
+              {meta.stepNumber}/5
             </span>
-            <span className="font-bold text-slate-900">
-              Menu E-Raport Dapodik: <span className="text-[#0F766E]">{meta.dapodikMenu}</span>
-            </span>
-            <code className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-700">
-              {meta.dapodikPath}
-            </code>
+            <span className="font-bold text-slate-800 text-[11px]">{meta.dapodikMenu}</span>
+            {(meta.dapodikPaths ?? [meta.dapodikPath]).map((p) => renderDapodikPathChip(p))}
           </div>
-          {meta.prerequisite && (
-            <span
-              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold ${
-                completedSteps.tp
-                  ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                  : "bg-amber-100 text-amber-950 border border-amber-300"
-              }`}
+          {stepKey === "nilai" && !completedSteps.tp && (
+            <button
+              type="button"
+              onClick={() => goToStep("tp")}
+              className="inline-flex items-center gap-1 rounded bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-950"
             >
-              {completedSteps.tp ? (
-                <CheckCircle2 className="w-3 h-3" />
-              ) : (
-                <AlertTriangle className="w-3 h-3" />
-              )}
-              Prasyarat: {meta.prerequisite}
-            </span>
+              <AlertTriangle className="w-3 h-3" />
+              <span>Upload TP di Dapodik dulu →</span>
+            </button>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          {meta.steps.map((st, i) => (
-            <div
-              key={`${stepKey}-st-${i}`}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-2 space-y-0.5"
-            >
-              <div className="font-bold text-[#0A0E16] text-[11px]">{st.label}</div>
-              <div className="text-[11px] text-slate-600 leading-snug">{st.detail}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80">
-          <div className="flex items-start gap-1.5 text-[11px] text-slate-700 max-w-2xl">
-            <Info className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" />
-            <span>{meta.warningNote}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-            {prevKey && (
-              <button
-                type="button"
-                onClick={() => goToStep(prevKey)}
-                className="h-8 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Langkah {idx}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => toggleStepCompleted(stepKey)}
-              className={`h-8 inline-flex items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-bold transition-colors ${
-                isDone
-                  ? "border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700"
-                  : "border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0A0E16]"
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{isDone ? "Selesai di Dapodik ✓" : "Tandai Selesai di Dapodik"}</span>
-            </button>
-            {nextKey && (
-              <button
-                type="button"
-                onClick={() => {
-                  toggleStepCompleted(stepKey, true);
-                  goToStep(nextKey);
+        <div className={`grid grid-cols-1 ${isCopyOnly ? "md:grid-cols-2" : "md:grid-cols-3"} gap-2.5`}>
+          {stepKey === "tp" && (
+            <>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragTarget("tp");
                 }}
-                className="h-8 inline-flex items-center gap-1 rounded-md bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3 text-[11px] font-bold"
+                onDragLeave={() => setDragTarget((c) => (c === "tp" ? null : c))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragTarget(null);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) void processTpTemplateFile(f);
+                }}
+                className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
+                  dragTarget === "tp"
+                    ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/60"
+                    : "border-slate-200 bg-white"
+                }`}
               >
-                <span>Selesai &amp; Lanjut Langkah {idx + 2}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              </button>
-            )}
-          </div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">① Template Mapel (Opsional)</span>
+                  {loadedTpTemplateCount > 0 && (
+                    <span className="rounded bg-emerald-100 text-emerald-900 px-1.5 py-0.5 text-[10px] font-bold">
+                      {loadedTpTemplateCount} dimuat
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={tpTemplateTargetSubId}
+                    onChange={(e) => setTpTemplateTargetSubId(e.target.value)}
+                    className="h-8 flex-1 min-w-0 rounded border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-800"
+                  >
+                    {subjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.short_name || s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="h-8 inline-flex items-center gap-1 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                    <span>Pilih / Jatuhkan</span>
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      onChange={handlePickTpTemplate}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">② Unduh File TP</span>
+                  <span className="font-mono text-[10px] font-bold text-[#0F766E]">
+                    {readyTpSubjectsCount}/{subjects.length} siap
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={readyTpSubjectsCount === 0 || zipBusy !== null}
+                    onClick={handleDownloadAllTpZip}
+                    className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  >
+                    {zipBusy === "tp" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5" />
+                    )}
+                    <span>{zipBusy === "tp" ? "Membuat ZIP..." : "Unduh Semua TP (.zip)"}</span>
+                  </button>
+                  {activeYear && (
+                    <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={showAllSemTps}
+                        onChange={(e) => setShowAllSemTps(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      <span>Sem. lain</span>
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
+                <div className="font-bold text-slate-900 text-[11px]">③ Import di Dapodik</div>
+                <div className="text-[11px] text-slate-500">Upload f_tp__*.xlsx lalu lanjut Nilai</div>
+                {renderStepCompletionFooter("tp")}
+              </div>
+            </>
+          )}
+
+          {stepKey === "nilai" && (
+            <>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragTarget("nilai");
+                }}
+                onDragLeave={() => setDragTarget((c) => (c === "nilai" ? null : c))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragTarget(null);
+                  const files = Array.from(e.dataTransfer.files ?? []).filter((f) =>
+                    /\.xlsx$/i.test(f.name)
+                  );
+                  if (files.length > 0) void processLoadedNilaiFiles(files);
+                }}
+                className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
+                  dragTarget === "nilai"
+                    ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/60"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">① Muat Template Dapodik</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      templateMatchedNilaiCount > 0
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {templateMatchedNilaiCount}/{subjects.length} UUID
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
+                    <span>Jatuhkan / Pilih f_nilai_*.xlsx</span>
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      multiple
+                      onChange={handlePickNilaiTemplates}
+                      className="hidden"
+                    />
+                  </label>
+                  {nilaiTemplates.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearAllNilaiTemplates}
+                      className="h-8 w-8 inline-flex items-center justify-center rounded border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                      title="Hapus semua template nilai tersimpan"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">② Cek Valid &amp; Unduh</span>
+                  <span className="font-mono text-[10px] font-bold text-[#0F766E]">
+                    {readyNilaiSubjectsCount}/{subjects.length} siap
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={readyNilaiSubjectsCount === 0 || zipBusy !== null}
+                  onClick={handleDownloadAllNilaiZip}
+                  className="h-8 w-full inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                >
+                  {zipBusy === "nilai" ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Archive className="w-3.5 h-3.5" />
+                  )}
+                  <span>{zipBusy === "nilai" ? "Membuat ZIP..." : "Unduh Semua Nilai (.zip)"}</span>
+                </button>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
+                <div className="font-bold text-slate-900 text-[11px]">③ Import di Dapodik</div>
+                <div className="text-[11px] text-slate-500">Upload f_nilai_*.xlsx ke Import Nilai</div>
+                {renderStepCompletionFooter("nilai")}
+              </div>
+            </>
+          )}
+
+          {stepKey === "ekskul" && (
+            <>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragTarget("ekskul");
+                }}
+                onDragLeave={() => setDragTarget((c) => (c === "ekskul" ? null : c))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragTarget(null);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) void processEkskulTemplateFile(f);
+                }}
+                className={`rounded-lg border p-2.5 space-y-1.5 transition-colors ${
+                  dragTarget === "ekskul"
+                    ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/60"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">① Template Ekskul (Opsional)</span>
+                  {ekskulBuf && (
+                    <button
+                      type="button"
+                      onClick={handleClearEkskulTemplate}
+                      className="text-rose-600 hover:text-rose-800"
+                      title="Hapus template"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label className="h-8 flex-1 min-w-0 inline-flex items-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                    <span className="truncate">
+                      {ekskulFileName || "Jatuhkan / Pilih f_nilai_ekskulwalas"}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      onChange={handlePickEkskulTemplate}
+                      className="hidden"
+                    />
+                  </label>
+                  <select
+                    value={ekskulOverwriteMode}
+                    onChange={(e) =>
+                      handleChangeEkskulMode(e.target.value as "fill_empty" | "overwrite_all")
+                    }
+                    className="h-8 rounded border border-slate-300 bg-white px-1.5 text-[11px] font-semibold text-slate-800"
+                    title="Mode isi template"
+                  >
+                    <option value="fill_empty">Isi kosong</option>
+                    <option value="overwrite_all">Timpa semua</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">② Unduh File Ekskul</span>
+                  <span className="font-mono text-[10px] font-bold text-[#0F766E]">
+                    {ekskulRows.length} data
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={(!ekskulBuf && ekskulRows.length === 0) || dlKey === "ekskul_single"}
+                    onClick={handleDownloadEkskul}
+                    className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  >
+                    {dlKey === "ekskul_single" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>Unduh .xlsx</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
+                    onClick={handleDownloadEkskulZip}
+                    className="h-8 inline-flex items-center justify-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-[11px] font-bold text-slate-800 disabled:opacity-50"
+                    title="Unduh sebagai ZIP"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>.zip</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
+                <div className="font-bold text-slate-900 text-[11px]">③ Import di Dapodik</div>
+                <div className="text-[11px] text-slate-500">Pastikan peserta &gt; 0 lalu Import Nilai</div>
+                {renderStepCompletionFooter("ekskul")}
+              </div>
+            </>
+          )}
+
+          {stepKey === "absensi" && (
+            <>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">① Salin Cepat (Tanpa Excel)</span>
+                  <span className="font-mono text-[10px] font-bold text-[#0F766E]">
+                    {filledAttCount}/{attRows.length} terisi
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={attRows.length === 0}
+                    onClick={() =>
+                      handleCopyText(
+                        "att_all_notes",
+                        buildAttendanceNotesPlainText({
+                          className: activeClass?.name ?? "",
+                          rows: attRows,
+                        })
+                      )
+                    }
+                    className="h-8 flex-1 inline-flex items-center justify-center gap-1 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-[11px] font-bold disabled:opacity-50"
+                  >
+                    {copiedId === "att_all_notes" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedId === "att_all_notes" ? "Tersalin" : "Salin Semua Catatan"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={attRows.length === 0}
+                    onClick={() =>
+                      handleCopyText(
+                        "att_all_sia",
+                        attRows
+                          .map(
+                            (r, i) =>
+                              `${r.attendance_number ?? i + 1}\t${r.student_name}\t${r.sick_days}\t${r.permission_days}\t${r.absent_days}\t${(r.teacher_note ?? "").trim()}`
+                          )
+                          .join("\n")
+                      )
+                    }
+                    className="h-8 inline-flex items-center justify-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-[11px] font-bold text-slate-800 disabled:opacity-50"
+                  >
+                    {copiedId === "att_all_sia" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedId === "att_all_sia" ? "Tersalin" : "Salin Tabel S/I/A"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
+                <div className="font-bold text-slate-900 text-[11px]">② Tempel &amp; Simpan di Dapodik</div>
+                <div className="text-[11px] text-slate-500">Klik angka S/I/A atau tombol Salin di tabel bawah</div>
+                {renderStepCompletionFooter("absensi")}
+              </div>
+            </>
+          )}
+
+          {stepKey === "kokurikuler" && (
+            <>
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">① Salin Deskripsi (Tanpa Excel)</span>
+                  <span className="font-mono text-[10px] font-bold text-[#0F766E]">
+                    {p5Projects.length} keg.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={kokurikulerRowsCount === 0}
+                  onClick={() =>
+                    handleCopyText(
+                      "koku_all",
+                      buildKokurikulerNotesPlainText({
+                        className: activeClass?.name ?? "",
+                        projects: p5Projects,
+                        assessmentsByProject: p5AssessmentsByProject,
+                      })
+                    )
+                  }
+                  className="h-8 w-full inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:opacity-50"
+                >
+                  {copiedId === "koku_all" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedId === "koku_all" ? "Tersalin" : "Salin Semua Kokurikuler"}</span>
+                </button>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1">
+                <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan</div>
+                <div className="text-[11px] text-slate-500">Cocokkan MB/SB/BSH/SAB &amp; tempel deskripsi</div>
+                {renderStepCompletionFooter("kokurikuler")}
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
@@ -1526,31 +1805,30 @@ export function EraporExportPage({
 
   return (
     <div className="space-y-3 w-full">
-      {/* Header Ringkas + Progress Bar + Mode Panduan / Tampilkan Semua */}
-      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
-              <FileUp className="w-5 h-5" />
+      {/* Stepper Header Ringkas + 5 Tab Langkah Interaktif */}
+      <div className="bg-white rounded-lg border border-wan-line shadow-sm p-3 sm:p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
+              <FileUp className="w-4 h-4" />
             </div>
-            <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <h3 className="font-display font-bold text-sm sm:text-base text-wan-ink truncate">
-                Panduan Interaktif Ekspor &amp; Unggah ke E-Raport Dapodik
+                Ekspor ke E-Raport Dapodik
               </h3>
-              <p className="text-xs text-wan-slate">
-                Ikuti urutan <strong>Langkah 1 → 5</strong> dari persiapan, unduh/salin, hingga simpan di E-Raport Dapodik (progres tersimpan otomatis).
-              </p>
+              <span className="rounded-md bg-[#CCFBF1] border border-[#0F766E]/30 px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F766E]">
+                {completedStepsCount}/5 Selesai
+              </span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+          <div className="flex flex-wrap items-center gap-1.5">
             <ActionButton
               variant="primary"
               disabled={zipBusy !== null}
               loading={zipBusy === "all"}
-              loadingText="Membuat ZIP..."
+              loadingText="ZIP..."
               icon={<Archive className="w-3.5 h-3.5" />}
               onClick={handleDownloadFullBundleZip}
-              className="flex-1 sm:flex-none"
             >
               Unduh Semua (.zip)
             </ActionButton>
@@ -1571,64 +1849,46 @@ export function EraporExportPage({
                   setViewMode("guided");
                 }
               }}
-              className="flex-1 sm:flex-none"
             >
-              {viewMode === "all" ? "Fokus 1 Langkah" : "Tampilkan Semua"}
+              {viewMode === "all" ? "Mode 1 Langkah" : "Tampilkan Semua"}
             </ActionButton>
           </div>
         </div>
 
-        {/* Progress Bar Progres Upload ke E-Raport Dapodik */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-slate-700">
-              Progres Pengerjaan ke E-Raport Dapodik ({activeClass.name})
-            </span>
-            <span className="font-mono font-bold text-[#0F766E]">
-              {completedStepsCount}/5 Langkah Selesai
-            </span>
-          </div>
-          <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden border border-slate-200">
-            <div
-              className="h-full bg-[#2DD4BF] transition-all duration-300"
-              style={{ width: `${(completedStepsCount / 5) * 100}%` }}
-            />
-          </div>
+        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+          <div
+            className="h-full bg-[#2DD4BF] transition-all duration-300"
+            style={{ width: `${(completedStepsCount / 5) * 100}%` }}
+          />
         </div>
 
-        {/* Ringkasan Alur 5 Langkah Interaktif */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-1.5 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 text-xs">
           {(
             [
               {
                 key: "tp" as SectionKey,
-                label: "1. Unggah TP",
+                label: STEP_GUIDES.tp.shortTitle,
                 badge: `${readyTpSubjectsCount}/${subjects.length}`,
-                sub: "Unduh f_tp & import ke Dapodik dulu",
               },
               {
                 key: "nilai" as SectionKey,
-                label: "2. Nilai Rapor",
+                label: STEP_GUIDES.nilai.shortTitle,
                 badge: `${templateMatchedNilaiCount}/${subjects.length} UUID`,
-                sub: "Muat template 1x, cek Valid, unduh",
               },
               {
                 key: "ekskul" as SectionKey,
-                label: "3. Ekstrakurikuler",
+                label: STEP_GUIDES.ekskul.shortTitle,
                 badge: `${ekskulRows.length} data`,
-                sub: "Muat f_nilai_ekskul & import",
               },
               {
                 key: "absensi" as SectionKey,
-                label: "4. Absensi & Catatan",
+                label: STEP_GUIDES.absensi.shortTitle,
                 badge: `${filledAttCount}/${attRows.length}`,
-                sub: "Salin S/I/A & catatan wali kelas",
               },
               {
                 key: "kokurikuler" as SectionKey,
-                label: "5. Kokurikuler SD",
+                label: STEP_GUIDES.kokurikuler.shortTitle,
                 badge: `${p5Projects.length} keg.`,
-                sub: "Salin capaian & deskripsi dimensi",
               },
             ] as const
           ).map((item) => {
@@ -1639,7 +1899,7 @@ export function EraporExportPage({
                 key={item.key}
                 type="button"
                 onClick={() => goToStep(item.key)}
-                className={`text-left rounded-lg border px-3 py-2.5 transition-colors ${
+                className={`rounded-lg border px-2.5 py-2 transition-colors flex items-center justify-between gap-1.5 ${
                   isCurrent
                     ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/50"
                     : isDone
@@ -1647,16 +1907,13 @@ export function EraporExportPage({
                     : "border-wan-line bg-wan-mist hover:border-[#0F766E] hover:bg-[#CCFBF1]/60"
                 }`}
               >
-                <div className="font-bold text-wan-ink flex items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1 truncate">
-                    {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  <span className="font-mono text-[10px] text-[#0F766E] shrink-0">
-                    {item.badge}
-                  </span>
-                </div>
-                <div className="text-[11px] text-wan-slate mt-0.5 leading-snug">{item.sub}</div>
+                <span className="font-bold text-wan-ink inline-flex items-center gap-1 truncate">
+                  {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span className="font-mono text-[10px] font-bold text-[#0F766E] shrink-0">
+                  {item.badge}
+                </span>
               </button>
             );
           })}
@@ -1739,59 +1996,9 @@ export function EraporExportPage({
         {openSections.tp && (
           <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("tp")}
-            <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed flex flex-wrap items-center justify-between gap-2">
-              <span>
-                <strong>Tujuan Unggah:</strong> Menu <code>/tujuan_pembelajaran</code> di aplikasi E-Raport Dapodik{" "}
-                {activeYear ? `(filter aktif: Semester ${activeYear.semester})` : ""}. Untuk presisi ID Mata Pelajaran Dapodik sekolah Anda, muat template <code>f_tp.xlsx</code> asli khusus per mata pelajaran sebelum unduh.
-              </span>
-              {activeYear && (
-                <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer select-none bg-white border border-wan-line rounded px-2 py-1">
-                  <input
-                    type="checkbox"
-                    checked={showAllSemTps}
-                    onChange={(e) => setShowAllSemTps(e.target.checked)}
-                    className="rounded border-slate-300"
-                  />
-                  <span>Sertakan TP Semester lain</span>
-                </label>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-600">
-                Klik <strong>Unduh f_tp.xlsx</strong> untuk satuan, atau <strong>Unduh TP (.zip)</strong> untuk semua mapel sekaligus.
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={tpTemplateTargetSubId}
-                  onChange={(e) => setTpTemplateTargetSubId(e.target.value)}
-                  className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800"
-                  title="Pilih mapel tujuan template f_tp.xlsx"
-                >
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Mapel: {s.short_name || s.name}
-                    </option>
-                  ))}
-                </select>
-                <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-semibold cursor-pointer">
-                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>
-                    {tpTemplateBySubject[tpTemplateTargetSubId]
-                      ? `Ganti Template (${tpTemplateBySubject[tpTemplateTargetSubId].name})`
-                      : "(Opsional) Muat f_tp.xlsx Mapel Ini"}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".xlsx"
-                    onChange={handlePickTpTemplate}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-            </div>
             {loadedTpTemplateCount > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="font-semibold text-slate-700">Template TP Asli Dimuat (Per Mapel):</span>
+                <span className="font-semibold text-slate-700">Template Dimuat:</span>
                 {Object.entries(tpTemplateBySubject).map(([subId, tpl]) => {
                   const sub = subjects.find((s) => s.id === subId);
                   return (
@@ -2144,45 +2351,6 @@ export function EraporExportPage({
         {openSections.nilai && (
           <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("nilai")}
-            <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 leading-relaxed">
-              <strong>Tujuan Unggah:</strong> Menu <code>/import_nil_rapor</code> di aplikasi E-Raport Dapodik. Klik{" "}
-              <strong>Unduh f_nilai.xlsx</strong> untuk unduh satuan atau <strong>Unduh Nilai (.zip)</strong> untuk semua mapel sekaligus.{" "}
-              <em>(Opsional: jika E-Raport Dapodik sekolah Anda meminta UUID internal dari file template kosongnya, muat <code>f_nilai_*.xlsx</code> asli sekali — akan tersimpan otomatis di browser.)</em>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-600">
-                Semua mata pelajaran yang memiliki peserta didik dapat langsung diunduh format <code>f_nilai_*.xlsx</code> seperti TP.
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3 font-semibold cursor-pointer">
-                  <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>
-                    {nilaiTemplates.length > 0
-                      ? `(Opsional) Perbarui Template f_nilai_*.xlsx (${nilaiTemplates.length})`
-                      : "(Opsional) Muat Template f_nilai_*.xlsx"}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".xlsx"
-                    multiple
-                    onChange={handlePickNilaiTemplates}
-                    className="hidden"
-                  />
-                </label>
-                {nilaiTemplates.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleClearAllNilaiTemplates}
-                    className="h-8 inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 px-2.5 font-semibold"
-                    title="Hapus semua template nilai tersimpan di browser untuk kelas ini"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>Reset Template</span>
-                  </button>
-                )}
-              </div>
-            </div>
 
             {unmappedNilaiTemplates.length > 0 && (
               <div className="rounded-lg border border-rose-300 bg-rose-50 p-3 space-y-2 text-xs text-rose-950">
@@ -2808,93 +2976,13 @@ export function EraporExportPage({
         {openSections.ekskul && (
           <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("ekskul")}
-            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="h-9 inline-flex items-center gap-2 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0A0E16] px-3.5 font-semibold cursor-pointer">
-                  <FileSpreadsheet className="w-4 h-4 text-[#0F766E]" />
-                  <span>
-                    {ekskulFileName
-                      ? ekskulFileName
-                      : "Unggah f_nilai_ekskulwalas_*.xlsx dari E-Raport Dapodik"}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".xlsx"
-                    onChange={handlePickEkskulTemplate}
-                    className="hidden"
-                  />
-                </label>
-                <select
-                  value={ekskulOverwriteMode}
-                  onChange={(e) =>
-                    handleChangeEkskulMode(e.target.value as "fill_empty" | "overwrite_all")
-                  }
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-semibold text-slate-800"
-                  title="Mode pengisian template ekstrakurikuler"
-                >
-                  <option value="fill_empty">Isi baris kosong di template saja (aman)</option>
-                  <option value="overwrite_all">Timpa semua baris yang cocok</option>
-                </select>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {(ekskulBuf || ekskulRows.length > 0) && (
-                  <button
-                    type="button"
-                    disabled={dlKey === "ekskul_single"}
-                    onClick={handleDownloadEkskul}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold shadow-sm disabled:opacity-60"
-                  >
-                    {dlKey === "ekskul_single" ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    <span>
-                      {dlKey === "ekskul_single"
-                        ? "Menyiapkan..."
-                        : "Unduh f_nilai_ekskulwalas (.xlsx)"}
-                    </span>
-                  </button>
-                )}
-                {ekskulBuf && (
-                  <button
-                    type="button"
-                    onClick={handleClearEkskulTemplate}
-                    title="Hapus template ekstrakurikuler tersimpan"
-                    className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={(ekskulRows.length === 0 && !ekskulBuf) || zipBusy !== null}
-                  onClick={handleDownloadEkskulZip}
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-3.5 font-bold shadow-sm disabled:bg-slate-200 disabled:text-slate-500 disabled:border-slate-300 disabled:cursor-not-allowed"
-                >
-                  {zipBusy === "ekskul" ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#2DD4BF]" />
-                  ) : (
-                    <Archive className="w-4 h-4 text-[#2DD4BF]" />
-                  )}
-                  <span>{zipBusy === "ekskul" ? "Membuat ZIP..." : "Unduh Ekstrakurikuler (.zip)"}</span>
-                </button>
-              </div>
-            </div>
-
-            {!ekskulBuf ? (
-              <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2.5 text-xs text-slate-800">
-                <strong>Tujuan Unggah (/input_nilai_ekskulwalas):</strong> Klik{" "}
-                <strong>Unduh f_nilai_ekskulwalas (.xlsx)</strong> jika sudah ada data ekstrakurikuler, atau unggah template kosong{" "}
-                <strong>f_nilai_ekskulwalas_*.xlsx</strong> dari E-Raport Dapodik agar diisi tanpa merusak struktur UUID.
-              </div>
-            ) : matchedEkskulRows.length === 0 ? (
+            {ekskulBuf && matchedEkskulRows.length === 0 ? (
               <EmptyStateBanner
                 title="Template Ekstrakurikuler Tidak Memiliki Baris Peserta"
-                description="Pada E-Raport Dapodik sekolah Anda, jumlah Ekstrakurikuler / Peserta Ekstrakurikuler masih 0. Tambahkan peserta ekstrakurikuler di E-Raport Dapodik terlebih dahulu."
+                description="Tambahkan peserta ekstrakurikuler di E-Raport Dapodik terlebih dahulu."
               />
-            ) : (
+            ) : ekskulBuf && matchedEkskulRows.length > 0 ? (
               <div className="overflow-x-auto border border-slate-300 rounded-lg">
                 <table className="w-full text-xs min-w-[540px]">
                   <thead className="bg-slate-100 text-slate-800 border-b-2 border-slate-300">
@@ -2921,7 +3009,7 @@ export function EraporExportPage({
                   </tbody>
                 </table>
               </div>
-            )}
+            ) : null}
           </div>
         )}
       </section>
@@ -2998,42 +3086,6 @@ export function EraporExportPage({
         {openSections.absensi && (
           <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("absensi")}
-            {attRows.length > 0 && (
-              <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800 flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  <strong>Mode Salin (Copas):</strong> Menu <code>/input_absensi</code> &amp;{" "}
-                  <code>/input_catatan_wali</code> di E-Raport Dapodik diisi langsung tanpa file Excel. Gunakan tombol{" "}
-                  <strong>Salin</strong> di setiap baris (atau klik angka Sakit/Izin/Alpa).
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleCopyText(
-                      "att_all_sia",
-                      attRows
-                        .map(
-                          (r, i) =>
-                            `${r.attendance_number ?? i + 1}\t${r.student_name}\t${r.sick_days}\t${r.permission_days}\t${r.absent_days}\t${(r.teacher_note ?? "").trim()}`
-                        )
-                        .join("\n")
-                    )
-                  }
-                  className="h-7 inline-flex items-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 font-semibold text-slate-800"
-                >
-                  {copiedId === "att_all_sia" ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-600" />
-                      <span className="text-emerald-700">Tabel Tersalin</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>Salin Tabel S/I/A + Catatan</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
 
             {attRows.length === 0 ? (
               <EmptyStateBanner
@@ -3323,11 +3375,6 @@ export function EraporExportPage({
               />
             ) : (
               <>
-                <div className="rounded-lg border border-wan-line bg-wan-mist px-3.5 py-2 text-[11px] text-slate-800">
-                  <strong>Mode Salin (Copas):</strong> Tidak memakai upload/download Excel. Gunakan tombol{" "}
-                  <strong>Salin</strong> pada tiap baris siswa untuk menyalin capaian &amp; catatan perkembangan langsung ke{" "}
-                  <code>/input_deskripsikokurikuler</code> atau <code>/input_nilkokurikuler</code> E-Raport Dapodik.
-                </div>
                 <div className="space-y-3">
                   {p5Projects.map((proj) => {
                     const pRows = p5AssessmentsByProject[proj.id] ?? [];
