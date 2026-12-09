@@ -544,7 +544,8 @@ export function DocumentPreviewModal({
           pdfTab === "pdf_blob" ? (
             pdfBlobUrl ? (
               <iframe
-                src={`${pdfBlobUrl}#view=FitH`}
+                key={pdfBlobUrl}
+                src={`${pdfBlobUrl}#zoom=100`}
                 title={preview.title}
                 className="w-full flex-1 min-h-0 border-0 bg-white"
               />
@@ -556,7 +557,8 @@ export function DocumentPreviewModal({
           )
         ) : preview?.kind === "static_pdf" ? (
           <iframe
-            src={`${preview.publicUrl}#view=FitH`}
+            key={preview.publicUrl}
+            src={`${preview.publicUrl}#zoom=100`}
             title={preview.title}
             className="w-full flex-1 min-h-0 border-0 bg-white"
           />
