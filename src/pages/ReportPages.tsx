@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api/webApi";
-import { A4PreviewCanvas } from "../components/A4DocumentShell";
+import { A4PreviewCanvas, triggerA4Print } from "../components/A4DocumentShell";
 import { RaporCoverBiodataPages } from "../components/RaporCoverBiodataPrint";
 import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
@@ -50,22 +50,37 @@ const KOKURIKULER_LABEL: Record<string, string> = {
   SAB: "Sangat Berkembang",
 };
 
-function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
+function ReportCardDocumentBody({
+  card,
+  compact = false,
+}: {
+  card: StudentReportCard;
+  compact?: boolean;
+}) {
   const promotionText =
     card.academic_year.semester === 2 && card.promotion_status
       ? formatPromotionLabel(card.promotion_status, card.next_grade_label)
       : "";
+  const bodyTextClass = compact ? "text-[9.5px]" : "text-[10.5px]";
+  const sectionTitleClass = compact
+    ? "text-[10px] font-bold uppercase mb-0.5 text-slate-900"
+    : "text-[11px] font-bold uppercase mb-0.5 text-slate-900";
+  const signSpacerClass = compact ? "h-[12mm]" : "h-[15mm]";
 
   return (
-    <div className="space-y-2.5 text-slate-900">
+    <div className={`${compact ? "space-y-1.5" : "space-y-2"} text-slate-900`}>
       <div className="text-center pb-0.5">
-        <h2 className="text-[16px] font-extrabold uppercase tracking-wider text-slate-950">
+        <h2
+          className={`${
+            compact ? "text-[14.5px]" : "text-[16px]"
+          } font-extrabold uppercase tracking-wider text-slate-950`}
+        >
           LAPORAN HASIL BELAJAR
         </h2>
       </div>
 
       {/* Identitas Peserta Didik */}
-      <table className="w-full table-fixed border-collapse text-[10.5px] leading-tight">
+      <table className={`w-full table-fixed border-collapse ${bodyTextClass} leading-tight`}>
         <colgroup>
           <col className="w-[18%]" />
           <col className="w-[2%]" />
@@ -130,10 +145,10 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* A. Intrakurikuler */}
       <div>
-        <h3 className="text-[11px] font-bold uppercase mb-0.5 text-slate-900">
+        <h3 className={sectionTitleClass}>
           A. Nilai dan Capaian Kompetensi Intrakurikuler
         </h3>
-        <table className="w-full table-fixed border-collapse border border-slate-800 text-[10.5px] leading-tight">
+        <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-tight`}>
           <colgroup>
             <col className="w-[5%]" />
             <col className="w-[33%]" />
@@ -171,15 +186,15 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* B. Kokurikuler SD */}
       <div>
-        <h3 className="text-[11px] font-bold uppercase mb-0.5 text-slate-900">
+        <h3 className={sectionTitleClass}>
           B. Laporan Kokurikuler (Dimensi Profil Lulusan)
         </h3>
         {card.p5_assessments.length === 0 ? (
-          <div className="border border-slate-800 px-3 py-1 text-[10.5px] leading-tight text-slate-600">
+          <div className={`border border-slate-800 px-3 py-1 ${bodyTextClass} leading-tight text-slate-600`}>
             Belum ada asesmen kegiatan kokurikuler pada semester ini.
           </div>
         ) : (
-          <table className="w-full table-fixed border-collapse border border-slate-800 text-[10.5px] leading-tight">
+          <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-tight`}>
             <colgroup>
               <col className="w-[24%]" />
               <col className="w-[20%]" />
@@ -227,10 +242,10 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* C. Ekstrakurikuler */}
       <div>
-        <h3 className="text-[11px] font-bold uppercase mb-0.5 text-slate-900">
+        <h3 className={sectionTitleClass}>
           C. Ekstrakurikuler
         </h3>
-        <table className="w-full table-fixed border-collapse border border-slate-800 text-[10.5px] leading-tight">
+        <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-tight`}>
           <colgroup>
             <col className="w-[5%]" />
             <col className="w-[28%]" />
@@ -280,9 +295,9 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
       </div>
 
       {/* D. Ketidakhadiran & E. Catatan Wali Kelas */}
-      <div className="print-avoid-break grid grid-cols-12 gap-4 items-stretch text-[10.5px] leading-tight">
+      <div className={`print-avoid-break grid grid-cols-12 gap-4 items-stretch ${bodyTextClass} leading-tight`}>
         <div className="col-span-5 flex flex-col">
-          <h3 className="text-[11px] font-bold uppercase mb-0.5 text-slate-900">
+          <h3 className={sectionTitleClass}>
             D. Ketidakhadiran
           </h3>
           <table className="w-full flex-1 border-collapse border border-slate-800">
@@ -310,10 +325,14 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
         </div>
 
         <div className="col-span-7 flex flex-col">
-          <h3 className="text-[11px] font-bold uppercase mb-0.5 text-slate-900">
+          <h3 className={sectionTitleClass}>
             E. Catatan Wali Kelas
           </h3>
-          <div className="flex-1 border border-slate-800 px-3 py-1 min-h-[56px] leading-tight whitespace-pre-line">
+          <div
+            className={`flex-1 border border-slate-800 px-3 py-1 ${
+              compact ? "min-h-[44px]" : "min-h-[52px]"
+            } leading-tight whitespace-pre-line`}
+          >
             {card.teacher_note?.trim() || "-"}
           </div>
         </div>
@@ -321,7 +340,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
 
       {/* Keputusan Kenaikan Kelas / Kelulusan (Semester Genap) */}
       {promotionText && (
-        <div className="print-avoid-break border border-slate-800 px-3 py-2 text-[10.5px] bg-slate-50">
+        <div className={`print-avoid-break border border-slate-800 px-3 ${compact ? "py-1.5" : "py-2"} ${bodyTextClass} bg-slate-50`}>
           <span className="font-bold uppercase">Keputusan: </span>
           <span>
             Berdasarkan hasil pencapaian kompetensi semester ganjil dan genap, peserta didik
@@ -331,12 +350,12 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
       )}
 
       {/* Tanda Tangan 3 Pihak (Format Resmi Rapor SD Kemendikdasmen) */}
-      <div className="print-avoid-break pt-3 space-y-5 text-[10.5px]">
+      <div className={`print-avoid-break ${compact ? "pt-1.5 space-y-2" : "pt-2 space-y-3"} ${bodyTextClass}`}>
         <div className="grid grid-cols-2 gap-8 text-center">
           <div>
             <div>Mengetahui,</div>
             <div>Orang Tua / Wali</div>
-            <div className="h-[18mm]" />
+            <div className={signSpacerClass} />
             <div className="font-semibold">........................................</div>
           </div>
           <div>
@@ -345,7 +364,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
               {formatDateId(card.academic_year.final_report_date ?? new Date())}
             </div>
             <div>Wali Kelas / Guru</div>
-            <div className="h-[18mm]" />
+            <div className={signSpacerClass} />
             <div className="font-bold underline">
               {card.homeroom_teacher_name || "Guru Kelas"}
             </div>
@@ -357,7 +376,7 @@ function ReportCardDocumentBody({ card }: { card: StudentReportCard }) {
           <div className="min-w-[230px]">
             <div>Mengetahui,</div>
             <div>Kepala Sekolah</div>
-            <div className="h-[18mm]" />
+            <div className={signSpacerClass} />
             <div className="font-bold underline">
               {card.school.principal_name || "Kepala Sekolah"}
             </div>
@@ -387,6 +406,7 @@ export function RaporViewPage({
   const [schoolProfile, setSchoolProfile] = useState<School | null>(null);
   const [selectedEnr, setSelectedEnr] = useState("");
   const [docMode, setDocMode] = useState<"rapor" | "cover">("rapor");
+  const [compactLayout, setCompactLayout] = useState(false);
   const [finalizedIds, setFinalizedIds] = useState<Set<string>>(new Set());
   const [card, setCard] = useState<StudentReportCard | null>(null);
   const [batchCards, setBatchCards] = useState<StudentReportCard[] | null>(null);
@@ -483,9 +503,7 @@ export function RaporViewPage({
         loaded.push(res);
       }
       setBatchCards(loaded);
-      window.setTimeout(() => {
-        window.print();
-      }, 150);
+      void triggerA4Print();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -678,9 +696,7 @@ export function RaporViewPage({
     if (students.length === 0 || !resolvedSchool) return;
     setBatchCards(null);
     setBatchCoverStudents(students);
-    window.setTimeout(() => {
-      window.print();
-    }, 120);
+    void triggerA4Print();
   }
 
   return (
@@ -758,6 +774,20 @@ export function RaporViewPage({
             </button>
           </div>
 
+          {docMode === "rapor" && (
+            <label
+              title="Padatkan jarak baris & tanda tangan agar rapor dengan banyak mapel lebih mudah muat 1 halaman A4"
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-wan-mist border border-wan-line px-2.5 text-[11px] font-semibold text-wan-slate cursor-pointer select-none whitespace-nowrap"
+            >
+              <input
+                type="checkbox"
+                checked={compactLayout}
+                onChange={(e) => setCompactLayout(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>Mode Padat</span>
+            </label>
+          )}
           {docMode === "rapor" && students.length > 0 && (
             <span className="h-8 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-[11px] font-bold text-[#0F766E] whitespace-nowrap">
               Arsip: {finalizedCount}/{students.length}
@@ -789,7 +819,7 @@ export function RaporViewPage({
                 icon={<Printer className="w-3.5 h-3.5" />}
                 onClick={() => {
                   setBatchCoverStudents(null);
-                  window.setTimeout(() => window.print(), 60);
+                  void triggerA4Print();
                 }}
               >
                 Cetak / PDF
@@ -869,7 +899,7 @@ export function RaporViewPage({
                 icon={<Printer className="w-3.5 h-3.5" />}
                 onClick={() => {
                   setBatchCards(null);
-                  window.setTimeout(() => window.print(), 60);
+                  void triggerA4Print();
                 }}
               >
                 Cetak / PDF
@@ -891,7 +921,7 @@ export function RaporViewPage({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => void triggerA4Print()}
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] text-[#2DD4BF] px-3 text-xs font-bold"
             >
               <Printer className="w-3.5 h-3.5" /> Cetak Ulang Semua
@@ -915,7 +945,7 @@ export function RaporViewPage({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => void triggerA4Print()}
               className="h-8 inline-flex items-center gap-1.5 rounded-md bg-[#0A0E16] text-[#2DD4BF] px-3 text-xs font-bold"
             >
               <Printer className="w-3.5 h-3.5" /> Cetak Ulang Semua
@@ -1023,7 +1053,7 @@ export function RaporViewPage({
               key={c.student_enrollment_id}
               className="print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-15mm print-page-break"
             >
-              <ReportCardDocumentBody card={c} />
+              <ReportCardDocumentBody card={c} compact={compactLayout} />
             </div>
           ))}
         </A4PreviewCanvas>
@@ -1034,7 +1064,7 @@ export function RaporViewPage({
             portraitMargin="1.5cm"
             label={`${card.student.full_name} · ${card.class_name} (Margin 1,5 cm)`}
           >
-            <ReportCardDocumentBody card={card} />
+            <ReportCardDocumentBody card={card} compact={compactLayout} />
           </A4PreviewCanvas>
         )
       )}
@@ -1287,7 +1317,7 @@ export function RekapNilaiPage({
               variant="dark"
               disabled={rows.length === 0}
               icon={<Printer className="w-3.5 h-3.5" />}
-              onClick={() => window.print()}
+              onClick={() => void triggerA4Print()}
               className="flex-1 sm:flex-none"
             >
               Cetak A4
@@ -1714,7 +1744,7 @@ export function BukuIndukPage({
           variant="dark"
           disabled={!record}
           icon={<Printer className="w-3.5 h-3.5" />}
-          onClick={() => window.print()}
+          onClick={() => void triggerA4Print()}
           className="w-full sm:w-auto"
         >
           Cetak A4

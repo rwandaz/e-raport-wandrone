@@ -152,7 +152,7 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
     border: none !important;
     border-radius: 0 !important;
     box-sizing: border-box !important;
-    padding: 2px !important;
+    padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -178,6 +178,10 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
   .print-container thead,
   .print-a4-paper thead {
     display: table-header-group;
+  }
+  .print-container tfoot,
+  .print-a4-paper tfoot {
+    display: table-row-group;
   }
   .print-container tr,
   .print-a4-paper tr,

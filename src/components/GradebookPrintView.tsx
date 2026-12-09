@@ -17,7 +17,7 @@ import {
   computeGradebookStats,
 } from "../utils/gradeProcessing";
 import { toTitleCase } from "../utils/textFormat";
-import { A4PreviewCanvas } from "./A4DocumentShell";
+import { A4PreviewCanvas, triggerA4Print } from "./A4DocumentShell";
 
 export function GradebookPrintView({
   school,
@@ -87,7 +87,7 @@ export function GradebookPrintView({
   const colPct = (px: number) => `${((px / totalPx) * 100).toFixed(2)}%`;
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="space-y-3 w-full print:space-y-0">
       <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -110,7 +110,7 @@ export function GradebookPrintView({
 
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={() => void triggerA4Print()}
           className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-4 text-xs font-bold shadow-sm"
         >
           <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak / Simpan PDF A4
@@ -121,7 +121,7 @@ export function GradebookPrintView({
         orientation="landscape"
         label={`${subject?.name ?? "Mata Pelajaran"} · ${activeClass.name} · ${rows.length} Siswa`}
       >
-        <div className="space-y-2.5 text-slate-900">
+        <div className="space-y-2 text-slate-900">
           <div className="text-center border-b border-slate-800 pb-2 space-y-0.5">
             <h2 className="font-bold text-[12px] tracking-wide uppercase text-slate-900">
               DAFTAR NILAI &amp; PENGOLAHAN ASESMEN SUMATIF
@@ -311,8 +311,8 @@ export function GradebookPrintView({
             </tbody>
           </table>
 
-          <div className="grid grid-cols-12 gap-4 pt-1.5 items-start break-inside-avoid">
-            <div className="col-span-7 border border-slate-400 rounded p-2 bg-slate-50 text-[8px] space-y-1.5 leading-snug">
+          <div className="grid grid-cols-12 gap-4 pt-1 items-start">
+            <div className="col-span-7 print-avoid-break border border-slate-400 rounded p-2 bg-slate-50 text-[8px] space-y-1.5 leading-snug">
               <div className="space-y-0.5">
                 <div className="font-bold text-slate-900">Uraian Tujuan Pembelajaran (TP):</div>
                 {tps.length === 0 ? (
@@ -342,8 +342,8 @@ export function GradebookPrintView({
               </div>
             </div>
 
-            <div className="col-span-5 grid grid-cols-2 gap-4 pt-0.5 text-[9px]">
-              <div className="text-center space-y-11">
+            <div className="col-span-5 print-avoid-break grid grid-cols-2 gap-4 pt-0.5 text-[9px]">
+              <div className="text-center space-y-10">
                 <div>
                   <div>Mengetahui,</div>
                   <div className="font-semibold">Kepala Sekolah</div>
@@ -357,7 +357,7 @@ export function GradebookPrintView({
                   </div>
                 </div>
               </div>
-              <div className="text-center space-y-11">
+              <div className="text-center space-y-10">
                 <div>
                   <div>
                     {placeCity}, {reportDateLabel}

@@ -1,13 +1,77 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Maximize2, ZoomIn } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Maximize2, ZoomIn } from "lucide-react";
 import type { School } from "../types";
 
 type ZoomMode = "fit" | "75" | "100";
+
+const MM_TO_PX = 96 / 25.4;
 
 const PAPER_PX_WIDTH = {
   portrait: 794, // 210mm @ 96dpi
   landscape: 1123, // 297mm @ 96dpi
 } as const;
+
+const PAPER_MM_HEIGHT = {
+  portrait: 297,
+  landscape: 210,
+} as const;
+
+function parseMarginMm(
+  orientation: "portrait" | "landscape",
+  portraitMargin: "1cm" | "1.5cm" | "2cm" | "2.5cm"
+): number {
+  if (orientation === "landscape") return 10;
+  if (portraitMargin === "2.5cm") return 25;
+  if (portraitMargin === "2cm") return 20;
+  if (portraitMargin === "1.5cm") return 15;
+  return 10;
+}
+
+/**
+ * Menunggu font web, gambar di dalam kertas A4, dan dua animation frame selesai dirender
+ * sebelum memicu dialog cetak browser (`window.print()`).
+ */
+export async function triggerA4Print(): Promise<void> {
+  try {
+    if (document.fonts?.ready) {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((r) => window.setTimeout(r, 400)),
+      ]);
+    }
+  } catch {
+    // Abaikan jika browser tidak mendukung FontFaceSet
+  }
+
+  const imgs = Array.from(
+    document.querySelectorAll<HTMLImageElement>(".print-a4-paper img")
+  );
+  if (imgs.length > 0) {
+    await Promise.race([
+      Promise.all(
+        imgs.map((img) => {
+          if (img.complete) {
+            return typeof img.decode === "function"
+              ? img.decode().catch(() => undefined)
+              : Promise.resolve();
+          }
+          return new Promise<void>((resolve) => {
+            img.addEventListener("load", () => resolve(), { once: true });
+            img.addEventListener("error", () => resolve(), { once: true });
+          });
+        })
+      ),
+      new Promise((r) => window.setTimeout(r, 800)),
+    ]);
+  }
+
+  await new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resolve());
+    });
+  });
+  window.print();
+}
 
 export function formatSchoolAddressLine(school?: Partial<School> | null): string {
   if (!school) return "";
@@ -38,17 +102,31 @@ export function A4PreviewCanvas({
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
   const [zoomMode, setZoomMode] = useState<ZoomMode>("fit");
   const [availWidth, setAvailWidth] = useState<number>(PAPER_PX_WIDTH[orientation]);
   const [contentHeight, setContentHeight] = useState<number>(0);
+  const [innerHeight, setInnerHeight] = useState<number>(0);
+  const [multiStats, setMultiStats] = useState<{ total: number; overflow: number }>({
+    total: 0,
+    overflow: 0,
+  });
 
   const paperPx = PAPER_PX_WIDTH[orientation];
+  const marginMm = parseMarginMm(orientation, portraitMargin);
+  const paperMmH = PAPER_MM_HEIGHT[orientation];
+  const printableMmH = paperMmH - marginMm * 2;
+  const pageHeightPx = paperMmH * MM_TO_PX;
+  const printableHeightPx = printableMmH * MM_TO_PX;
 
   useEffect(() => {
     const el = viewportRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const update = () => {
-      const w = Math.max(260, el.clientWidth - 24);
+      const cs = window.getComputedStyle(el);
+      const padX =
+        (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const w = Math.max(260, el.clientWidth - padX - 2);
       setAvailWidth(w);
     };
     update();
@@ -60,12 +138,33 @@ export function A4PreviewCanvas({
   useEffect(() => {
     const el = contentRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const update = () => setContentHeight(el.offsetHeight);
+    const update = () => {
+      setContentHeight(el.offsetHeight);
+      if (multiPage) {
+        const sheets = Array.from(el.querySelectorAll<HTMLElement>(".print-a4-paper"));
+        const overflow = sheets.filter((s) => s.scrollHeight > pageHeightPx + 4).length;
+        setMultiStats({ total: sheets.length, overflow });
+      }
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [children, orientation]);
+  }, [children, orientation, multiPage, pageHeightPx]);
+
+  useEffect(() => {
+    if (multiPage) {
+      setInnerHeight(0);
+      return;
+    }
+    const el = innerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => setInnerHeight(el.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [children, orientation, portraitMargin, multiPage]);
 
   useEffect(() => {
     if (orientation !== "landscape" && portraitMargin === "1cm") return;
@@ -101,13 +200,84 @@ export function A4PreviewCanvas({
   const scaledWidth = Math.round(paperPx * scale);
   const scaledHeight = contentHeight > 0 ? Math.round(contentHeight * scale) : undefined;
 
+  const fillRatio =
+    !multiPage && innerHeight > 0 && printableHeightPx > 0
+      ? innerHeight / printableHeightPx
+      : 0;
+  const estimatedPages =
+    !multiPage && innerHeight > 0 && printableHeightPx > 0
+      ? innerHeight <= printableHeightPx + 1
+        ? 1
+        : Math.ceil((innerHeight - 1) / printableHeightPx)
+      : 1;
+  const isNearFull = !multiPage && estimatedPages === 1 && fillRatio >= 0.94;
+  const fillPct = Math.min(999, Math.round(fillRatio * 100));
+
   return (
     <div className="space-y-2 print:space-y-0">
       <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-wan-line bg-white px-3 py-2 text-xs">
-        <div className="flex items-center gap-2 text-wan-slate font-medium">
+        <div className="flex flex-wrap items-center gap-2 text-wan-slate font-medium">
           <span className="h-8 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-[11px] font-bold text-[#0F766E]">
             {orientation === "portrait" ? "A4 Portrait (210 × 297 mm)" : "A4 Landscape (297 × 210 mm)"}
           </span>
+          {!multiPage && innerHeight > 0 && (
+            <span
+              title={
+                estimatedPages > 1
+                  ? `Tinggi isi melebihi area cetak 1 halaman A4 (${fillPct}%). Bagian di bawah garis batas merah akan tercetak di halaman berikutnya.`
+                  : isNearFull
+                  ? `Pengisian area cetak mencapai ${fillPct}%. Mendekati batas bawah kertas sehingga rawan pecah ke 2 halaman tergantung setelan printer.`
+                  : `Isi dokumen muat dalam 1 halaman A4 (${fillPct}% area cetak terpakai).`
+              }
+              className={`h-8 inline-flex items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold ${
+                estimatedPages > 1
+                  ? "bg-rose-50 border-rose-300 text-rose-800"
+                  : isNearFull
+                  ? "bg-amber-50 border-amber-300 text-amber-900"
+                  : "bg-emerald-50 border-emerald-300 text-emerald-800"
+              }`}
+            >
+              {estimatedPages > 1 ? (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Estimasi {estimatedPages} Hal. A4 ({fillPct}%)</span>
+                </>
+              ) : isNearFull ? (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>1 Hal. Penuh ({fillPct}% · Rawan 2 Hal.)</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Muat 1 Hal. A4 ({fillPct}%)</span>
+                </>
+              )}
+            </span>
+          )}
+          {multiPage && multiStats.total > 0 && (
+            <span
+              className={`h-8 inline-flex items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold ${
+                multiStats.overflow > 0
+                  ? "bg-amber-50 border-amber-300 text-amber-900"
+                  : "bg-emerald-50 border-emerald-300 text-emerald-800"
+              }`}
+            >
+              {multiStats.overflow > 0 ? (
+                <>
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {multiStats.overflow}/{multiStats.total} Lembar Melebihi 1 A4
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{multiStats.total} Lembar A4</span>
+                </>
+              )}
+            </span>
+          )}
           {label && <span className="hidden sm:inline text-[11px]">{label}</span>}
         </div>
         <div className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist p-0.5 border border-wan-line">
@@ -170,11 +340,26 @@ export function A4PreviewCanvas({
               <div className="space-y-6 print:space-y-0">{children}</div>
             ) : (
               <div
-                className={`print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md ${
+                className={`relative print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md ${
                   orientation === "portrait" ? portraitPaperClass : "a4-paper-landscape"
                 }`}
               >
-                {children}
+                <div ref={innerRef}>{children}</div>
+                {estimatedPages > 1 &&
+                  Array.from({ length: estimatedPages - 1 }, (_, i) => {
+                    const breakTopMm = marginMm + (i + 1) * printableMmH;
+                    return (
+                      <div
+                        key={i}
+                        className="no-print pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-dashed border-rose-500/80"
+                        style={{ top: `${breakTopMm}mm` }}
+                      >
+                        <span className="absolute right-2 -top-3 rounded bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
+                          Batas Halaman {i + 1} → Lanjut ke Halaman {i + 2}
+                        </span>
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </div>
