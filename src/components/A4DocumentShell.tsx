@@ -130,21 +130,22 @@ function computePageSlices(container: HTMLElement, budgetPx: number): PageSlice[
 
     let cut = limit;
     if (crossing) {
-      cut =
+      const rawCut =
         crossing.snapTop !== null && crossing.snapTop >= start + 4
           ? crossing.snapTop
           : crossing.top;
+      cut = Math.floor(rawCut);
     } else {
       const orphanHeading = headings.find(
         (h) => h.top >= start + 4 && h.top >= limit - 28 && h.top < limit
       );
       if (orphanHeading) {
-        cut = orphanHeading.top;
+        cut = Math.floor(orphanHeading.top);
       }
     }
 
     if (cut <= start + 8) {
-      cut = limit;
+      cut = Math.floor(limit);
     }
 
     slices.push({ start, end: cut, repeatedTheadHtml });
@@ -254,12 +255,14 @@ export function A4PreviewCanvas({
   children,
   multiPage = false,
   portraitMargin = "1cm",
+  forceScaleOne = false,
 }: {
   orientation: "portrait" | "landscape";
   label?: string;
   children: ReactNode;
   multiPage?: boolean;
   portraitMargin?: "1cm" | "1.5cm" | "2cm" | "2.5cm";
+  forceScaleOne?: boolean;
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -375,12 +378,13 @@ export function A4PreviewCanvas({
       ? "a4-paper-portrait-15mm"
       : "a4-paper-portrait";
 
-  const scale =
-    zoomMode === "100"
-      ? 1
-      : zoomMode === "75"
-      ? 0.75
-      : Math.min(1, availWidth / paperPx);
+  const scale = forceScaleOne
+    ? 1
+    : zoomMode === "100"
+    ? 1
+    : zoomMode === "75"
+    ? 0.75
+    : Math.min(1, availWidth / paperPx);
 
   const scaledWidth = Math.round(paperPx * scale);
   const scaledHeight = contentHeight > 0 ? Math.round(contentHeight * scale) : undefined;

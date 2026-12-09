@@ -144,13 +144,13 @@ export function ReportCardDocumentBody({
                 <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}>
                   {idx + 1}
                 </td>
-                <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle`}>
+                <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle break-words [overflow-wrap:anywhere]`}>
                   {toTitleCase(sub.subject_name)}
                 </td>
                 <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center font-bold align-middle`}>
                   {sub.final_score ?? "-"}
                 </td>
-                <td className={`border border-slate-800 px-2 ${cellPadClass} leading-[1.2] align-middle`}>
+                <td className={`border border-slate-800 px-2 ${cellPadClass} leading-[1.2] align-middle break-words [overflow-wrap:anywhere]`}>
                   {sub.final_description || "-"}
                 </td>
               </tr>
@@ -193,19 +193,19 @@ export function ReportCardDocumentBody({
             <tbody>
               {card.p5_assessments.map((p, idx) => (
                 <tr key={idx}>
-                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle`}>
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle break-words [overflow-wrap:anywhere]`}>
                     <div className="font-semibold leading-tight">{toTitleCase(p.project_title)}</div>
                     <div className="text-[8.5px] text-slate-600 leading-tight">
                       {toTitleCase(p.theme_name)}
                     </div>
                   </td>
-                  <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle leading-tight`}>
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle leading-tight break-words [overflow-wrap:anywhere]`}>
                     {toTitleCase(p.dimension_name)}
                   </td>
-                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center font-semibold align-middle leading-tight`}>
+                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center font-semibold align-middle leading-tight break-words [overflow-wrap:anywhere]`}>
                     {toTitleCase(KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level)}
                   </td>
-                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.2]`}>
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.2] break-words [overflow-wrap:anywhere]`}>
                     {p.process_note || "-"}
                   </td>
                 </tr>
@@ -253,13 +253,13 @@ export function ReportCardDocumentBody({
                   <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}>
                     {i + 1}
                   </td>
-                  <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle`}>
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle break-words [overflow-wrap:anywhere]`}>
                     {toTitleCase(e.name)}
                   </td>
-                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}>
+                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle break-words [overflow-wrap:anywhere]`}>
                     {toTitleCase(e.predicate)}
                   </td>
-                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.2]`}>
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.2] break-words [overflow-wrap:anywhere]`}>
                     {e.description || "-"}
                   </td>
                 </tr>
@@ -306,7 +306,7 @@ export function ReportCardDocumentBody({
           <div
             className={`flex-1 border border-slate-800 px-2.5 py-1 ${
               compact ? "min-h-[36px]" : "min-h-[42px]"
-            } leading-[1.2] whitespace-pre-line`}
+            } leading-[1.2] whitespace-pre-line break-words [overflow-wrap:anywhere]`}
           >
             {card.teacher_note?.trim() || "-"}
           </div>
@@ -417,8 +417,8 @@ export function LegerDocumentBody({
   const nSub = subjects.length;
   const subColPx =
     nSub === 0 ? 0 : nSub <= 8 ? 44 : nSub <= 10 ? 38 : Math.max(30, Math.floor(380 / nSub));
-  const nisColPx = 56;
-  const nisnColPx = 68;
+  const nisColPx = 64;
+  const nisnColPx = 70;
   const dobColPx = 64;
   const fixedSmallPx = 24 + nisColPx + nisnColPx + 36 + dobColPx + 36 + 30;
   const hasParentData = rows.some(
@@ -588,33 +588,33 @@ export function LegerDocumentBody({
               <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                 {r.attendance_number ?? i + 1}
               </td>
-              <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
+              <td className="border border-slate-800 px-1 py-[2px] text-center font-mono break-all">
                 {r.nis || "-"}
               </td>
-              <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
+              <td className="border border-slate-800 px-1 py-[2px] text-center font-mono break-all">
                 {r.nisn || "-"}
               </td>
-              <td className="border border-slate-800 px-1.5 py-[2px] font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+              <td className="border border-slate-800 px-1.5 py-[2px] font-semibold leading-tight break-words [overflow-wrap:anywhere]">
                 {toTitleCase(r.student_name)}
               </td>
               <td className="border border-slate-800 px-0.5 py-[2px] text-center font-semibold">
                 {r.gender === "L" || r.gender === "P" ? r.gender : "-"}
               </td>
-              <td className="border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+              <td className="border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere]">
                 {toTitleCase(r.birth_place)}
               </td>
               <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
                 {formatDateShortId(r.birth_date)}
               </td>
               <td
-                className={`border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
+                className={`border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] ${
                   r.father_name?.trim() ? "text-left" : "text-center text-slate-400"
                 }`}
               >
                 {toTitleCase(r.father_name)}
               </td>
               <td
-                className={`border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
+                className={`border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] ${
                   r.mother_name?.trim() ? "text-left" : "text-center text-slate-400"
                 }`}
               >
@@ -748,7 +748,7 @@ export function BukuIndukDocumentBody({ record }: { record: BukuIndukRecord }) {
               <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                 Nama Lengkap
               </td>
-              <td className="border border-slate-800 px-2 py-[2.5px] font-bold uppercase">
+              <td className="border border-slate-800 px-2 py-[2.5px] font-bold uppercase break-words [overflow-wrap:anywhere]">
                 {record.student.full_name}
               </td>
               <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
@@ -821,7 +821,7 @@ export function BukuIndukDocumentBody({ record }: { record: BukuIndukRecord }) {
               <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                 Alamat
               </td>
-              <td colSpan={3} className="border border-slate-800 px-2 py-[2.5px]">
+              <td colSpan={3} className="border border-slate-800 px-2 py-[2.5px] break-words [overflow-wrap:anywhere]">
                 {record.student.address || "-"}
               </td>
             </tr>
@@ -947,7 +947,7 @@ export function BukuIndukDocumentBody({ record }: { record: BukuIndukRecord }) {
                     <td className="border border-slate-800 px-1 py-[2.5px] text-center">
                       {sIdx + 1}
                     </td>
-                    <td className="border border-slate-800 px-2 py-[2.5px] font-medium leading-snug">
+                    <td className="border border-slate-800 px-2 py-[2.5px] font-medium leading-snug break-words [overflow-wrap:anywhere]">
                       {sub.name}
                     </td>
                     {chunk.map((h, ci) => {

@@ -145,7 +145,7 @@ export function GradebookDocumentBody({
                   return (
                     <th
                       key={col.id}
-                      className="border border-slate-800 px-0.5 py-0.5 text-center leading-tight break-words"
+                      className="border border-slate-800 px-0.5 py-0.5 text-center leading-tight break-words [overflow-wrap:anywhere]"
                     >
                       <div className="font-bold">{col.title}</div>
                       <div className="font-normal text-[7px] text-slate-600">
@@ -192,7 +192,7 @@ export function GradebookDocumentBody({
                     <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
+                    <td className="border border-slate-800 px-1 py-[2px] text-center font-mono break-all">
                       {r.nisn || "-"}
                     </td>
                     <td className="border border-slate-800 px-1.5 py-[2px] font-semibold leading-tight break-words [overflow-wrap:anywhere]">

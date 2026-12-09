@@ -12,7 +12,7 @@ async function waitForContainerReady(container: HTMLElement): Promise<void> {
     if (document.fonts?.ready) {
       await Promise.race([
         document.fonts.ready,
-        new Promise((r) => window.setTimeout(r, 600)),
+        new Promise((r) => window.setTimeout(r, 800)),
       ]);
     }
   } catch {
@@ -35,15 +35,15 @@ async function waitForContainerReady(container: HTMLElement): Promise<void> {
           });
         })
       ),
-      new Promise((r) => window.setTimeout(r, 1200)),
+      new Promise((r) => window.setTimeout(r, 1500)),
     ]);
   }
 
-  // Beri kesempatan ResizeObserver pada A4PreviewCanvas menghitung potongan halaman
+  // Beri kesempatan ResizeObserver pada A4PreviewCanvas menghitung potongan halaman 1:1
   await new Promise<void>((resolve) => {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        window.setTimeout(resolve, 140);
+        window.setTimeout(resolve, 180);
       });
     });
   });
@@ -51,8 +51,8 @@ async function waitForContainerReady(container: HTMLElement): Promise<void> {
 
 /**
  * Mengonversi seluruh lembar A4 yang dirender di dalam `container`
- * menjadi satu dokumen PDF multi-halaman dan langsung mengunduhnya
- * dengan nama file yang sudah ditentukan.
+ * menjadi satu dokumen PDF multi-halaman dengan teks tajam (PNG lossless)
+ * tanpa terpotong dan langsung mengunduhnya dengan nama file sesuai dokumen.
  */
 export async function exportA4SheetsToPdf(
   container: HTMLElement,
@@ -79,6 +79,7 @@ export async function exportA4SheetsToPdf(
 
   const pageWidthMm = options.orientation === "landscape" ? 297 : 210;
   const pageHeightMm = options.orientation === "landscape" ? 210 : 297;
+  const captureScale = sheets.length <= 12 ? 2.5 : 2;
 
   const pdf = new jsPDF({
     orientation: options.orientation,
@@ -91,19 +92,38 @@ export async function exportA4SheetsToPdf(
     const sheet = sheets[i];
     options.onProgress?.(i + 1, sheets.length);
 
+    const captureW = Math.max(sheet.offsetWidth, sheet.scrollWidth);
+    const captureH = Math.max(sheet.offsetHeight, sheet.scrollHeight);
+
     const canvas = await html2canvas(sheet, {
-      scale: 2,
+      scale: captureScale,
       useCORS: true,
       allowTaint: false,
       backgroundColor: "#ffffff",
       logging: false,
-      width: sheet.offsetWidth,
-      height: sheet.offsetHeight,
-      windowWidth: Math.max(sheet.scrollWidth, sheet.offsetWidth),
-      windowHeight: Math.max(sheet.scrollHeight, sheet.offsetHeight),
-      onclone: (_doc, clonedEl) => {
+      scrollX: 0,
+      scrollY: 0,
+      width: captureW,
+      height: captureH,
+      windowWidth: Math.max(1400, captureW + 120),
+      windowHeight: Math.max(1600, captureH + 120),
+      onclone: (clonedDoc, clonedEl) => {
+        // Pindahkan kontainer offscreen ke viewport (0,0) di dokumen clone agar tidak terpotong/blank
+        const pdfRoot = clonedDoc.querySelector<HTMLElement>('[data-pdf-root="true"]');
+        if (pdfRoot) {
+          pdfRoot.style.position = "fixed";
+          pdfRoot.style.left = "0px";
+          pdfRoot.style.top = "0px";
+          pdfRoot.style.opacity = "1";
+          pdfRoot.style.zIndex = "99999";
+          pdfRoot.style.overflow = "visible";
+        }
+        clonedDoc.querySelectorAll<HTMLElement>(".print-sheet-scaler").forEach((el) => {
+          el.style.transform = "none";
+        });
         clonedEl.style.boxShadow = "none";
         clonedEl.style.outline = "none";
+        clonedEl.style.margin = "0";
         clonedEl.classList.remove("shadow-md", "ring-1", "ring-slate-300");
       },
     });
@@ -112,8 +132,26 @@ export async function exportA4SheetsToPdf(
       pdf.addPage("a4", options.orientation);
     }
 
-    const imgData = canvas.toDataURL("image/jpeg", 0.94);
-    pdf.addImage(imgData, "JPEG", 0, 0, pageWidthMm, pageHeightMm, undefined, "FAST");
+    const imgData = canvas.toDataURL("image/png");
+    const naturalHeightMm = (canvas.height / canvas.width) * pageWidthMm;
+    if (naturalHeightMm <= pageHeightMm + 0.5) {
+      pdf.addImage(
+        imgData,
+        "PNG",
+        0,
+        0,
+        pageWidthMm,
+        Math.min(pageHeightMm, naturalHeightMm),
+        undefined,
+        "FAST"
+      );
+    } else {
+      // Skala proporsional agar konten yang sedikit lebih tinggi tetap muat utuh tanpa terpotong
+      const fitScale = pageHeightMm / naturalHeightMm;
+      const drawW = pageWidthMm * fitScale;
+      const drawX = (pageWidthMm - drawW) / 2;
+      pdf.addImage(imgData, "PNG", drawX, 0, drawW, pageHeightMm, undefined, "FAST");
+    }
   }
 
   const finalFileName = ensureFileExtension(options.fileName, ".pdf");

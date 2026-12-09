@@ -39,6 +39,27 @@ export async function downloadEntriesAsZip(
   triggerBlobDownload(blob, zipFileName);
 }
 
+const EXCEL_THIN_BORDER = {
+  top: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+  left: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+  bottom: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+  right: { style: "thin" as const, color: { argb: "FFCBD5E1" } },
+};
+
+function estimateWrappedRowHeight(texts: Array<{ text: string; width: number }>): number {
+  let maxLines = 1;
+  for (const item of texts) {
+    const clean = (item.text ?? "").trim();
+    if (!clean) continue;
+    const charsPerLine = Math.max(12, Math.floor(item.width * 0.92));
+    const lines = clean
+      .split(/\r?\n/)
+      .reduce((sum, seg) => sum + Math.max(1, Math.ceil(seg.length / charsPerLine)), 0);
+    if (lines > maxLines) maxLines = lines;
+  }
+  return Math.max(22, maxLines * 15 + 8);
+}
+
 export async function buildAttendanceAndNotesExcel(params: {
   className: string;
   gradeLabel: string;
@@ -47,15 +68,23 @@ export async function buildAttendanceAndNotesExcel(params: {
 }): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Absensi & Catatan Wali Kelas");
+  wb.creator = "E-RAPORT By WanDrone APP";
+  const ws = wb.addWorksheet("Absensi & Catatan Wali Kelas", {
+    views: [{ state: "frozen", ySplit: 3 }],
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+  });
 
-  ws.addRow([
-    sanitizeExcelText(
-      `REKAP KEHADIRAN & CATATAN WALI KELAS - ${params.className} (${params.gradeLabel})`
-    ),
-  ]);
-  ws.getRow(1).font = { bold: true, size: 12 };
-  ws.addRow([]);
+  ws.mergeCells("A1:H1");
+  ws.getCell("A1").value = sanitizeExcelText(
+    `REKAP KEHADIRAN & CATATAN WALI KELAS — ${params.className} (${params.gradeLabel})`
+  );
+  ws.getCell("A1").font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+  ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+  ws.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(1).height = 26;
+
+  ws.getRow(2).height = 8;
+
   const header = ws.addRow([
     "NO",
     "NISN",
@@ -66,37 +95,58 @@ export async function buildAttendanceAndNotesExcel(params: {
     "STATUS KENAIKAN",
     "CATATAN WALI KELAS",
   ]);
+  header.height = 26;
   header.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
     cell.fill = {
       type: "pattern",
       pattern: "solid",
       fgColor: { argb: "FF0F766E" },
     };
-    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = EXCEL_THIN_BORDER;
   });
 
   params.rows.forEach((r, idx) => {
     const nisn = params.nisnByEnrollmentId?.[r.student_enrollment_id] ?? "";
-    ws.addRow([
+    const promo = formatPromotionLabel(r.promotion_status, r.next_grade_label);
+    const note = r.teacher_note ?? "";
+    const dataRow = ws.addRow([
       r.attendance_number ?? idx + 1,
       sanitizeExcelText(nisn),
       sanitizeExcelText(r.student_name),
       r.sick_days,
       r.permission_days,
       r.absent_days,
-      sanitizeExcelText(formatPromotionLabel(r.promotion_status, r.next_grade_label)),
-      sanitizeExcelText(r.teacher_note ?? ""),
+      sanitizeExcelText(promo),
+      sanitizeExcelText(note),
     ]);
+    dataRow.height = estimateWrappedRowHeight([
+      { text: r.student_name, width: 30 },
+      { text: promo, width: 24 },
+      { text: note, width: 58 },
+    ]);
+    const zebra = idx % 2 === 1;
+    dataRow.eachCell((cell, colIdx) => {
+      cell.border = EXCEL_THIN_BORDER;
+      if (zebra) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      }
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: colIdx === 1 || colIdx === 2 || (colIdx >= 4 && colIdx <= 6) ? "center" : "left",
+        wrapText: colIdx === 3 || colIdx >= 7,
+      };
+    });
   });
 
   ws.getColumn(1).width = 6;
   ws.getColumn(2).width = 16;
   ws.getColumn(3).width = 30;
-  ws.getColumn(4).width = 9;
-  ws.getColumn(5).width = 9;
+  ws.getColumn(4).width = 10;
+  ws.getColumn(5).width = 10;
   ws.getColumn(6).width = 20;
-  ws.getColumn(7).width = 22;
+  ws.getColumn(7).width = 24;
   ws.getColumn(8).width = 58;
 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
@@ -133,13 +183,23 @@ export async function buildEkskulRecapExcel(params: {
 }): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Rekap Ekstrakurikuler");
+  wb.creator = "E-RAPORT By WanDrone APP";
+  const ws = wb.addWorksheet("Rekap Ekstrakurikuler", {
+    views: [{ state: "frozen", ySplit: 3 }],
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+  });
 
-  ws.addRow([
-    sanitizeExcelText(`REKAP NILAI EKSTRAKURIKULER - ${params.className} (${params.gradeLabel})`),
-  ]);
-  ws.getRow(1).font = { bold: true, size: 12 };
-  ws.addRow([]);
+  ws.mergeCells("A1:F1");
+  ws.getCell("A1").value = sanitizeExcelText(
+    `REKAP NILAI EKSTRAKURIKULER — ${params.className} (${params.gradeLabel})`
+  );
+  ws.getCell("A1").font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+  ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+  ws.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(1).height = 26;
+
+  ws.getRow(2).height = 8;
+
   const header = ws.addRow([
     "NO",
     "NISN",
@@ -148,32 +208,52 @@ export async function buildEkskulRecapExcel(params: {
     "PREDIKAT",
     "DESKRIPSI",
   ]);
+  header.height = 26;
   header.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
     cell.fill = {
       type: "pattern",
       pattern: "solid",
-      fgColor: { argb: "FF0284C7" },
+      fgColor: { argb: "FF0F766E" },
     };
-    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = EXCEL_THIN_BORDER;
   });
 
   params.rows.forEach((r, idx) => {
-    ws.addRow([
+    const desc = r.description || "-";
+    const dataRow = ws.addRow([
       idx + 1,
       sanitizeExcelText(r.nisn ?? ""),
       sanitizeExcelText(r.student_name),
       sanitizeExcelText(r.extracurricular_name),
       sanitizeExcelText(r.predicate),
-      sanitizeExcelText(r.description || "-"),
+      sanitizeExcelText(desc),
     ]);
+    dataRow.height = estimateWrappedRowHeight([
+      { text: r.student_name, width: 30 },
+      { text: r.extracurricular_name, width: 24 },
+      { text: desc, width: 52 },
+    ]);
+    const zebra = idx % 2 === 1;
+    dataRow.eachCell((cell, colIdx) => {
+      cell.border = EXCEL_THIN_BORDER;
+      if (zebra) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      }
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: colIdx === 1 || colIdx === 2 || colIdx === 5 ? "center" : "left",
+        wrapText: colIdx === 3 || colIdx === 4 || colIdx === 6,
+      };
+    });
   });
 
   ws.getColumn(1).width = 6;
   ws.getColumn(2).width = 16;
   ws.getColumn(3).width = 30;
   ws.getColumn(4).width = 24;
-  ws.getColumn(5).width = 16;
+  ws.getColumn(5).width = 18;
   ws.getColumn(6).width = 52;
 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
@@ -195,15 +275,23 @@ export async function buildKokurikulerRecapExcel(params: {
 }): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Rekap Kokurikuler SD");
+  wb.creator = "E-RAPORT By WanDrone APP";
+  const ws = wb.addWorksheet("Rekap Kokurikuler SD", {
+    views: [{ state: "frozen", ySplit: 3 }],
+    pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, paperSize: 9 },
+  });
 
-  ws.addRow([
-    sanitizeExcelText(
-      `REKAP ASESMEN KOKURIKULER (8 DIMENSI PROFIL LULUSAN) - ${params.className} (${params.gradeLabel})`
-    ),
-  ]);
-  ws.getRow(1).font = { bold: true, size: 12 };
-  ws.addRow([]);
+  ws.mergeCells("A1:I1");
+  ws.getCell("A1").value = sanitizeExcelText(
+    `REKAP ASESMEN KOKURIKULER (8 DIMENSI PROFIL LULUSAN) — ${params.className} (${params.gradeLabel})`
+  );
+  ws.getCell("A1").font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+  ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A0E16" } };
+  ws.getCell("A1").alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+  ws.getRow(1).height = 26;
+
+  ws.getRow(2).height = 8;
+
   const header = ws.addRow([
     "NO",
     "NISN",
@@ -215,14 +303,16 @@ export async function buildKokurikulerRecapExcel(params: {
     "CAPAIAN RUBRIK",
     "CATATAN PERKEMBANGAN",
   ]);
+  header.height = 26;
   header.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
     cell.fill = {
       type: "pattern",
       pattern: "solid",
       fgColor: { argb: "FF0F766E" },
     };
-    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = EXCEL_THIN_BORDER;
   });
 
   let no = 1;
@@ -230,17 +320,38 @@ export async function buildKokurikulerRecapExcel(params: {
     const rows = params.assessmentsByProject[proj.id] ?? [];
     for (const r of rows) {
       const nisn = params.nisnByEnrollmentId?.[r.student_enrollment_id] ?? "";
-      ws.addRow([
-        no++,
+      const rubricLbl = KOKURIKULER_RUBRIC_LABEL[r.achievement_level] ?? r.achievement_level;
+      const note = r.process_note ?? "";
+      const dataRow = ws.addRow([
+        no,
         sanitizeExcelText(nisn),
         sanitizeExcelText(r.student_name),
         sanitizeExcelText(proj.project_title),
         sanitizeExcelText(proj.theme_name),
         sanitizeExcelText(r.dimension_name),
         r.achievement_level,
-        KOKURIKULER_RUBRIC_LABEL[r.achievement_level] ?? r.achievement_level,
-        sanitizeExcelText(r.process_note ?? ""),
+        rubricLbl,
+        sanitizeExcelText(note),
       ]);
+      dataRow.height = estimateWrappedRowHeight([
+        { text: r.student_name, width: 28 },
+        { text: proj.project_title, width: 28 },
+        { text: r.dimension_name, width: 34 },
+        { text: note, width: 48 },
+      ]);
+      const zebra = no % 2 === 0;
+      dataRow.eachCell((cell, colIdx) => {
+        cell.border = EXCEL_THIN_BORDER;
+        if (zebra) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+        }
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: colIdx === 1 || colIdx === 2 || colIdx === 7 ? "center" : "left",
+          wrapText: colIdx >= 3 && colIdx !== 7,
+        };
+      });
+      no++;
     }
   }
 
