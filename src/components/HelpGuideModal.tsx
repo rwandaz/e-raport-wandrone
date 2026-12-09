@@ -125,6 +125,16 @@ export const PAGE_HELP_GUIDES: Record<
       "Pilih nama siswa pada dropdown di atas untuk melihat rekam jejak akademik per semester.",
     ],
   },
+  pusat_download: {
+    title: "Panduan Pusat Download Dokumen",
+    summary: "Unduh seluruh dokumen penting Excel (.xlsx) dan PDF (.pdf) dalam satu tempat dengan nama file otomatis sesuai dokumen, siswa, mata pelajaran, kelas, dan semester.",
+    steps: [
+      "Pilih Siswa Target dan Mata Pelajaran Target pada panel atas agar dokumen per-individu (Rapor, Sampul & Biodata, Buku Induk, Buku Nilai, Daftar Nilai) langsung mengarah ke target yang diinginkan.",
+      "Gunakan kotak pencarian atau filter format (Semua / PDF / Excel / Pedoman & Arsip) untuk menemukan berkas dengan cepat.",
+      "Periksa pratinjau nama file di bawah setiap judul dokumen lalu klik Unduh PDF atau Unduh XLSX.",
+    ],
+    tip: "Semua file PDF (termasuk Rapor massal & Leger) langsung terunduh dalam format .pdf siap cetak A4 dengan nama file yang rapi.",
+  },
   erapor_live_sync: {
     title: "Panduan Sinkronisasi Live 2-Tab",
     summary: "Tarik dan kirim data langsung antara E-Raport WanDrone dan Tab E-Raport Dapodik (localhost, LAN, Radmin VPN, atau HTTPS) di latar belakang dengan proteksi konflik & riwayat 20 langkah.",

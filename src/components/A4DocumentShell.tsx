@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Maximize2, ZoomIn } from "lucide-react";
 import type { School } from "../types";
+import { stripFileExtension } from "../utils/downloadFilename";
 
 type ZoomMode = "fit" | "75" | "100";
 
@@ -167,8 +168,10 @@ function parseMarginMm(
 /**
  * Menunggu font web, gambar di dalam kertas A4, dan dua animation frame selesai dirender
  * sebelum memicu dialog cetak browser (`window.print()`).
+ * Jika `printTitle` diberikan, `document.title` diubah sementara agar hasil Save as PDF
+ * menggunakan nama file yang sesuai dokumen.
  */
-export async function triggerA4Print(): Promise<void> {
+export async function triggerA4Print(printTitle?: string): Promise<void> {
   try {
     if (document.fonts?.ready) {
       await Promise.race([
@@ -209,6 +212,25 @@ export async function triggerA4Print(): Promise<void> {
       window.requestAnimationFrame(() => resolve());
     });
   });
+
+  const cleanTitle = printTitle ? stripFileExtension(printTitle).trim() : "";
+  if (!cleanTitle) {
+    window.print();
+    return;
+  }
+
+  const prevTitle = document.title;
+  document.title = cleanTitle;
+  let restored = false;
+  const restoreTitle = () => {
+    if (restored) return;
+    restored = true;
+    document.title = prevTitle;
+    window.removeEventListener("afterprint", restoreTitle);
+  };
+  window.addEventListener("afterprint", restoreTitle, { once: true });
+  window.addEventListener("focus", () => window.setTimeout(restoreTitle, 300), { once: true });
+  window.setTimeout(restoreTitle, 60000);
   window.print();
 }
 
@@ -537,6 +559,7 @@ export function A4PreviewCanvas({
                           </div>
                         )}
                         <div
+                          data-a4-sheet="true"
                           className={`a4-doc-font bg-white shadow-md ring-1 ring-slate-300 ${
                             orientation === "portrait" ? portraitPaperClass : "a4-paper-landscape"
                           }`}

@@ -66,6 +66,9 @@ const RekapNilaiPage = lazy(() =>
 const BukuIndukPage = lazy(() =>
   import("./pages/ReportPages").then((m) => ({ default: m.BukuIndukPage }))
 );
+const PusatDownloadPage = lazy(() =>
+  import("./pages/PusatDownloadPage").then((m) => ({ default: m.PusatDownloadPage }))
+);
 
 function RouteSuspenseFallback() {
   return (
@@ -658,6 +661,15 @@ export function App() {
               <BukuIndukPage
                 academicYearId={activeYearId}
                 activeClass={syncedActiveClass}
+                onNavigate={requestNavigate}
+              />
+            )}
+            {activePage === "pusat_download" && (
+              <PusatDownloadPage
+                academicYearId={activeYearId}
+                activeClass={syncedActiveClass}
+                activeYear={activeAcademicYear}
+                session={session}
                 onNavigate={requestNavigate}
               />
             )}

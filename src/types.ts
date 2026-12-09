@@ -12,6 +12,7 @@ export type PageId =
   | "rapor_semester"
   | "buku_induk"
   | "rekap_nilai"
+  | "pusat_download"
   | "erapor_live_sync"
   | "erapor_export"
   | "account_settings"

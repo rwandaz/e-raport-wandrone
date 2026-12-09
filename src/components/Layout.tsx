@@ -10,6 +10,7 @@ import {
   FileText,
   FileUp,
   FolderArchive,
+  FolderDown,
   GraduationCap,
   HelpCircle,
   Layers,
@@ -122,6 +123,7 @@ const TEACHER_MENU_GROUPS: {
       { id: "rapor_semester", label: "Rapor Semester", icon: FileText },
       { id: "rekap_nilai", label: "Rekap Nilai Kelas", icon: FileSpreadsheet },
       { id: "buku_induk", label: "Buku Induk", icon: FolderArchive },
+      { id: "pusat_download", label: "Pusat Download", icon: FolderDown },
     ],
   },
   {
@@ -164,6 +166,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   rapor_semester: "Rapor Akhir Semester",
   rekap_nilai: "Rekapitulasi & Peringkat Nilai Kelas",
   buku_induk: "Buku Induk Peserta Didik",
+  pusat_download: "Pusat Download Dokumen (Excel & PDF)",
   erapor_live_sync: "Sinkronisasi Live E-Raport Dapodik (2-Tab)",
   erapor_export: "E-Raport Dapodik (Ekspor Excel)",
   account_settings: "Pengaturan Akun",

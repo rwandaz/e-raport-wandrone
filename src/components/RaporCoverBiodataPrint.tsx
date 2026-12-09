@@ -98,7 +98,7 @@ export function RaporCoverBiodataPages({
   return (
     <>
       {/* HALAMAN 1: SAMPUL DEPAN RAPOR (210x297mm, margin 2.5cm -> area dalam 160x247mm) */}
-      <div className={pageClass}>
+      <div data-a4-sheet="true" className={pageClass}>
         <div className="border-[3px] border-double border-slate-900 px-10 py-12 min-h-[240mm] flex flex-col justify-between text-center">
           <div className="space-y-6 pt-3">
             {logoUrl && (
@@ -156,7 +156,7 @@ export function RaporCoverBiodataPages({
       </div>
 
       {/* HALAMAN 2: IDENTITAS SATUAN PENDIDIKAN (Tanpa Logo) */}
-      <div className={pageClass}>
+      <div data-a4-sheet="true" className={pageClass}>
         <div>
           {renderDocumentTitleHeader(
             "IDENTITAS SATUAN PENDIDIKAN",
@@ -183,7 +183,7 @@ export function RaporCoverBiodataPages({
       </div>
 
       {/* HALAMAN 3: BIODATA PESERTA DIDIK (Tanpa Logo) */}
-      <div className={pageClass}>
+      <div data-a4-sheet="true" className={pageClass}>
         <div>
           {renderDocumentTitleHeader("IDENTITAS PESERTA DIDIK", cleanText(school.name))}
           <table className="w-full text-[12px] leading-[1.6] border-collapse">

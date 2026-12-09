@@ -65,6 +65,22 @@ import {
   type ParsedStudentsExcelResult,
 } from "../utils/eraporSdBridge";
 import { formatDateShortId } from "../utils/dateFormat";
+import {
+  buildBukuNilaiExcelFileName,
+  buildDataSiswaExcelFileName,
+  buildEraporTpExcelFileName,
+  buildLegerExcelFileName,
+  buildRekapEkskulExcelFileName,
+  buildRekapKehadiranExcelFileName,
+  buildRekapKokurikulerExcelFileName,
+  buildTemplateNilaiExcelFileName,
+  buildTemplateSiswaExcelFileName,
+} from "../utils/downloadFilename";
+import {
+  buildAttendanceAndNotesExcel,
+  buildEkskulRecapExcel,
+  buildKokurikulerRecapExcel,
+} from "../utils/eraporZipExport";
 import { setSyncHistoryScope } from "../utils/eraporSyncHistory";
 import { normalizeEnabledFeatures } from "../utils/featureFlags";
 import {
@@ -2385,7 +2401,7 @@ export const webApi = {
     guide.getColumn(1).width = 88;
 
     const buf = await wb.xlsx.writeBuffer();
-    const fileName = fileNameOverride || "template_import_siswa_sd.xlsx";
+    const fileName = fileNameOverride || buildTemplateSiswaExcelFileName();
     downloadBlob(
       new Blob([buf], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -2400,9 +2416,15 @@ export const webApi = {
     classGroupId: string,
     className: string
   ): Promise<string> {
-    const list = await webApi.listStudents(academicYearId, classGroupId);
-    const slug = className.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    return webApi.exportStudentsTemplateExcel(list, `data_siswa_${slug}_wandrone.xlsx`);
+    const [list, years] = await Promise.all([
+      webApi.listStudents(academicYearId, classGroupId),
+      webApi.listAcademicYears(),
+    ]);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
+    return webApi.exportStudentsTemplateExcel(
+      list,
+      buildDataSiswaExcelFileName({ className, academicYear: year })
+    );
   },
 
   async pickAndParseStudentsExcel(
@@ -2716,12 +2738,19 @@ export const webApi = {
     subject: Subject;
     tps: TujuanPembelajaran[];
     activeGrade: GradeLevel;
+    className?: string;
     templateBuffer?: ArrayBuffer | null;
   }): Promise<{ fileName: string; exportedCount: number; truncatedCount: number; droppedCount: number }> {
     const res = await buildEraporTpExcel(params);
-    triggerExcelDownload(res.buffer, res.fileName);
+    const fileName = params.className
+      ? buildEraporTpExcelFileName({
+          subjectName: params.subject.name,
+          className: params.className,
+        })
+      : res.fileName;
+    triggerExcelDownload(res.buffer, fileName);
     return {
-      fileName: res.fileName,
+      fileName,
       exportedCount: res.exportedCount,
       truncatedCount: res.truncatedCount,
       droppedCount: res.droppedCount,
@@ -4461,11 +4490,15 @@ export const webApi = {
     periodType: PeriodType
   ): Promise<string | null> {
     const session = await requireWebSession();
-    const [rows, subjects] = await Promise.all([
+    const [rows, subjects, classes, years] = await Promise.all([
       webApi.listSubjectGrades(academicYearId, classGroupId, subjectId, periodType),
       webApi.listSubjects(),
+      webApi.listClassGroups(academicYearId),
+      webApi.listAcademicYears(),
     ]);
     const sub = subjects.find((s) => s.id === subjectId);
+    const cls = classes.find((c) => c.id === classGroupId);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
     wb.creator = "E-RAPORT By WanDrone APP";
@@ -4556,8 +4589,11 @@ export const webApi = {
     });
 
     const buf = await wb.xlsx.writeBuffer();
-    const safeCode = (sub?.code || "mapel").toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const fileName = `template_nilai_${safeCode}.xlsx`;
+    const fileName = buildTemplateNilaiExcelFileName({
+      subjectName: sub?.name || sub?.code || "Mapel",
+      className: cls?.name,
+      academicYear: year,
+    });
     downloadBlob(
       new Blob([buf], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -4968,12 +5004,14 @@ export const webApi = {
     className: string
   ): Promise<string> {
     const session = await requireWebSession();
-    const [subjects, rows, classes] = await Promise.all([
+    const [subjects, rows, classes, years] = await Promise.all([
       webApi.listSubjects(),
       webApi.getClassRecap(academicYearId, classGroupId, "AKHIR_SEMESTER"),
       webApi.listClassGroups(academicYearId),
+      webApi.listAcademicYears(),
     ]);
     const activeCls = classes.find((c) => c.id === classGroupId);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
     const homeroomName = activeCls?.homeroom_teacher_name || session.full_name;
 
     const ExcelJS = (await import("exceljs")).default;
@@ -5118,8 +5156,10 @@ export const webApi = {
     ws.getColumn(11 + subjects.length).width = 9;
 
     const buf = await wb.xlsx.writeBuffer();
-    const safeCls = className.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const fileName = `leger_nilai_${safeCls}.xlsx`;
+    const fileName = buildLegerExcelFileName({
+      className,
+      academicYear: year,
+    });
     downloadBlob(
       new Blob([buf], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -5630,13 +5670,15 @@ export const webApi = {
     includeFormatif = true
   ): Promise<string | null> {
     const session = await requireWebSession();
-    const [gb, subjects, classes] = await Promise.all([
+    const [gb, subjects, classes, years] = await Promise.all([
       webApi.getGradebookData(academicYearId, classGroupId, subjectId, gradeLevelId),
       webApi.listSubjects(),
       webApi.listClassGroups(academicYearId),
+      webApi.listAcademicYears(),
     ]);
     const sub = subjects.find((s) => s.id === subjectId);
     const cls = classes.find((c) => c.id === classGroupId);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
     const cols = gb.assessments.filter(
       (a) => includeFormatif || a.category !== "FORMATIF"
     );
@@ -5809,9 +5851,11 @@ export const webApi = {
     ws.getColumn(9 + cols.length).width = 22;
 
     const buf = await wb.xlsx.writeBuffer();
-    const safeCode = (sub?.code || "mapel").toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const safeCls = (cls?.name || "kelas").toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const fileName = `buku_nilai_${safeCode}_${safeCls}.xlsx`;
+    const fileName = buildBukuNilaiExcelFileName({
+      subjectName: sub?.name || sub?.code || "Mapel",
+      className: cls?.name || "Kelas",
+      academicYear: year,
+    });
     downloadBlob(
       new Blob([buf], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -6031,6 +6075,96 @@ export const webApi = {
       errors: params.errorMessages,
       skipped_count: params.skippedCount,
     };
+  },
+
+  async exportAttendanceExcel(
+    academicYearId: string,
+    classGroupId: string
+  ): Promise<string> {
+    const [rows, students, classes, years] = await Promise.all([
+      webApi.listAttendanceAndNotes(classGroupId, "AKHIR_SEMESTER"),
+      webApi.listStudents(academicYearId, classGroupId),
+      webApi.listClassGroups(academicYearId),
+      webApi.listAcademicYears(),
+    ]);
+    const cls = classes.find((c) => c.id === classGroupId);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
+    const nisnMap: Record<string, string> = {};
+    for (const s of students) {
+      if (s.enrollment_id && s.nisn) nisnMap[s.enrollment_id] = s.nisn;
+    }
+    const buf = await buildAttendanceAndNotesExcel({
+      className: cls?.name || "Kelas",
+      gradeLabel: cls?.grade_label || "SD",
+      rows,
+      nisnByEnrollmentId: nisnMap,
+    });
+    const fileName = buildRekapKehadiranExcelFileName({
+      className: cls?.name || "Kelas",
+      academicYear: year,
+    });
+    triggerExcelDownload(buf, fileName);
+    return fileName;
+  },
+
+  async exportExtracurricularExcel(
+    academicYearId: string,
+    classGroupId: string
+  ): Promise<string> {
+    const [rows, classes, years] = await Promise.all([
+      webApi.listStudentExtracurriculars(classGroupId),
+      webApi.listClassGroups(academicYearId),
+      webApi.listAcademicYears(),
+    ]);
+    const cls = classes.find((c) => c.id === classGroupId);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
+    const buf = await buildEkskulRecapExcel({
+      className: cls?.name || "Kelas",
+      gradeLabel: cls?.grade_label || "SD",
+      rows,
+    });
+    const fileName = buildRekapEkskulExcelFileName({
+      className: cls?.name || "Kelas",
+      academicYear: year,
+    });
+    triggerExcelDownload(buf, fileName);
+    return fileName;
+  },
+
+  async exportKokurikulerExcel(
+    academicYearId: string,
+    classGroupId: string,
+    gradeLevelId?: number
+  ): Promise<string> {
+    const [projects, students, classes, years] = await Promise.all([
+      webApi.listP5Projects(academicYearId, gradeLevelId),
+      webApi.listStudents(academicYearId, classGroupId),
+      webApi.listClassGroups(academicYearId),
+      webApi.listAcademicYears(),
+    ]);
+    const cls = classes.find((c) => c.id === classGroupId);
+    const year = years.find((y) => y.id === academicYearId) ?? null;
+    const nisnMap: Record<string, string> = {};
+    for (const s of students) {
+      if (s.enrollment_id && s.nisn) nisnMap[s.enrollment_id] = s.nisn;
+    }
+    const assessmentsEntries = await Promise.all(
+      projects.map(async (p) => [p.id, await webApi.listP5Assessments(classGroupId, p.id)] as const)
+    );
+    const assessmentsByProject = Object.fromEntries(assessmentsEntries);
+    const buf = await buildKokurikulerRecapExcel({
+      className: cls?.name || "Kelas",
+      gradeLabel: cls?.grade_label || "SD",
+      projects,
+      assessmentsByProject,
+      nisnByEnrollmentId: nisnMap,
+    });
+    const fileName = buildRekapKokurikulerExcelFileName({
+      className: cls?.name || "Kelas",
+      academicYear: year,
+    });
+    triggerExcelDownload(buf, fileName);
+    return fileName;
   },
 
   async exportSchoolBackupJson(): Promise<string | null> {

@@ -10,6 +10,7 @@ import type {
   TujuanPembelajaran,
 } from "../types";
 import { formatDateId } from "../utils/dateFormat";
+import { buildDaftarNilaiPdfFileName } from "../utils/downloadFilename";
 import {
   buildSplitDescriptions,
   computeGradePredicate,
@@ -19,7 +20,7 @@ import {
 import { toTitleCase } from "../utils/textFormat";
 import { A4PreviewCanvas, triggerA4Print } from "./A4DocumentShell";
 
-export function GradebookPrintView({
+export function GradebookDocumentBody({
   school,
   activeClass,
   activeYear,
@@ -30,8 +31,6 @@ export function GradebookPrintView({
   allTps,
   config,
   includeFormatif,
-  onToggleIncludeFormatif,
-  onBack,
 }: {
   school: School | null;
   activeClass: ClassGroup;
@@ -43,8 +42,6 @@ export function GradebookPrintView({
   allTps?: TujuanPembelajaran[];
   config: GradeWeightConfig;
   includeFormatif: boolean;
-  onToggleIncludeFormatif: (checked: boolean) => void;
-  onBack: () => void;
 }) {
   const printCols = assessments.filter(
     (c) => includeFormatif || c.category !== "FORMATIF"
@@ -87,41 +84,7 @@ export function GradebookPrintView({
   const colPct = (px: number) => `${((px / totalPx) * 100).toFixed(2)}%`;
 
   return (
-    <div className="space-y-3 w-full print:space-y-0">
-      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onBack}
-            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Olah Nilai
-          </button>
-          <label className="h-9 inline-flex items-center gap-1.5 text-xs font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-lg px-3">
-            <input
-              type="checkbox"
-              checked={includeFormatif}
-              onChange={(e) => onToggleIncludeFormatif(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            <span>Sertakan Kolom Asesmen Formatif</span>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void triggerA4Print()}
-          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-4 text-xs font-bold shadow-sm"
-        >
-          <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak / Simpan PDF A4
-        </button>
-      </div>
-
-      <A4PreviewCanvas
-        orientation="landscape"
-        label={`${subject?.name ?? "Mata Pelajaran"} · ${activeClass.name} · ${rows.length} Siswa`}
-      >
-        <div className="space-y-1.5 text-slate-900">
+    <div className="space-y-1.5 text-slate-900">
           <div className="text-center border-b border-slate-800 pb-1 space-y-0.5">
             <h2 className="font-bold text-[11.5px] tracking-wide uppercase text-slate-900">
               DAFTAR NILAI &amp; PENGOLAHAN ASESMEN SUMATIF
@@ -377,6 +340,89 @@ export function GradebookPrintView({
             </div>
           </div>
         </div>
+  );
+}
+
+export function GradebookPrintView({
+  school,
+  activeClass,
+  activeYear,
+  subject,
+  assessments,
+  rows,
+  tps,
+  allTps,
+  config,
+  includeFormatif,
+  onToggleIncludeFormatif,
+  onBack,
+}: {
+  school: School | null;
+  activeClass: ClassGroup;
+  activeYear?: AcademicYear | null;
+  subject?: Subject | null;
+  assessments: AssessmentColumn[];
+  rows: GradebookStudentRow[];
+  tps: TujuanPembelajaran[];
+  allTps?: TujuanPembelajaran[];
+  config: GradeWeightConfig;
+  includeFormatif: boolean;
+  onToggleIncludeFormatif: (checked: boolean) => void;
+  onBack: () => void;
+}) {
+  const printFileName = buildDaftarNilaiPdfFileName({
+    subjectName: subject?.name ?? "Mata_Pelajaran",
+    className: activeClass.name,
+    academicYear: activeYear,
+  });
+
+  return (
+    <div className="space-y-3 w-full print:space-y-0">
+      <div className="no-print bg-white rounded-lg border border-wan-line shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-wan-line bg-wan-mist hover:bg-slate-200 px-3 text-xs font-bold text-wan-ink"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke Olah Nilai
+          </button>
+          <label className="h-9 inline-flex items-center gap-1.5 text-xs font-semibold text-wan-slate cursor-pointer select-none bg-wan-mist border border-wan-line rounded-lg px-3">
+            <input
+              type="checkbox"
+              checked={includeFormatif}
+              onChange={(e) => onToggleIncludeFormatif(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            <span>Sertakan Kolom Asesmen Formatif</span>
+          </label>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void triggerA4Print(printFileName)}
+          className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-4 text-xs font-bold shadow-sm"
+        >
+          <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak / Simpan PDF A4
+        </button>
+      </div>
+
+      <A4PreviewCanvas
+        orientation="landscape"
+        label={`${subject?.name ?? "Mata Pelajaran"} · ${activeClass.name} · ${rows.length} Siswa`}
+      >
+        <GradebookDocumentBody
+          school={school}
+          activeClass={activeClass}
+          activeYear={activeYear}
+          subject={subject}
+          assessments={assessments}
+          rows={rows}
+          tps={tps}
+          allTps={allTps}
+          config={config}
+          includeFormatif={includeFormatif}
+        />
       </A4PreviewCanvas>
     </div>
   );
