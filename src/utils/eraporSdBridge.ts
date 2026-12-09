@@ -584,30 +584,36 @@ export async function buildEraporTpExcel(params: {
       !isCompatSbd;
 
     if (hasConflict) {
-      wb = new ExcelJS.Workbook();
-    } else {
-      const maxRows = Math.max(103, ws.rowCount, 3 + prepared.length);
-      for (let i = 0; i < prepared.length; i++) {
-        const r = 4 + i;
-        const item = prepared[i];
-        ws.getCell(r, 1).value = i + 1;
-        ws.getCell(r, 2).value = item.tingkat;
-        ws.getCell(r, 3).value = item.fase;
-        ws.getCell(r, 4).value = item.semester;
-        ws.getCell(r, 5).value = item.text;
-      }
-      for (let r = 4 + prepared.length; r <= maxRows; r++) {
-        if (r > 103) ws.getCell(r, 1).value = null;
-        ws.getCell(r, 2).value = null;
-        ws.getCell(r, 3).value = null;
-        ws.getCell(r, 4).value = null;
-        ws.getCell(r, 5).value = null;
-      }
-      wroteFromTemplate = true;
+      throw new Error(
+        `Template f_tp.xlsx yang dimuat berkode mapel Dapodik ${tplCode}, tidak cocok dengan ${params.subject.name} (${effDigits}).`
+      );
     }
+    const maxRows = Math.max(103, ws.rowCount, 3 + prepared.length);
+    for (let i = 0; i < prepared.length; i++) {
+      const r = 4 + i;
+      const item = prepared[i];
+      ws.getCell(r, 1).value = i + 1;
+      ws.getCell(r, 2).value = item.tingkat;
+      ws.getCell(r, 3).value = item.fase;
+      ws.getCell(r, 4).value = item.semester;
+      ws.getCell(r, 5).value = item.text;
+    }
+    for (let r = 4 + prepared.length; r <= maxRows; r++) {
+      if (r > 103) ws.getCell(r, 1).value = null;
+      ws.getCell(r, 2).value = null;
+      ws.getCell(r, 3).value = null;
+      ws.getCell(r, 4).value = null;
+      ws.getCell(r, 5).value = null;
+    }
+    wroteFromTemplate = true;
   }
 
   if (!wroteFromTemplate) {
+    if (!effectiveDapodikCode) {
+      throw new Error(
+        `Kode Mata Pelajaran Dapodik untuk "${params.subject.name}" belum tersedia. Atur Kode Dapodik mapel ini atau muat template f_tp_*.xlsx asli dari E-Raport Dapodik.`
+      );
+    }
     const ws = wb.addWorksheet("Worksheet");
     const dapodikCode = effectiveDapodikCode;
     const blackThinBorder = {
@@ -699,6 +705,28 @@ export async function buildEraporTpExcel(params: {
   };
 }
 
+export async function parseEraporTpTemplateMeta(buffer: ArrayBuffer): Promise<{
+  dapodikSubjectCode: string;
+  levelText: string;
+}> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  const ws = wb.worksheets[0];
+  if (!ws) throw new Error("Sheet Worksheet pada template TP tidak ditemukan.");
+  const a3 = cellText(ws.getCell("A3").value).toUpperCase();
+  const e3 = cellText(ws.getCell("E3").value).toUpperCase();
+  if (a3 !== "NO" || !e3.includes("TUJUAN")) {
+    throw new Error(
+      "File yang diunggah bukan template Format Import TP E-Raport Dapodik (f_tp_*.xlsx)."
+    );
+  }
+  return {
+    dapodikSubjectCode: cellText(ws.getCell("C2").value).replace(/[^0-9]/g, ""),
+    levelText: cellText(ws.getCell("D2").value).toUpperCase(),
+  };
+}
+
 export interface ParsedEraporTpCol {
   colIndex: number; // 1-based column (H=8, ...)
   colLetter: string;
@@ -721,8 +749,43 @@ export interface ParsedEraporNilaiTemplate {
   lastRow: number;
   rombelId: string;
   dapodikSubjectCode: string;
+  hasStudentUuids?: boolean;
   tpColumns: ParsedEraporTpCol[];
   students: ParsedEraporNilaiStudent[];
+}
+
+export function validateEraporNilaiTemplateCompatibility(
+  parsed: ParsedEraporNilaiTemplate
+): { ok: boolean; reason?: string } {
+  if (!parsed.rombelId.trim()) {
+    return {
+      ok: false,
+      reason:
+        "Template f_nilai_*.xlsx tidak memiliki ID Rombel/Pembelajaran asli dari server E-Raport Dapodik.",
+    };
+  }
+  if (parsed.students.length === 0 || parsed.hasStudentUuids !== true) {
+    return {
+      ok: false,
+      reason:
+        "Template f_nilai_*.xlsx tidak memiliki UUID peserta didik (anggota_rombel_id / peserta_didik_id) dari E-Raport Dapodik.",
+    };
+  }
+  if (parsed.tpColumns.length < 2) {
+    return {
+      ok: false,
+      reason:
+        "Template f_nilai_*.xlsx memiliki kurang dari 2 TP. Pastikan TP sudah di-import ke Dapodik lalu unduh ulang template Nilai.",
+    };
+  }
+  if (parsed.tpColumns.some((c) => !c.tpUuid.trim())) {
+    return {
+      ok: false,
+      reason:
+        "Kolom TP pada template f_nilai_*.xlsx belum membawa UUID TP asli dari E-Raport Dapodik.",
+    };
+  }
+  return { ok: true };
 }
 
 export interface MatchedEraporNilaiRow {
@@ -817,14 +880,20 @@ export async function parseEraporNilaiTemplate(
   }
 
   const students: ParsedEraporNilaiStudent[] = [];
+  let hasStudentUuids = true;
   const probeLimit = rawLastRow > 6 ? rawLastRow : ws.rowCount;
   for (let r = 7; r <= probeLimit; r++) {
     const noRaw = cellText(ws.getCell(r, 1).value);
+    const anggotaRombelUuid = cellText(ws.getCell(r, 2).value);
+    const pesertaDidikUuid = cellText(ws.getCell(r, 3).value);
     const name = cellText(ws.getCell(r, 6).value);
     const rawNisn = cellText(ws.getCell(r, 5).value);
     const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
     if (name.toUpperCase().startsWith("KETERANGAN")) break;
     if (!name) continue;
+    if (!anggotaRombelUuid || !pesertaDidikUuid) {
+      hasStudentUuids = false;
+    }
 
     const gVal = cellText(ws.getCell(r, 7).value).replace(",", ".");
     const parsedScore = gVal !== "" && !Number.isNaN(Number(gVal)) ? Number(gVal) : null;
@@ -848,6 +917,7 @@ export async function parseEraporNilaiTemplate(
     lastRow: students.length > 0 ? students[students.length - 1].rowIndex : rawLastRow,
     rombelId,
     dapodikSubjectCode,
+    hasStudentUuids: students.length > 0 && hasStudentUuids,
     tpColumns,
     students,
   };
@@ -1979,13 +2049,19 @@ export async function previewAndInjectEraporEkskul(params: {
   }
 
   const outRows: MatchedEraporEkskulRow[] = [];
+  let missingDapodikIdsCount = 0;
   for (let r = 4; r <= ws.rowCount; r++) {
     const stuName = cellText(ws.getCell(r, 2).value);
+    const anggotaRombelUuid = cellText(ws.getCell(r, 5).value);
+    const pesertaDidikUuid = cellText(ws.getCell(r, 6).value);
     const rawNisn = cellText(ws.getCell(r, 9).value);
     const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
     const eksName = cellText(ws.getCell(r, 11).value);
     if (stuName.toUpperCase().startsWith("KETERANGAN")) break;
     if (!stuName && !eksName) continue;
+    if (!anggotaRombelUuid || !pesertaDidikUuid) {
+      missingDapodikIdsCount++;
+    }
 
     const eksMatches = params.ekskulRows.filter(
       (e) => !eksName || matchEkskulName(e.extracurricular_name, eksName)
@@ -2033,6 +2109,12 @@ export async function previewAndInjectEraporEkskul(params: {
       eraporDescription: eraporDesc,
       matched: Boolean(found),
     });
+  }
+
+  if (outRows.length > 0 && missingDapodikIdsCount === outRows.length) {
+    throw new Error(
+      "Template ekstrakurikuler tidak membawa UUID peserta didik asli dari E-Raport Dapodik. Unduh template langsung dari menu /input_nilai_ekskulwalas."
+    );
   }
 
   if (params.writeFile) {
