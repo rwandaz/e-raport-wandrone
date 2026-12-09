@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Download, FileSpreadsheet, FileText, Loader2, Printer, X } from "lucide-react";
+import { Download, Eye, FileSpreadsheet, FileText, Loader2, Printer, X } from "lucide-react";
 import { triggerA4Print } from "./A4DocumentShell";
 import { ActionButton } from "./LoadingButton";
 
@@ -11,6 +11,14 @@ interface ParsedSheetPreview {
     cells: string[];
     kind: "banner" | "subtitle" | "header" | "summary" | "data" | "empty";
   }[];
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function cellToPreviewText(val: unknown): string {
@@ -44,28 +52,25 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
   const sheets: ParsedSheetPreview[] = [];
   wb.eachSheet((ws) => {
     let maxCol = 0;
-    const rawRows: { rowNumber: number; cells: string[]; firstFillArgb?: string; bold?: boolean }[] = [];
+    const rawRows: { rowNumber: number; cells: string[]; firstFillArgb?: string }[] = [];
 
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       const cells: string[] = [];
       const limit = Math.max(row.cellCount, ws.columnCount || 0);
       if (limit > maxCol) maxCol = limit;
       let firstFillArgb: string | undefined;
-      let hasBold = false;
 
       for (let c = 1; c <= limit; c++) {
         const cell = row.getCell(c);
-        const txt = cellToPreviewText(cell.value);
-        cells.push(txt);
+        cells.push(cellToPreviewText(cell.value));
         if (!firstFillArgb && cell.fill && cell.fill.type === "pattern") {
           const fg = (cell.fill as { fgColor?: { argb?: string } }).fgColor?.argb;
           if (fg) firstFillArgb = fg.toUpperCase();
         }
-        if (cell.font?.bold) hasBold = true;
       }
 
       if (cells.some((x) => x.trim() !== "")) {
-        rawRows.push({ rowNumber, cells, firstFillArgb, bold: hasBold });
+        rawRows.push({ rowNumber, cells, firstFillArgb });
       }
     });
 
@@ -101,10 +106,12 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
 
 export type DocumentPreviewState =
   | {
-      kind: "a4";
+      kind: "generated_pdf";
       title: string;
       fileName: string;
-      content: ReactNode;
+      blob: Blob;
+      pageCount: number;
+      fallbackA4Content: ReactNode;
       onDownloadPdf: () => Promise<void>;
     }
   | {
@@ -131,6 +138,8 @@ export function DocumentPreviewModal({
   busyDownload: boolean;
   onClose: () => void;
 }) {
+  const [pdfTab, setPdfTab] = useState<"pdf_blob" | "a4_layout">("pdf_blob");
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [excelSheets, setExcelSheets] = useState<ParsedSheetPreview[]>([]);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [loadingExcel, setLoadingExcel] = useState(false);
@@ -144,6 +153,19 @@ export function DocumentPreviewModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [preview, onClose]);
+
+  useEffect(() => {
+    if (!preview || preview.kind !== "generated_pdf") {
+      setPdfBlobUrl(null);
+      return;
+    }
+    setPdfTab("pdf_blob");
+    const url = URL.createObjectURL(preview.blob);
+    setPdfBlobUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [preview]);
 
   useEffect(() => {
     if (!preview || preview.kind !== "excel") {
@@ -175,7 +197,7 @@ export function DocumentPreviewModal({
 
   if (!preview) return null;
 
-  const isPdf = preview.kind === "a4" || preview.kind === "static_pdf";
+  const isPdf = preview.kind === "generated_pdf" || preview.kind === "static_pdf";
   const currentSheet = excelSheets[activeSheetIdx] ?? excelSheets[0] ?? null;
 
   return (
@@ -191,24 +213,36 @@ export function DocumentPreviewModal({
                 <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
               )}
               <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
-                Pratinjau: {preview.title}
+                Pratinjau Berkas: {preview.title}
               </h3>
               <span
                 className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                  isPdf ? "bg-rose-500/20 text-rose-200 border border-rose-400/40" : "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
+                  isPdf
+                    ? "bg-rose-500/20 text-rose-200 border border-rose-400/40"
+                    : "bg-emerald-500/20 text-emerald-200 border border-emerald-400/40"
                 }`}
               >
                 {isPdf ? "PDF" : "XLSX"}
               </span>
+              {preview.kind === "generated_pdf" && (
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#161F2E] text-[#CBD5E1] border border-[#232B38]">
+                  {preview.pageCount} Halaman · {formatBytes(preview.blob.size)}
+                </span>
+              )}
+              {preview.kind === "excel" && (
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[#161F2E] text-[#CBD5E1] border border-[#232B38]">
+                  {formatBytes(preview.buffer.byteLength)}
+                </span>
+              )}
             </div>
             <div className="text-[11px] text-[#9FB0C4] truncate">
-              Nama file unduhan:{" "}
+              Nama file saat diunduh:{" "}
               <code className="text-[#2DD4BF] font-mono">{preview.fileName}</code>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {preview.kind === "a4" && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {preview.kind === "generated_pdf" && pdfTab === "a4_layout" && (
               <ActionButton
                 variant="soft"
                 size="sm"
@@ -244,13 +278,77 @@ export function DocumentPreviewModal({
           </div>
         </div>
 
+        {/* Sub-bar Pemilih Mode Pratinjau untuk PDF Hasil Generate */}
+        {preview.kind === "generated_pdf" && (
+          <div className="no-print px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="inline-flex items-center gap-1 rounded-lg bg-white p-0.5 border border-slate-300">
+              <button
+                type="button"
+                onClick={() => setPdfTab("pdf_blob")}
+                className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
+                  pdfTab === "pdf_blob"
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" /> File PDF Asli (.pdf)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPdfTab("a4_layout")}
+                className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
+                  pdfTab === "a4_layout"
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" /> Pratinjau Lembar A4
+              </button>
+            </div>
+            <span className="text-[11px] text-slate-600">
+              {pdfTab === "pdf_blob"
+                ? "Menampilkan berkas PDF asli yang akan tersimpan saat Anda klik Unduh PDF."
+                : "Mode pratinjau lembar A4 (direkomendasikan untuk perangkat seluler atau cetak langsung)."}
+            </span>
+          </div>
+        )}
+
         {/* Isi Pratinjau */}
         <div className="flex-1 overflow-y-auto bg-slate-100 p-3 sm:p-4 print:bg-white print:p-0 print:overflow-visible">
-          {preview.kind === "a4" && <div className="space-y-4">{preview.content}</div>}
+          {preview.kind === "generated_pdf" && (
+            <>
+              {pdfTab === "pdf_blob" ? (
+                <div className="space-y-2">
+                  {pdfBlobUrl && (
+                    <div className="rounded-lg bg-white border border-slate-300 overflow-hidden shadow-sm">
+                      <iframe
+                        src={`${pdfBlobUrl}#view=FitH`}
+                        title={preview.title}
+                        className="w-full h-[70vh] bg-white"
+                      />
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-600 text-center">
+                    Jika tampilan PDF tertahan di browser seluler, beralih ke tab{" "}
+                    <button
+                      type="button"
+                      onClick={() => setPdfTab("a4_layout")}
+                      className="font-bold text-[#0F766E] underline"
+                    >
+                      Pratinjau Lembar A4
+                    </button>{" "}
+                    atau langsung klik <strong>Unduh PDF</strong> di kanan atas.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">{preview.fallbackA4Content}</div>
+              )}
+            </>
+          )}
 
           {preview.kind === "static_pdf" && (
             <div className="space-y-2">
-              <div className="rounded-lg bg-white border border-slate-300 overflow-hidden">
+              <div className="rounded-lg bg-white border border-slate-300 overflow-hidden shadow-sm">
                 <iframe
                   src={`${preview.publicUrl}#view=FitH`}
                   title={preview.title}
@@ -325,7 +423,9 @@ export function DocumentPreviewModal({
                                   <td
                                     colSpan={Math.max(1, currentSheet.colCount)}
                                     className={`border border-slate-300 px-3 py-1.5 ${
-                                      r.kind === "banner" ? "font-bold text-xs" : "italic text-[11px]"
+                                      r.kind === "banner"
+                                        ? "font-bold text-xs"
+                                        : "italic text-[11px]"
                                     }`}
                                   >
                                     {firstNonEmpty}

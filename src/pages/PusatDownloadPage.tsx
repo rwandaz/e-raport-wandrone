@@ -59,7 +59,8 @@ import {
   buildTemplateSiswaExcelFileName,
 } from "../utils/downloadFilename";
 import { EXTENSION_DOWNLOAD_URL } from "../utils/eraporExtensionBridge";
-import { downloadStaticPublicFile, exportA4SheetsToPdf } from "../utils/pdfExport";
+import { triggerBlobDownload } from "../utils/eraporZipExport";
+import { downloadStaticPublicFile, generateA4SheetsPdfBlob } from "../utils/pdfExport";
 
 type FormatFilter = "ALL" | "PDF" | "XLSX" | "ARCHIVE";
 
@@ -138,8 +139,9 @@ interface DownloadDocItem {
   fileName: string;
   disabled?: boolean;
   disabledHint?: string;
-  onPreview?: () => Promise<void>;
-  onDownload: () => Promise<void>;
+  /** Jika tersedia, Pusat Download selalu membuka pratinjau file terlebih dahulu sebelum unduh. */
+  onPreviewFirst?: () => Promise<void>;
+  onDirectDownload?: () => Promise<void>;
 }
 
 const FORMAT_BADGE_CLASS: Record<"PDF" | "XLSX" | "ZIP", string> = {
@@ -158,28 +160,28 @@ const GROUP_META: {
     key: "rapor",
     title: "Dokumen Rapor & Kesiswaan (PDF)",
     subtitle:
-      "Pratinjau dan unduh file PDF rapor, sampul biodata, dan buku induk dengan nama file sesuai siswa & kelas.",
+      "Pratinjau file PDF asli terlebih dahulu sebelum mengunduh rapor, sampul biodata, dan buku induk.",
     icon: FileText,
   },
   {
     key: "kelas",
     title: "Rekapitulasi Kelas & Data Administrasi (Excel & PDF)",
     subtitle:
-      "Leger nilai, data siswa, template impor, rekap kehadiran, ekstrakurikuler, dan kokurikuler.",
+      "Pratinjau tabel Excel maupun PDF leger, data siswa, template impor, kehadiran, ekstrakurikuler, dan kokurikuler.",
     icon: Users,
   },
   {
     key: "mapel",
     title: "Dokumen Per Mata Pelajaran (Excel & PDF)",
     subtitle:
-      "Buku nilai olah sumatif, daftar nilai A4, template input nilai, dan format TP E-Raport Dapodik.",
+      "Pratinjau buku nilai sumatif, daftar nilai A4, template input nilai, dan format TP E-Raport Dapodik.",
     icon: BookOpen,
   },
   {
     key: "pedoman",
     title: "Dokumen Pedoman Resmi & Arsip Pendukung",
     subtitle:
-      "Regulasi Capaian Pembelajaran resmi Kemendikdasmen serta ekstensi integrasi E-Raport Dapodik.",
+      "Pratinjau regulasi Capaian Pembelajaran resmi Kemendikdasmen serta ekstensi integrasi E-Raport Dapodik.",
     icon: FileArchive,
   },
 ];
@@ -198,7 +200,6 @@ function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): ReactNod
         </A4PreviewCanvas>
       );
     case "rapor_batch":
-      // Setiap siswa dirender dalam A4PreviewCanvas tersendiri agar otomatis terpaginasi rapi jika >1 halaman
       return (
         <div className="space-y-6">
           {job.cards.map((c) => (
@@ -329,7 +330,7 @@ export function PusatDownloadPage({
 
   const [loadingInit, setLoadingInit] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [busyMode, setBusyMode] = useState<"preview" | "download" | null>(null);
+  const [downloadingModal, setDownloadingModal] = useState(false);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -338,7 +339,7 @@ export function PusatDownloadPage({
   const [pdfJob, setPdfJob] = useState<PdfRenderJob | null>(null);
   const pdfRenderRef = useRef<HTMLDivElement | null>(null);
   const activePdfPromiseRef = useRef<{
-    resolve: (fileName: string) => void;
+    resolve: (res: { fileName: string; blob: Blob; pageCount: number }) => void;
     reject: (err: Error) => void;
   } | null>(null);
   const loadSeqRef = useRef(0);
@@ -391,18 +392,20 @@ export function PusatDownloadPage({
     const container = pdfRenderRef.current;
     const currentJob = pdfJob;
 
-    exportA4SheetsToPdf(container, {
+    generateA4SheetsPdfBlob(container, {
       fileName: currentJob.fileName,
       orientation: currentJob.orientation,
       onProgress: (cur, total) => {
         if (!cancelled) {
-          setProgressLabel(`Menyusun PDF "${currentJob.fileName}" (halaman ${cur}/${total})...`);
+          setProgressLabel(
+            `Menyiapkan pratinjau PDF "${currentJob.fileName}" (halaman ${cur}/${total})...`
+          );
         }
       },
     })
-      .then((downloadedName) => {
+      .then((res) => {
         if (!cancelled) {
-          activePdfPromiseRef.current?.resolve(downloadedName);
+          activePdfPromiseRef.current?.resolve(res);
         }
       })
       .catch((e) => {
@@ -424,7 +427,9 @@ export function PusatDownloadPage({
     };
   }, [pdfJob]);
 
-  function runPdfJob(job: PdfRenderJob): Promise<string> {
+  function buildPdfBlobForJob(
+    job: PdfRenderJob
+  ): Promise<{ fileName: string; blob: Blob; pageCount: number }> {
     return new Promise((resolve, reject) => {
       if (activePdfPromiseRef.current) {
         reject(new Error("Proses penyusunan PDF lain masih berjalan. Mohon tunggu sebentar."));
@@ -441,53 +446,71 @@ export function PusatDownloadPage({
   const selectedSubject =
     subjects.find((s) => s.id === selectedSubjectId) ?? subjects[0] ?? null;
 
-  async function runBusyAction(
+  async function runPreparePreview(
     id: string,
-    mode: "preview" | "download",
     label: string,
-    fn: () => Promise<string | null | void>
+    fn: () => Promise<void>
   ) {
     setBusyId(id);
-    setBusyMode(mode);
     setProgressLabel(label);
     setErr(null);
-    if (mode === "download") setMsg(null);
     try {
-      const resultName = await fn();
-      if (mode === "download" && resultName) {
-        setMsg(`Berkas berhasil diunduh: ${resultName}`);
-      }
+      await fn();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyId(null);
-      setBusyMode(null);
       setProgressLabel(null);
     }
   }
 
-  function openA4Preview(id: string, job: PdfRenderJob) {
-    setPreviewState({
-      kind: "a4",
-      title: job.title,
-      fileName: job.fileName,
-      content: renderPdfJobCanvas(job, false),
-      onDownloadPdf: () =>
-        runBusyAction(id, "download", `Menyusun PDF "${job.fileName}"...`, () => runPdfJob(job)),
+  async function openGeneratedPdfPreview(id: string, label: string, buildJob: () => Promise<PdfRenderJob>) {
+    await runPreparePreview(id, label, async () => {
+      const job = await buildJob();
+      const { fileName, blob, pageCount } = await buildPdfBlobForJob(job);
+      setPreviewState({
+        kind: "generated_pdf",
+        title: job.title,
+        fileName,
+        blob,
+        pageCount,
+        fallbackA4Content: renderPdfJobCanvas(job, false),
+        onDownloadPdf: async () => {
+          setDownloadingModal(true);
+          try {
+            triggerBlobDownload(blob, fileName);
+            setMsg(`Berkas PDF berhasil diunduh: ${fileName}`);
+          } finally {
+            setDownloadingModal(false);
+          }
+        },
+      });
     });
   }
 
-  function openExcelPreview(id: string, title: string, fileName: string, buffer: ArrayBuffer) {
-    setPreviewState({
-      kind: "excel",
-      title,
-      fileName,
-      buffer,
-      onDownloadExcel: () =>
-        runBusyAction(id, "download", `Mengunduh "${fileName}"...`, async () => {
-          triggerExcelDownload(buffer, fileName);
-          return fileName;
-        }),
+  async function openExcelBufferPreview(
+    id: string,
+    label: string,
+    title: string,
+    buildBuffer: () => Promise<{ fileName: string; buffer: ArrayBuffer }>
+  ) {
+    await runPreparePreview(id, label, async () => {
+      const { fileName, buffer } = await buildBuffer();
+      setPreviewState({
+        kind: "excel",
+        title,
+        fileName,
+        buffer,
+        onDownloadExcel: async () => {
+          setDownloadingModal(true);
+          try {
+            triggerExcelDownload(buffer, fileName);
+            setMsg(`Berkas Excel berhasil diunduh: ${fileName}`);
+          } finally {
+            setDownloadingModal(false);
+          }
+        },
+      });
     });
   }
 
@@ -668,13 +691,11 @@ export function PusatDownloadPage({
         disabledHint: !hasClass
           ? "Atur kelas aktif terlebih dahulu"
           : "Belum ada siswa terdaftar di kelas ini",
-        onPreview: () =>
-          runBusyAction("pdf_rapor_single", "preview", "Menyiapkan pratinjau rapor...", async () => {
-            openA4Preview("pdf_rapor_single", await buildRaporSingleJob());
-          }),
-        onDownload: () =>
-          runBusyAction("pdf_rapor_single", "download", "Memuat data rapor siswa...", async () =>
-            runPdfJob(await buildRaporSingleJob())
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
+            "pdf_rapor_single",
+            "Menyiapkan file PDF rapor untuk pratinjau...",
+            buildRaporSingleJob
           ),
       },
       {
@@ -691,21 +712,11 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || enrolledStudents.length === 0,
         disabledHint: "Belum ada siswa terdaftar di kelas aktif",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
             "pdf_rapor_batch",
-            "preview",
-            `Menyiapkan pratinjau ${enrolledStudents.length} rapor...`,
-            async () => {
-              openA4Preview("pdf_rapor_batch", await buildRaporBatchJob());
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "pdf_rapor_batch",
-            "download",
-            `Memuat rapor ${enrolledStudents.length} siswa...`,
-            async () => runPdfJob(await buildRaporBatchJob())
+            `Menyiapkan pratinjau PDF rapor ${enrolledStudents.length} siswa...`,
+            buildRaporBatchJob
           ),
       },
       {
@@ -721,21 +732,11 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || !selectedStudent || !schoolProfile,
         disabledHint: "Lengkapi profil sekolah dan data siswa terlebih dahulu",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
             "pdf_cover_single",
-            "preview",
-            "Menyiapkan pratinjau sampul...",
-            async () => {
-              openA4Preview("pdf_cover_single", await buildCoverSingleJob());
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "pdf_cover_single",
-            "download",
-            "Menyiapkan Sampul & Biodata PDF...",
-            async () => runPdfJob(await buildCoverSingleJob())
+            "Menyiapkan file PDF Sampul & Biodata untuk pratinjau...",
+            buildCoverSingleJob
           ),
       },
       {
@@ -751,21 +752,11 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0 || !schoolProfile,
         disabledHint: "Lengkapi profil sekolah dan daftar siswa kelas aktif",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
             "pdf_cover_batch",
-            "preview",
-            `Menyiapkan pratinjau sampul ${students.length} siswa...`,
-            async () => {
-              openA4Preview("pdf_cover_batch", await buildCoverBatchJob());
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "pdf_cover_batch",
-            "download",
-            `Menyiapkan sampul ${students.length} siswa...`,
-            async () => runPdfJob(await buildCoverBatchJob())
+            `Menyiapkan pratinjau PDF sampul ${students.length} siswa...`,
+            buildCoverBatchJob
           ),
       },
       {
@@ -780,21 +771,11 @@ export function PusatDownloadPage({
         }),
         disabled: !selectedStudent,
         disabledHint: "Belum ada siswa terdaftar di sekolah",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
             "pdf_buku_induk",
-            "preview",
-            "Menyiapkan pratinjau Buku Induk...",
-            async () => {
-              openA4Preview("pdf_buku_induk", await buildBukuIndukJob());
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "pdf_buku_induk",
-            "download",
-            "Memuat data Buku Induk siswa...",
-            async () => runPdfJob(await buildBukuIndukJob())
+            "Menyiapkan file PDF Buku Induk untuk pratinjau...",
+            buildBukuIndukJob
           ),
       },
 
@@ -812,13 +793,11 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0,
         disabledHint: "Memerlukan kelas aktif dan minimal 1 peserta didik",
-        onPreview: () =>
-          runBusyAction("pdf_leger", "preview", "Menyiapkan pratinjau Leger A4...", async () => {
-            openA4Preview("pdf_leger", await buildLegerPdfJob());
-          }),
-        onDownload: () =>
-          runBusyAction("pdf_leger", "download", "Memuat rekap nilai leger kelas...", async () =>
-            runPdfJob(await buildLegerPdfJob())
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
+            "pdf_leger",
+            "Menyiapkan file PDF Leger Nilai untuk pratinjau...",
+            buildLegerPdfJob
           ),
       },
       {
@@ -834,21 +813,20 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0,
         disabledHint: "Memerlukan kelas aktif dan minimal 1 peserta didik",
-        onPreview: () =>
-          runBusyAction("xlsx_leger", "preview", "Menyiapkan pratinjau Excel Leger...", async () => {
-            if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-            const { fileName, buffer } = await api.buildClassRecapExcelBuffer(
-              academicYearId,
-              activeClass.id,
-              activeClass.name
-            );
-            openExcelPreview("xlsx_leger", "Leger / Rekap Nilai Kelas", fileName, buffer);
-          }),
-        onDownload: () =>
-          runBusyAction("xlsx_leger", "download", "Menyusun file Excel leger kelas...", async () => {
-            if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-            return api.exportClassRecapExcel(academicYearId, activeClass.id, activeClass.name);
-          }),
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
+            "xlsx_leger",
+            "Menyiapkan pratinjau Excel Leger...",
+            "Leger / Rekap Nilai Kelas",
+            () => {
+              if (!activeClass) throw new Error("Kelas aktif belum diatur.");
+              return api.buildClassRecapExcelBuffer(
+                academicYearId,
+                activeClass.id,
+                activeClass.name
+              );
+            }
+          ),
       },
       {
         id: "xlsx_data_siswa",
@@ -863,26 +841,20 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0,
         disabledHint: "Belum ada data siswa di kelas aktif",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_data_siswa",
-            "preview",
             "Menyiapkan pratinjau Excel Data Siswa...",
-            async () => {
+            "Data Lengkap Peserta Didik",
+            () => {
               if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-              const { fileName, buffer } = await api.buildStudentsDataExcelBuffer(
+              return api.buildStudentsDataExcelBuffer(
                 academicYearId,
                 activeClass.id,
                 activeClass.name
               );
-              openExcelPreview("xlsx_data_siswa", "Data Lengkap Peserta Didik", fileName, buffer);
             }
           ),
-        onDownload: () =>
-          runBusyAction("xlsx_data_siswa", "download", "Menyusun Excel data siswa...", async () => {
-            if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-            return api.exportStudentsDataExcel(academicYearId, activeClass.id, activeClass.name);
-          }),
       },
       {
         id: "xlsx_template_siswa",
@@ -891,27 +863,12 @@ export function PusatDownloadPage({
         description: "Template standar dengan panduan pengisian & format teks NIS/NISN/NIK.",
         format: "XLSX",
         fileName: buildTemplateSiswaExcelFileName(),
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_template_siswa",
-            "preview",
             "Menyiapkan pratinjau Template Siswa...",
-            async () => {
-              const { fileName, buffer } = await api.buildStudentsTemplateExcelBuffer();
-              openExcelPreview(
-                "xlsx_template_siswa",
-                "Template Kosong Impor Data Siswa SD",
-                fileName,
-                buffer
-              );
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "xlsx_template_siswa",
-            "download",
-            "Membuat template Excel siswa...",
-            () => api.exportStudentsTemplateExcel()
+            "Template Kosong Impor Data Siswa SD",
+            () => api.buildStudentsTemplateExcelBuffer()
           ),
       },
       {
@@ -927,33 +884,14 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0,
         disabledHint: "Memerlukan kelas aktif dan data siswa",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_kehadiran",
-            "preview",
             "Menyiapkan pratinjau Excel Kehadiran...",
-            async () => {
-              if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-              const { fileName, buffer } = await api.buildAttendanceExcelBuffer(
-                academicYearId,
-                activeClass.id
-              );
-              openExcelPreview(
-                "xlsx_kehadiran",
-                "Rekap Kehadiran & Catatan Wali Kelas",
-                fileName,
-                buffer
-              );
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "xlsx_kehadiran",
-            "download",
-            "Menyusun Excel kehadiran & catatan...",
+            "Rekap Kehadiran & Catatan Wali Kelas",
             () => {
               if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-              return api.exportAttendanceExcel(academicYearId, activeClass.id);
+              return api.buildAttendanceExcelBuffer(academicYearId, activeClass.id);
             }
           ),
       },
@@ -969,30 +907,16 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0,
         disabledHint: "Memerlukan kelas aktif dan data siswa",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_ekskul",
-            "preview",
             "Menyiapkan pratinjau Excel Ekstrakurikuler...",
-            async () => {
+            "Rekap Nilai Ekstrakurikuler Kelas",
+            () => {
               if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-              const { fileName, buffer } = await api.buildExtracurricularExcelBuffer(
-                academicYearId,
-                activeClass.id
-              );
-              openExcelPreview(
-                "xlsx_ekskul",
-                "Rekap Nilai Ekstrakurikuler Kelas",
-                fileName,
-                buffer
-              );
+              return api.buildExtracurricularExcelBuffer(academicYearId, activeClass.id);
             }
           ),
-        onDownload: () =>
-          runBusyAction("xlsx_ekskul", "download", "Menyusun Excel ekstrakurikuler...", () => {
-            if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-            return api.exportExtracurricularExcel(academicYearId, activeClass.id);
-          }),
       },
       {
         id: "xlsx_kokurikuler",
@@ -1007,35 +931,20 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || students.length === 0,
         disabledHint: "Memerlukan kelas aktif dan data siswa",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_kokurikuler",
-            "preview",
             "Menyiapkan pratinjau Excel Kokurikuler...",
-            async () => {
+            "Rekap Kokurikuler SD (8 Dimensi)",
+            () => {
               if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-              const { fileName, buffer } = await api.buildKokurikulerExcelBuffer(
+              return api.buildKokurikulerExcelBuffer(
                 academicYearId,
                 activeClass.id,
                 activeClass.grade_level_id
               );
-              openExcelPreview(
-                "xlsx_kokurikuler",
-                "Rekap Kokurikuler SD (8 Dimensi)",
-                fileName,
-                buffer
-              );
             }
           ),
-        onDownload: () =>
-          runBusyAction("xlsx_kokurikuler", "download", "Menyusun Excel kokurikuler...", () => {
-            if (!activeClass) throw new Error("Kelas aktif belum diatur.");
-            return api.exportKokurikulerExcel(
-              academicYearId,
-              activeClass.id,
-              activeClass.grade_level_id
-            );
-          }),
       },
 
       // GRUP 3: PER MATA PELAJARAN (EXCEL & PDF)
@@ -1053,21 +962,11 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || !selectedSubject || students.length === 0,
         disabledHint: "Pilih mata pelajaran dan pastikan kelas memiliki siswa",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openGeneratedPdfPreview(
             "pdf_daftar_nilai_mapel",
-            "preview",
-            `Menyiapkan pratinjau daftar nilai ${subjectName}...`,
-            async () => {
-              openA4Preview("pdf_daftar_nilai_mapel", await buildDaftarNilaiJob());
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "pdf_daftar_nilai_mapel",
-            "download",
-            `Memuat daftar nilai ${subjectName}...`,
-            async () => runPdfJob(await buildDaftarNilaiJob())
+            `Menyiapkan file PDF Daftar Nilai ${subjectName} untuk pratinjau...`,
+            buildDaftarNilaiJob
           ),
       },
       {
@@ -1084,40 +983,16 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || !selectedSubject || students.length === 0,
         disabledHint: "Pilih mata pelajaran dan pastikan kelas memiliki siswa",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_buku_nilai",
-            "preview",
             `Menyiapkan pratinjau Buku Nilai ${subjectName}...`,
-            async () => {
-              if (!activeClass || !selectedSubject) {
-                throw new Error("Kelas aktif dan mata pelajaran belum dipilih.");
-              }
-              const { fileName, buffer } = await api.buildGradebookExcelBuffer(
-                academicYearId,
-                activeClass.id,
-                selectedSubject.id,
-                activeClass.grade_level_id,
-                true
-              );
-              openExcelPreview(
-                "xlsx_buku_nilai",
-                `Buku Nilai Sumatif — ${selectedSubject.name}`,
-                fileName,
-                buffer
-              );
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "xlsx_buku_nilai",
-            "download",
-            `Menyusun Excel Buku Nilai ${subjectName}...`,
+            `Buku Nilai Sumatif — ${selectedSubject?.name ?? subjectName}`,
             () => {
               if (!activeClass || !selectedSubject) {
                 throw new Error("Kelas aktif dan mata pelajaran belum dipilih.");
               }
-              return api.exportGradebookExcel(
+              return api.buildGradebookExcelBuffer(
                 academicYearId,
                 activeClass.id,
                 selectedSubject.id,
@@ -1141,39 +1016,16 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || !selectedSubject || students.length === 0,
         disabledHint: "Pilih mata pelajaran dan pastikan kelas memiliki siswa",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_template_nilai",
-            "preview",
             `Menyiapkan pratinjau Template Nilai ${subjectName}...`,
-            async () => {
-              if (!activeClass || !selectedSubject) {
-                throw new Error("Kelas aktif dan mata pelajaran belum dipilih.");
-              }
-              const { fileName, buffer } = await api.buildGradesExcelBuffer(
-                academicYearId,
-                activeClass.id,
-                selectedSubject.id,
-                "AKHIR_SEMESTER"
-              );
-              openExcelPreview(
-                "xlsx_template_nilai",
-                `Template Input Nilai — ${selectedSubject.name}`,
-                fileName,
-                buffer
-              );
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "xlsx_template_nilai",
-            "download",
-            `Menyusun Template Nilai ${subjectName}...`,
+            `Template Input Nilai — ${selectedSubject?.name ?? subjectName}`,
             () => {
               if (!activeClass || !selectedSubject) {
                 throw new Error("Kelas aktif dan mata pelajaran belum dipilih.");
               }
-              return api.exportGradesExcel(
+              return api.buildGradesExcelBuffer(
                 academicYearId,
                 activeClass.id,
                 selectedSubject.id,
@@ -1195,11 +1047,11 @@ export function PusatDownloadPage({
         }),
         disabled: !hasClass || !selectedSubject,
         disabledHint: "Atur kelas aktif dan pilih mata pelajaran",
-        onPreview: () =>
-          runBusyAction(
+        onPreviewFirst: () =>
+          openExcelBufferPreview(
             "xlsx_tp_dapodik",
-            "preview",
             `Menyiapkan pratinjau format TP ${subjectName}...`,
+            `Format TP Dapodik — ${selectedSubject?.name ?? subjectName}`,
             async () => {
               if (!activeClass || !selectedSubject) {
                 throw new Error("Kelas aktif dan mata pelajaran belum dipilih.");
@@ -1216,48 +1068,12 @@ export function PusatDownloadPage({
                   `Belum ada Tujuan Pembelajaran untuk ${selectedSubject.name} kelas ${activeClass.name}.`
                 );
               }
-              const res = await api.buildEraporTpExcelBuffer({
+              return api.buildEraporTpExcelBuffer({
                 subject: selectedSubject,
                 tps,
                 activeGrade: grade,
                 className: activeClass.name,
               });
-              openExcelPreview(
-                "xlsx_tp_dapodik",
-                `Format TP Dapodik — ${selectedSubject.name}`,
-                res.fileName,
-                res.buffer
-              );
-            }
-          ),
-        onDownload: () =>
-          runBusyAction(
-            "xlsx_tp_dapodik",
-            "download",
-            `Menyusun format TP Dapodik ${subjectName}...`,
-            async () => {
-              if (!activeClass || !selectedSubject) {
-                throw new Error("Kelas aktif dan mata pelajaran belum dipilih.");
-              }
-              const grade = gradeLevels.find((g) => g.id === activeClass.grade_level_id);
-              if (!grade) throw new Error("Tingkat kelas tidak ditemukan.");
-              const tps = await api.listTujuanPembelajaran(
-                academicYearId,
-                selectedSubject.id,
-                activeClass.grade_level_id
-              );
-              if (tps.length === 0) {
-                throw new Error(
-                  `Belum ada Tujuan Pembelajaran untuk ${selectedSubject.name} kelas ${activeClass.name}.`
-                );
-              }
-              const res = await api.downloadEraporTpExcel({
-                subject: selectedSubject,
-                tps,
-                activeGrade: grade,
-                className: activeClass.name,
-              });
-              return res.fileName;
             }
           ),
       },
@@ -1271,33 +1087,24 @@ export function PusatDownloadPage({
           "Dokumen resmi PDF perubahan Capaian Pembelajaran Pendidikan Agama pada Kurikulum Merdeka.",
         format: "PDF",
         fileName: "CP_Nomor_020_Tahun_2026.pdf",
-        onPreview: async () => {
+        onPreviewFirst: async () => {
           const url = `${import.meta.env.BASE_URL}dokumen/CP_Nomor_020_Tahun_2026.pdf`;
           setPreviewState({
             kind: "static_pdf",
             title: "Keputusan BSKAP CP Nomor 020 Tahun 2026",
             fileName: "CP_Nomor_020_Tahun_2026.pdf",
             publicUrl: url,
-            onDownloadPdf: () =>
-              runBusyAction(
-                "pedoman_cp_020_2026",
-                "download",
-                "Mengunduh CP Nomor 020 Tahun 2026 (PDF)...",
-                () => downloadStaticPublicFile(url, "CP_Nomor_020_Tahun_2026.pdf")
-              ),
+            onDownloadPdf: async () => {
+              setDownloadingModal(true);
+              try {
+                const name = await downloadStaticPublicFile(url, "CP_Nomor_020_Tahun_2026.pdf");
+                setMsg(`Berkas PDF berhasil diunduh: ${name}`);
+              } finally {
+                setDownloadingModal(false);
+              }
+            },
           });
         },
-        onDownload: () =>
-          runBusyAction(
-            "pedoman_cp_020_2026",
-            "download",
-            "Mengunduh CP Nomor 020 Tahun 2026 (PDF)...",
-            () =>
-              downloadStaticPublicFile(
-                `${import.meta.env.BASE_URL}dokumen/CP_Nomor_020_Tahun_2026.pdf`,
-                "CP_Nomor_020_Tahun_2026.pdf"
-              )
-          ),
       },
       {
         id: "pedoman_cp_046_2025",
@@ -1307,33 +1114,24 @@ export function PusatDownloadPage({
           "Dokumen resmi PDF Capaian Pembelajaran PAUD, SD, SMP, SMA pada Kurikulum Merdeka.",
         format: "PDF",
         fileName: "CP_Nomor_046_Tahun_2025.pdf",
-        onPreview: async () => {
+        onPreviewFirst: async () => {
           const url = `${import.meta.env.BASE_URL}dokumen/CP_Nomor_046_Tahun_2025.pdf`;
           setPreviewState({
             kind: "static_pdf",
             title: "Keputusan BSKAP CP Nomor 046 Tahun 2025",
             fileName: "CP_Nomor_046_Tahun_2025.pdf",
             publicUrl: url,
-            onDownloadPdf: () =>
-              runBusyAction(
-                "pedoman_cp_046_2025",
-                "download",
-                "Mengunduh CP Nomor 046 Tahun 2025 (PDF)...",
-                () => downloadStaticPublicFile(url, "CP_Nomor_046_Tahun_2025.pdf")
-              ),
+            onDownloadPdf: async () => {
+              setDownloadingModal(true);
+              try {
+                const name = await downloadStaticPublicFile(url, "CP_Nomor_046_Tahun_2025.pdf");
+                setMsg(`Berkas PDF berhasil diunduh: ${name}`);
+              } finally {
+                setDownloadingModal(false);
+              }
+            },
           });
         },
-        onDownload: () =>
-          runBusyAction(
-            "pedoman_cp_046_2025",
-            "download",
-            "Mengunduh CP Nomor 046 Tahun 2025 (PDF)...",
-            () =>
-              downloadStaticPublicFile(
-                `${import.meta.env.BASE_URL}dokumen/CP_Nomor_046_Tahun_2025.pdf`,
-                "CP_Nomor_046_Tahun_2025.pdf"
-              )
-          ),
       },
       {
         id: "archive_ext_bridge",
@@ -1343,13 +1141,14 @@ export function PusatDownloadPage({
           "Paket ekstensi ZIP untuk sinkronisasi langsung 2-tab antara aplikasi ini dan E-Raport Dapodik.",
         format: "ZIP",
         fileName: "wandrone-erapor-bridge.zip",
-        onDownload: () =>
-          runBusyAction(
-            "archive_ext_bridge",
-            "download",
-            "Mengunduh paket ekstensi ZIP...",
-            () => downloadStaticPublicFile(EXTENSION_DOWNLOAD_URL, "wandrone-erapor-bridge.zip")
-          ),
+        onDirectDownload: () =>
+          runPreparePreview("archive_ext_bridge", "Mengunduh paket ekstensi ZIP...", async () => {
+            const name = await downloadStaticPublicFile(
+              EXTENSION_DOWNLOAD_URL,
+              "wandrone-erapor-bridge.zip"
+            );
+            setMsg(`Berkas ZIP berhasil diunduh: ${name}`);
+          }),
       },
     ];
   }, [
@@ -1386,7 +1185,7 @@ export function PusatDownloadPage({
       <div className="no-print space-y-4">
         <PageHeaderCard
           title="Pusat Download Dokumen"
-          subtitle="Pratinjau dan unduh dokumen penting Excel (.xlsx) serta PDF (.pdf) dalam satu tempat dengan nama file otomatis sesuai dokumen."
+          subtitle="Setiap berkas Excel (.xlsx) dan PDF (.pdf) ditampilkan pratinjaunya terlebih dahulu agar Anda dapat memastikan kerapian isi & nama file sebelum mengunduh."
           icon={<FolderDown className="w-4 h-4" />}
           badges={
             <>
@@ -1418,7 +1217,7 @@ export function PusatDownloadPage({
           <div className="rounded-lg bg-amber-100 border border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 font-medium">
             <span>
               Kelas aktif belum diatur. Dokumen Pedoman PDF &amp; Template Kosong tetap dapat
-              diunduh, sedangkan dokumen nilai/rapor kelas memerlukan Kelas Aktif.
+              dipratinjau dan diunduh, sedangkan dokumen nilai/rapor kelas memerlukan Kelas Aktif.
             </span>
             <button
               type="button"
@@ -1434,7 +1233,7 @@ export function PusatDownloadPage({
           active={loadingInit || busyId !== null}
           label={
             progressLabel ||
-            (loadingInit ? "Menyiapkan daftar dokumen unduhan..." : "Memproses dokumen...")
+            (loadingInit ? "Menyiapkan daftar dokumen unduhan..." : "Menyiapkan pratinjau dokumen...")
           }
         />
 
@@ -1562,8 +1361,7 @@ export function PusatDownloadPage({
 
                   <div className="divide-y divide-slate-100">
                     {items.map((doc) => {
-                      const isPreviewBusy = busyId === doc.id && busyMode === "preview";
-                      const isDownloadBusy = busyId === doc.id && busyMode === "download";
+                      const isBusy = busyId === doc.id;
                       const anyBusy = busyId !== null;
                       const FormatIcon =
                         doc.format === "XLSX"
@@ -1614,33 +1412,34 @@ export function PusatDownloadPage({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            {doc.onPreview && (
+                          <div className="shrink-0">
+                            {doc.onPreviewFirst ? (
+                              <ActionButton
+                                variant={doc.format === "PDF" ? "dark" : "primary"}
+                                size="sm"
+                                loading={isBusy}
+                                loadingText="Menyiapkan..."
+                                disabled={doc.disabled || anyBusy}
+                                icon={<Eye className="w-3.5 h-3.5" />}
+                                onClick={() => void doc.onPreviewFirst?.()}
+                                className="w-full md:w-auto"
+                              >
+                                Pratinjau &amp; Unduh
+                              </ActionButton>
+                            ) : (
                               <ActionButton
                                 variant="soft"
                                 size="sm"
-                                loading={isPreviewBusy}
-                                loadingText="Memuat..."
+                                loading={isBusy}
+                                loadingText="Mengunduh..."
                                 disabled={doc.disabled || anyBusy}
-                                icon={<Eye className="w-3.5 h-3.5 text-[#0F766E]" />}
-                                onClick={() => void doc.onPreview?.()}
-                                className="flex-1 md:flex-none"
+                                icon={<Download className="w-3.5 h-3.5" />}
+                                onClick={() => void doc.onDirectDownload?.()}
+                                className="w-full md:w-auto"
                               >
-                                Pratinjau
+                                Unduh {doc.format}
                               </ActionButton>
                             )}
-                            <ActionButton
-                              variant={doc.format === "PDF" ? "dark" : "primary"}
-                              size="sm"
-                              loading={isDownloadBusy}
-                              loadingText="Menyiapkan..."
-                              disabled={doc.disabled || anyBusy}
-                              icon={<Download className="w-3.5 h-3.5" />}
-                              onClick={() => void doc.onDownload()}
-                              className="flex-1 md:flex-none"
-                            >
-                              Unduh {doc.format}
-                            </ActionButton>
                           </div>
                         </div>
                       );
@@ -1653,14 +1452,14 @@ export function PusatDownloadPage({
         )}
       </div>
 
-      {/* Modal Pratinjau Dokumen (A4 PDF / Static PDF / Excel Table) */}
+      {/* Modal Pratinjau Berkas Asli (File PDF Asli / Lembar A4 / Tabel Excel) */}
       <DocumentPreviewModal
         preview={previewState}
-        busyDownload={busyMode === "download"}
+        busyDownload={downloadingModal}
         onClose={() => setPreviewState(null)}
       />
 
-      {/* Renderer Tersembunyi (Offscreen) untuk Generasi PDF A4 1:1 */}
+      {/* Renderer Tersembunyi (Offscreen) untuk Menyusun File PDF A4 1:1 */}
       {pdfJob && (
         <div
           ref={pdfRenderRef}

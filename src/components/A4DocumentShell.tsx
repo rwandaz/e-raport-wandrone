@@ -333,8 +333,9 @@ export function A4PreviewCanvas({
 
     const recompute = () => {
       const probeH = budgetProbeRef.current?.getBoundingClientRect().height ?? 0;
-      const budget = probeH > 0 ? probeH : printableMmH * MM_TO_PX;
-      if (probeH > 0) setMeasuredBudgetPx(probeH);
+      const rawBudget = probeH > 0 ? probeH : printableMmH * MM_TO_PX;
+      const budget = Math.max(120, rawBudget - 4);
+      if (probeH > 0) setMeasuredBudgetPx(rawBudget);
       setTotalContentHeight(el.scrollHeight);
       setSlices(computePageSlices(el, budget));
     };
@@ -581,8 +582,11 @@ export function A4PreviewCanvas({
                           )}
                           <div
                             style={{
-                              height: sliceHeight !== undefined ? `${sliceHeight}px` : undefined,
-                              overflow: "hidden",
+                              height:
+                                slices.length > 1 && sliceHeight !== undefined
+                                  ? `${sliceHeight}px`
+                                  : undefined,
+                              overflow: slices.length > 1 ? "hidden" : "visible",
                             }}
                           >
                             <div style={{ marginTop: slice.start > 0 ? `-${slice.start}px` : undefined }}>

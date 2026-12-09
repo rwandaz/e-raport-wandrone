@@ -127,13 +127,13 @@ export const PAGE_HELP_GUIDES: Record<
   },
   pusat_download: {
     title: "Panduan Pusat Download Dokumen",
-    summary: "Unduh seluruh dokumen penting Excel (.xlsx) dan PDF (.pdf) dalam satu tempat dengan nama file otomatis sesuai dokumen, siswa, mata pelajaran, kelas, dan semester.",
+    summary: "Pratinjau terlebih dahulu berkas Excel (.xlsx) dan PDF (.pdf) yang akan diunduh dalam satu tempat dengan nama file otomatis sesuai dokumen, siswa, mata pelajaran, kelas, dan semester.",
     steps: [
       "Pilih Siswa Target dan Mata Pelajaran Target pada panel atas agar dokumen per-individu (Rapor, Sampul & Biodata, Buku Induk, Buku Nilai, Daftar Nilai) langsung mengarah ke target yang diinginkan.",
       "Gunakan kotak pencarian atau filter format (Semua / PDF / Excel / Pedoman & Arsip) untuk menemukan berkas dengan cepat.",
-      "Periksa pratinjau nama file di bawah setiap judul dokumen lalu klik Unduh PDF atau Unduh XLSX.",
+      "Klik Pratinjau & Unduh pada dokumen mana pun untuk memeriksa file PDF asli atau tabel Excel terlebih dahulu, lalu tekan tombol Unduh di dalam modal pratinjau.",
     ],
-    tip: "Semua file PDF (termasuk Rapor massal & Leger) langsung terunduh dalam format .pdf siap cetak A4 dengan nama file yang rapi.",
+    tip: "File PDF yang ditampilkan pada tab File PDF Asli adalah berkas persis yang akan tersimpan ke perangkat Anda.",
   },
   erapor_live_sync: {
     title: "Panduan Sinkronisasi Live 2-Tab",

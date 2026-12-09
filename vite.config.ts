@@ -10,7 +10,11 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes("node_modules/exceljs")) return "vendor-exceljs";
           if (id.includes("node_modules/jszip")) return "vendor-jszip";
-          if (id.includes("node_modules/jspdf") || id.includes("node_modules/html2canvas")) {
+          if (
+            id.includes("node_modules/jspdf") ||
+            id.includes("node_modules/html2canvas") ||
+            id.includes("node_modules/html-to-image")
+          ) {
             return "vendor-pdf";
           }
           if (id.includes("node_modules/@supabase")) return "vendor-supabase";

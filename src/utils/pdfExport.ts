@@ -43,21 +43,102 @@ async function waitForContainerReady(container: HTMLElement): Promise<void> {
   await new Promise<void>((resolve) => {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        window.setTimeout(resolve, 180);
+        window.setTimeout(resolve, 220);
       });
     });
   });
 }
 
+async function renderSheetToPngDataUrl(
+  sheet: HTMLElement,
+  captureScale: number
+): Promise<{ imgData: string; width: number; height: number }> {
+  const captureW = Math.max(sheet.offsetWidth, sheet.scrollWidth);
+  const captureH = Math.max(sheet.offsetHeight, sheet.scrollHeight);
+
+  // Prioritaskan html-to-image (SVG foreignObject menggunakan engine browser asli:
+  // border-collapse, rowSpan, vertical-align, dan table-fixed dirender presisi 1:1)
+  try {
+    const { toPng } = await import("html-to-image");
+    const imgData = await Promise.race([
+      toPng(sheet, {
+        pixelRatio: captureScale,
+        backgroundColor: "#ffffff",
+        width: captureW,
+        height: captureH,
+        skipFonts: true,
+        fontEmbedCSS: "",
+        style: {
+          boxShadow: "none",
+          outline: "none",
+          margin: "0",
+        },
+        filter: (node) => {
+          if (node instanceof HTMLElement && node.dataset.pdfIgnore === "true") {
+            return false;
+          }
+          return true;
+        },
+      }),
+      new Promise<string>((_, reject) =>
+        window.setTimeout(() => reject(new Error("toPng timeout")), 4000)
+      ),
+    ]);
+    if (imgData && imgData.startsWith("data:image/png")) {
+      return { imgData, width: captureW, height: captureH };
+    }
+  } catch {
+    // Fallback ke html2canvas bila ada aset eksternal tanpa header CORS
+  }
+
+  const { default: html2canvas } = await import("html2canvas");
+  const canvas = await html2canvas(sheet, {
+    scale: captureScale,
+    useCORS: true,
+    allowTaint: false,
+    backgroundColor: "#ffffff",
+    logging: false,
+    scrollX: 0,
+    scrollY: 0,
+    width: captureW,
+    height: captureH,
+    windowWidth: Math.max(1400, captureW + 120),
+    windowHeight: Math.max(1600, captureH + 120),
+    onclone: (clonedDoc, clonedEl) => {
+      const pdfRoot = clonedDoc.querySelector<HTMLElement>('[data-pdf-root="true"]');
+      if (pdfRoot) {
+        pdfRoot.style.position = "fixed";
+        pdfRoot.style.left = "0px";
+        pdfRoot.style.top = "0px";
+        pdfRoot.style.opacity = "1";
+        pdfRoot.style.zIndex = "99999";
+        pdfRoot.style.overflow = "visible";
+      }
+      clonedDoc.querySelectorAll<HTMLElement>(".print-sheet-scaler").forEach((el) => {
+        el.style.transform = "none";
+      });
+      clonedEl.style.boxShadow = "none";
+      clonedEl.style.outline = "none";
+      clonedEl.style.margin = "0";
+      clonedEl.classList.remove("shadow-md", "ring-1", "ring-slate-300");
+    },
+  });
+
+  return {
+    imgData: canvas.toDataURL("image/png"),
+    width: canvas.width,
+    height: canvas.height,
+  };
+}
+
 /**
- * Mengonversi seluruh lembar A4 yang dirender di dalam `container`
- * menjadi satu dokumen PDF multi-halaman dengan teks tajam (PNG lossless)
- * tanpa terpotong dan langsung mengunduhnya dengan nama file sesuai dokumen.
+ * Menghasilkan Blob PDF A4 multi-halaman tanpa langsung memicu download
+ * sehingga dapat dipakai untuk pratinjau file PDF asli maupun unduhan langsung.
  */
-export async function exportA4SheetsToPdf(
+export async function generateA4SheetsPdfBlob(
   container: HTMLElement,
   options: ExportA4PdfOptions
-): Promise<string> {
+): Promise<{ fileName: string; blob: Blob; pageCount: number }> {
   await waitForContainerReady(container);
 
   const explicitSheets = Array.from(
@@ -72,10 +153,7 @@ export async function exportA4SheetsToPdf(
     throw new Error("Lembar dokumen A4 tidak ditemukan untuk diekspor ke PDF.");
   }
 
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-    import("html2canvas"),
-    import("jspdf"),
-  ]);
+  const { jsPDF } = await import("jspdf");
 
   const pageWidthMm = options.orientation === "landscape" ? 297 : 210;
   const pageHeightMm = options.orientation === "landscape" ? 210 : 297;
@@ -92,51 +170,16 @@ export async function exportA4SheetsToPdf(
     const sheet = sheets[i];
     options.onProgress?.(i + 1, sheets.length);
 
-    const captureW = Math.max(sheet.offsetWidth, sheet.scrollWidth);
-    const captureH = Math.max(sheet.offsetHeight, sheet.scrollHeight);
-
-    const canvas = await html2canvas(sheet, {
-      scale: captureScale,
-      useCORS: true,
-      allowTaint: false,
-      backgroundColor: "#ffffff",
-      logging: false,
-      scrollX: 0,
-      scrollY: 0,
-      width: captureW,
-      height: captureH,
-      windowWidth: Math.max(1400, captureW + 120),
-      windowHeight: Math.max(1600, captureH + 120),
-      onclone: (clonedDoc, clonedEl) => {
-        // Pindahkan kontainer offscreen ke viewport (0,0) di dokumen clone agar tidak terpotong/blank
-        const pdfRoot = clonedDoc.querySelector<HTMLElement>('[data-pdf-root="true"]');
-        if (pdfRoot) {
-          pdfRoot.style.position = "fixed";
-          pdfRoot.style.left = "0px";
-          pdfRoot.style.top = "0px";
-          pdfRoot.style.opacity = "1";
-          pdfRoot.style.zIndex = "99999";
-          pdfRoot.style.overflow = "visible";
-        }
-        clonedDoc.querySelectorAll<HTMLElement>(".print-sheet-scaler").forEach((el) => {
-          el.style.transform = "none";
-        });
-        clonedEl.style.boxShadow = "none";
-        clonedEl.style.outline = "none";
-        clonedEl.style.margin = "0";
-        clonedEl.classList.remove("shadow-md", "ring-1", "ring-slate-300");
-      },
-    });
+    const rendered = await renderSheetToPngDataUrl(sheet, captureScale);
 
     if (i > 0) {
       pdf.addPage("a4", options.orientation);
     }
 
-    const imgData = canvas.toDataURL("image/png");
-    const naturalHeightMm = (canvas.height / canvas.width) * pageWidthMm;
+    const naturalHeightMm = (rendered.height / rendered.width) * pageWidthMm;
     if (naturalHeightMm <= pageHeightMm + 0.5) {
       pdf.addImage(
-        imgData,
+        rendered.imgData,
         "PNG",
         0,
         0,
@@ -146,18 +189,29 @@ export async function exportA4SheetsToPdf(
         "FAST"
       );
     } else {
-      // Skala proporsional agar konten yang sedikit lebih tinggi tetap muat utuh tanpa terpotong
       const fitScale = pageHeightMm / naturalHeightMm;
       const drawW = pageWidthMm * fitScale;
       const drawX = (pageWidthMm - drawW) / 2;
-      pdf.addImage(imgData, "PNG", drawX, 0, drawW, pageHeightMm, undefined, "FAST");
+      pdf.addImage(rendered.imgData, "PNG", drawX, 0, drawW, pageHeightMm, undefined, "FAST");
     }
   }
 
   const finalFileName = ensureFileExtension(options.fileName, ".pdf");
   const blob = pdf.output("blob");
-  triggerBlobDownload(blob, finalFileName);
-  return finalFileName;
+  return { fileName: finalFileName, blob, pageCount: sheets.length };
+}
+
+/**
+ * Mengonversi seluruh lembar A4 yang dirender di dalam `container`
+ * menjadi satu dokumen PDF multi-halaman dan langsung mengunduhnya.
+ */
+export async function exportA4SheetsToPdf(
+  container: HTMLElement,
+  options: ExportA4PdfOptions
+): Promise<string> {
+  const { fileName, blob } = await generateA4SheetsPdfBlob(container, options);
+  triggerBlobDownload(blob, fileName);
+  return fileName;
 }
 
 /**
