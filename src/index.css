@@ -160,6 +160,13 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
     min-height: 0 !important;
     overflow: visible !important;
   }
+  .print-canonical-source {
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
   .print-container .overflow-x-auto {
     overflow: visible !important;
   }
@@ -195,6 +202,14 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
     background-color: transparent !important;
     border-color: #cbd5e1 !important;
   }
+}
+
+/* Kontainer sumber kanonik untuk ukur presisi di layar & cetak 1:1 tanpa duplikasi saat print */
+.print-canonical-source {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Tipografi & kontainer khusus dokumen A4 (layar & cetak) */

@@ -61,18 +61,19 @@ function ReportCardDocumentBody({
     card.academic_year.semester === 2 && card.promotion_status
       ? formatPromotionLabel(card.promotion_status, card.next_grade_label)
       : "";
-  const bodyTextClass = compact ? "text-[9.5px]" : "text-[10.5px]";
+  const bodyTextClass = compact ? "text-[9px]" : "text-[9.5px]";
   const sectionTitleClass = compact
-    ? "text-[10px] font-bold uppercase mb-0.5 text-slate-900"
-    : "text-[11px] font-bold uppercase mb-0.5 text-slate-900";
-  const signSpacerClass = compact ? "h-[12mm]" : "h-[15mm]";
+    ? "text-[9.5px] font-bold uppercase mb-0.5 text-slate-900"
+    : "text-[10px] font-bold uppercase mb-0.5 text-slate-900";
+  const signSpacerClass = compact ? "h-[10mm]" : "h-[12mm]";
+  const cellPadClass = compact ? "py-[1.5px]" : "py-[2px]";
 
   return (
-    <div className={`${compact ? "space-y-1.5" : "space-y-2"} text-slate-900`}>
-      <div className="text-center pb-0.5">
+    <div className={`${compact ? "space-y-1" : "space-y-1.5"} text-slate-900`}>
+      <div className="text-center">
         <h2
           className={`${
-            compact ? "text-[14.5px]" : "text-[16px]"
+            compact ? "text-[13.5px]" : "text-[14.5px]"
           } font-extrabold uppercase tracking-wider text-slate-950`}
         >
           LAPORAN HASIL BELAJAR
@@ -80,7 +81,7 @@ function ReportCardDocumentBody({
       </div>
 
       {/* Identitas Peserta Didik */}
-      <table className={`w-full table-fixed border-collapse ${bodyTextClass} leading-tight`}>
+      <table className={`w-full table-fixed border-collapse ${bodyTextClass} leading-[1.2]`}>
         <colgroup>
           <col className="w-[18%]" />
           <col className="w-[2%]" />
@@ -148,7 +149,7 @@ function ReportCardDocumentBody({
         <h3 className={sectionTitleClass}>
           A. Nilai dan Capaian Kompetensi Intrakurikuler
         </h3>
-        <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-tight`}>
+        <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-[1.2]`}>
           <colgroup>
             <col className="w-[5%]" />
             <col className="w-[33%]" />
@@ -157,25 +158,25 @@ function ReportCardDocumentBody({
           </colgroup>
           <thead>
             <tr className="bg-slate-100">
-              <th className="border border-slate-800 px-1.5 py-1 text-center">No</th>
-              <th className="border border-slate-800 px-2 py-1 text-left">Mata Pelajaran</th>
-              <th className="border border-slate-800 px-1.5 py-1 text-center">Nilai Akhir</th>
-              <th className="border border-slate-800 px-2 py-1 text-left">Capaian Kompetensi</th>
+              <th className="border border-slate-800 px-1.5 py-[3px] text-center">No</th>
+              <th className="border border-slate-800 px-2 py-[3px] text-left">Mata Pelajaran</th>
+              <th className="border border-slate-800 px-1.5 py-[3px] text-center">Nilai Akhir</th>
+              <th className="border border-slate-800 px-2 py-[3px] text-left">Capaian Kompetensi</th>
             </tr>
           </thead>
           <tbody>
             {card.subjects.map((sub, idx) => (
               <tr key={sub.subject_code}>
-                <td className="border border-slate-800 px-1.5 py-0.5 text-center align-middle">
+                <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}>
                   {idx + 1}
                 </td>
-                <td className="border border-slate-800 px-2 py-0.5 font-medium align-middle">
+                <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle`}>
                   {toTitleCase(sub.subject_name)}
                 </td>
-                <td className="border border-slate-800 px-1.5 py-0.5 text-center font-bold align-middle">
+                <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center font-bold align-middle`}>
                   {sub.final_score ?? "-"}
                 </td>
-                <td className="border border-slate-800 px-2 py-0.5 leading-tight align-middle">
+                <td className={`border border-slate-800 px-2 ${cellPadClass} leading-[1.2] align-middle`}>
                   {sub.final_description || "-"}
                 </td>
               </tr>
@@ -190,11 +191,11 @@ function ReportCardDocumentBody({
           B. Laporan Kokurikuler (Dimensi Profil Lulusan)
         </h3>
         {card.p5_assessments.length === 0 ? (
-          <div className={`border border-slate-800 px-3 py-1 ${bodyTextClass} leading-tight text-slate-600`}>
+          <div className={`border border-slate-800 px-2.5 py-[3px] ${bodyTextClass} leading-[1.2] text-slate-600`}>
             Belum ada asesmen kegiatan kokurikuler pada semester ini.
           </div>
         ) : (
-          <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-tight`}>
+          <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-[1.2]`}>
             <colgroup>
               <col className="w-[24%]" />
               <col className="w-[20%]" />
@@ -203,14 +204,14 @@ function ReportCardDocumentBody({
             </colgroup>
             <thead>
               <tr className="bg-slate-100">
-                <th className="border border-slate-800 px-2 py-1 text-left">
+                <th className="border border-slate-800 px-2 py-[3px] text-left">
                   Kegiatan &amp; Tema
                 </th>
-                <th className="border border-slate-800 px-2 py-1 text-left">
+                <th className="border border-slate-800 px-2 py-[3px] text-left">
                   Dimensi Profil Lulusan
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1 text-center">Capaian</th>
-                <th className="border border-slate-800 px-2 py-1 text-left">
+                <th className="border border-slate-800 px-1.5 py-[3px] text-center">Capaian</th>
+                <th className="border border-slate-800 px-2 py-[3px] text-left">
                   Deskripsi Perkembangan
                 </th>
               </tr>
@@ -218,19 +219,19 @@ function ReportCardDocumentBody({
             <tbody>
               {card.p5_assessments.map((p, idx) => (
                 <tr key={idx}>
-                  <td className="border border-slate-800 px-2 py-0.5 align-middle">
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle`}>
                     <div className="font-semibold leading-tight">{toTitleCase(p.project_title)}</div>
-                    <div className="text-[9.5px] text-slate-600 leading-tight">
+                    <div className="text-[8.5px] text-slate-600 leading-tight">
                       {toTitleCase(p.theme_name)}
                     </div>
                   </td>
-                  <td className="border border-slate-800 px-2 py-0.5 font-medium align-middle leading-tight">
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle leading-tight`}>
                     {toTitleCase(p.dimension_name)}
                   </td>
-                  <td className="border border-slate-800 px-1.5 py-0.5 text-center font-semibold align-middle leading-tight">
+                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center font-semibold align-middle leading-tight`}>
                     {toTitleCase(KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level)}
                   </td>
-                  <td className="border border-slate-800 px-2 py-0.5 align-middle leading-tight">
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.2]`}>
                     {p.process_note || "-"}
                   </td>
                 </tr>
@@ -245,7 +246,7 @@ function ReportCardDocumentBody({
         <h3 className={sectionTitleClass}>
           C. Ekstrakurikuler
         </h3>
-        <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-tight`}>
+        <table className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-[1.2]`}>
           <colgroup>
             <col className="w-[5%]" />
             <col className="w-[28%]" />
@@ -254,12 +255,12 @@ function ReportCardDocumentBody({
           </colgroup>
           <thead>
             <tr className="bg-slate-100">
-              <th className="border border-slate-800 px-1.5 py-1 text-center">No</th>
-              <th className="border border-slate-800 px-2 py-1 text-left">
+              <th className="border border-slate-800 px-1.5 py-[3px] text-center">No</th>
+              <th className="border border-slate-800 px-2 py-[3px] text-left">
                 Kegiatan Ekstrakurikuler
               </th>
-              <th className="border border-slate-800 px-1.5 py-1 text-center">Predikat</th>
-              <th className="border border-slate-800 px-2 py-1 text-left">Keterangan</th>
+              <th className="border border-slate-800 px-1.5 py-[3px] text-center">Predikat</th>
+              <th className="border border-slate-800 px-2 py-[3px] text-left">Keterangan</th>
             </tr>
           </thead>
           <tbody>
@@ -267,7 +268,7 @@ function ReportCardDocumentBody({
               <tr>
                 <td
                   colSpan={4}
-                  className="border border-slate-800 px-2 py-1 text-center text-slate-500"
+                  className="border border-slate-800 px-2 py-[3px] text-center text-slate-500"
                 >
                   Tidak mengikuti kegiatan ekstrakurikuler tercatat
                 </td>
@@ -275,16 +276,16 @@ function ReportCardDocumentBody({
             ) : (
               card.extracurriculars.map((e, i) => (
                 <tr key={i}>
-                  <td className="border border-slate-800 px-1.5 py-0.5 text-center align-middle">
+                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}>
                     {i + 1}
                   </td>
-                  <td className="border border-slate-800 px-2 py-0.5 font-medium align-middle">
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} font-medium align-middle`}>
                     {toTitleCase(e.name)}
                   </td>
-                  <td className="border border-slate-800 px-1.5 py-0.5 text-center align-middle">
+                  <td className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}>
                     {toTitleCase(e.predicate)}
                   </td>
-                  <td className="border border-slate-800 px-2 py-0.5 align-middle leading-tight">
+                  <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.2]`}>
                     {e.description || "-"}
                   </td>
                 </tr>
@@ -295,7 +296,7 @@ function ReportCardDocumentBody({
       </div>
 
       {/* D. Ketidakhadiran & E. Catatan Wali Kelas */}
-      <div className={`print-avoid-break grid grid-cols-12 gap-4 items-stretch ${bodyTextClass} leading-tight`}>
+      <div className={`print-avoid-break grid grid-cols-12 gap-3 items-stretch ${bodyTextClass} leading-[1.2]`}>
         <div className="col-span-5 flex flex-col">
           <h3 className={sectionTitleClass}>
             D. Ketidakhadiran
@@ -303,20 +304,20 @@ function ReportCardDocumentBody({
           <table className="w-full flex-1 border-collapse border border-slate-800">
             <tbody>
               <tr>
-                <td className="border border-slate-800 px-2.5 py-0.5 align-middle">Sakit</td>
-                <td className="border border-slate-800 px-2.5 py-0.5 w-24 text-right font-medium align-middle">
+                <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle`}>Sakit</td>
+                <td className={`border border-slate-800 px-2 ${cellPadClass} w-20 text-right font-medium align-middle`}>
                   {card.sick_days} hari
                 </td>
               </tr>
               <tr>
-                <td className="border border-slate-800 px-2.5 py-0.5 align-middle">Izin</td>
-                <td className="border border-slate-800 px-2.5 py-0.5 w-24 text-right font-medium align-middle">
+                <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle`}>Izin</td>
+                <td className={`border border-slate-800 px-2 ${cellPadClass} w-20 text-right font-medium align-middle`}>
                   {card.permission_days} hari
                 </td>
               </tr>
               <tr>
-                <td className="border border-slate-800 px-2.5 py-0.5 align-middle">Tanpa Keterangan</td>
-                <td className="border border-slate-800 px-2.5 py-0.5 w-24 text-right font-medium align-middle">
+                <td className={`border border-slate-800 px-2 ${cellPadClass} align-middle`}>Tanpa Keterangan</td>
+                <td className={`border border-slate-800 px-2 ${cellPadClass} w-20 text-right font-medium align-middle`}>
                   {card.absent_days} hari
                 </td>
               </tr>
@@ -329,9 +330,9 @@ function ReportCardDocumentBody({
             E. Catatan Wali Kelas
           </h3>
           <div
-            className={`flex-1 border border-slate-800 px-3 py-1 ${
-              compact ? "min-h-[44px]" : "min-h-[52px]"
-            } leading-tight whitespace-pre-line`}
+            className={`flex-1 border border-slate-800 px-2.5 py-1 ${
+              compact ? "min-h-[36px]" : "min-h-[42px]"
+            } leading-[1.2] whitespace-pre-line`}
           >
             {card.teacher_note?.trim() || "-"}
           </div>
@@ -340,7 +341,7 @@ function ReportCardDocumentBody({
 
       {/* Keputusan Kenaikan Kelas / Kelulusan (Semester Genap) */}
       {promotionText && (
-        <div className={`print-avoid-break border border-slate-800 px-3 ${compact ? "py-1.5" : "py-2"} ${bodyTextClass} bg-slate-50`}>
+        <div className={`print-avoid-break border border-slate-800 px-2.5 py-1 ${bodyTextClass} bg-slate-50`}>
           <span className="font-bold uppercase">Keputusan: </span>
           <span>
             Berdasarkan hasil pencapaian kompetensi semester ganjil dan genap, peserta didik
@@ -350,7 +351,7 @@ function ReportCardDocumentBody({
       )}
 
       {/* Tanda Tangan 3 Pihak (Format Resmi Rapor SD Kemendikdasmen) */}
-      <div className={`print-avoid-break ${compact ? "pt-1.5 space-y-2" : "pt-2 space-y-3"} ${bodyTextClass}`}>
+      <div className={`print-avoid-break ${compact ? "pt-1 space-y-1.5" : "pt-1.5 space-y-2"} ${bodyTextClass}`}>
         <div className="grid grid-cols-2 gap-8 text-center">
           <div>
             <div>Mengetahui,</div>
@@ -1044,14 +1045,14 @@ export function RaporViewPage({
       ) : batchCards && batchCards.length > 0 ? (
         <A4PreviewCanvas
           orientation="portrait"
-          portraitMargin="1.5cm"
+          portraitMargin="1cm"
           multiPage
-          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (Margin 1,5 cm)`}
+          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (Margin 1 cm)`}
         >
           {batchCards.map((c) => (
             <div
               key={c.student_enrollment_id}
-              className="print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-15mm print-page-break"
+              className="print-container print-a4-paper a4-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait print-page-break"
             >
               <ReportCardDocumentBody card={c} compact={compactLayout} />
             </div>
@@ -1061,8 +1062,8 @@ export function RaporViewPage({
         card && (
           <A4PreviewCanvas
             orientation="portrait"
-            portraitMargin="1.5cm"
-            label={`${card.student.full_name} · ${card.class_name} (Margin 1,5 cm)`}
+            portraitMargin="1cm"
+            label={`${card.student.full_name} · ${card.class_name} (Margin 1 cm)`}
           >
             <ReportCardDocumentBody card={card} compact={compactLayout} />
           </A4PreviewCanvas>
@@ -1356,20 +1357,20 @@ export function RekapNilaiPage({
           orientation="landscape"
           label={`${activeClass.name} · ${subjects.length} Mata Pelajaran · ${rows.length} Siswa`}
         >
-          <div className="space-y-2.5 text-slate-900">
-            <div className="text-center space-y-0.5 pb-1">
-              <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-900">
+          <div className="space-y-1.5 text-slate-900">
+            <div className="text-center space-y-0.5 pb-0.5">
+              <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-slate-900">
                 LEGER NILAI AKHIR SEMESTER
               </h2>
-              <div className="text-[11.5px] font-bold uppercase text-slate-900">
+              <div className="text-[11px] font-bold uppercase text-slate-900">
                 {school?.name || session?.school_name || "-"}
               </div>
               {yearDesc && (
-                <div className="text-[10px] font-medium text-slate-700">{yearDesc}</div>
+                <div className="text-[9.5px] font-medium text-slate-700">{yearDesc}</div>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] border border-slate-800 bg-slate-50 px-3 py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[9.5px] border border-slate-800 bg-slate-50 px-2.5 py-1">
               <span>
                 <strong>Kelas / Fase:</strong>{" "}
                 {formatClassPhaseLabel(
@@ -1495,50 +1496,50 @@ export function RekapNilaiPage({
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.student_enrollment_id} className="even:bg-slate-50/50">
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
+                    <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
                       {r.nis || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
+                    <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
                       {r.nisn || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td className="border border-slate-800 px-1.5 py-[2px] font-semibold leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.student_name)}
                     </td>
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-semibold">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-semibold">
                       {r.gender === "L" || r.gender === "P" ? r.gender : "-"}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
+                    <td className="border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] overflow-hidden">
                       {toTitleCase(r.birth_place)}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
+                    <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
                       {formatDateShortId(r.birth_date)}
                     </td>
                     <td
-                      className={`border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
+                      className={`border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
                         r.father_name?.trim() ? "text-left" : "text-center text-slate-400"
                       }`}
                     >
                       {toTitleCase(r.father_name)}
                     </td>
                     <td
-                      className={`border border-slate-800 px-1 py-1 leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
+                      className={`border border-slate-800 px-1 py-[2px] leading-tight break-words [overflow-wrap:anywhere] overflow-hidden ${
                         r.mother_name?.trim() ? "text-left" : "text-center text-slate-400"
                       }`}
                     >
                       {toTitleCase(r.mother_name)}
                     </td>
                     {subjects.map((s) => (
-                      <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                      <td key={s.id} className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                         {r.scores[s.code] ?? "-"}
                       </td>
                     ))}
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono font-bold text-[#0F766E]">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono font-bold text-[#0F766E]">
                       {Object.keys(r.scores).length > 0 ? r.average_score : "-"}
                     </td>
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-bold">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-bold">
                       {r.rank > 0 ? r.rank : "-"}
                     </td>
                   </tr>
@@ -1546,52 +1547,52 @@ export function RekapNilaiPage({
               </tbody>
               <tfoot className="bg-slate-100 font-semibold">
                 <tr>
-                  <td colSpan={9} className="border border-slate-800 px-2 py-1 text-left">
+                  <td colSpan={9} className="border border-slate-800 px-2 py-[2px] text-left">
                     Rata-Rata Kelas
                   </td>
                   {subjects.map((s) => (
-                    <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                    <td key={s.id} className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                       {subjectStats.byCode[s.code]?.avg ?? "-"}
                     </td>
                   ))}
-                  <td className="border border-slate-800 px-0.5 py-1 text-center font-mono font-bold text-[#0F766E]">
+                  <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono font-bold text-[#0F766E]">
                     {subjectStats.classAvg}
                   </td>
-                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-[2px] text-center">-</td>
                 </tr>
                 <tr>
-                  <td colSpan={9} className="border border-slate-800 px-2 py-1 text-left">
+                  <td colSpan={9} className="border border-slate-800 px-2 py-[2px] text-left">
                     Nilai Tertinggi
                   </td>
                   {subjects.map((s) => (
-                    <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                    <td key={s.id} className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                       {subjectStats.byCode[s.code]?.max ?? "-"}
                     </td>
                   ))}
-                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
-                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-[2px] text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-[2px] text-center">-</td>
                 </tr>
                 <tr>
-                  <td colSpan={9} className="border border-slate-800 px-2 py-1 text-left">
+                  <td colSpan={9} className="border border-slate-800 px-2 py-[2px] text-left">
                     Nilai Terendah
                   </td>
                   {subjects.map((s) => (
-                    <td key={s.id} className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                    <td key={s.id} className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                       {subjectStats.byCode[s.code]?.min ?? "-"}
                     </td>
                   ))}
-                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
-                  <td className="border border-slate-800 px-0.5 py-1 text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-[2px] text-center">-</td>
+                  <td className="border border-slate-800 px-0.5 py-[2px] text-center">-</td>
                 </tr>
               </tfoot>
             </table>
 
             {/* Tanda tangan pengesahan leger */}
-            <div className="print-avoid-break pt-3 grid grid-cols-2 gap-10 text-[10px] text-center">
+            <div className="print-avoid-break pt-1.5 grid grid-cols-2 gap-10 text-[9.5px] text-center">
               <div>
                 <div>Mengetahui,</div>
                 <div>Kepala Sekolah</div>
-                <div className="h-[15mm]" />
+                <div className="h-[11mm]" />
                 <div className="font-bold underline">{school?.principal_name || "Kepala Sekolah"}</div>
                 <div>NIP. {school?.principal_nip || "-"}</div>
               </div>
@@ -1601,7 +1602,7 @@ export function RekapNilaiPage({
                   {formatDateId(activeYear?.final_report_date ?? new Date())}
                 </div>
                 <div>Wali Kelas {activeClass.name}</div>
-                <div className="h-[15mm]" />
+                <div className="h-[11mm]" />
                 <div className="font-bold underline">{homeroomName}</div>
                 <div>NIP. {homeroomNip}</div>
               </div>
@@ -1777,10 +1778,10 @@ export function BukuIndukPage({
       {record && (
         <A4PreviewCanvas
           orientation="portrait"
-          portraitMargin="2cm"
-          label={`${record.student.full_name} · ${record.history.length} Semester (Margin 2 cm)`}
+          portraitMargin="1.5cm"
+          label={`${record.student.full_name} · ${record.history.length} Semester (Margin 1,5 cm)`}
         >
-          <div className="space-y-4 text-slate-900">
+          <div className="space-y-2.5 text-slate-900">
             <div className="text-center space-y-0.5 pb-1">
               <h2 className="text-[13px] font-bold uppercase tracking-wide text-slate-900">
                 BUKU INDUK &amp; RIWAYAT HASIL BELAJAR PESERTA DIDIK
@@ -1804,83 +1805,83 @@ export function BukuIndukPage({
                 </colgroup>
                 <tbody>
                   <tr>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Nama Lengkap
                     </td>
-                    <td className="border border-slate-800 px-2 py-1 font-bold uppercase">
+                    <td className="border border-slate-800 px-2 py-[2.5px] font-bold uppercase">
                       {record.student.full_name}
                     </td>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       NIS / NISN
                     </td>
-                    <td className="border border-slate-800 px-2 py-1 font-mono">
+                    <td className="border border-slate-800 px-2 py-[2.5px] font-mono">
                       {record.student.nis || "-"} / {record.student.nisn || "-"}
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       NIK
                     </td>
-                    <td className="border border-slate-800 px-2 py-1 font-mono">
+                    <td className="border border-slate-800 px-2 py-[2.5px] font-mono">
                       {record.student.nik || "-"}
                     </td>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Status Siswa
                     </td>
-                    <td className="border border-slate-800 px-2 py-1 font-bold">
+                    <td className="border border-slate-800 px-2 py-[2.5px] font-bold">
                       {record.student.status}
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Jenis Kelamin
                     </td>
-                    <td className="border border-slate-800 px-2 py-1">
+                    <td className="border border-slate-800 px-2 py-[2.5px]">
                       {record.student.gender === "L" ? "Laki-laki" : "Perempuan"}
                     </td>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Agama
                     </td>
-                    <td className="border border-slate-800 px-2 py-1">
+                    <td className="border border-slate-800 px-2 py-[2.5px]">
                       {record.student.religion || "-"}
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Tempat, Tgl Lahir
                     </td>
-                    <td className="border border-slate-800 px-2 py-1">
+                    <td className="border border-slate-800 px-2 py-[2.5px]">
                       {record.student.birth_place || "-"}
                       {record.student.birth_date
                         ? `, ${formatDateId(record.student.birth_date)}`
                         : ""}
                     </td>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       HP Orang Tua/Wali
                     </td>
-                    <td className="border border-slate-800 px-2 py-1 font-mono">
+                    <td className="border border-slate-800 px-2 py-[2.5px] font-mono">
                       {record.student.guardian_phone || "-"}
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Nama Ayah
                     </td>
-                    <td className="border border-slate-800 px-2 py-1">
+                    <td className="border border-slate-800 px-2 py-[2.5px]">
                       {record.student.father_name || "-"}
                     </td>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Nama Ibu
                     </td>
-                    <td className="border border-slate-800 px-2 py-1">
+                    <td className="border border-slate-800 px-2 py-[2.5px]">
                       {record.student.mother_name || "-"}
                     </td>
                   </tr>
                   <tr>
-                    <td className="border border-slate-800 bg-slate-50 px-2 py-1 font-semibold">
+                    <td className="border border-slate-800 bg-slate-50 px-2 py-[2.5px] font-semibold">
                       Alamat
                     </td>
-                    <td colSpan={3} className="border border-slate-800 px-2 py-1">
+                    <td colSpan={3} className="border border-slate-800 px-2 py-[2.5px]">
                       {record.student.address || "-"}
                     </td>
                   </tr>
@@ -1927,27 +1928,27 @@ export function BukuIndukPage({
                   ) : (
                     record.history.map((h, i) => (
                       <tr key={i}>
-                        <td className="border border-slate-800 px-1.5 py-1 font-semibold align-middle">
+                        <td className="border border-slate-800 px-1.5 py-[2.5px] font-semibold align-middle">
                           {h.year_label}
                         </td>
-                        <td className="border border-slate-800 px-1.5 py-1 text-center align-middle">
+                        <td className="border border-slate-800 px-1.5 py-[2.5px] text-center align-middle">
                           Smt {h.semester}
                         </td>
-                        <td className="border border-slate-800 px-2 py-1 align-middle leading-snug">
+                        <td className="border border-slate-800 px-2 py-[2.5px] align-middle leading-snug">
                           {h.class_name} ({h.grade_label})
                         </td>
-                        <td className="border border-slate-800 px-1 py-1 text-center font-mono font-bold text-[#0F766E] align-middle">
+                        <td className="border border-slate-800 px-1 py-[2.5px] text-center font-mono font-bold text-[#0F766E] align-middle">
                           {h.average_score ?? "-"}
                         </td>
-                        <td className="border border-slate-800 px-1 py-1 text-center font-mono align-middle">
+                        <td className="border border-slate-800 px-1 py-[2.5px] text-center font-mono align-middle">
                           {h.sick_days}/{h.permission_days}/{h.absent_days}
                         </td>
-                        <td className="border border-slate-800 px-2 py-1 align-middle leading-snug">
+                        <td className="border border-slate-800 px-2 py-[2.5px] align-middle leading-snug">
                           {h.promotion_status
                             ? formatPromotionLabel(h.promotion_status, h.next_grade_label)
                             : "-"}
                         </td>
-                        <td className="border border-slate-800 px-1.5 py-1 align-middle leading-snug">
+                        <td className="border border-slate-800 px-1.5 py-[2.5px] align-middle leading-snug">
                           {h.is_finalized ? (
                             <span className="font-semibold text-emerald-800">
                               Final ({formatDateShortId(h.finalized_at)})
@@ -2003,10 +2004,10 @@ export function BukuIndukPage({
                     <tbody>
                       {subjectMatrix.subjects.map((sub, sIdx) => (
                         <tr key={sub.code}>
-                          <td className="border border-slate-800 px-1 py-1 text-center">
+                          <td className="border border-slate-800 px-1 py-[2.5px] text-center">
                             {sIdx + 1}
                           </td>
-                          <td className="border border-slate-800 px-2 py-1 font-medium leading-snug">
+                          <td className="border border-slate-800 px-2 py-[2.5px] font-medium leading-snug">
                             {sub.name}
                           </td>
                           {chunk.map((h, ci) => {
@@ -2014,7 +2015,7 @@ export function BukuIndukPage({
                             return (
                               <td
                                 key={ci}
-                                className="border border-slate-800 px-1 py-1 text-center font-mono"
+                                className="border border-slate-800 px-1 py-[2.5px] text-center font-mono"
                               >
                                 {found?.final_score ?? "-"}
                               </td>
@@ -2029,13 +2030,13 @@ export function BukuIndukPage({
             )}
 
             {/* Pengesahan Kepala Sekolah */}
-            <div className="print-avoid-break pt-4 flex justify-end text-[10.5px]">
+            <div className="print-avoid-break pt-2 flex justify-end text-[10px]">
               <div className="min-w-[230px] text-center">
                 <div>
                   {record.school?.city || "Kota"}, {formatDateId(new Date())}
                 </div>
                 <div>Mengetahui, Kepala Sekolah</div>
-                <div className="h-[18mm]" />
+                <div className="h-[13mm]" />
                 <div className="font-bold underline">
                   {record.school?.principal_name || "Kepala Sekolah"}
                 </div>

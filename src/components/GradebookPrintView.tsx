@@ -121,20 +121,20 @@ export function GradebookPrintView({
         orientation="landscape"
         label={`${subject?.name ?? "Mata Pelajaran"} · ${activeClass.name} · ${rows.length} Siswa`}
       >
-        <div className="space-y-2 text-slate-900">
-          <div className="text-center border-b border-slate-800 pb-2 space-y-0.5">
-            <h2 className="font-bold text-[12px] tracking-wide uppercase text-slate-900">
+        <div className="space-y-1.5 text-slate-900">
+          <div className="text-center border-b border-slate-800 pb-1 space-y-0.5">
+            <h2 className="font-bold text-[11.5px] tracking-wide uppercase text-slate-900">
               DAFTAR NILAI &amp; PENGOLAHAN ASESMEN SUMATIF
             </h2>
-            <div className="font-bold text-[11px] text-slate-900 uppercase">
+            <div className="font-bold text-[10.5px] text-slate-900 uppercase">
               {school?.name?.trim() || "-"}
             </div>
             {yearSubtitle && (
-              <div className="text-[9.5px] font-medium text-slate-700">{yearSubtitle}</div>
+              <div className="text-[9px] font-medium text-slate-700">{yearSubtitle}</div>
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-x-4 gap-y-1 text-[9.5px] border border-slate-800 bg-slate-50 px-3 py-1.5">
+          <div className="grid grid-cols-3 gap-x-4 gap-y-0.5 text-[9px] border border-slate-800 bg-slate-50 px-2.5 py-1">
             <div>
               <strong>Mata Pelajaran:</strong> {subject?.name ?? "-"}
             </div>
@@ -170,9 +170,9 @@ export function GradebookPrintView({
             </colgroup>
             <thead>
               <tr className="bg-slate-100">
-                <th className="border border-slate-800 px-0.5 py-1.5 text-center">No</th>
-                <th className="border border-slate-800 px-1 py-1.5 text-center">NISN</th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-left">
+                <th className="border border-slate-800 px-0.5 py-1 text-center">No</th>
+                <th className="border border-slate-800 px-1 py-1 text-center">NISN</th>
+                <th className="border border-slate-800 px-1.5 py-1 text-left">
                   Nama Peserta Didik
                 </th>
                 {printCols.map((col) => {
@@ -182,7 +182,7 @@ export function GradebookPrintView({
                   return (
                     <th
                       key={col.id}
-                      className="border border-slate-800 px-0.5 py-1 text-center leading-tight break-words"
+                      className="border border-slate-800 px-0.5 py-0.5 text-center leading-tight break-words"
                     >
                       <div className="font-bold">{col.title}</div>
                       <div className="font-normal text-[7px] text-slate-600">
@@ -191,16 +191,16 @@ export function GradebookPrintView({
                     </th>
                   );
                 })}
-                <th className="border border-slate-800 px-0.5 py-1.5 text-center bg-[#CCFBF1] text-[#0F766E] leading-tight">
+                <th className="border border-slate-800 px-0.5 py-1 text-center bg-[#CCFBF1] text-[#0F766E] leading-tight">
                   Nilai Akhir
                 </th>
-                <th className="border border-slate-800 px-0.5 py-1.5 text-center leading-tight">
+                <th className="border border-slate-800 px-0.5 py-1 text-center leading-tight">
                   Pred
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-left bg-emerald-50 text-emerald-950">
+                <th className="border border-slate-800 px-1.5 py-1 text-left bg-emerald-50 text-emerald-950">
                   Deskripsi Capaian Optimal (T)
                 </th>
-                <th className="border border-slate-800 px-1.5 py-1.5 text-left bg-amber-50 text-amber-950">
+                <th className="border border-slate-800 px-1.5 py-1 text-left bg-amber-50 text-amber-950">
                   Deskripsi Perlu Peningkatan (R)
                 </th>
               </tr>
@@ -226,13 +226,13 @@ export function GradebookPrintView({
                 const pred = computeGradePredicate(comp.finalScore) ?? "-";
                 return (
                   <tr key={r.student_enrollment_id} className="even:bg-slate-50/70 align-top">
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono">
                       {r.attendance_number ?? i + 1}
                     </td>
-                    <td className="border border-slate-800 px-1 py-1 text-center font-mono whitespace-nowrap">
+                    <td className="border border-slate-800 px-1 py-[2px] text-center font-mono whitespace-nowrap">
                       {r.nisn || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 font-semibold leading-tight break-words [overflow-wrap:anywhere]">
+                    <td className="border border-slate-800 px-1.5 py-[2px] font-semibold leading-tight break-words [overflow-wrap:anywhere]">
                       {toTitleCase(r.student_name)}
                     </td>
                     {printCols.map((col) => {
@@ -240,22 +240,22 @@ export function GradebookPrintView({
                       return (
                         <td
                           key={col.id}
-                          className="border border-slate-800 px-0.5 py-1 text-center font-mono"
+                          className="border border-slate-800 px-0.5 py-[2px] text-center font-mono"
                         >
                           {v !== null && v !== undefined ? v : "-"}
                         </td>
                       );
                     })}
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-mono font-bold bg-[#CCFBF1]/50">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-mono font-bold bg-[#CCFBF1]/50">
                       {comp.finalScore ?? "-"}
                     </td>
-                    <td className="border border-slate-800 px-0.5 py-1 text-center font-bold">
+                    <td className="border border-slate-800 px-0.5 py-[2px] text-center font-bold">
                       {pred}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 text-left leading-snug break-words [overflow-wrap:anywhere]">
+                    <td className="border border-slate-800 px-1.5 py-[2px] text-left leading-snug break-words [overflow-wrap:anywhere]">
                       {split.highest || "-"}
                     </td>
-                    <td className="border border-slate-800 px-1.5 py-1 text-left leading-snug break-words [overflow-wrap:anywhere]">
+                    <td className="border border-slate-800 px-1.5 py-[2px] text-left leading-snug break-words [overflow-wrap:anywhere]">
                       {split.lowest || "-"}
                     </td>
                   </tr>
@@ -343,7 +343,7 @@ export function GradebookPrintView({
             </div>
 
             <div className="col-span-5 print-avoid-break grid grid-cols-2 gap-4 pt-0.5 text-[9px]">
-              <div className="text-center space-y-10">
+              <div className="text-center space-y-8">
                 <div>
                   <div>Mengetahui,</div>
                   <div className="font-semibold">Kepala Sekolah</div>
@@ -357,7 +357,7 @@ export function GradebookPrintView({
                   </div>
                 </div>
               </div>
-              <div className="text-center space-y-10">
+              <div className="text-center space-y-8">
                 <div>
                   <div>
                     {placeCity}, {reportDateLabel}

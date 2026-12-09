@@ -93,7 +93,7 @@ export function RaporCoverBiodataPages({
   ];
 
   const pageClass =
-    "print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md a4-paper-portrait-25mm print-page-break flex flex-col justify-between";
+    "print-container print-a4-paper a4-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait-25mm print-page-break flex flex-col justify-between";
 
   return (
     <>

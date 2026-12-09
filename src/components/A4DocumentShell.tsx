@@ -6,6 +6,11 @@ type ZoomMode = "fit" | "75" | "100";
 
 const MM_TO_PX = 96 / 25.4;
 
+const PAPER_MM_WIDTH = {
+  portrait: 210,
+  landscape: 297,
+} as const;
+
 const PAPER_PX_WIDTH = {
   portrait: 794, // 210mm @ 96dpi
   landscape: 1123, // 297mm @ 96dpi
@@ -15,6 +20,138 @@ const PAPER_MM_HEIGHT = {
   portrait: 297,
   landscape: 210,
 } as const;
+
+interface PageSlice {
+  start: number;
+  end: number;
+  repeatedTheadHtml?: string;
+}
+
+/**
+ * Menghitung potongan halaman A4 1:1 sesuai perilaku browser print:
+ * menjaga `tr` dan `.print-avoid-break` tetap utuh, mencegah judul/thead yatim di dasar halaman,
+ * dan memperhitungkan `thead` berulang ketika tabel terbelah ke halaman berikutnya.
+ */
+function computePageSlices(container: HTMLElement, budgetPx: number): PageSlice[] {
+  const totalHeight = Math.ceil(container.scrollHeight);
+  if (totalHeight <= 0 || budgetPx <= 0) {
+    return [{ start: 0, end: Math.max(0, totalHeight) }];
+  }
+  if (totalHeight <= budgetPx + 1) {
+    return [{ start: 0, end: totalHeight }];
+  }
+
+  const baseTop = container.getBoundingClientRect().top;
+  const tables = Array.from(container.querySelectorAll("table")).map((tbl) => {
+    const r = tbl.getBoundingClientRect();
+    const thead = tbl.querySelector("thead");
+    const theadRect = thead ? thead.getBoundingClientRect() : null;
+    const prevEl = tbl.previousElementSibling;
+    const headingTop =
+      prevEl && /^H[1-6]$/.test(prevEl.tagName)
+        ? prevEl.getBoundingClientRect().top - baseTop
+        : null;
+    return {
+      el: tbl,
+      top: r.top - baseTop,
+      bottom: r.bottom - baseTop,
+      theadH: theadRect ? theadRect.height : 0,
+      theadHtml: thead ? thead.outerHTML : "",
+      tableClassName: tbl.className,
+      colgroupHtml: tbl.querySelector("colgroup")?.outerHTML ?? "",
+      headingTop,
+    };
+  });
+
+  const atomicEls = Array.from(
+    container.querySelectorAll<HTMLElement>("tr, .print-avoid-break, .break-inside-avoid")
+  );
+  const boxes = atomicEls
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      const top = r.top - baseTop;
+      const bottom = r.bottom - baseTop;
+      const isRow = el.tagName === "TR";
+      const parentTbody = isRow ? el.closest("tbody") : null;
+      const isFirstBodyRow = Boolean(
+        parentTbody && parentTbody.querySelector("tr") === el
+      );
+      const ownerTable = isFirstBodyRow ? el.closest("table") : null;
+      const tblMeta = ownerTable ? tables.find((t) => t.el === ownerTable) : undefined;
+      return {
+        top,
+        bottom,
+        height: bottom - top,
+        snapTop: tblMeta
+          ? tblMeta.headingTop !== null
+            ? tblMeta.headingTop
+            : tblMeta.top
+          : null,
+      };
+    })
+    .filter((b) => b.height > 0)
+    .sort((a, b) => a.top - b.top);
+
+  const headings = Array.from(container.querySelectorAll<HTMLElement>("h2, h3"))
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top - baseTop, bottom: r.bottom - baseTop };
+    })
+    .sort((a, b) => a.top - b.top);
+
+  const slices: PageSlice[] = [];
+  let start = 0;
+
+  for (let guard = 0; guard < 50 && start < totalHeight - 1; guard++) {
+    const activeTable = tables.find(
+      (t) => start > t.top + 4 && start < t.bottom - 4 && t.theadH > 0
+    );
+    const repeatedTheadH = activeTable ? activeTable.theadH : 0;
+    const repeatedTheadHtml = activeTable
+      ? `<table class="${activeTable.tableClassName}">${activeTable.colgroupHtml}${activeTable.theadHtml}</table>`
+      : undefined;
+
+    const effectiveBudget = Math.max(80, budgetPx - repeatedTheadH);
+    const limit = start + effectiveBudget;
+
+    if (totalHeight - start <= effectiveBudget + 1) {
+      slices.push({ start, end: totalHeight, repeatedTheadHtml });
+      break;
+    }
+
+    const crossing = boxes.find(
+      (b) =>
+        b.top >= start + 4 &&
+        b.top < limit &&
+        b.bottom > limit &&
+        b.height <= effectiveBudget
+    );
+
+    let cut = limit;
+    if (crossing) {
+      cut =
+        crossing.snapTop !== null && crossing.snapTop >= start + 4
+          ? crossing.snapTop
+          : crossing.top;
+    } else {
+      const orphanHeading = headings.find(
+        (h) => h.top >= start + 4 && h.top >= limit - 28 && h.top < limit
+      );
+      if (orphanHeading) {
+        cut = orphanHeading.top;
+      }
+    }
+
+    if (cut <= start + 8) {
+      cut = limit;
+    }
+
+    slices.push({ start, end: cut, repeatedTheadHtml });
+    start = cut;
+  }
+
+  return slices.length > 0 ? slices : [{ start: 0, end: totalHeight }];
+}
 
 function parseMarginMm(
   orientation: "portrait" | "landscape",
@@ -44,7 +181,9 @@ export async function triggerA4Print(): Promise<void> {
   }
 
   const imgs = Array.from(
-    document.querySelectorAll<HTMLImageElement>(".print-a4-paper img")
+    document.querySelectorAll<HTMLImageElement>(
+      ".print-a4-paper img, .print-canonical-source img"
+    )
   );
   if (imgs.length > 0) {
     await Promise.race([
@@ -102,22 +241,28 @@ export function A4PreviewCanvas({
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const innerRef = useRef<HTMLDivElement | null>(null);
+  const measureRef = useRef<HTMLDivElement | null>(null);
+  const budgetProbeRef = useRef<HTMLDivElement | null>(null);
   const [zoomMode, setZoomMode] = useState<ZoomMode>("fit");
   const [availWidth, setAvailWidth] = useState<number>(PAPER_PX_WIDTH[orientation]);
   const [contentHeight, setContentHeight] = useState<number>(0);
-  const [innerHeight, setInnerHeight] = useState<number>(0);
+  const [slices, setSlices] = useState<PageSlice[]>([{ start: 0, end: 0 }]);
+  const [totalContentHeight, setTotalContentHeight] = useState<number>(0);
+  const [measuredBudgetPx, setMeasuredBudgetPx] = useState<number>(0);
   const [multiStats, setMultiStats] = useState<{ total: number; overflow: number }>({
     total: 0,
     overflow: 0,
   });
 
   const paperPx = PAPER_PX_WIDTH[orientation];
+  const paperMmW = PAPER_MM_WIDTH[orientation];
   const marginMm = parseMarginMm(orientation, portraitMargin);
   const paperMmH = PAPER_MM_HEIGHT[orientation];
+  const printableMmW = paperMmW - marginMm * 2;
   const printableMmH = paperMmH - marginMm * 2;
   const pageHeightPx = paperMmH * MM_TO_PX;
-  const printableHeightPx = printableMmH * MM_TO_PX;
+  const printableHeightPx =
+    measuredBudgetPx > 0 ? measuredBudgetPx : printableMmH * MM_TO_PX;
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -150,21 +295,39 @@ export function A4PreviewCanvas({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [children, orientation, multiPage, pageHeightPx]);
+  }, [children, orientation, multiPage, pageHeightPx, slices.length]);
 
   useEffect(() => {
     if (multiPage) {
-      setInnerHeight(0);
+      setSlices([{ start: 0, end: 0 }]);
+      setTotalContentHeight(0);
       return;
     }
-    const el = innerRef.current;
+    const el = measureRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const update = () => setInnerHeight(el.offsetHeight);
-    update();
-    const ro = new ResizeObserver(update);
+
+    const recompute = () => {
+      const probeH = budgetProbeRef.current?.getBoundingClientRect().height ?? 0;
+      const budget = probeH > 0 ? probeH : printableMmH * MM_TO_PX;
+      if (probeH > 0) setMeasuredBudgetPx(probeH);
+      setTotalContentHeight(el.scrollHeight);
+      setSlices(computePageSlices(el, budget));
+    };
+
+    recompute();
+    let cancelled = false;
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) recompute();
+      });
+    }
+    const ro = new ResizeObserver(recompute);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [children, orientation, portraitMargin, multiPage]);
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+    };
+  }, [children, orientation, portraitMargin, multiPage, printableMmH]);
 
   useEffect(() => {
     if (orientation !== "landscape" && portraitMargin === "1cm") return;
@@ -200,17 +363,12 @@ export function A4PreviewCanvas({
   const scaledWidth = Math.round(paperPx * scale);
   const scaledHeight = contentHeight > 0 ? Math.round(contentHeight * scale) : undefined;
 
+  const pageCount = !multiPage ? Math.max(1, slices.length) : 1;
   const fillRatio =
-    !multiPage && innerHeight > 0 && printableHeightPx > 0
-      ? innerHeight / printableHeightPx
+    !multiPage && totalContentHeight > 0 && printableHeightPx > 0
+      ? totalContentHeight / printableHeightPx
       : 0;
-  const estimatedPages =
-    !multiPage && innerHeight > 0 && printableHeightPx > 0
-      ? innerHeight <= printableHeightPx + 1
-        ? 1
-        : Math.ceil((innerHeight - 1) / printableHeightPx)
-      : 1;
-  const isNearFull = !multiPage && estimatedPages === 1 && fillRatio >= 0.94;
+  const isNearFull = !multiPage && pageCount === 1 && fillRatio >= 0.94;
   const fillPct = Math.min(999, Math.round(fillRatio * 100));
 
   return (
@@ -220,37 +378,37 @@ export function A4PreviewCanvas({
           <span className="h-8 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-[11px] font-bold text-[#0F766E]">
             {orientation === "portrait" ? "A4 Portrait (210 × 297 mm)" : "A4 Landscape (297 × 210 mm)"}
           </span>
-          {!multiPage && innerHeight > 0 && (
+          {!multiPage && totalContentHeight > 0 && (
             <span
               title={
-                estimatedPages > 1
-                  ? `Tinggi isi melebihi area cetak 1 halaman A4 (${fillPct}%). Bagian di bawah garis batas merah akan tercetak di halaman berikutnya.`
+                pageCount > 1
+                  ? `Pratinjau dibagi ${pageCount} lembar A4 sama persis (1:1) dengan hasil cetak.`
                   : isNearFull
-                  ? `Pengisian area cetak mencapai ${fillPct}%. Mendekati batas bawah kertas sehingga rawan pecah ke 2 halaman tergantung setelan printer.`
-                  : `Isi dokumen muat dalam 1 halaman A4 (${fillPct}% area cetak terpakai).`
+                  ? `Pengisian area cetak mencapai ${fillPct}%. Mendekati batas bawah halaman 1.`
+                  : `Isi dokumen muat dalam 1 lembar A4 (${fillPct}% area cetak terpakai).`
               }
               className={`h-8 inline-flex items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold ${
-                estimatedPages > 1
+                pageCount > 1
                   ? "bg-rose-50 border-rose-300 text-rose-800"
                   : isNearFull
                   ? "bg-amber-50 border-amber-300 text-amber-900"
                   : "bg-emerald-50 border-emerald-300 text-emerald-800"
               }`}
             >
-              {estimatedPages > 1 ? (
+              {pageCount > 1 ? (
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Estimasi {estimatedPages} Hal. A4 ({fillPct}%)</span>
+                  <span>{pageCount} Halaman A4 ({fillPct}%)</span>
                 </>
               ) : isNearFull ? (
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>1 Hal. Penuh ({fillPct}% · Rawan 2 Hal.)</span>
+                  <span>1 Halaman A4 ({fillPct}% · Hampir Penuh)</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Muat 1 Hal. A4 ({fillPct}%)</span>
+                  <span>1 Halaman A4 ({fillPct}%)</span>
                 </>
               )}
             </span>
@@ -312,7 +470,7 @@ export function A4PreviewCanvas({
                 : "text-wan-slate hover:text-wan-ink"
             }`}
           >
-            <ZoomIn className="w-3 h-3" /> 100%
+            <ZoomIn className="w-3 h-3" /> 100% (1:1)
           </button>
         </div>
       </div>
@@ -332,35 +490,84 @@ export function A4PreviewCanvas({
             ref={contentRef}
             className="print-sheet-scaler origin-top-left"
             style={{
-              width: `${paperPx}px`,
+              width: `${paperMmW}mm`,
               transform: scale !== 1 ? `scale(${scale})` : undefined,
             }}
           >
             {multiPage ? (
               <div className="space-y-6 print:space-y-0">{children}</div>
             ) : (
-              <div
-                className={`relative print-container print-a4-paper a4-doc-font bg-white border border-slate-300 shadow-md ${
-                  orientation === "portrait" ? portraitPaperClass : "a4-paper-landscape"
-                }`}
-              >
-                <div ref={innerRef}>{children}</div>
-                {estimatedPages > 1 &&
-                  Array.from({ length: estimatedPages - 1 }, (_, i) => {
-                    const breakTopMm = marginMm + (i + 1) * printableMmH;
+              <>
+                {/* Sumber kanonik: dipakai ukur 1:1 di layar & dicetak utuh satu kali saat @media print */}
+                <div
+                  className="print-canonical-source relative a4-doc-font"
+                  style={{ width: `${printableMmW}mm` }}
+                >
+                  <div
+                    ref={budgetProbeRef}
+                    aria-hidden="true"
+                    style={{
+                      position: "absolute",
+                      height: `${printableMmH}mm`,
+                      width: 0,
+                      pointerEvents: "none",
+                    }}
+                  />
+                  <div ref={measureRef}>{children}</div>
+                </div>
+
+                {/* Lembar preview layar 1:1 sesuai hasil paginasi cetak */}
+                <div className="no-print space-y-6">
+                  {slices.map((slice, idx) => {
+                    const sliceHeight =
+                      slice.end > slice.start
+                        ? Math.max(0, slice.end - slice.start)
+                        : undefined;
                     return (
-                      <div
-                        key={i}
-                        className="no-print pointer-events-none absolute left-0 right-0 z-10 border-t-2 border-dashed border-rose-500/80"
-                        style={{ top: `${breakTopMm}mm` }}
-                      >
-                        <span className="absolute right-2 -top-3 rounded bg-rose-600 px-2 py-0.5 text-[9px] font-bold text-white shadow-sm">
-                          Batas Halaman {i + 1} → Lanjut ke Halaman {i + 2}
-                        </span>
+                      <div key={idx} className="space-y-1.5">
+                        {slices.length > 1 && (
+                          <div className="flex items-center justify-between px-1 text-[11px] font-bold text-slate-700">
+                            <span>
+                              Halaman {idx + 1} dari {slices.length}
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-500">
+                              {orientation === "portrait" ? "A4 Portrait" : "A4 Landscape"} · Margin{" "}
+                              {orientation === "landscape" ? "1 cm" : portraitMargin}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          className={`a4-doc-font bg-white shadow-md ring-1 ring-slate-300 ${
+                            orientation === "portrait" ? portraitPaperClass : "a4-paper-landscape"
+                          }`}
+                          style={{
+                            height: `${paperMmH}mm`,
+                            minHeight: `${paperMmH}mm`,
+                            overflow: "hidden",
+                          }}
+                        >
+                          {slice.repeatedTheadHtml && (
+                            <div
+                              className="pointer-events-none"
+                              dangerouslySetInnerHTML={{ __html: slice.repeatedTheadHtml }}
+                            />
+                          )}
+                          <div
+                            style={{
+                              height: sliceHeight !== undefined ? `${sliceHeight}px` : undefined,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <div style={{ marginTop: slice.start > 0 ? `-${slice.start}px` : undefined }}>
+                              {children}
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
-              </div>
+                </div>
+              </>
             )}
           </div>
         </div>
