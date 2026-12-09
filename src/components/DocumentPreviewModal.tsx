@@ -390,7 +390,7 @@ export function DocumentPreviewModal({
   const currentSheet = excelSheets[activeSheetIdx] ?? excelSheets[0] ?? null;
 
   return (
-    <div className="fixed inset-0 z-50 w-screen h-screen flex flex-col bg-white print:static print:w-auto print:h-auto">
+    <div className="fixed inset-0 z-50 w-screen h-screen flex flex-col bg-white print-root-unlock print:static print:inset-auto print:block print:w-full print:h-auto print:bg-white">
       {/* Toolbar Tunggal Ramping Fullscreen */}
       <div className="no-print px-3 sm:px-4 py-2 bg-[#0A0E16] text-white flex flex-wrap items-center justify-between gap-2 shrink-0 border-b border-[#232B38]">
         {/* Kiri: Identitas File */}
@@ -534,7 +534,7 @@ export function DocumentPreviewModal({
       </div>
 
       {/* Area Pratinjau Edge-to-Edge 100% Layar */}
-      <div className="flex-1 min-h-0 flex flex-col bg-slate-200 print:bg-white print:block print:overflow-visible">
+      <div className="flex-1 min-h-0 flex flex-col bg-slate-200 print-root-unlock print:bg-white print:block print:overflow-visible">
         {loadingPreview ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-2.5 bg-slate-50 text-xs font-semibold text-wan-slate">
             <Loader2 className="w-6 h-6 animate-spin text-[#0F766E]" />
@@ -550,7 +550,7 @@ export function DocumentPreviewModal({
               />
             ) : null
           ) : (
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 bg-slate-100 print:p-0 print:overflow-visible">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-4 space-y-4 bg-slate-100 print-root-unlock print:bg-white print:p-0 print:space-y-0 print:overflow-visible">
               {preview.fallbackA4Content}
             </div>
           )

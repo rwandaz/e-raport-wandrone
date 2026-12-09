@@ -116,7 +116,7 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
       );
     case "rapor_batch":
       return (
-        <div className="space-y-6">
+        <div className="space-y-6 print:space-y-0">
           {job.cards.map((c) => (
             <A4PreviewCanvas
               key={c.student_enrollment_id}
@@ -870,7 +870,7 @@ export function StandalonePreviewPage({
     ) : undefined;
 
   return (
-    <div className="w-screen h-screen bg-slate-100">
+    <div className="w-screen h-screen bg-slate-100 print-root-unlock print:w-full print:h-auto print:bg-white">
       {err ? (
         <div className="w-full h-full flex flex-col items-center justify-center p-6 bg-slate-100">
           <div className="max-w-lg w-full rounded-xl bg-white border border-rose-300 shadow-sm p-5 space-y-3">

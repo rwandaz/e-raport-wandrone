@@ -166,6 +166,7 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
     overflow: visible !important;
     visibility: visible !important;
     pointer-events: auto !important;
+    background: #ffffff !important;
   }
   .print-container .overflow-x-auto {
     overflow: visible !important;
