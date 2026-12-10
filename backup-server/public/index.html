@@ -1002,6 +1002,7 @@
                     <th>Nama Akun</th>
                     <th>Username / Email</th>
                     <th>Peran</th>
+                    <th style="text-align:right;">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="off-account-rows"></tbody>
@@ -1021,19 +1022,24 @@
               </div>
 
               <!-- Ringkasan saat sudah terhubung -->
+              <div id="cfg-acc-loading" class="subtext">Memeriksa status koneksi akun...</div>
               <div id="cfg-connected-box" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
-                <div style="padding:12px; border:1px solid #2DD4BF; background:#CCFBF144; border-radius:8px;">
-                  <div id="cfg-acc-name" style="font-weight:700; color:#0A0E16; font-size:13px;">-</div>
-                  <div id="cfg-acc-email" class="mono subtext" style="color:#0F766E;">-</div>
+                <div style="padding:12px; border:1px solid #2DD4BF; background:#CCFBF144; border-radius:8px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                  <div>
+                    <div id="cfg-acc-name" style="font-weight:700; color:#0A0E16; font-size:13px;">-</div>
+                    <div id="cfg-acc-email" class="mono subtext" style="color:#0F766E;">-</div>
+                  </div>
+                  <span class="pill pill-ok">Sudah Terhubung</span>
                 </div>
-                <p class="subtext">Backup otomatis saat laptop dinyalakan, akan dimatikan, dan penyesuaian versi aplikasi utama berjalan dengan akun ini.</p>
-                <div>
+                <p class="subtext">Akun sudah terhubung. Backup otomatis saat laptop dinyalakan, akan dimatikan, dan penyesuaian pembaruan aplikasi utama berjalan otomatis.</p>
+                <div class="btn-row">
                   <button type="button" class="btn btn-white btn-sm" onclick="toggleAccountForm(true)">Ganti Akun</button>
+                  <button type="button" class="btn btn-dark btn-sm" onclick="checkUpdateNow()">Cek Pembaruan Aplikasi</button>
                 </div>
               </div>
 
-              <!-- Form hubungkan akun -->
-              <div id="cfg-login-form" style="display:flex; flex-direction:column; gap:10px;">
+              <!-- Form hubungkan akun (sembunyi jika sudah terhubung) -->
+              <div id="cfg-login-form" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
                 <p class="subtext">Masuk sekali dengan akun Super Admin agar backup otomatis dan restore berjalan.</p>
                 <div>
                   <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Email / Username / No. HP</label>
@@ -1316,7 +1322,9 @@
 
     function toggleAccountForm(show) {
       switchingAccount = show;
-      const connected = Boolean(stateData?.connected);
+      if (!stateData) return;
+      document.getElementById("cfg-acc-loading")?.classList.add("hidden");
+      const connected = Boolean(stateData.connected);
       document.getElementById("cfg-connected-box").classList.toggle("hidden", !connected || show);
       document.getElementById("cfg-login-form").classList.toggle("hidden", connected && !show);
       document.getElementById("cfg-cancel-switch").classList.toggle("hidden", !connected);
@@ -1528,7 +1536,7 @@
         );
       });
       if (filtered.length === 0) {
-        el.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748B;">${accounts.length ? "Tidak ada akun yang cocok." : "Belum ada file backup."}</td></tr>`;
+        el.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#64748B;">${accounts.length ? "Tidak ada akun yang cocok." : "Belum ada file backup."}</td></tr>`;
         return;
       }
       el.innerHTML = filtered.map((a) => `
@@ -1537,6 +1545,9 @@
           <td>${escHtml(a.full_name)}</td>
           <td class="mono">${escHtml(a.username ? "@" + a.username : a.email || "-")}</td>
           <td><span class="pill">${escHtml(roleLabel(a.role))}</span></td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openOfflineApp('${escHtml(a.school_id)}')">Buka di Browser</button>
+          </td>
         </tr>
       `).join("");
     }
@@ -1867,8 +1878,14 @@
     function downloadLatest() {
       if (stateData?.latest_backup?.file_name) downloadFile(stateData.latest_backup.file_name);
     }
-    function openOfflineApp() {
-      window.open("/offline/", "_blank");
+    function openOfflineApp(schoolId = "") {
+      const qs = schoolId ? `?offline_school=${encodeURIComponent(schoolId)}` : "";
+      const targetUrl = `${window.location.origin}/offline/${qs}`;
+      if (window.desktopWindow?.openExternal) {
+        window.desktopWindow.openExternal(targetUrl);
+      } else {
+        window.open(targetUrl, "_blank", "noopener");
+      }
     }
     function copyOfflineUrl() {
       const url = "http://127.0.0.1:4820/offline/";

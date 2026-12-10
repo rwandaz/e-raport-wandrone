@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, shell } = require("electron");
 const http = require("node:http");
 const path = require("node:path");
 
@@ -49,14 +49,10 @@ async function createWindow() {
   mainWindow.loadURL(SERVER_URL);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const child = new BrowserWindow({
-      width: 1280,
-      height: 820,
-      autoHideMenuBar: true,
-      icon: path.join(__dirname, "..", "public", "favicon.png"),
-    });
-    child.maximize();
-    child.loadURL(url);
+    // Buka tautan seperti E-Raport Offline di browser utama sistem
+    if (url && /^https?:\/\//i.test(url)) {
+      void shell.openExternal(url);
+    }
     return { action: "deny" };
   });
 
@@ -102,6 +98,14 @@ ipcMain.handle("window:close", () => {
 ipcMain.handle("window:is-maximized", () => {
   if (!mainWindow) return false;
   return mainWindow.isMaximized() || mainWindow.isFullScreen();
+});
+
+ipcMain.handle("window:open-external", async (_event, targetUrl) => {
+  if (typeof targetUrl === "string" && /^https?:\/\//i.test(targetUrl)) {
+    await shell.openExternal(targetUrl);
+    return true;
+  }
+  return false;
 });
 
 const gotLock = app.requestSingleInstanceLock();

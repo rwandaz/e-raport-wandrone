@@ -468,7 +468,22 @@ export function createOfflineSupabaseClient(): SupabaseClient {
         };
       },
       async getSession() {
-        const active = getStoredOfflineAccount();
+        let active = getStoredOfflineAccount();
+        const params = new URLSearchParams(window.location.search);
+        const targetSchool = params.get("offline_school");
+        if (targetSchool) {
+          const st = await fetchOfflineStatus(true);
+          const matched = (st.accounts || []).find((a) => a.school_id === targetSchool);
+          if (matched) {
+            setStoredOfflineAccount(matched);
+            cachedBundle = null;
+            active = matched;
+          }
+          params.delete("offline_school");
+          const cleanSearch = params.toString();
+          const nextUrl = window.location.pathname + (cleanSearch ? `?${cleanSearch}` : "") + window.location.hash;
+          window.history.replaceState(null, "", nextUrl);
+        }
         if (!active) return { data: { session: null }, error: null };
         return {
           data: {

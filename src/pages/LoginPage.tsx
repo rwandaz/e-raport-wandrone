@@ -38,6 +38,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [offlineAccounts, setOfflineAccounts] = useState<OfflineAccountEntry[]>([]);
   const [offlineFile, setOfflineFile] = useState<string | null>(null);
+  const [offlineSearch, setOfflineSearch] = useState("");
   const offline = isOfflineMode();
 
   useEffect(() => {
@@ -172,63 +173,107 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 p-0.5 rounded bg-wan-mist border border-wan-line w-full sm:w-auto sm:min-w-[240px] sm:ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("LOGIN");
-                  setPassword("");
-                  setError(null);
-                }}
-                className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                  mode === "LOGIN"
-                    ? "bg-[#0A0E16] text-[#2DD4BF]"
-                    : "text-wan-slate hover:text-wan-ink"
-                }`}
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>Masuk</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("SIGNUP");
-                  setPassword("");
-                  setError(null);
-                }}
-                className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                  mode === "SIGNUP"
-                    ? "bg-[#0A0E16] text-[#2DD4BF]"
-                    : "text-wan-slate hover:text-wan-ink"
-                }`}
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Daftar Akun</span>
-              </button>
-            </div>
+            {!offline && (
+              <div className="grid grid-cols-2 p-0.5 rounded bg-wan-mist border border-wan-line w-full sm:w-auto sm:min-w-[240px] sm:ml-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("LOGIN");
+                    setPassword("");
+                    setError(null);
+                  }}
+                  className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    mode === "LOGIN"
+                      ? "bg-[#0A0E16] text-[#2DD4BF]"
+                      : "text-wan-slate hover:text-wan-ink"
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Masuk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("SIGNUP");
+                    setPassword("");
+                    setError(null);
+                  }}
+                  className={`h-8 px-3 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    mode === "SIGNUP"
+                      ? "bg-[#0A0E16] text-[#2DD4BF]"
+                      : "text-wan-slate hover:text-wan-ink"
+                  }`}
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Daftar Akun</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {offline && offlineAccounts.length > 0 && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
-                <div className="text-xs font-bold text-amber-950">
-                  Mode Offline · Pilih Akun dari Backup Terakhir ({offlineFile})
-                </div>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {offlineAccounts.map((acc) => (
+          {offline ? (
+            <div className="space-y-3">
+              <div>
+                <h2 className="font-display font-bold text-lg text-wan-ink">
+                  Pilih Akun E-Raport Offline
+                </h2>
+                <p className="text-xs text-wan-slate">
+                  Sumber database: <span className="font-mono font-semibold text-[#0F766E]">{offlineFile || "Backup terakhir"}</span>
+                </p>
+              </div>
+
+              <input
+                type="text"
+                value={offlineSearch}
+                onChange={(e) => setOfflineSearch(e.target.value)}
+                placeholder="Cari nama sekolah, nama akun, atau username..."
+                className="w-full h-9 rounded border border-wan-line px-3 text-xs focus:border-[#0F766E] focus:outline-none"
+              />
+
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                {offlineAccounts
+                  .filter((acc) => {
+                    const q = offlineSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      acc.school_name.toLowerCase().includes(q) ||
+                      acc.full_name.toLowerCase().includes(q) ||
+                      (acc.username || "").toLowerCase().includes(q) ||
+                      (acc.email || "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((acc) => (
                     <button
                       key={acc.school_id}
                       type="button"
+                      disabled={loading}
                       onClick={() => void handleSelectOfflineAccount(acc)}
-                      className="w-full text-left px-3 py-2 rounded border border-amber-300 bg-white hover:bg-[#CCFBF1] text-xs flex items-center justify-between gap-2"
+                      className="w-full text-left px-3 py-2.5 rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] hover:bg-[#CCFBF1] hover:border-[#0F766E] text-xs flex items-center justify-between gap-3 transition-colors"
                     >
-                      <span className="font-bold text-[#0A0E16] truncate">{acc.school_name}</span>
-                      <span className="text-[#0F766E] font-semibold shrink-0">{acc.full_name}</span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0A0E16] truncate">{acc.school_name}</div>
+                        <div className="text-[11px] text-wan-slate font-mono truncate">
+                          {acc.username ? `@${acc.username}` : acc.email}
+                        </div>
+                      </div>
+                      <span className="text-[#0F766E] font-bold shrink-0">{acc.full_name} →</span>
                     </button>
                   ))}
-                </div>
+                {offlineAccounts.length === 0 && !error && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                    Belum ada data sekolah di file backup terakhir.
+                  </div>
+                )}
               </div>
-            )}
+
+              {error && (
+                <AlertBanner tone="error" message={error} onClose={() => setError(null)} />
+              )}
+
+              <ActionLoadingBar active={loading} label="Membuka database offline..." compact />
+            </div>
+          ) : (
+          <form onSubmit={handleSubmit} className="space-y-3">
             {mode === "LOGIN" ? (
               <>
                 <div className="mb-1">
@@ -419,6 +464,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               </span>
             </button>
           </form>
+          )}
         </div>
       </div>
     </div>
