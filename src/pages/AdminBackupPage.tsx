@@ -49,13 +49,14 @@ export function AdminBackupPage() {
   const [bannerErr, setBannerErr] = useState<string | null>(null);
 
   // Konsol Proses
+  const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleState, setConsoleState] = useState<"Menunggu Perintah" | "Sedang Berjalan" | "Selesai" | "Gagal">("Menunggu Perintah");
   const [progressLabel, setProgressLabel] = useState("");
   const [progressPct, setProgressPct] = useState(0);
   const [logs, setLogs] = useState<ProcessLogItem[]>([
     {
       time: nowStamp(),
-      text: `Layanan Backup & Restore Akun Utama aktif (v${APP_VERSION}).`,
+      text: `Konsol Backup & Restore (v${APP_VERSION}).`,
       tone: "info",
     },
   ]);
@@ -101,6 +102,7 @@ export function AdminBackupPage() {
   const [restorePhrase, setRestorePhrase] = useState("");
 
   function appendLog(text: string, tone: ProcessLogItem["tone"] = "info", label?: string, pct?: number) {
+    setConsoleOpen(true);
     setLogs((prev) => [...prev.slice(-150), { time: nowStamp(), text, tone }]);
     if (label !== undefined) setProgressLabel(label);
     if (pct !== undefined) setProgressPct(pct);
@@ -352,23 +354,19 @@ export function AdminBackupPage() {
         </div>
       </div>
 
-      {/* KONSOL PROSES */}
-      <section className="bg-white rounded-lg border border-[#D6DCE5] shadow-sm p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D6DCE5] pb-2.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
-              <Terminal className="w-4 h-4" />
+      {/* KONSOL PROSES (Collapsible) */}
+      <section className="bg-white rounded-lg border border-[#D6DCE5] shadow-sm overflow-hidden">
+        <div
+          onClick={() => setConsoleOpen((v) => !v)}
+          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 cursor-pointer hover:bg-[#F8FAFC]"
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-7 h-7 rounded-lg bg-[#0A0E16] text-[#2DD4BF] flex items-center justify-center shrink-0">
+              <Terminal className="w-3.5 h-3.5" />
             </div>
-            <div>
-              <h3 className="font-display font-bold text-sm text-[#0A0E16]">Konsol Proses</h3>
-              <p className="text-xs text-[#3A4657]">
-                Menampilkan tahapan proses backup, download, dan restore secara langsung.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+            <span className="font-display font-bold text-xs text-[#0A0E16]">Konsol Proses</span>
             <span
-              className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                 consoleState === "Sedang Berjalan"
                   ? "bg-amber-100 border-amber-300 text-amber-950"
                   : consoleState === "Selesai"
@@ -380,6 +378,8 @@ export function AdminBackupPage() {
             >
               {consoleState}
             </span>
+          </div>
+          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
             <ActionButton
               variant="secondary-white"
               size="sm"
@@ -389,40 +389,51 @@ export function AdminBackupPage() {
             >
               Bersihkan
             </ActionButton>
+            <ActionButton
+              variant="secondary-white"
+              size="sm"
+              onClick={() => setConsoleOpen((v) => !v)}
+            >
+              {consoleOpen ? "Sembunyikan" : "Tampilkan"}
+            </ActionButton>
           </div>
         </div>
 
-        {(consoleState === "Sedang Berjalan" || progressPct > 0) && (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#0A0E16]">
-              <span>{progressLabel || "Memproses..."}</span>
-              <span>{progressPct}%</span>
-            </div>
-            <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-              <div
-                className="h-full bg-[#2DD4BF] transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
+        {consoleOpen && (
+          <div className="px-4 pb-4 pt-2 border-t border-[#E2E8F0] space-y-2.5 bg-[#F8FAFC]">
+            {(consoleState === "Sedang Berjalan" || progressPct > 0) && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#0A0E16]">
+                  <span>{progressLabel || "Memproses..."}</span>
+                  <span>{progressPct}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    className="h-full bg-[#2DD4BF] transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-lg bg-[#0A0E16] border border-[#232B38] p-3 font-mono text-xs text-[#E8EEF4] space-y-1 max-h-48 overflow-y-auto">
+              {logs.map((item, idx) => (
+                <div
+                  key={idx}
+                  className={
+                    item.tone === "success"
+                      ? "text-emerald-300"
+                      : item.tone === "error"
+                      ? "text-rose-300"
+                      : "text-[#E8EEF4]"
+                  }
+                >
+                  [{item.time}] {item.text}
+                </div>
+              ))}
             </div>
           </div>
         )}
-
-        <div className="rounded-lg bg-[#0A0E16] border border-[#232B38] p-3 font-mono text-xs text-[#E8EEF4] space-y-1 max-h-52 overflow-y-auto">
-          {logs.map((item, idx) => (
-            <div
-              key={idx}
-              className={
-                item.tone === "success"
-                  ? "text-emerald-300"
-                  : item.tone === "error"
-                  ? "text-rose-300"
-                  : "text-[#E8EEF4]"
-              }
-            >
-              [{item.time}] {item.text}
-            </div>
-          ))}
-        </div>
       </section>
 
       {/* Modal Backup Manual (Konfirmasi Berlapis + PIN) */}
@@ -506,6 +517,35 @@ export function AdminBackupPage() {
         onClose={() => !restoreBusy && setRestoreModalOpen(false)}
       >
         <div className="space-y-3.5 text-xs">
+          {/* Indikator langkah interaktif */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { step: 1 as const, label: "1. Cakupan" },
+              { step: 2 as const, label: "2. Dampak" },
+              { step: 3 as const, label: "3. PIN & Eksekusi" },
+            ].map((item) => {
+              const active = restoreStep === item.step;
+              const done = restoreStep > item.step;
+              return (
+                <button
+                  key={item.step}
+                  type="button"
+                  disabled={item.step > restoreStep}
+                  onClick={() => item.step < restoreStep && setRestoreStep(item.step)}
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold text-center transition-colors ${
+                    active
+                      ? "bg-[#0A0E16] border-[#0A0E16] text-[#2DD4BF]"
+                      : done
+                      ? "bg-[#CCFBF1] border-[#0F766E] text-[#0A0E16] cursor-pointer"
+                      : "bg-[#F3F5F8] border-[#D6DCE5] text-slate-400 cursor-default"
+                  }`}
+                >
+                  {done ? `✓ ${item.label}` : item.label}
+                </button>
+              );
+            })}
+          </div>
+
           {restoreErr && (
             <AlertBanner tone="error" message={restoreErr} onClose={() => setRestoreErr(null)} />
           )}

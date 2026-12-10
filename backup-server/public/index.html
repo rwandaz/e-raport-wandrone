@@ -27,7 +27,7 @@
     p { margin: 0; }
     button, input, select { font-family: inherit; }
 
-    /* Scrollbars identik dengan index.css aplikasi utama */
+    /* Scrollbars selaras aplikasi utama */
     .sidebar-scroll::-webkit-scrollbar { width: 5px; }
     .sidebar-scroll::-webkit-scrollbar-track { background: #0A0E16; }
     .sidebar-scroll::-webkit-scrollbar-thumb { background: #232B38; border-radius: 999px; }
@@ -38,7 +38,7 @@
     .main-scroll::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 999px; }
     .main-scroll::-webkit-scrollbar-thumb:hover { background: #0F766E; }
 
-    /* Layout utama identik Layout.tsx: h-screen overflow-hidden flex */
+    /* Layout utama: 100vh terkunci + sidebar collapsible */
     .app-shell {
       height: 100vh;
       overflow: hidden;
@@ -47,7 +47,6 @@
       color: #0A0E16;
     }
 
-    /* Sidebar desktop collapsible */
     .sidebar-wrap {
       width: 240px;
       height: 100%;
@@ -55,9 +54,7 @@
       transition: width 0.2s ease;
       overflow: hidden;
     }
-    .sidebar-wrap.collapsed {
-      width: 0;
-    }
+    .sidebar-wrap.collapsed { width: 0; }
     .sidebar {
       width: 240px;
       height: 100%;
@@ -79,30 +76,10 @@
       -webkit-app-region: drag;
     }
     .sidebar-head button { -webkit-app-region: no-drag; }
-    .brand-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-    .brand-logo {
-      width: 32px;
-      height: 32px;
-      object-fit: contain;
-      flex-shrink: 0;
-    }
-    .brand-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-    .brand-title {
-      font-size: 14px;
-      font-weight: 700;
-      color: #E8EEF4;
-      white-space: nowrap;
-    }
+    .brand-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
+    .brand-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .brand-title { font-size: 14px; font-weight: 700; color: #E8EEF4; white-space: nowrap; }
     .ver-tag {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 11px;
@@ -114,12 +91,7 @@
       padding: 1px 6px;
       flex-shrink: 0;
     }
-    .brand-sub {
-      font-size: 11px;
-      font-weight: 700;
-      color: #2DD4BF;
-      margin-top: 2px;
-    }
+    .brand-sub { font-size: 11px; font-weight: 700; color: #2DD4BF; margin-top: 2px; }
 
     .sidebar-nav {
       flex: 1;
@@ -143,7 +115,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px 12px;
+      padding: 9px 12px;
       border-radius: 8px;
       border: none;
       background: transparent;
@@ -165,11 +137,7 @@
       color: #2DD4BF;
       border: 1px solid #232B38;
     }
-    .nav-btn.active .nav-badge {
-      background: #0A0E16;
-      color: #2DD4BF;
-      border-color: #0A0E16;
-    }
+    .nav-btn.active .nav-badge { background: #0A0E16; color: #2DD4BF; border-color: #0A0E16; }
 
     .sidebar-foot {
       padding: 12px;
@@ -191,14 +159,9 @@
       height: 100%;
       overflow: hidden;
     }
-    .teal-strip {
-      height: 4px;
-      width: 100%;
-      background: #2DD4BF;
-      flex-shrink: 0;
-    }
+    .teal-strip { height: 4px; width: 100%; background: #2DD4BF; flex-shrink: 0; }
     .top-header {
-      min-height: 60px;
+      min-height: 58px;
       background: #FFFFFF;
       border-bottom: 1px solid #D6DCE5;
       padding: 8px 18px;
@@ -209,25 +172,12 @@
       flex-shrink: 0;
       -webkit-app-region: drag;
     }
-    .top-header button, .top-header input, .top-header select, .top-header a {
-      -webkit-app-region: no-drag;
-    }
-    .header-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
-    }
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
+    .top-header button, .top-header input, .top-header select, .top-header a { -webkit-app-region: no-drag; }
+    .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .toggle-btn {
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       border-radius: 8px;
       border: 1px solid #D6DCE5;
       background: #FFFFFF;
@@ -240,8 +190,8 @@
     }
     .toggle-btn:hover { background: #F3F5F8; }
     .help-btn {
-      width: 28px;
-      height: 28px;
+      width: 26px;
+      height: 26px;
       border-radius: 999px;
       border: 1px solid #FCD34D;
       background: #FEF3C7;
@@ -265,8 +215,8 @@
       border-left: 1px solid #D6DCE5;
     }
     .win-btn {
-      width: 32px;
-      height: 30px;
+      width: 30px;
+      height: 28px;
       border-radius: 6px;
       border: 1px solid #D6DCE5;
       background: #F3F5F8;
@@ -287,7 +237,7 @@
       padding: 16px 20px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     .card {
@@ -304,17 +254,6 @@
       justify-content: space-between;
       gap: 12px;
     }
-    .icon-badge {
-      width: 38px;
-      height: 38px;
-      border-radius: 8px;
-      background: #0A0E16;
-      color: #2DD4BF;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
     .subtext { font-size: 12px; color: #3A4657; margin-top: 2px; line-height: 1.45; }
     .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .btn {
@@ -330,6 +269,7 @@
       gap: 6px;
       border: 1px solid transparent;
       white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
     }
     .btn-sm { height: 30px; padding: 0 10px; }
     .btn-primary { background: #2DD4BF; color: #0A0E16; }
@@ -344,41 +284,181 @@
     .btn-danger-soft:hover { background: #FFE4E6; }
     .btn-danger { background: #E11D48; color: #FFFFFF; }
     .btn-danger:hover { background: #BE123C; }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+    /* KPI interaktif */
     .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-    .kpi-card { background: #FFFFFF; border: 1px solid #D6DCE5; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
-    .kpi-val { font-size: 16px; font-weight: 700; color: #0A0E16; }
-    .two-col { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .kpi-card {
+      background: #FFFFFF;
+      border: 1px solid #D6DCE5;
+      border-radius: 10px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: left;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .kpi-card.clickable { cursor: pointer; }
+    .kpi-card.clickable:hover { border-color: #0F766E; background: #F8FAFC; }
+    .kpi-val { font-size: 15px; font-weight: 700; color: #0A0E16; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+    /* Tab segmen interaktif */
+    .tab-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: #F3F5F8;
+      border: 1px solid #D6DCE5;
+      border-radius: 8px;
+      padding: 4px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: #3A4657;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn:hover { color: #0A0E16; }
+    .tab-btn.active { background: #0A0E16; color: #2DD4BF; }
+    .tab-count {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: #E2E8F0;
+      color: #0A0E16;
+    }
+    .tab-btn.active .tab-count { background: #1E293B; color: #2DD4BF; }
+
+    /* Stepper 3 Langkah untuk Restore */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .step-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #D6DCE5;
+      background: #FFFFFF;
+      text-align: left;
+      cursor: default;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .step-pill.clickable { cursor: pointer; }
+    .step-pill.clickable:hover { border-color: #0F766E; }
+    .step-pill.active { border-color: #0A0E16; background: #0A0E16; color: #FFFFFF; }
+    .step-pill.done { border-color: #0F766E; background: #CCFBF1; color: #0A0E16; }
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: #F3F5F8;
+      color: #3A4657;
+      border: 1px solid #D6DCE5;
+    }
+    .step-pill.active .step-num { background: #2DD4BF; color: #0A0E16; border-color: #2DD4BF; }
+    .step-pill.done .step-num { background: #0F766E; color: #FFFFFF; border-color: #0F766E; }
+    .step-title { font-size: 12px; font-weight: 700; line-height: 1.2; }
+    .step-sub { font-size: 11px; opacity: 0.8; margin-top: 2px; }
+
+    .context-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid #0F766E;
+      background: #CCFBF144;
+      font-size: 12px;
+    }
 
     .table-wrap { overflow-x: auto; border: 1px solid #D6DCE5; border-radius: 8px; background: #FFFFFF; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
-    thead th { background: #F3F5F8; border-bottom: 1px solid #D6DCE5; padding: 10px 12px; font-weight: 700; color: #0A0E16; }
-    tbody td { padding: 10px 12px; border-bottom: 1px solid #D6DCE5; vertical-align: middle; }
+    thead th { background: #F3F5F8; border-bottom: 1px solid #D6DCE5; padding: 9px 12px; font-weight: 700; color: #0A0E16; position: sticky; top: 0; z-index: 1; }
+    tbody td { padding: 9px 12px; border-bottom: 1px solid #D6DCE5; vertical-align: middle; }
     tbody tr:last-child td { border-bottom: none; }
 
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .alert-ok { border-radius: 8px; border: 1px solid #2DD4BF; background: #CCFBF1; color: #0A0E16; padding: 10px 14px; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .alert-err { border-radius: 8px; border: 1px solid #FDA4AF; background: #FFF1F2; color: #9F1239; padding: 10px 14px; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
-    .console-box { background: #0A0E16; border: 1px solid #232B38; border-radius: 8px; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #E8EEF4; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-    .progress-track { height: 8px; width: 100%; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
+    /* Konsol Proses Collapsible Dock di bawah */
+    .console-dock {
+      background: #FFFFFF;
+      border-top: 1px solid #D6DCE5;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .console-bar {
+      padding: 8px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #FFFFFF;
+      cursor: pointer;
+    }
+    .console-bar:hover { background: #F8FAFC; }
+    .console-body {
+      padding: 0 18px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-top: 1px solid #E2E8F0;
+      background: #F8FAFC;
+    }
+    .console-box {
+      background: #0A0E16;
+      border: 1px solid #232B38;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #E8EEF4;
+      height: 135px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .progress-track { height: 7px; width: 100%; background: #E2E8F0; border-radius: 999px; overflow: hidden; }
     .progress-fill { height: 100%; background: #2DD4BF; transition: width 0.25s ease; }
 
-    .pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid #D6DCE5; background: #F3F5F8; color: #3A4657; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid #D6DCE5; background: #F3F5F8; color: #3A4657; }
     .pill-run { background: #FEF3C7; border-color: #FCD34D; color: #78350F; }
     .pill-ok { background: #D1FAE5; border-color: #6EE7B7; color: #065F46; }
     .pill-err { background: #FFE4E6; border-color: #FDA4AF; color: #9F1239; }
 
-    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 8px; border: 1px solid #D6DCE5; background: #F3F5F8; }
-    .field { width: 100%; height: 40px; border-radius: 8px; border: 1px solid #CBD5E1; background: #FFFFFF; padding: 0 12px; font-size: 12px; color: #0A0E16; }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border-radius: 8px; border: 1px solid #D6DCE5; background: #F3F5F8; cursor: pointer; }
+    .field { width: 100%; height: 38px; border-radius: 8px; border: 1px solid #CBD5E1; background: #FFFFFF; padding: 0 12px; font-size: 12px; color: #0A0E16; }
     .field:focus { border-color: #0F766E; outline: none; }
     .field[data-empty="true"]:not(:focus) { background: #FFF1F2; border-color: #FDA4AF; }
 
-    /* Kartu pilihan Restore yang lapang & konsisten */
     .scope-card {
       padding: 14px;
       border-radius: 10px;
@@ -390,6 +470,7 @@
       gap: 10px;
       transition: border-color 0.15s, background 0.15s;
     }
+    .scope-card:hover { border-color: #94A3B8; }
     .scope-card.active-one { border-color: #0F766E; background: #CCFBF155; }
     .scope-card.active-all { border-color: #E11D48; background: #FFF1F2; }
 
@@ -397,14 +478,23 @@
     .school-pick-row:hover { background: #F3F5F8; }
     .school-pick-row.selected { background: #CCFBF1; font-weight: 700; }
 
+    .step-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid #E2E8F0;
+    }
+
     /* Modal standar */
     .modal-bg { position: fixed; inset: 0; background: rgba(10, 14, 22, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 60; }
-    .modal-box { width: 100%; max-width: 540px; background: #FFFFFF; border: 1px solid #D6DCE5; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; max-height: 90vh; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
+    .modal-box { width: 100%; max-width: 520px; background: #FFFFFF; border: 1px solid #D6DCE5; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; max-height: 90vh; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
     .modal-head { background: #0A0E16; color: #FFFFFF; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; font-size: 12px; }
     .modal-foot { padding: 12px 18px; background: #F3F5F8; border-top: 1px solid #D6DCE5; display: flex; justify-content: flex-end; gap: 8px; }
 
-    /* Mobile drawer */
     .mobile-drawer { position: fixed; inset: 0; z-index: 50; display: flex; }
     .mobile-backdrop { position: fixed; inset: 0; background: rgba(10, 14, 22, 0.7); }
     .mobile-panel { position: relative; z-index: 51; height: 100%; }
@@ -418,7 +508,7 @@
       .desktop-only { display: none; }
       .mobile-only { display: inline-flex; }
       .kpi-grid, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .two-col, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .stepper { grid-template-columns: 1fr; }
     }
     @media (max-width: 640px) {
       .kpi-grid, .grid-4 { grid-template-columns: 1fr; }
@@ -457,7 +547,10 @@
         </nav>
 
         <div class="sidebar-foot">
-          <div id="sb-user" style="font-weight:700; color:#E8EEF4;">Belum terhubung</div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span id="sb-dot" style="width:8px; height:8px; border-radius:999px; background:#F59E0B; flex-shrink:0;"></span>
+            <div id="sb-user" style="font-weight:700; color:#E8EEF4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Belum terhubung</div>
+          </div>
           <div id="sb-dir" class="mono" style="color:#9FB0C4; font-size:11px; word-break:break-all;">-</div>
         </div>
       </div>
@@ -473,7 +566,7 @@
     <div class="content-col">
       <div class="teal-strip"></div>
 
-      <!-- Header Putih Diam di Atas (Identik Layout.tsx) -->
+      <!-- Header Putih Diam di Atas -->
       <header class="top-header">
         <div class="header-left">
           <button type="button" class="toggle-btn desktop-only" onclick="toggleDesktopSidebar()" title="Sembunyikan / Tampilkan panel samping">
@@ -485,7 +578,7 @@
 
           <div style="min-width:0; flex:1;">
             <div style="display:flex; align-items:center; gap:8px;">
-              <h2 id="top-page-title" style="font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Ringkasan Backup Server</h2>
+              <h2 id="top-page-title" style="font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Ringkasan</h2>
               <button type="button" class="help-btn" onclick="openHelpModal()" title="Petunjuk halaman ini">?</button>
             </div>
             <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:11px; color:#3A4657; margin-top:2px;">
@@ -499,7 +592,6 @@
         <div class="header-right">
           <span id="top-conn-badge" class="pill">Memeriksa...</span>
 
-          <!-- Tombol Minimize, Maximize, Close Menyatu -->
           <div class="win-controls">
             <button type="button" class="win-btn" onclick="winMinimize()" title="Minimize">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" x2="19" y1="12" y2="12"/></svg>
@@ -514,61 +606,73 @@
         </div>
       </header>
 
-      <!-- Konten Halaman Bergulir Sendiri -->
+      <!-- Konten Utama -->
       <main class="main-area main-scroll">
         <div id="banner-ok" class="alert-ok hidden"><span id="banner-ok-text"></span><button type="button" class="btn btn-white btn-sm" onclick="this.parentElement.classList.add('hidden')">Tutup</button></div>
         <div id="banner-err" class="alert-err hidden"><span id="banner-err-text"></span><button type="button" class="btn btn-white btn-sm" onclick="this.parentElement.classList.add('hidden')">Tutup</button></div>
 
-        <!-- PAGE: RINGKASAN -->
-        <section id="page-ringkasan" class="page" style="display:flex; flex-direction:column; gap:16px;">
+        <!-- PAGE 1: RINGKASAN -->
+        <section id="page-ringkasan" class="page" style="display:flex; flex-direction:column; gap:14px;">
           <div class="card header-card">
             <div>
               <h3 style="font-size:15px;">Ringkasan &amp; Aksi Cepat</h3>
-              <p class="subtext">Buat backup manual, unduh file database, pulihkan data, atau buka E-Raport Offline.</p>
+              <p class="subtext">Buat cadangan baru, unduh file `.db`, pulihkan data bertahap, atau buka E-Raport Offline.</p>
             </div>
             <div class="btn-row">
               <button type="button" class="btn btn-primary" onclick="openBackupModal()">Backup Manual</button>
-              <button type="button" class="btn btn-soft" id="btn-dl-latest" onclick="downloadLatest()">Download Database (.db)</button>
-              <button type="button" class="btn btn-danger-soft" onclick="nav('restore')">Restore Database</button>
-              <button type="button" class="btn btn-dark" onclick="openOfflineApp()">Buka E-Raport Offline</button>
+              <button type="button" class="btn btn-soft" id="btn-dl-latest" onclick="downloadLatest()">Download (.db)</button>
+              <button type="button" class="btn btn-danger-soft" onclick="goToRestore()">Restore Database</button>
+              <button type="button" class="btn btn-dark" onclick="openOfflineApp()">E-Raport Offline</button>
             </div>
           </div>
 
           <div class="kpi-grid">
-            <div class="kpi-card">
+            <button type="button" class="kpi-card clickable" onclick="goToRestore()">
               <div class="subtext">Backup Terakhir</div>
               <div id="kpi-last" class="kpi-val">-</div>
               <div id="kpi-last-note" class="subtext" style="color:#0F766E; font-weight:600;">Belum ada backup</div>
-            </div>
-            <div class="kpi-card">
+            </button>
+            <button type="button" class="kpi-card clickable" onclick="nav('riwayat')">
               <div class="subtext">Ruang Backup (1 Minggu)</div>
               <div id="kpi-count" class="kpi-val">0 File (.db)</div>
-              <div class="subtext">Terlama dihapus jika ada yg baru</div>
-            </div>
-            <div class="kpi-card">
+              <div class="subtext">Hapus terlama hanya jika ada baru</div>
+            </button>
+            <button type="button" class="kpi-card clickable" onclick="nav('pengaturan')">
               <div class="subtext">Jadwal Otomatis</div>
-              <div class="kpi-val">Nyala &amp; Akan Mati</div>
-              <div class="subtext">Dilewati jika tidak ada internet</div>
-            </div>
-            <div class="kpi-card">
-              <div class="subtext">Versi Aplikasi Utama</div>
-              <div id="kpi-ver" class="kpi-val">v0.1.0</div>
-              <div class="subtext" style="color:#0F766E; font-weight:600;">Menyesuaikan otomatis saat diperbarui</div>
+              <div id="kpi-auto-mode" class="kpi-val">Nyala &amp; Akan Mati</div>
+              <div class="subtext" style="color:#0F766E; font-weight:600;">Klik untuk atur jadwal</div>
+            </button>
+            <div class="kpi-card" style="justify-content:space-between;">
+              <div>
+                <div class="subtext">Versi Aplikasi Utama</div>
+                <div id="kpi-ver" class="kpi-val">v0.1.0</div>
+              </div>
+              <button type="button" class="btn btn-white btn-sm" style="margin-top:4px; align-self:flex-start;" onclick="checkUpdateNow()">Cek Pembaruan</button>
             </div>
           </div>
 
-          <div class="two-col">
-            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-              <div style="display:flex; align-items:center; justify-content:space-between;">
-                <h3 style="font-size:14px;">File Backup Terbaru</h3>
-                <button type="button" class="btn btn-white btn-sm" onclick="nav('riwayat')">Lihat Semua</button>
+          <!-- Panel Tab Interaktif: Tidak menumpuk 3 tabel sekaligus -->
+          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid #E2E8F0; padding-bottom:10px;">
+              <div class="tab-bar">
+                <button type="button" class="tab-btn active" data-sum-tab="recent" onclick="switchSummaryTab('recent')">File Terbaru</button>
+                <button type="button" class="tab-btn" data-sum-tab="accounts" onclick="switchSummaryTab('accounts')">
+                  Sekolah &amp; Akun <span id="tab-acc-count" class="tab-count">0</span>
+                </button>
+                <button type="button" class="tab-btn" data-sum-tab="activity" onclick="switchSummaryTab('activity')">Aktivitas Otomatis</button>
               </div>
+              <div id="sum-right-tools" class="btn-row"></div>
+            </div>
+
+            <!-- Tab: File Terbaru -->
+            <div id="sum-pane-recent">
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
                       <th>File (.db)</th>
                       <th>Waktu &amp; Pemicu</th>
+                      <th>Isi Data</th>
                       <th>Ukuran</th>
                       <th style="text-align:right;">Aksi</th>
                     </tr>
@@ -578,23 +682,10 @@
               </div>
             </div>
 
-            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <h3 style="font-size:14px;">Aktivitas Otomatis</h3>
-                <button type="button" class="btn btn-dark btn-sm" onclick="checkUpdateNow()">Cek Pembaruan</button>
-              </div>
-              <div id="activity-list" style="display:flex; flex-direction:column; gap:8px; font-size:12px;"></div>
-            </div>
-          </div>
-
-          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-              <div>
-                <h3 style="font-size:14px;">Daftar Sekolah &amp; Akun dalam Backup</h3>
-                <p class="subtext">Filter berdasarkan nama sekolah, nama akun, username, atau peran.</p>
-              </div>
-              <div class="btn-row" style="flex:1; max-width:520px; justify-content:flex-end;">
-                <input id="acc-search" type="text" class="field" style="height:34px; flex:1; min-width:180px;" placeholder="Cari nama sekolah / nama akun / username..." oninput="renderAccountsTable()" />
+            <!-- Tab: Sekolah & Akun -->
+            <div id="sum-pane-accounts" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="btn-row" style="justify-content:space-between;">
+                <input id="acc-search" type="text" class="field" style="height:34px; flex:1; min-width:200px;" placeholder="Cari nama sekolah, nama akun, username, atau NPSN..." oninput="renderAccountsTable()" />
                 <select id="acc-role-filter" class="field" style="height:34px; width:150px;" onchange="renderAccountsTable()">
                   <option value="ALL">Semua Peran</option>
                   <option value="super_admin">Super Admin</option>
@@ -602,34 +693,39 @@
                   <option value="user">Guru</option>
                 </select>
               </div>
+              <div class="table-wrap" style="max-height:280px; overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nama Sekolah</th>
+                      <th>NPSN</th>
+                      <th>Nama Akun</th>
+                      <th>Username / Email</th>
+                      <th>Peran</th>
+                      <th style="text-align:right;">Aksi Cepat</th>
+                    </tr>
+                  </thead>
+                  <tbody id="accounts-rows"></tbody>
+                </table>
+              </div>
             </div>
-            <div class="table-wrap" style="max-height:260px; overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nama Sekolah</th>
-                    <th>NPSN</th>
-                    <th>Nama Akun</th>
-                    <th>Username / Email</th>
-                    <th>Peran</th>
-                    <th style="text-align:right;">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody id="accounts-rows"></tbody>
-              </table>
+
+            <!-- Tab: Aktivitas -->
+            <div id="sum-pane-activity" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+              <div id="activity-list" style="display:flex; flex-direction:column; gap:8px; font-size:12px;"></div>
             </div>
           </div>
         </section>
 
-        <!-- PAGE: RIWAYAT -->
-        <section id="page-riwayat" class="page hidden" style="display:flex; flex-direction:column; gap:16px;">
+        <!-- PAGE 2: RIWAYAT -->
+        <section id="page-riwayat" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
           <div class="card header-card">
             <div>
               <h3 style="font-size:15px;">Riwayat File Backup (Batas 1 Minggu)</h3>
-              <p class="subtext">File berusia lebih dari 7 hari hanya dihapus otomatis jika ada backup baru yang berhasil.</p>
+              <p class="subtext">File lebih dari 7 hari hanya dihapus otomatis bila sudah ada backup baru yang berhasil.</p>
             </div>
             <div class="btn-row">
-              <input id="hist-search" type="text" class="field" style="height:36px; width:260px;" placeholder="Filter file / sekolah / akun..." oninput="renderHistoryTable()" />
+              <input id="hist-search" type="text" class="field" style="height:36px; width:250px;" placeholder="Cari nama file / sekolah / akun..." oninput="renderHistoryTable()" />
               <button type="button" class="btn btn-primary" onclick="openBackupModal()">+ Buat Backup Sekarang</button>
             </div>
           </div>
@@ -652,22 +748,47 @@
           </div>
         </section>
 
-        <!-- PAGE: RESTORE DATABASE (LAPANG, RAPI, KONSISTEN) -->
-        <section id="page-restore" class="page hidden" style="display:flex; flex-direction:column; gap:16px;">
-          <!-- Baris 1: Pilih File & Ringkasan -->
-          <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <!-- PAGE 3: RESTORE DATABASE (STEP-BY-STEP WIZARD) -->
+        <section id="page-restore" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
+          <!-- Stepper Header -->
+          <div class="stepper">
+            <button type="button" id="step-pill-1" class="step-pill active" onclick="goRestoreStep(1)">
+              <span class="step-num">1</span>
+              <div>
+                <div class="step-title">Pilih File Backup</div>
+                <div class="step-sub">Tentukan file .db sumber</div>
+              </div>
+            </button>
+            <button type="button" id="step-pill-2" class="step-pill" onclick="goRestoreStep(2)">
+              <span class="step-num">2</span>
+              <div>
+                <div class="step-title">Pilih Cakupan</div>
+                <div class="step-sub">1 sekolah atau semua</div>
+              </div>
+            </button>
+            <button type="button" id="step-pill-3" class="step-pill" onclick="goRestoreStep(3)">
+              <span class="step-num">3</span>
+              <div>
+                <div class="step-title">Konfirmasi &amp; Pulihkan</div>
+                <div class="step-sub">Cek dampak &amp; PIN</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- LANGKAH 1: PILIH FILE -->
+          <div id="res-step-1" class="card" style="display:flex; flex-direction:column; gap:14px;">
             <div>
-              <h3 style="font-size:15px;">1. Pilih File Backup &amp; Periksa Isi Data</h3>
-              <p class="subtext">Pilih file cadangan `.db` yang ingin dipulihkan ke database Supabase.</p>
+              <h3 style="font-size:15px;">Langkah 1 · Pilih File Backup &amp; Periksa Isi</h3>
+              <p class="subtext">Pilih file `.db` yang ingin digunakan untuk memulihkan data ke Supabase.</p>
             </div>
 
-            <div class="two-col" style="align-items:end;">
+            <div class="grid-2" style="align-items:end;">
               <div>
                 <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">File Backup (.db)</label>
                 <select id="res-file-select" class="field mono" onchange="onRestoreFileSelect(this.value)"></select>
               </div>
               <div class="btn-row" style="justify-content:flex-end;">
-                <button type="button" class="btn btn-soft" onclick="downloadSelectedRestoreFile()">Download File Ini</button>
+                <button type="button" class="btn btn-soft" id="btn-res-dl" onclick="downloadSelectedRestoreFile()">Download File Ini</button>
               </div>
             </div>
 
@@ -689,13 +810,27 @@
                 <div id="res-meta-students" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
               </div>
             </div>
+
+            <div class="step-footer">
+              <span class="subtext">Periksa tanggal backup agar sesuai dengan kondisi yang diinginkan.</span>
+              <button type="button" class="btn btn-primary" id="btn-step1-next" onclick="goRestoreStep(2)">Lanjut ke Pilih Cakupan →</button>
+            </div>
           </div>
 
-          <!-- Baris 2: Pilih Cakupan (2 Kolom Sejajar + Daftar Sekolah Lebar) -->
-          <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+          <!-- LANGKAH 2: PILIH CAKUPAN -->
+          <div id="res-step-2" class="card hidden" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="context-strip">
+              <div>
+                <span style="color:#3A4657;">File dipilih:</span>
+                <strong id="res-ctx-file-2" class="mono" style="color:#0A0E16; margin-left:4px;">-</strong>
+                <span id="res-ctx-date-2" style="color:#0F766E; font-weight:600; margin-left:6px;"></span>
+              </div>
+              <button type="button" class="btn btn-white btn-sm" onclick="goRestoreStep(1)">Ganti File</button>
+            </div>
+
             <div>
-              <h3 style="font-size:15px;">2. Pilih Cakupan Pemulihan</h3>
-              <p class="subtext">Tentukan apakah hanya 1 sekolah yang dipulihkan atau seluruh database.</p>
+              <h3 style="font-size:15px;">Langkah 2 · Tentukan Cakupan Pemulihan</h3>
+              <p class="subtext">Pilih apakah hanya 1 sekolah/akun yang dikembalikan atau seluruh database.</p>
             </div>
 
             <div class="grid-2">
@@ -703,7 +838,7 @@
                 <input type="radio" name="res_scope_page" id="radio-scope-one" checked style="margin-top:3px;" />
                 <div>
                   <div style="font-weight:700; font-size:13px; color:#0A0E16;">1 Sekolah / Akun Saja</div>
-                  <p class="subtext">Hanya memulihkan data milik sekolah yang dipilih. Akun guru dan sekolah lain tetap aman.</p>
+                  <p class="subtext">Hanya memulihkan data sekolah yang dipilih. Akun guru dan sekolah lain tetap aman.</p>
                 </div>
               </div>
               <div id="scope-card-all" class="scope-card" onclick="setRestoreScope('all')">
@@ -715,7 +850,7 @@
               </div>
             </div>
 
-            <!-- Pemilih Sekolah & Akun Lebar Penuh -->
+            <!-- Panel Sekolah (Hanya tampil jika memilih 1 sekolah) -->
             <div id="res-school-panel" style="display:flex; flex-direction:column; gap:10px;">
               <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
                 <div style="font-size:12px; font-weight:700; color:#0A0E16;">
@@ -723,11 +858,11 @@
                 </div>
                 <input id="res-school-search" type="text" class="field" style="height:34px; width:300px; max-width:100%;" placeholder="Cari nama sekolah, nama akun, atau username..." oninput="renderRestoreSchoolsTable()" />
               </div>
-              <div class="table-wrap" style="max-height:220px; overflow-y:auto;">
+              <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
                 <table>
                   <thead>
                     <tr>
-                      <th style="width:40px;">Pilih</th>
+                      <th style="width:44px;">Pilih</th>
                       <th>Nama Sekolah</th>
                       <th>NPSN</th>
                       <th>Nama Akun</th>
@@ -738,13 +873,34 @@
                 </table>
               </div>
             </div>
+
+            <!-- Panel Info Seluruh Database (Hanya tampil jika memilih Semua) -->
+            <div id="res-all-panel" class="hidden" style="padding:12px 14px; border:1px solid #FECDD3; background:#FFF1F2; border-radius:8px; color:#881337; font-size:12px;">
+              <strong>Perhatian:</strong> Mode <strong>Seluruh Database</strong> akan mengganti data milik seluruh sekolah dan seluruh akun guru ke kondisi saat file backup dibuat.
+            </div>
+
+            <div class="step-footer">
+              <button type="button" class="btn btn-white" onclick="goRestoreStep(1)">← Kembali</button>
+              <button type="button" class="btn btn-primary" id="btn-step2-next" onclick="goRestoreStep(3)">Lanjut ke Konfirmasi →</button>
+            </div>
           </div>
 
-          <!-- Baris 3: Tinjau Dampak & Konfirmasi Berlapis -->
-          <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+          <!-- LANGKAH 3: KONFIRMASI BERLAPIS & EKSEKUSI -->
+          <div id="res-step-3" class="card hidden" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="context-strip">
+              <div style="display:flex; flex-wrap:wrap; gap:14px;">
+                <div><span style="color:#3A4657;">File:</span> <strong id="res-ctx-file-3" class="mono" style="color:#0A0E16;">-</strong></div>
+                <div><span style="color:#3A4657;">Cakupan:</span> <strong id="res-ctx-scope-3" style="color:#0F766E;">-</strong></div>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-white btn-sm" onclick="goRestoreStep(1)">Ubah File</button>
+                <button type="button" class="btn btn-white btn-sm" onclick="goRestoreStep(2)">Ubah Cakupan</button>
+              </div>
+            </div>
+
             <div>
-              <h3 style="font-size:15px;">3. Konfirmasi Berlapis &amp; Eksekusi</h3>
-              <p class="subtext">Periksa dampak sebelum menimpa data di Supabase.</p>
+              <h3 style="font-size:15px;">Langkah 3 · Konfirmasi Berlapis &amp; Eksekusi</h3>
+              <p class="subtext">Periksa dampak, isi PIN keamanan, dan ketik kata konfirmasi sebelum menimpa data Supabase.</p>
             </div>
 
             <div class="grid-2">
@@ -757,14 +913,14 @@
                   </ul>
                 </div>
 
-                <label class="setting-row" style="cursor:pointer; background:#FFFFFF;">
+                <label class="setting-row" style="background:#FFFFFF;">
                   <span style="font-size:12px; color:#0A0E16;"><strong>Otomatis buat cadangan darurat</strong> kondisi hari ini sebelum menimpa data</span>
                   <input type="checkbox" id="res-page-emergency" checked />
                 </label>
 
-                <label class="setting-row" style="cursor:pointer; border-color:#FDA4AF; background:#FFF1F2;">
+                <label class="setting-row" style="border-color:#FDA4AF; background:#FFF1F2;">
                   <span style="font-size:12px; font-weight:700; color:#881337;">Saya paham dan setuju melanjutkan restore database</span>
-                  <input type="checkbox" id="res-page-agree" />
+                  <input type="checkbox" id="res-page-agree" onchange="updateRestoreReadiness()" />
                 </label>
               </div>
 
@@ -773,33 +929,46 @@
                   <div>
                     <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">PIN Keamanan (Wajib)</label>
                     <div style="position:relative;">
-                      <input id="res-page-pin" type="password" class="field" style="padding-right:64px;" data-empty="true" oninput="this.dataset.empty=this.value?'false':'true'" placeholder="Masukkan PIN" />
+                      <input id="res-page-pin" type="password" class="field" style="padding-right:64px;" data-empty="true" oninput="this.dataset.empty=this.value?'false':'true'; updateRestoreReadiness();" onkeydown="if(event.key==='Enter') submitPageRestore()" placeholder="Masukkan PIN" />
                       <button type="button" onclick="toggleInputPw('res-page-pin', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; font-size:11px; font-weight:700; color:#3A4657; cursor:pointer;">Lihat</button>
                     </div>
                   </div>
                   <div>
                     <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Ketik <span class="mono" style="color:#BE123C;">PULIHKAN</span> untuk melanjutkan</label>
-                    <input id="res-page-phrase" type="text" class="field mono" style="text-transform:uppercase;" data-empty="true" oninput="this.dataset.empty=this.value?'false':'true'" placeholder="PULIHKAN" />
+                    <input id="res-page-phrase" type="text" class="field mono" style="text-transform:uppercase;" data-empty="true" oninput="this.dataset.empty=this.value?'false':'true'; updateRestoreReadiness();" onkeydown="if(event.key==='Enter') submitPageRestore()" placeholder="PULIHKAN" />
                   </div>
                 </div>
 
-                <button type="button" class="btn btn-danger" style="width:100%; height:40px;" onclick="submitPageRestore()">
-                  Pulihkan Sekarang
-                </button>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+                  <span id="chk-agree" class="pill">1. Setuju</span>
+                  <span id="chk-pin" class="pill">2. PIN</span>
+                  <span id="chk-phrase" class="pill">3. PULIHKAN</span>
+                </div>
               </div>
+            </div>
+
+            <div class="step-footer">
+              <button type="button" class="btn btn-white" onclick="goRestoreStep(2)">← Kembali</button>
+              <button type="button" class="btn btn-danger" id="btn-restore-exec" style="min-width:190px; height:40px;" disabled onclick="submitPageRestore()">
+                Pulihkan Sekarang
+              </button>
             </div>
           </div>
         </section>
 
-        <!-- PAGE: E-RAPORT OFFLINE -->
-        <section id="page-offline" class="page hidden" style="display:flex; flex-direction:column; gap:16px;">
+        <!-- PAGE 4: E-RAPORT OFFLINE -->
+        <section id="page-offline" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
           <div class="card header-card">
             <div>
               <h3 style="font-size:15px;">E-Raport Versi Offline</h3>
-              <p class="subtext">Menjalankan aplikasi E-Raport tanpa internet menggunakan file backup terakhir.</p>
+              <p class="subtext">Jalankan E-Raport tanpa koneksi internet memakai file backup terakhir.</p>
             </div>
-            <button type="button" class="btn btn-primary" onclick="openOfflineApp()">Buka E-Raport Offline</button>
+            <div class="btn-row">
+              <button type="button" class="btn btn-white" onclick="copyOfflineUrl()">Salin Alamat</button>
+              <button type="button" class="btn btn-primary" onclick="openOfflineApp()">Buka E-Raport Offline</button>
+            </div>
           </div>
+
           <div class="card">
             <div class="grid-3" style="font-size:12px;">
               <div style="padding:12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
@@ -816,25 +985,75 @@
               </div>
             </div>
           </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+              <div>
+                <h3 style="font-size:14px;">Akun Tersedia di E-Raport Offline</h3>
+                <p class="subtext">Gunakan username/email akun berikut untuk masuk ke mode offline.</p>
+              </div>
+              <input id="off-acc-search" type="text" class="field" style="height:34px; width:250px; max-width:100%;" placeholder="Cari sekolah atau username..." oninput="renderOfflineAccounts()" />
+            </div>
+            <div class="table-wrap" style="max-height:220px; overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sekolah</th>
+                    <th>Nama Akun</th>
+                    <th>Username / Email</th>
+                    <th>Peran</th>
+                  </tr>
+                </thead>
+                <tbody id="off-account-rows"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
-        <!-- PAGE: PENGATURAN -->
-        <section id="page-pengaturan" class="page hidden" style="display:flex; flex-direction:column; gap:16px;">
+        <!-- PAGE 5: PENGATURAN -->
+        <section id="page-pengaturan" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
           <div class="grid-2">
-            <div class="card" style="display:flex; flex-direction:column; gap:10px;">
-              <h3 style="font-size:14px;">Hubungkan Akun Super Admin</h3>
-              <p class="subtext">Masuk sekali agar backup otomatis saat nyala, akan mati, dan pembaruan aplikasi berjalan.</p>
-              <div>
-                <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Email / Username / No. HP</label>
-                <input id="cfg-ident" type="text" class="field" placeholder="Masukkan akun Super Admin" />
+            <!-- Akun Super Admin -->
+            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <h3 style="font-size:14px;">Akun Super Admin</h3>
+                <span id="cfg-acc-badge" class="pill pill-run">Belum Terhubung</span>
               </div>
-              <div>
-                <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Kata Sandi</label>
-                <input id="cfg-pass" type="password" class="field" placeholder="Masukkan kata sandi" />
+
+              <!-- Ringkasan saat sudah terhubung -->
+              <div id="cfg-connected-box" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+                <div style="padding:12px; border:1px solid #2DD4BF; background:#CCFBF144; border-radius:8px;">
+                  <div id="cfg-acc-name" style="font-weight:700; color:#0A0E16; font-size:13px;">-</div>
+                  <div id="cfg-acc-email" class="mono subtext" style="color:#0F766E;">-</div>
+                </div>
+                <p class="subtext">Backup otomatis saat laptop dinyalakan, akan dimatikan, dan penyesuaian versi aplikasi utama berjalan dengan akun ini.</p>
+                <div>
+                  <button type="button" class="btn btn-white btn-sm" onclick="toggleAccountForm(true)">Ganti Akun</button>
+                </div>
               </div>
-              <button type="button" class="btn btn-primary" onclick="connectAccount()">Hubungkan Akun</button>
+
+              <!-- Form hubungkan akun -->
+              <div id="cfg-login-form" style="display:flex; flex-direction:column; gap:10px;">
+                <p class="subtext">Masuk sekali dengan akun Super Admin agar backup otomatis dan restore berjalan.</p>
+                <div>
+                  <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Email / Username / No. HP</label>
+                  <input id="cfg-ident" type="text" class="field" placeholder="Masukkan akun Super Admin" />
+                </div>
+                <div>
+                  <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Kata Sandi</label>
+                  <div style="position:relative;">
+                    <input id="cfg-pass" type="password" class="field" style="padding-right:64px;" placeholder="Masukkan kata sandi" onkeydown="if(event.key==='Enter') connectAccount()" />
+                    <button type="button" onclick="toggleInputPw('cfg-pass', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; font-size:11px; font-weight:700; color:#3A4657; cursor:pointer;">Lihat</button>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary" onclick="connectAccount()">Hubungkan Akun</button>
+                  <button type="button" id="cfg-cancel-switch" class="btn btn-white hidden" onclick="toggleAccountForm(false)">Batal</button>
+                </div>
+              </div>
             </div>
 
+            <!-- Folder & Jadwal -->
             <div class="card" style="display:flex; flex-direction:column; gap:10px;">
               <h3 style="font-size:14px;">Folder Backup &amp; Jadwal Otomatis</h3>
               <div>
@@ -847,19 +1066,19 @@
                   <button type="button" class="btn btn-soft" onclick="pickBackupFolder()">Pilih Folder...</button>
                 </div>
               </div>
-              <label class="setting-row" style="cursor:pointer;">
+              <label class="setting-row">
                 <span style="font-size:12px; font-weight:700; color:#0A0E16;">Pindahkan file backup lama saat ganti folder</span>
                 <input id="cfg-move" type="checkbox" checked />
               </label>
-              <label class="setting-row" style="cursor:pointer;">
+              <label class="setting-row">
                 <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop dinyalakan</span>
                 <input id="cfg-start" type="checkbox" checked />
               </label>
-              <label class="setting-row" style="cursor:pointer;">
+              <label class="setting-row">
                 <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop akan dimatikan</span>
                 <input id="cfg-stop" type="checkbox" checked />
               </label>
-              <label class="setting-row" style="cursor:pointer;">
+              <label class="setting-row">
                 <span style="font-size:12px; font-weight:700; color:#0A0E16;">Otomatis menyesuaikan saat aplikasi utama diperbarui</span>
                 <input id="cfg-upd" type="checkbox" checked />
               </label>
@@ -867,40 +1086,38 @@
             </div>
           </div>
         </section>
+      </main>
 
-        <!-- KONSOL PROSES -->
-        <section class="card" style="display:flex; flex-direction:column; gap:10px;">
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid #D6DCE5; padding-bottom:10px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <div class="icon-badge" style="width:32px; height:32px;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
-              </div>
-              <div>
-                <h3 style="font-size:14px;">Konsol Proses</h3>
-                <p class="subtext">Melihat jalannya proses backup, restore, download, dan penyesuaian aplikasi secara langsung.</p>
-              </div>
-            </div>
-            <div class="btn-row">
-              <span id="console-state" class="pill">Menunggu Perintah</span>
-              <button type="button" class="btn btn-white btn-sm" onclick="clearConsole()">Bersihkan</button>
-            </div>
+      <!-- KONSOL PROSES DOCKED (Collapsible agar halaman lapang & otomatis terbuka saat proses berjalan) -->
+      <section class="console-dock">
+        <div class="console-bar" onclick="toggleConsoleDrawer()">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0F766E" stroke-width="2.2"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+            <strong style="font-size:12px; color:#0A0E16; white-space:nowrap;">Konsol Proses</strong>
+            <span id="console-state" class="pill">Menunggu Perintah</span>
+            <span id="console-preview" class="mono" style="font-size:11px; color:#64748B; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">-</span>
           </div>
+          <div class="btn-row" onclick="event.stopPropagation()">
+            <button type="button" class="btn btn-white btn-sm" onclick="clearConsole()">Bersihkan</button>
+            <button type="button" class="btn btn-white btn-sm" id="btn-console-toggle" onclick="toggleConsoleDrawer()">Tampilkan</button>
+          </div>
+        </div>
 
-          <div id="progress-wrap" class="hidden" style="display:flex; flex-direction:column; gap:4px;">
-            <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; color:#0A0E16;">
+        <div id="console-body" class="console-body hidden">
+          <div id="progress-wrap" class="hidden" style="display:flex; flex-direction:column; gap:4px; padding-top:8px;">
+            <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#0A0E16;">
               <span id="progress-label">Memproses...</span>
               <span id="progress-pct">0%</span>
             </div>
             <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%;"></div></div>
           </div>
-
-          <div id="console-log" class="console-box"></div>
-        </section>
-      </main>
+          <div id="console-log" class="console-box" style="margin-top:6px;"></div>
+        </div>
+      </section>
     </div>
   </div>
 
-  <!-- MODAL UMUM (Backup Confirm, Folder Browser, Help Guide) -->
+  <!-- MODAL UMUM -->
   <div id="modal-bg" class="modal-bg hidden">
     <div class="modal-box">
       <div class="modal-head">
@@ -918,8 +1135,15 @@
   <script>
     let stateData = null;
     let activePage = "ringkasan";
+    let activeSummaryTab = "recent";
+    let consoleOpen = false;
+    let userToggledConsole = false;
+    let lastConsoleSig = "";
+    let lastRestoreFileListSig = "";
+    let switchingAccount = false;
 
-    // Restore page state
+    // State Restore Wizard (Langkah 1 -> 2 -> 3)
+    let resStep = 1;
     let resFile = "";
     let resScope = "one";
     let resSchoolId = "";
@@ -927,7 +1151,7 @@
     let resInspect = null;
 
     const PAGE_TITLES = {
-      ringkasan: "Ringkasan Backup Server",
+      ringkasan: "Ringkasan",
       riwayat: "Riwayat File Backup",
       restore: "Restore Database",
       offline: "E-Raport Versi Offline",
@@ -935,11 +1159,11 @@
     };
 
     const PAGE_HELP = {
-      ringkasan: "Pantau status backup otomatis, unduh file .db terbaru, lihat daftar sekolah & akun di dalam backup, serta cek pembaruan aplikasi utama.",
-      riwayat: "Lihat seluruh file backup selama 1 minggu terakhir, saring berdasarkan nama sekolah atau akun, lalu download atau pilih untuk restore.",
-      restore: "Pilih file backup, tentukan apakah hanya memulihkan 1 sekolah atau seluruh database, lalu jalankan konfirmasi berlapis dengan PIN.",
-      offline: "Jalankan E-Raport versi offline tanpa internet menggunakan file backup terakhir.",
-      pengaturan: "Hubungkan akun Super Admin, pilih folder backup di luar folder GitHub, dan atur jadwal otomatis saat laptop dinyalakan dan dimatikan.",
+      ringkasan: "Klik kartu di atas untuk berpindah cepat. Gunakan tab di bawah untuk melihat File Terbaru, daftar Sekolah & Akun, atau Aktivitas Otomatis.",
+      riwayat: "Lihat seluruh file backup selama 1 minggu terakhir, filter berdasarkan sekolah atau akun, lalu download atau lanjutkan ke Restore.",
+      restore: "Ikuti 3 langkah berurutan: 1) Pilih File Backup, 2) Pilih 1 Sekolah atau Seluruh Database, 3) Konfirmasi Berlapis & PIN.",
+      offline: "Buka E-Raport versi offline tanpa internet memakai file backup terakhir, atau cek daftar akun yang tersedia.",
+      pengaturan: "Kelola akun Super Admin yang terhubung, pilih folder backup di luar proyek GitHub, dan atur jadwal otomatis.",
     };
 
     function fmtBytes(n) {
@@ -987,7 +1211,17 @@
       btn.textContent = show ? "Sembunyi" : "Lihat";
     }
 
-    // Sidebar toggle (identik Layout.tsx)
+    function setConsoleDrawer(open) {
+      consoleOpen = open;
+      document.getElementById("console-body").classList.toggle("hidden", !open);
+      document.getElementById("btn-console-toggle").textContent = open ? "Sembunyikan" : "Tampilkan";
+    }
+    function toggleConsoleDrawer() {
+      userToggledConsole = true;
+      setConsoleDrawer(!consoleOpen);
+    }
+
+    // Sidebar toggle
     function toggleDesktopSidebar() {
       document.getElementById("sidebar-wrap").classList.toggle("collapsed");
     }
@@ -1007,7 +1241,7 @@
       if (window.desktopWindow?.isDesktop) {
         window.desktopWindow.minimize();
       } else {
-        showOk("Mode jendela aplikasi desktop aktif bila dibuka melalui pintasan Desktop.");
+        showOk("Gunakan pintasan desktop agar jendela dapat diperkecil langsung.");
       }
     }
     function winToggleMaximize() {
@@ -1038,12 +1272,33 @@
       closeMobileMenu();
       if (page === "restore") {
         initRestorePageIfNeeded();
+      } else if (page === "offline") {
+        renderOfflineAccounts();
+      }
+    }
+
+    function switchSummaryTab(tab) {
+      activeSummaryTab = tab;
+      document.querySelectorAll("[data-sum-tab]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-sum-tab") === tab);
+      });
+      document.getElementById("sum-pane-recent").classList.toggle("hidden", tab !== "recent");
+      document.getElementById("sum-pane-accounts").classList.toggle("hidden", tab !== "accounts");
+      document.getElementById("sum-pane-activity").classList.toggle("hidden", tab !== "activity");
+
+      const tools = document.getElementById("sum-right-tools");
+      if (tab === "recent") {
+        tools.innerHTML = `<button type="button" class="btn btn-white btn-sm" onclick="nav('riwayat')">Lihat Semua Riwayat →</button>`;
+      } else if (tab === "activity") {
+        tools.innerHTML = `<button type="button" class="btn btn-dark btn-sm" onclick="checkUpdateNow()">Cek Pembaruan Sekarang</button>`;
+      } else {
+        tools.innerHTML = `<span class="subtext">Klik <strong>Restore</strong> pada sekolah untuk langsung memilihnya.</span>`;
       }
     }
 
     function openHelpModal() {
       document.getElementById("m-title").textContent = `Petunjuk · ${PAGE_TITLES[activePage]}`;
-      document.getElementById("m-sub").textContent = "Panduan singkat penggunaan halaman";
+      document.getElementById("m-sub").textContent = "Panduan singkat halaman aktif";
       document.getElementById("m-body").innerHTML = `<p style="line-height:1.6; color:#0A0E16;">${escHtml(PAGE_HELP[activePage] || "")}</p>`;
       document.getElementById("m-foot").innerHTML = `<button type="button" class="btn btn-primary" onclick="closeModal()">Mengerti</button>`;
       document.getElementById("modal-bg").classList.remove("hidden");
@@ -1059,6 +1314,14 @@
       return data;
     }
 
+    function toggleAccountForm(show) {
+      switchingAccount = show;
+      const connected = Boolean(stateData?.connected);
+      document.getElementById("cfg-connected-box").classList.toggle("hidden", !connected || show);
+      document.getElementById("cfg-login-form").classList.toggle("hidden", connected && !show);
+      document.getElementById("cfg-cancel-switch").classList.toggle("hidden", !connected);
+    }
+
     let settingsLoaded = false;
     async function refreshStatus() {
       try {
@@ -1069,12 +1332,15 @@
         document.getElementById("sb-ver-tag").textContent = `v${s.app_version}`;
 
         const badge = document.getElementById("top-conn-badge");
+        const sbDot = document.getElementById("sb-dot");
         if (s.connected) {
           badge.className = "pill pill-ok";
           badge.textContent = `Terhubung · v${s.app_version}`;
+          sbDot.style.background = "#2DD4BF";
         } else {
           badge.className = "pill pill-run";
           badge.textContent = "Akun Belum Terhubung";
+          sbDot.style.background = "#F59E0B";
         }
 
         document.getElementById("sb-user").textContent = s.connected ? (s.user_name || s.user_email) : "Belum terhubung";
@@ -1082,6 +1348,23 @@
         document.querySelectorAll("#nav-count").forEach((el) => (el.textContent = String(s.backups.length)));
         document.getElementById("kpi-count").textContent = `${s.backups.length} File (.db)`;
         document.getElementById("kpi-ver").textContent = `v${s.app_version}`;
+
+        const autoParts = [];
+        if (s.auto_startup) autoParts.push("Nyala");
+        if (s.auto_shutdown) autoParts.push("Mati");
+        document.getElementById("kpi-auto-mode").textContent = autoParts.length ? autoParts.join(" & ") : "Manual Saja";
+
+        const accBadge = document.getElementById("cfg-acc-badge");
+        if (s.connected) {
+          accBadge.className = "pill pill-ok";
+          accBadge.textContent = "Terhubung";
+          document.getElementById("cfg-acc-name").textContent = s.user_name || "Super Admin";
+          document.getElementById("cfg-acc-email").textContent = s.user_email || "-";
+        } else {
+          accBadge.className = "pill pill-run";
+          accBadge.textContent = "Belum Terhubung";
+        }
+        toggleAccountForm(switchingAccount);
 
         const dirBadge = document.getElementById("cfg-dir-badge");
         if (dirBadge) {
@@ -1107,36 +1390,49 @@
 
         const recentEl = document.getElementById("recent-rows");
         recentEl.innerHTML = s.backups.length === 0
-          ? `<tr><td colspan="4" style="text-align:center; color:#64748B;">Belum ada file backup tersimpan.</td></tr>`
+          ? `<tr><td colspan="5" style="text-align:center; color:#64748B;">Belum ada file backup tersimpan.</td></tr>`
           : s.backups.slice(0, 5).map((b) => `
               <tr>
                 <td class="mono" style="color:#0A0E16;">${escHtml(b.file_name)}</td>
                 <td>${fmtDate(b.exported_at)} (${escHtml(b.trigger_source)})</td>
+                <td>${b.counts?.schools || 0} Sekolah · ${b.counts?.students || 0} Siswa</td>
                 <td>${fmtBytes(b.size_bytes)}</td>
-                <td style="text-align:right;">
+                <td style="text-align:right; white-space:nowrap;">
                   <button type="button" class="btn btn-soft btn-sm" onclick="downloadFile('${escHtml(b.file_name)}')">Download</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" onclick="goToRestore('${escHtml(b.file_name)}', 'one', '', 2)">Restore</button>
                 </td>
               </tr>
             `).join("");
 
         renderHistoryTable();
         renderAccountsTable();
+        renderOfflineAccounts();
         syncRestoreFileOptions();
 
         const actEl = document.getElementById("activity-list");
         actEl.innerHTML = (s.activities || []).length === 0
           ? `<div style="padding:10px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">Belum ada catatan aktivitas.</div>`
-          : (s.activities || []).slice(0, 6).map((a) => `
+          : (s.activities || []).slice(0, 8).map((a) => `
               <div style="padding:10px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
                 <div style="font-weight:700; color:#0A0E16;">${fmtDate(a.time)} · ${escHtml(a.title)}</div>
                 <div class="subtext">${escHtml(a.detail)}</div>
               </div>
             `).join("");
 
+        // Konsol Proses & auto-expand saat proses berjalan
         const cs = s.console || {};
         const pill = document.getElementById("console-state");
         pill.textContent = cs.status || "Menunggu Perintah";
         pill.className = "pill " + (cs.busy ? "pill-run" : cs.status === "Selesai" ? "pill-ok" : cs.status === "Gagal" ? "pill-err" : "");
+
+        const logs = cs.logs || [];
+        const latestLog = logs.length ? logs[logs.length - 1] : null;
+        document.getElementById("console-preview").textContent = latestLog ? `[${latestLog.time}] ${latestLog.text}` : "Belum ada catatan proses";
+
+        if (cs.busy && !consoleOpen) {
+          setConsoleDrawer(true);
+        }
+
         const pw = document.getElementById("progress-wrap");
         if (cs.busy || cs.progressPct > 0) {
           pw.classList.remove("hidden");
@@ -1146,12 +1442,17 @@
         } else {
           pw.classList.add("hidden");
         }
-        const logEl = document.getElementById("console-log");
-        logEl.innerHTML = (cs.logs || []).map((l) => {
-          const color = l.tone === "success" ? "#6EE7B7" : l.tone === "error" ? "#FDA4AF" : "#E8EEF4";
-          return `<div style="color:${color};">[${l.time}] ${escHtml(l.text)}</div>`;
-        }).join("");
-        logEl.scrollTop = logEl.scrollHeight;
+
+        const logSig = logs.length + ":" + (latestLog ? latestLog.time + latestLog.text : "");
+        if (logSig !== lastConsoleSig) {
+          lastConsoleSig = logSig;
+          const logEl = document.getElementById("console-log");
+          logEl.innerHTML = logs.map((l) => {
+            const color = l.tone === "success" ? "#6EE7B7" : l.tone === "error" ? "#FDA4AF" : "#E8EEF4";
+            return `<div style="color:${color};">[${l.time}] ${escHtml(l.text)}</div>`;
+          }).join("");
+          logEl.scrollTop = logEl.scrollHeight;
+        }
 
         if (!settingsLoaded) {
           document.getElementById("cfg-dir").value = s.backup_dir || "";
@@ -1161,10 +1462,11 @@
           settingsLoaded = true;
         }
       } catch {
-        // Abaikan error polling sementara
+        // Abaikan gangguan polling sesaat
       }
     }
 
+    switchSummaryTab("recent");
     refreshStatus();
     setInterval(refreshStatus, 1400);
 
@@ -1172,6 +1474,7 @@
       const el = document.getElementById("accounts-rows");
       if (!el) return;
       const accounts = stateData?.latest_backup?.accounts || [];
+      document.getElementById("tab-acc-count").textContent = String(accounts.length);
       const q = (document.getElementById("acc-search")?.value || "").trim().toLowerCase();
       const rf = document.getElementById("acc-role-filter")?.value || "ALL";
 
@@ -1192,7 +1495,7 @@
         return;
       }
       if (filtered.length === 0) {
-        el.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">Tidak ada sekolah atau akun yang cocok dengan filter.</td></tr>`;
+        el.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">Tidak ada sekolah atau akun yang cocok.</td></tr>`;
         return;
       }
       const latestName = stateData?.latest_backup?.file_name || "";
@@ -1204,8 +1507,36 @@
           <td class="mono">${escHtml(a.username ? "@" + a.username : a.email || "-")}</td>
           <td><span class="pill">${escHtml(roleLabel(a.role))}</span></td>
           <td style="text-align:right; white-space:nowrap;">
-            <button type="button" class="btn btn-danger-soft btn-sm" onclick="goToRestore('${escHtml(latestName)}', 'one', '${escHtml(a.school_id)}')">Restore</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" onclick="goToRestore('${escHtml(latestName)}', 'one', '${escHtml(a.school_id)}', 3)">Restore</button>
           </td>
+        </tr>
+      `).join("");
+    }
+
+    function renderOfflineAccounts() {
+      const el = document.getElementById("off-account-rows");
+      if (!el) return;
+      const accounts = stateData?.latest_backup?.accounts || [];
+      const q = (document.getElementById("off-acc-search")?.value || "").trim().toLowerCase();
+      const filtered = accounts.filter((a) => {
+        if (!q) return true;
+        return (
+          (a.school_name || "").toLowerCase().includes(q) ||
+          (a.full_name || "").toLowerCase().includes(q) ||
+          (a.username || "").toLowerCase().includes(q) ||
+          (a.email || "").toLowerCase().includes(q)
+        );
+      });
+      if (filtered.length === 0) {
+        el.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748B;">${accounts.length ? "Tidak ada akun yang cocok." : "Belum ada file backup."}</td></tr>`;
+        return;
+      }
+      el.innerHTML = filtered.map((a) => `
+        <tr>
+          <td style="font-weight:700; color:#0A0E16;">${escHtml(a.school_name)}</td>
+          <td>${escHtml(a.full_name)}</td>
+          <td class="mono">${escHtml(a.username ? "@" + a.username : a.email || "-")}</td>
+          <td><span class="pill">${escHtml(roleLabel(a.role))}</span></td>
         </tr>
       `).join("");
     }
@@ -1227,30 +1558,36 @@
       });
 
       if (filtered.length === 0) {
-        histEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">${list.length === 0 ? "Belum ada file backup tersimpan." : "Tidak ada file backup yang cocok dengan filter."}</td></tr>`;
+        histEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">${list.length === 0 ? "Belum ada file backup tersimpan." : "Tidak ada file backup yang cocok."}</td></tr>`;
         return;
       }
 
       histEl.innerHTML = filtered.map((b) => `
-          <tr>
-            <td class="mono" style="color:#0A0E16;">${escHtml(b.file_name)}</td>
-            <td>${fmtDate(b.exported_at)} (${escHtml(b.trigger_source)})</td>
-            <td style="font-weight:700;">v${escHtml(b.app_version)}</td>
-            <td style="font-weight:600; color:#0A0E16;">${b.counts?.schools || 0} Sekolah · ${b.counts?.students || 0} Siswa</td>
-            <td>${fmtBytes(b.size_bytes)}</td>
-            <td style="text-align:right; white-space:nowrap;">
-              <button type="button" class="btn btn-soft btn-sm" onclick="downloadFile('${escHtml(b.file_name)}')">Download</button>
-              <button type="button" class="btn btn-danger-soft btn-sm" onclick="goToRestore('${escHtml(b.file_name)}', 'one')">Restore</button>
-            </td>
-          </tr>
-        `).join("");
+        <tr>
+          <td class="mono" style="color:#0A0E16;">${escHtml(b.file_name)}</td>
+          <td>${fmtDate(b.exported_at)} (${escHtml(b.trigger_source)})</td>
+          <td style="font-weight:700;">v${escHtml(b.app_version)}</td>
+          <td style="font-weight:600; color:#0A0E16;">${b.counts?.schools || 0} Sekolah · ${b.counts?.students || 0} Siswa</td>
+          <td>${fmtBytes(b.size_bytes)}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn btn-soft btn-sm" onclick="downloadFile('${escHtml(b.file_name)}')">Download</button>
+            <button type="button" class="btn btn-danger-soft btn-sm" onclick="goToRestore('${escHtml(b.file_name)}', 'one', '', 2)">Restore</button>
+          </td>
+        </tr>
+      `).join("");
     }
 
-    // Halaman Restore Lapang
+    // =========================================================
+    // RESTORE WIZARD STEP-BY-STEP (1 -> 2 -> 3)
+    // =========================================================
     function syncRestoreFileOptions() {
       const sel = document.getElementById("res-file-select");
       if (!sel) return;
       const list = stateData?.backups || [];
+      const sig = list.map((b) => b.file_name).join("|");
+      if (sig === lastRestoreFileListSig) return;
+      lastRestoreFileListSig = sig;
+
       if (list.length === 0) {
         sel.innerHTML = `<option value="">Belum ada file backup</option>`;
         resFile = "";
@@ -1260,8 +1597,62 @@
         resFile = list[0].file_name;
       }
       sel.innerHTML = list.map((b) =>
-        `<option value="${escHtml(b.file_name)}" ${b.file_name === resFile ? "selected" : ""}>${escHtml(b.file_name)} (v${escHtml(b.app_version)} · ${fmtDate(b.exported_at)})</option>`
+        `<option value="${escHtml(b.file_name)}">${escHtml(b.file_name)} (v${escHtml(b.app_version)} · ${fmtDate(b.exported_at)})</option>`
       ).join("");
+      sel.value = resFile;
+    }
+
+    function updateStepperUI() {
+      document.getElementById("res-step-1").classList.toggle("hidden", resStep !== 1);
+      document.getElementById("res-step-2").classList.toggle("hidden", resStep !== 2);
+      document.getElementById("res-step-3").classList.toggle("hidden", resStep !== 3);
+
+      for (let i = 1; i <= 3; i++) {
+        const pill = document.getElementById("step-pill-" + i);
+        const num = pill.querySelector(".step-num");
+        pill.classList.remove("active", "done", "clickable");
+        if (i === resStep) {
+          pill.classList.add("active");
+          num.textContent = String(i);
+        } else if (i < resStep || (i <= 2 && resFile)) {
+          pill.classList.add(i < resStep ? "done" : "clickable", "clickable");
+          num.textContent = i < resStep ? "✓" : String(i);
+        } else {
+          num.textContent = String(i);
+        }
+      }
+
+      document.getElementById("btn-res-dl").disabled = !resFile;
+      document.getElementById("btn-step1-next").disabled = !resFile;
+      document.getElementById("res-ctx-file-2").textContent = resFile || "-";
+      document.getElementById("res-ctx-date-2").textContent = resInspect ? `· v${resInspect.app_version} (${fmtDate(resInspect.exported_at)})` : "";
+      document.getElementById("res-ctx-file-3").textContent = resFile || "-";
+
+      if (resScope === "all") {
+        document.getElementById("res-ctx-scope-3").textContent = "Seluruh Database (Semua Sekolah & Akun)";
+      } else {
+        const sch = resSchools.find((s) => s.id === resSchoolId);
+        document.getElementById("res-ctx-scope-3").textContent = sch
+          ? `${sch.name} (${sch.owner_name || "-"})`
+          : "Belum memilih sekolah";
+      }
+    }
+
+    function goRestoreStep(step) {
+      if (step >= 2 && !resFile) {
+        showErr("Pilih file backup terlebih dahulu.");
+        return;
+      }
+      if (step === 3 && resScope === "one" && !resSchoolId) {
+        showErr("Pilih 1 sekolah atau ganti ke Seluruh Database.");
+        return;
+      }
+      resStep = step;
+      updateStepperUI();
+      if (step === 3) {
+        updateRestoreImpactText();
+        updateRestoreReadiness();
+      }
     }
 
     async function initRestorePageIfNeeded() {
@@ -1269,25 +1660,38 @@
       if (resFile && (!resInspect || resInspect.file_name !== resFile)) {
         await onRestoreFileSelect(resFile, resSchoolId);
       } else {
+        updateStepperUI();
         updateRestoreImpactText();
+        updateRestoreReadiness();
       }
     }
 
-    async function goToRestore(fileName, scope = "one", preferredSchoolId = "") {
+    async function goToRestore(fileName, scope = "one", preferredSchoolId = "", targetStep = 1) {
       resFile = fileName || stateData?.latest_backup?.file_name || "";
       resScope = scope;
       resSchoolId = preferredSchoolId;
+      resStep = targetStep || 1;
       nav("restore");
       syncRestoreFileOptions();
+      const sel = document.getElementById("res-file-select");
+      if (sel && resFile) sel.value = resFile;
       if (resFile) {
         await onRestoreFileSelect(resFile, preferredSchoolId);
       }
       setRestoreScope(scope);
+      if (resStep === 3 && resScope === "one" && !resSchoolId) resStep = 2;
+      if (resStep >= 2 && !resFile) resStep = 1;
+      updateStepperUI();
+      updateRestoreImpactText();
+      updateRestoreReadiness();
     }
 
     async function onRestoreFileSelect(fileName, preferredSchoolId = "") {
       resFile = fileName;
-      if (!resFile) return;
+      if (!resFile) {
+        updateStepperUI();
+        return;
+      }
       try {
         const infoRes = await api("/api/server/inspect", {
           method: "POST",
@@ -1308,6 +1712,7 @@
           `${resInspect.counts?.students || 0} Siswa · ${resInspect.counts?.summaries || 0} Nilai`;
 
         renderRestoreSchoolsTable();
+        updateStepperUI();
         updateRestoreImpactText();
       } catch (e) {
         showErr(e.message);
@@ -1321,12 +1726,15 @@
       document.getElementById("scope-card-one").className = "scope-card " + (scope === "one" ? "active-one" : "");
       document.getElementById("scope-card-all").className = "scope-card " + (scope === "all" ? "active-all" : "");
       document.getElementById("res-school-panel").classList.toggle("hidden", scope !== "one");
+      document.getElementById("res-all-panel").classList.toggle("hidden", scope !== "all");
+      updateStepperUI();
       updateRestoreImpactText();
     }
 
     function selectRestoreSchool(schoolId) {
       resSchoolId = schoolId;
       renderRestoreSchoolsTable();
+      updateStepperUI();
       updateRestoreImpactText();
     }
 
@@ -1389,6 +1797,25 @@
       }
     }
 
+    function updateRestoreReadiness() {
+      const agree = Boolean(document.getElementById("res-page-agree")?.checked);
+      const pinOk = Boolean((document.getElementById("res-page-pin")?.value || "").trim());
+      const phraseOk = (document.getElementById("res-page-phrase")?.value || "").trim().toUpperCase() === "PULIHKAN";
+
+      const setPill = (id, ok, label) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = "pill " + (ok ? "pill-ok" : "");
+        el.textContent = (ok ? "✓ " : "") + label;
+      };
+      setPill("chk-agree", agree, "1. Setuju");
+      setPill("chk-pin", pinOk, "2. PIN");
+      setPill("chk-phrase", phraseOk, "3. PULIHKAN");
+
+      const execBtn = document.getElementById("btn-restore-exec");
+      if (execBtn) execBtn.disabled = !(resFile && (resScope === "all" || resSchoolId) && agree && pinOk && phraseOk);
+    }
+
     function downloadSelectedRestoreFile() {
       if (!resFile) {
         showErr("Pilih file backup terlebih dahulu.");
@@ -1426,6 +1853,7 @@
         document.getElementById("res-page-phrase").value = "";
         document.getElementById("res-page-phrase").dataset.empty = "true";
         document.getElementById("res-page-agree").checked = false;
+        updateRestoreReadiness();
         showOk(`Restore selesai (${res.restored_rows} baris dipulihkan). Cadangan darurat: ${res.emergency_file || "-"}`);
         refreshStatus();
       } catch (e) {
@@ -1442,9 +1870,14 @@
     function openOfflineApp() {
       window.open("/offline/", "_blank");
     }
+    function copyOfflineUrl() {
+      const url = "http://127.0.0.1:4820/offline/";
+      navigator.clipboard?.writeText(url).then(() => showOk(`Alamat disalin: ${url}`)).catch(() => showOk(url));
+    }
 
     async function clearConsole() {
       await api("/api/server/console/clear", { method: "POST" });
+      lastConsoleSig = "";
       refreshStatus();
     }
 
@@ -1461,6 +1894,7 @@
           body: JSON.stringify({ identifier, password }),
         });
         document.getElementById("cfg-pass").value = "";
+        switchingAccount = false;
         showOk(`Akun terhubung: ${res.full_name}`);
         refreshStatus();
       } catch (e) {
@@ -1543,6 +1977,13 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
     document.getElementById("modal-bg").addEventListener("click", (e) => { if (e.target.id === "modal-bg") closeModal(); });
 
+    function updateBackupBtnState() {
+      const agree = Boolean(document.getElementById("bk-agree")?.checked);
+      const pinOk = Boolean((document.getElementById("bk-pin")?.value || "").trim());
+      const btn = document.getElementById("btn-bk-submit");
+      if (btn) btn.disabled = !(agree && pinOk);
+    }
+
     function openBackupModal() {
       document.getElementById("m-title").textContent = "Konfirmasi Backup Manual";
       document.getElementById("m-sub").textContent = "Konfirmasi berlapis sebelum menyalin data";
@@ -1555,13 +1996,13 @@
           </ul>
         </div>
         <label style="display:flex; gap:8px; align-items:flex-start; padding:10px; border:1px solid #D6DCE5; border-radius:8px; cursor:pointer;">
-          <input type="checkbox" id="bk-agree" />
-          <span>Saya yakin ingin membuat backup sekarang.</span>
+          <input type="checkbox" id="bk-agree" onchange="updateBackupBtnState()" />
+          <span>1. Saya yakin ingin membuat backup sekarang.</span>
         </label>
         <div>
-          <label style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">PIN Keamanan (Wajib)</label>
+          <label style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">2. PIN Keamanan (Wajib)</label>
           <div style="position:relative;">
-            <input id="bk-pin" type="password" class="field" style="padding-right:64px;" data-empty="true" oninput="this.dataset.empty=this.value?'false':'true'" placeholder="Masukkan PIN" />
+            <input id="bk-pin" type="password" class="field" style="padding-right:64px;" data-empty="true" oninput="this.dataset.empty=this.value?'false':'true'; updateBackupBtnState();" onkeydown="if(event.key==='Enter') submitBackup()" placeholder="Masukkan PIN" />
             <button type="button" onclick="toggleInputPw('bk-pin', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; font-size:11px; font-weight:700; color:#3A4657; cursor:pointer;">Lihat</button>
           </div>
         </div>
@@ -1569,14 +2010,14 @@
       `;
       document.getElementById("m-foot").innerHTML = `
         <button type="button" class="btn btn-white" onclick="closeModal()">Batal</button>
-        <button type="button" class="btn btn-primary" onclick="submitBackup()">Mulai Backup</button>
+        <button type="button" class="btn btn-primary" id="btn-bk-submit" disabled onclick="submitBackup()">Mulai Backup</button>
       `;
       document.getElementById("modal-bg").classList.remove("hidden");
     }
 
     async function submitBackup() {
-      const agree = document.getElementById("bk-agree").checked;
-      const pin = document.getElementById("bk-pin").value.trim();
+      const agree = document.getElementById("bk-agree")?.checked;
+      const pin = (document.getElementById("bk-pin")?.value || "").trim();
       const errEl = document.getElementById("bk-err");
       if (!agree) { errEl.textContent = "Centang persetujuan terlebih dahulu."; errEl.classList.remove("hidden"); return; }
       if (!pin) { errEl.textContent = "PIN keamanan wajib diisi."; errEl.classList.remove("hidden"); return; }
