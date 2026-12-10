@@ -8,6 +8,9 @@ dist/
 *.db-wal
 *.db-shm
 *.sqlite
+backups/
+backup-server/config.json
+backup-server/state.json
 
 # Environment & credentials
 .env

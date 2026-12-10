@@ -21,6 +21,9 @@ const AdminFeaturesPage = lazy(() =>
 const AdminMaintenancePage = lazy(() =>
   import("./pages/AdminMaintenancePage").then((m) => ({ default: m.AdminMaintenancePage }))
 );
+const AdminBackupPage = lazy(() =>
+  import("./pages/AdminBackupPage").then((m) => ({ default: m.AdminBackupPage }))
+);
 const AdminUsersPage = lazy(() =>
   import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage }))
 );
@@ -305,7 +308,9 @@ export function App() {
       return;
     }
     if (
-      (nextPage === "admin_features" || nextPage === "admin_maintenance") &&
+      (nextPage === "admin_features" ||
+        nextPage === "admin_maintenance" ||
+        nextPage === "admin_backup") &&
       !isSuperAdminRole(session?.role)
     ) {
       return;
@@ -535,6 +540,8 @@ export function App() {
             <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
           ) : activePage === "admin_maintenance" && isSuperAdminRole(session.role) ? (
             <AdminMaintenancePage />
+          ) : activePage === "admin_backup" && isSuperAdminRole(session.role) ? (
+            <AdminBackupPage />
           ) : (
             <AdminUsersPage session={session} onSessionRefresh={refreshSession} />
           )

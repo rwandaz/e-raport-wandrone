@@ -1,5 +1,7 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { BookOpenCheck, CheckCircle2, Loader2, Lock, Mail, Phone, School, UserCheck, UserPlus } from "lucide-react";
+import { isOfflineMode } from "../api/supabaseClient";
+import { fetchOfflineStatus, setStoredOfflineAccount, type OfflineAccountEntry } from "../api/offlineSupabaseShim";
 import { api } from "../api/webApi";
 import { AlertBanner } from "../components/AlertBanner";
 import { ActionLoadingBar } from "../components/LoadingScreen";
@@ -34,6 +36,38 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineAccounts, setOfflineAccounts] = useState<OfflineAccountEntry[]>([]);
+  const [offlineFile, setOfflineFile] = useState<string | null>(null);
+  const offline = isOfflineMode();
+
+  useEffect(() => {
+    if (!offline) return;
+    fetchOfflineStatus(true)
+      .then((st) => {
+        if (st.available) {
+          setOfflineAccounts(st.accounts ?? []);
+          setOfflineFile(st.file_name ?? null);
+        } else if (st.message) {
+          setError(st.message);
+        }
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [offline]);
+
+  async function handleSelectOfflineAccount(acc: OfflineAccountEntry) {
+    setError(null);
+    setLoading(true);
+    try {
+      setStoredOfflineAccount(acc);
+      const session = await api.getCurrentSession(true);
+      if (!session) throw new Error("Gagal membuka akun dari database backup terakhir.");
+      onSuccess(session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -175,6 +209,26 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
+            {offline && offlineAccounts.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+                <div className="text-xs font-bold text-amber-950">
+                  Mode Offline · Pilih Akun dari Backup Terakhir ({offlineFile})
+                </div>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {offlineAccounts.map((acc) => (
+                    <button
+                      key={acc.school_id}
+                      type="button"
+                      onClick={() => void handleSelectOfflineAccount(acc)}
+                      className="w-full text-left px-3 py-2 rounded border border-amber-300 bg-white hover:bg-[#CCFBF1] text-xs flex items-center justify-between gap-2"
+                    >
+                      <span className="font-bold text-[#0A0E16] truncate">{acc.school_name}</span>
+                      <span className="text-[#0F766E] font-semibold shrink-0">{acc.full_name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {mode === "LOGIN" ? (
               <>
                 <div className="mb-1">

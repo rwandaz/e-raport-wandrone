@@ -188,6 +188,14 @@ export const PAGE_HELP_GUIDES: Record<
       "Klik Jalankan Diagnosa E-Raport Dapodik untuk mengumpulkan struktur menu & form teknis (tanpa mengambil password atau nilai sensitif siswa), lalu salin hasilnya untuk penyesuaian integrasi.",
     ],
   },
+  admin_backup: {
+    title: "Panduan Backup & Restore Database (Akun Utama)",
+    summary: "Buat salinan database lengkap (.db) yang dapat dipakai di Backup Server maupun E-Raport Offline, atau pulihkan data dengan konfirmasi berlapis.",
+    steps: [
+      "Klik Backup & Download Database (.db) lalu ikuti konfirmasi berlapis dan masukkan PIN keamanan.",
+      "Untuk Restore Manual, pilih file .db, tentukan cakupan (1 Sekolah saja atau Seluruh Database), setujui pembuatan cadangan darurat otomatis, lalu masukkan PIN dan ketik PULIHKAN.",
+    ],
+  },
 };
 
 export function HelpGuideModal({

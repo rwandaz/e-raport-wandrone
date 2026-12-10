@@ -458,6 +458,12 @@ async function invokeAccountSelf<T = Record<string, unknown>>(
   return invokeEdgeFunction<T>("account-self", body, "Gagal menghubungi layanan pengaturan akun.");
 }
 
+async function invokeAdminBackup<T = Record<string, unknown>>(
+  body: Record<string, unknown>
+): Promise<T> {
+  return invokeEdgeFunction<T>("admin-backup", body, "Gagal menghubungi layanan backup database.");
+}
+
 export const webApi = {
   async loginWeb(identifier: string, password: string): Promise<UserSession> {
     const sb = getSupabase();
@@ -841,6 +847,64 @@ export const webApi = {
 
   async adminDeleteUser(userId: string): Promise<void> {
     await invokeAdminUsers({ action: "delete", user_id: userId });
+  },
+
+  async adminBackupManifest(): Promise<{
+    app_version: string;
+    schema_version: number;
+    schema_hash: string;
+  }> {
+    return invokeAdminBackup({ action: "manifest" });
+  },
+
+  async adminBackupExportPayload(pin: string) {
+    return invokeAdminBackup<{
+      ok: boolean;
+      format: string;
+      format_version: number;
+      app_version: string;
+      schema_version: number;
+      schema_hash: string;
+      exported_at: string;
+      ordered_tables: string[];
+      catalog: Record<string, { name: string; data_type: string; udt_name: string; is_nullable: boolean; column_default: string | null }[]>;
+      tables: Record<string, Record<string, unknown>[]>;
+    }>({ action: "export", pin });
+  },
+
+  async adminBackupPreviewPayload(payload: unknown) {
+    return invokeAdminBackup<{
+      ok: boolean;
+      backup_app_version: string;
+      backup_schema_version: number;
+      live_app_version: string;
+      live_schema_version: number;
+      schema_match: boolean;
+      exported_at: string | null;
+      counts: { schools: number; users: number; students: number; summaries: number };
+      schools: { id: string; name: string; npsn: string | null }[];
+    }>({ action: "preview", payload });
+  },
+
+  async adminBackupRestorePayload(input: {
+    pin: string;
+    confirm_phrase: string;
+    scope: "school" | "all";
+    school_id?: string;
+    payload: unknown;
+  }) {
+    return invokeAdminBackup<{
+      ok: boolean;
+      scope: string;
+      restored_rows: number;
+      app_version: string;
+    }>({ action: "restore", ...input });
+  },
+
+  downloadUint8File(bytes: Uint8Array, fileName: string) {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    downloadBlob(new Blob([copy], { type: "application/octet-stream" }), fileName);
   },
 
   async getDashboardStats(

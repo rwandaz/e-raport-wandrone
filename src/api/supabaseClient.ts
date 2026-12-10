@@ -1,9 +1,16 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createOfflineSupabaseClient } from "./offlineSupabaseShim";
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? "";
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? "";
 
-export const hasSupabaseEnv = Boolean(supabaseUrl && supabaseAnonKey);
+export function isOfflineMode(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { __ERAPORT_OFFLINE__?: boolean };
+  return Boolean(w.__ERAPORT_OFFLINE__) || window.location.pathname.startsWith("/offline");
+}
+
+export const hasSupabaseEnv = isOfflineMode() || Boolean(supabaseUrl && supabaseAnonKey);
 
 let cachedClient: SupabaseClient | null = null;
 
@@ -90,6 +97,12 @@ const clockSkewSafeFetch: typeof fetch = async (input, init) => {
 };
 
 export function getSupabase(): SupabaseClient {
+  if (isOfflineMode()) {
+    if (!cachedClient) {
+      cachedClient = createOfflineSupabaseClient();
+    }
+    return cachedClient;
+  }
   if (!hasSupabaseEnv) {
     throw new Error(
       "Konfigurasi Supabase Web belum disetel (VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY)."

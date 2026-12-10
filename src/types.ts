@@ -18,7 +18,8 @@ export type PageId =
   | "account_settings"
   | "admin_users"
   | "admin_features"
-  | "admin_maintenance";
+  | "admin_maintenance"
+  | "admin_backup";
 
 export type PeriodType = "AKHIR_SEMESTER";
 

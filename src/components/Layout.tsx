@@ -6,6 +6,7 @@ import {
   Calendar,
   ChevronRight,
   ClipboardCheck,
+  DatabaseBackup,
   FileSpreadsheet,
   FileText,
   FileUp,
@@ -38,6 +39,8 @@ import {
 } from "../utils/eraporExtensionBridge";
 import { isExtensionVersionMismatch } from "../utils/eraporSyncProtections";
 import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "../utils/featureFlags";
+import { isOfflineMode } from "../api/supabaseClient";
+import { getOfflineActiveMeta } from "../api/offlineSupabaseShim";
 import { HelpGuideModal } from "./HelpGuideModal";
 
 interface LayoutProps {
@@ -173,6 +176,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   admin_users: "Manajemen Akun Pengguna Web",
   admin_features: "Manajemen Rilis Fitur Aplikasi",
   admin_maintenance: "Pemeliharaan & Diagnostik Sistem",
+  admin_backup: "Backup & Restore Database",
 };
 
 export function Layout({
@@ -262,6 +266,7 @@ export function Layout({
                 { id: "admin_users" as const, label: "Manajemen Akun", icon: ShieldCheck, superOnly: false },
                 { id: "admin_features" as const, label: "Manajemen Fitur", icon: SlidersHorizontal, superOnly: true },
                 { id: "admin_maintenance" as const, label: "Pemeliharaan", icon: Wrench, superOnly: true },
+                { id: "admin_backup" as const, label: "Backup & Restore", icon: DatabaseBackup, superOnly: true },
               ] as const
             )
               .filter((item) => !item.superOnly || isSuperAdmin)
@@ -271,7 +276,9 @@ export function Layout({
                 activePage === item.id ||
                 (activePage !== "account_settings" &&
                   (!isSuperAdmin ||
-                    (activePage !== "admin_features" && activePage !== "admin_maintenance")) &&
+                    (activePage !== "admin_features" &&
+                      activePage !== "admin_maintenance" &&
+                      activePage !== "admin_backup")) &&
                   item.id === "admin_users");
               return (
                 <button
@@ -459,6 +466,22 @@ export function Layout({
 
       {/* Main Content Area (Scroll Independen) */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden print-root-unlock">
+        {isOfflineMode() && (
+          <div className="no-print bg-amber-100 border-b border-amber-300 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 shrink-0">
+            <div className="font-bold">
+              MODE OFFLINE · Memakai Database Backup Terakhir{" "}
+              {getOfflineActiveMeta()?.file_name ? (
+                <span className="font-mono">({getOfflineActiveMeta()?.file_name})</span>
+              ) : null}
+            </div>
+            <a
+              href="/"
+              className="px-2.5 py-0.5 rounded bg-white border border-amber-300 text-xs font-bold text-[#0A0E16] hover:bg-amber-50"
+            >
+              Buka Backup Server
+            </a>
+          </div>
+        )}
         <div className="no-print h-1 w-full bg-[#2DD4BF] shrink-0" />
         <header className="no-print min-h-[60px] bg-white border-b border-[#D6DCE5] px-3 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
           <div className="flex items-start sm:items-center gap-2.5 min-w-0">

@@ -1,7 +1,7 @@
 {
   "name": "e-raport-wandrone-web",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,10 @@
     "version:bump": "node scripts/bump-version.mjs",
     "prebuild": "node scripts/pack-extension.mjs",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "backup:server": "node backup-server/server.mjs",
+    "backup:startup": "node backup-server/cli.mjs --startup",
+    "backup:shutdown": "node backup-server/cli.mjs --shutdown"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.86.2",
@@ -20,7 +23,8 @@
     "jszip": "^3.10.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

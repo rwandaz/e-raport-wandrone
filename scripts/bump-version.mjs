@@ -8,6 +8,8 @@ const pkgPath = path.join(rootDir, "package.json");
 const lockPath = path.join(rootDir, "package-lock.json");
 const manifestPath = path.join(rootDir, "extension", "manifest.json");
 const bridgePath = path.join(rootDir, "src", "utils", "eraporExtensionBridge.ts");
+const appVersionPath = path.join(rootDir, "src", "version.ts");
+const serverVersionPath = path.join(rootDir, "backup-server", "version.json");
 
 function parseVersion(ver) {
   const m = String(ver || "").trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
@@ -96,6 +98,20 @@ async function main() {
     throw new Error("REQUIRED_EXTENSION_VERSION tidak ditemukan di eraporExtensionBridge.ts");
   }
   await writeFile(bridgePath, bridgeNext, "utf8");
+
+  // 4b. src/version.ts
+  await writeFile(appVersionPath, `export const APP_VERSION = "${targetVersion}";\n`, "utf8");
+
+  // 4c. backup-server/version.json (jika folder backup-server ada)
+  try {
+    await writeFile(
+      serverVersionPath,
+      `${JSON.stringify({ app_version: targetVersion, updated_at: new Date().toISOString() }, null, 2)}\n`,
+      "utf8"
+    );
+  } catch {
+    // Abaikan jika folder backup-server belum dibuat
+  }
 
   // 5. Kemas ulang ZIP ekstensi agar selalu sinkron
   execFileSync(process.execPath, [path.join(rootDir, "scripts", "pack-extension.mjs")], {
