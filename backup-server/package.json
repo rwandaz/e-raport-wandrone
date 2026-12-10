@@ -1,5 +1,6 @@
 {
   "name": "eraport-backup-server",
+  "productName": "E-Raport WanDrone APP Database Backup Server",
   "version": "0.1.0",
   "description": "E-Raport WanDrone APP Database Backup Server",
   "main": "electron-main.cjs",

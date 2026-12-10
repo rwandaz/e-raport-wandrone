@@ -1,8 +1,24 @@
-const { app, BrowserWindow, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, nativeImage, shell } = require("electron");
 const http = require("node:http");
 const path = require("node:path");
 
 const SERVER_URL = "http://127.0.0.1:4820/";
+const APP_DISPLAY_NAME = "E-Raport WanDrone APP Database Backup Server";
+const ICON_PATH = path.join(
+  __dirname,
+  "..",
+  "public",
+  process.platform === "win32" ? "favicon.ico" : "favicon.png"
+);
+
+process.title = APP_DISPLAY_NAME;
+app.setName(APP_DISPLAY_NAME);
+if (typeof app.setDesktopName === "function") {
+  app.setDesktopName("eraport-backup-server.desktop");
+}
+if (process.platform === "win32") {
+  app.setAppUserModelId("com.wandrone.eraport.backupserver");
+}
 
 // Pastikan layanan server HTTP lokal berjalan (jika service systemd belum berjalan)
 async function ensureLocalServerRunning() {
@@ -29,7 +45,10 @@ let mainWindow = null;
 async function createWindow() {
   await ensureLocalServerRunning();
 
+  const appIcon = nativeImage.createFromPath(ICON_PATH);
+
   mainWindow = new BrowserWindow({
+    title: APP_DISPLAY_NAME,
     width: 1280,
     height: 820,
     minWidth: 900,
@@ -37,7 +56,7 @@ async function createWindow() {
     frame: false,
     autoHideMenuBar: true,
     backgroundColor: "#0A0E16",
-    icon: path.join(__dirname, "..", "public", "favicon.png"),
+    icon: appIcon.isEmpty() ? ICON_PATH : appIcon,
     webPreferences: {
       preload: path.join(__dirname, "electron-preload.cjs"),
       contextIsolation: true,
@@ -45,6 +64,9 @@ async function createWindow() {
     },
   });
 
+  if (!appIcon.isEmpty()) {
+    mainWindow.setIcon(appIcon);
+  }
   mainWindow.maximize();
   mainWindow.loadURL(SERVER_URL);
 

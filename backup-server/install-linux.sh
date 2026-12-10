@@ -39,8 +39,9 @@ cat > "${DESKTOP_DIR}/eraport-backup-server.desktop" <<EOF
 Type=Application
 Name=E-Raport WanDrone APP Database Backup Server
 Comment=Server backup dan restore database Supabase E-Raport
-Exec=/bin/sh -c 'systemctl --user start eraport-backup-server.service || true; if [ -f "${SCRIPT_DIR}/node_modules/electron/cli.js" ]; then "${NODE_BIN}" "${SCRIPT_DIR}/node_modules/electron/cli.js" --no-sandbox "${SCRIPT_DIR}/electron-main.cjs"; elif command -v chromium >/dev/null 2>&1; then chromium --app=http://127.0.0.1:4820/ --start-maximized; else xdg-open http://127.0.0.1:4820/; fi'
+Exec=/bin/sh -c 'systemctl --user start eraport-backup-server.service || true; if [ -f "${SCRIPT_DIR}/node_modules/electron/cli.js" ]; then "${NODE_BIN}" "${SCRIPT_DIR}/node_modules/electron/cli.js" --no-sandbox --class="E-Raport WanDrone APP Database Backup Server" "${SCRIPT_DIR}/electron-main.cjs"; elif command -v chromium >/dev/null 2>&1; then chromium --app=http://127.0.0.1:4820/ --start-maximized; else xdg-open http://127.0.0.1:4820/; fi'
 Icon=${REPO_ROOT}/public/favicon.png
+StartupWMClass=E-Raport WanDrone APP Database Backup Server
 Terminal=false
 Categories=Utility;Database;
 EOF
@@ -49,10 +50,11 @@ chmod +x "${DESKTOP_DIR}/eraport-backup-server.desktop"
 
 USER_DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "${HOME}/Desktop")"
 if [ -d "${USER_DESKTOP_DIR}" ]; then
-  cp "${DESKTOP_DIR}/eraport-backup-server.desktop" "${USER_DESKTOP_DIR}/E-Raport Backup Server.desktop"
-  chmod +x "${USER_DESKTOP_DIR}/E-Raport Backup Server.desktop"
+  rm -f "${USER_DESKTOP_DIR}/E-Raport Backup Server.desktop"
+  cp "${DESKTOP_DIR}/eraport-backup-server.desktop" "${USER_DESKTOP_DIR}/E-Raport WanDrone APP Database Backup Server.desktop"
+  chmod +x "${USER_DESKTOP_DIR}/E-Raport WanDrone APP Database Backup Server.desktop"
   if command -v gio >/dev/null 2>&1; then
-    gio set "${USER_DESKTOP_DIR}/E-Raport Backup Server.desktop" metadata::trusted true 2>/dev/null || true
+    gio set "${USER_DESKTOP_DIR}/E-Raport WanDrone APP Database Backup Server.desktop" metadata::trusted true 2>/dev/null || true
   fi
 fi
 

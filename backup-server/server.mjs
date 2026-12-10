@@ -537,7 +537,7 @@ export function startBackupServer(portOverride) {
         return;
       }
 
-      // Sajikan aset web dari dist/ jika E-Raport Offline meminta /assets/*, /dokumen/*, /favicon*
+      // Sajikan aset web dari dist/ atau public/ jika meminta /assets/*, /dokumen/*, /favicon*
       if (
         url.pathname.startsWith("/assets/") ||
         url.pathname.startsWith("/dokumen/") ||
@@ -545,9 +545,12 @@ export function startBackupServer(portOverride) {
         url.pathname === "/favicon.ico" ||
         url.pathname === "/sql-wasm.wasm"
       ) {
-        const distAsset = path.join(DIST_DIR, url.pathname.replace(/^\/+/, ""));
-        if (fs.existsSync(distAsset) && fs.statSync(distAsset).isFile()) {
-          serveStaticFile(res, distAsset);
+        const rel = url.pathname.replace(/^\/+/, "");
+        const distAsset = path.join(DIST_DIR, rel);
+        const pubAsset = path.join(REPO_ROOT, "public", rel);
+        const chosen = fs.existsSync(distAsset) && fs.statSync(distAsset).isFile() ? distAsset : pubAsset;
+        if (fs.existsSync(chosen) && fs.statSync(chosen).isFile()) {
+          serveStaticFile(res, chosen);
           return;
         }
       }

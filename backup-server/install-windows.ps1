@@ -53,10 +53,11 @@ Register-ScheduledTask -TaskName "ERaport-Backup-Shutdown" -Xml $ShutdownXml -Fo
 
 # Pintasan Desktop
 $WshShell = New-Object -ComObject WScript.Shell
-$ShortcutPath = Join-Path ([Environment]::GetFolderPath("Desktop")) "E-Raport Backup Server.lnk"
+$ShortcutPath = Join-Path ([Environment]::GetFolderPath("Desktop")) "E-Raport WanDrone APP Database Backup Server.lnk"
 $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = Join-Path $ScriptDir "start-backup-server.bat"
 $Shortcut.WorkingDirectory = $RepoRoot
+$Shortcut.IconLocation = (Join-Path $RepoRoot "public\favicon.ico") + ",0"
 $Shortcut.Save()
 
 Write-Host "Berhasil memasang E-Raport WanDrone APP Database Backup Server di Windows."
