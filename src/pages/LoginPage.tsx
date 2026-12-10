@@ -230,7 +230,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 className="w-full h-9 rounded border border-wan-line px-3 text-xs focus:border-[#0F766E] focus:outline-none"
               />
 
-              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
                 {offlineAccounts
                   .filter((acc) => {
                     const q = offlineSearch.trim().toLowerCase();

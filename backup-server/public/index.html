@@ -240,12 +240,56 @@
       gap: 14px;
     }
 
+    .page {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
     .card {
       background: #FFFFFF;
       border: 1px solid #D6DCE5;
       border-radius: 10px;
       padding: 16px;
       box-shadow: 0 1px 2px rgba(10, 14, 22, 0.04);
+    }
+    .fill-card {
+      flex: 1;
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pane-fill {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .table-fill {
+      flex: 1;
+      min-height: 180px;
+      overflow-y: auto;
+    }
+    .split-files {
+      flex: 1;
+      min-height: 240px;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+    .sub-panel {
+      border: 1px solid #D6DCE5;
+      border-radius: 10px;
+      padding: 14px;
+      background: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
     }
     .header-card {
       display: flex;
@@ -508,7 +552,8 @@
       .desktop-only { display: none; }
       .mobile-only { display: inline-flex; }
       .kpi-grid, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2, .grid-3, .stepper { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .stepper, .split-files { grid-template-columns: 1fr; }
+      .page { flex: 1 0 auto; }
     }
     @media (max-width: 640px) {
       .kpi-grid, .grid-4 { grid-template-columns: 1fr; }
@@ -651,9 +696,9 @@
             </div>
           </div>
 
-          <!-- Panel Tab Interaktif: Tidak menumpuk 3 tabel sekaligus -->
-          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid #E2E8F0; padding-bottom:10px;">
+          <!-- Panel Tab Interaktif: Mengisi penuh ruang layar -->
+          <div class="card fill-card">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid #E2E8F0; padding-bottom:10px; flex-shrink:0;">
               <div class="tab-bar">
                 <button type="button" class="tab-btn active" data-sum-tab="recent" onclick="switchSummaryTab('recent')">File Terbaru</button>
                 <button type="button" class="tab-btn" data-sum-tab="accounts" onclick="switchSummaryTab('accounts')">
@@ -665,8 +710,8 @@
             </div>
 
             <!-- Tab: File Terbaru -->
-            <div id="sum-pane-recent">
-              <div class="table-wrap">
+            <div id="sum-pane-recent" class="pane-fill">
+              <div class="table-wrap table-fill">
                 <table>
                   <thead>
                     <tr>
@@ -683,8 +728,8 @@
             </div>
 
             <!-- Tab: Sekolah & Akun -->
-            <div id="sum-pane-accounts" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
-              <div class="btn-row" style="justify-content:space-between;">
+            <div id="sum-pane-accounts" class="hidden pane-fill">
+              <div class="btn-row" style="justify-content:space-between; flex-shrink:0;">
                 <input id="acc-search" type="text" class="field" style="height:34px; flex:1; min-width:200px;" placeholder="Cari nama sekolah, nama akun, username, atau NPSN..." oninput="renderAccountsTable()" />
                 <select id="acc-role-filter" class="field" style="height:34px; width:150px;" onchange="renderAccountsTable()">
                   <option value="ALL">Semua Peran</option>
@@ -693,7 +738,7 @@
                   <option value="user">Guru</option>
                 </select>
               </div>
-              <div class="table-wrap" style="max-height:280px; overflow-y:auto;">
+              <div class="table-wrap table-fill">
                 <table>
                   <thead>
                     <tr>
@@ -711,15 +756,15 @@
             </div>
 
             <!-- Tab: Aktivitas -->
-            <div id="sum-pane-activity" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
-              <div id="activity-list" style="display:flex; flex-direction:column; gap:8px; font-size:12px;"></div>
+            <div id="sum-pane-activity" class="hidden pane-fill">
+              <div id="activity-list" style="display:flex; flex-direction:column; gap:8px; font-size:12px; flex:1; overflow-y:auto;"></div>
             </div>
           </div>
         </section>
 
         <!-- PAGE 2: RIWAYAT -->
-        <section id="page-riwayat" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
-          <div class="card header-card">
+        <section id="page-riwayat" class="page hidden">
+          <div class="card header-card" style="flex-shrink:0;">
             <div>
               <h3 style="font-size:15px;">Riwayat File Backup (Batas 1 Minggu)</h3>
               <p class="subtext">File lebih dari 7 hari hanya dihapus otomatis bila sudah ada backup baru yang berhasil.</p>
@@ -729,8 +774,8 @@
               <button type="button" class="btn btn-primary" onclick="openBackupModal()">+ Buat Backup Sekarang</button>
             </div>
           </div>
-          <div class="card">
-            <div class="table-wrap">
+          <div class="card fill-card">
+            <div class="table-wrap table-fill">
               <table>
                 <thead>
                   <tr>
@@ -748,10 +793,10 @@
           </div>
         </section>
 
-        <!-- PAGE 3: RESTORE DATABASE (STEP-BY-STEP WIZARD) -->
-        <section id="page-restore" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <!-- PAGE 3: RESTORE DATABASE (STEP-BY-STEP WIZARD FULL SPACE) -->
+        <section id="page-restore" class="page hidden">
           <!-- Stepper Header -->
-          <div class="stepper">
+          <div class="stepper" style="flex-shrink:0;">
             <button type="button" id="step-pill-1" class="step-pill active" onclick="goRestoreStep(1)">
               <span class="step-num">1</span>
               <div>
@@ -775,52 +820,87 @@
             </button>
           </div>
 
-          <!-- LANGKAH 1: PILIH FILE -->
-          <div id="res-step-1" class="card" style="display:flex; flex-direction:column; gap:14px;">
-            <div>
-              <h3 style="font-size:15px;">Langkah 1 · Pilih File Backup &amp; Periksa Isi</h3>
-              <p class="subtext">Pilih file `.db` yang ingin digunakan untuk memulihkan data ke Supabase.</p>
-            </div>
-
-            <div class="grid-2" style="align-items:end;">
+          <!-- LANGKAH 1: PILIH FILE (2 PANEL PENUH RUANG) -->
+          <div id="res-step-1" class="card fill-card">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; flex-shrink:0;">
               <div>
-                <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">File Backup (.db)</label>
-                <select id="res-file-select" class="field mono" onchange="onRestoreFileSelect(this.value)"></select>
+                <h3 style="font-size:15px;">Langkah 1 · Pilih File Backup &amp; Periksa Isi</h3>
+                <p class="subtext">Klik salah satu file `.db` di kiri untuk melihat isi dan detailnya di sebelah kanan.</p>
               </div>
-              <div class="btn-row" style="justify-content:flex-end;">
-                <button type="button" class="btn btn-soft" id="btn-res-dl" onclick="downloadSelectedRestoreFile()">Download File Ini</button>
-                <button type="button" class="btn btn-danger-soft" id="btn-res-del" onclick="deleteSelectedRestoreFile()">Hapus File Ini</button>
+              <input id="res-file-search" type="text" class="field" style="height:34px; width:260px; max-width:100%;" placeholder="Cari file backup (.db)..." oninput="renderRestoreFileList()" />
+            </div>
+
+            <div class="split-files">
+              <!-- Kiri: Daftar File Backup -->
+              <div class="table-wrap table-fill">
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width:40px;">Pilih</th>
+                      <th>File Backup (.db)</th>
+                      <th>Tanggal &amp; Pemicu</th>
+                      <th>Ukuran</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-file-list-rows"></tbody>
+                </table>
+              </div>
+
+              <!-- Kanan: Detail File Terpilih -->
+              <div class="sub-panel">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid #D6DCE5; padding-bottom:8px;">
+                  <div style="min-width:0;">
+                    <div class="subtext">File Terpilih</div>
+                    <div id="res-step1-filename" class="mono" style="font-weight:700; color:#0A0E16; font-size:12px; word-break:break-all;">-</div>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-soft btn-sm" id="btn-res-dl" onclick="downloadSelectedRestoreFile()">Download</button>
+                    <button type="button" class="btn btn-danger-soft btn-sm" id="btn-res-del" onclick="deleteSelectedRestoreFile()">Hapus</button>
+                  </div>
+                </div>
+
+                <div class="grid-2" style="gap:8px; flex-shrink:0;">
+                  <div style="padding:9px 11px; border:1px solid #D6DCE5; border-radius:8px; background:#FFFFFF;">
+                    <div class="subtext">Versi &amp; Status</div>
+                    <div id="res-meta-ver" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
+                  </div>
+                  <div style="padding:9px 11px; border:1px solid #D6DCE5; border-radius:8px; background:#FFFFFF;">
+                    <div class="subtext">Tanggal Backup</div>
+                    <div id="res-meta-date" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
+                  </div>
+                  <div style="padding:9px 11px; border:1px solid #D6DCE5; border-radius:8px; background:#FFFFFF;">
+                    <div class="subtext">Jumlah Sekolah</div>
+                    <div id="res-meta-schools" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
+                  </div>
+                  <div style="padding:9px 11px; border:1px solid #D6DCE5; border-radius:8px; background:#FFFFFF;">
+                    <div class="subtext">Siswa &amp; Nilai</div>
+                    <div id="res-meta-students" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
+                  </div>
+                </div>
+
+                <div class="table-wrap table-fill" style="min-height:110px;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Sekolah dalam File Ini</th>
+                        <th>Akun Utama</th>
+                      </tr>
+                    </thead>
+                    <tbody id="res-step1-schools-preview"></tbody>
+                  </table>
+                </div>
               </div>
             </div>
 
-            <div class="grid-4">
-              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
-                <div class="subtext">Versi &amp; Status</div>
-                <div id="res-meta-ver" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
-              </div>
-              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
-                <div class="subtext">Tanggal Backup</div>
-                <div id="res-meta-date" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
-              </div>
-              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
-                <div class="subtext">Jumlah Sekolah</div>
-                <div id="res-meta-schools" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
-              </div>
-              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
-                <div class="subtext">Siswa &amp; Nilai</div>
-                <div id="res-meta-students" style="font-weight:700; color:#0A0E16; margin-top:2px;">-</div>
-              </div>
-            </div>
-
-            <div class="step-footer">
-              <span class="subtext">Periksa tanggal backup agar sesuai dengan kondisi yang diinginkan.</span>
+            <div class="step-footer" style="flex-shrink:0;">
+              <span class="subtext">Periksa tanggal backup agar sesuai dengan kondisi yang ingin dipulihkan.</span>
               <button type="button" class="btn btn-primary" id="btn-step1-next" onclick="goRestoreStep(2)">Lanjut ke Pilih Cakupan →</button>
             </div>
           </div>
 
           <!-- LANGKAH 2: PILIH CAKUPAN -->
-          <div id="res-step-2" class="card hidden" style="display:flex; flex-direction:column; gap:14px;">
-            <div class="context-strip">
+          <div id="res-step-2" class="card fill-card hidden">
+            <div class="context-strip" style="flex-shrink:0;">
               <div>
                 <span style="color:#3A4657;">File dipilih:</span>
                 <strong id="res-ctx-file-2" class="mono" style="color:#0A0E16; margin-left:4px;">-</strong>
@@ -829,12 +909,12 @@
               <button type="button" class="btn btn-white btn-sm" onclick="goRestoreStep(1)">Ganti File</button>
             </div>
 
-            <div>
+            <div style="flex-shrink:0;">
               <h3 style="font-size:15px;">Langkah 2 · Tentukan Cakupan Pemulihan</h3>
               <p class="subtext">Pilih apakah hanya 1 sekolah/akun yang dikembalikan atau seluruh database.</p>
             </div>
 
-            <div class="grid-2">
+            <div class="grid-2" style="flex-shrink:0;">
               <div id="scope-card-one" class="scope-card active-one" onclick="setRestoreScope('one')">
                 <input type="radio" name="res_scope_page" id="radio-scope-one" checked style="margin-top:3px;" />
                 <div>
@@ -852,14 +932,14 @@
             </div>
 
             <!-- Panel Sekolah (Hanya tampil jika memilih 1 sekolah) -->
-            <div id="res-school-panel" style="display:flex; flex-direction:column; gap:10px;">
-              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+            <div id="res-school-panel" class="pane-fill">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0;">
                 <div style="font-size:12px; font-weight:700; color:#0A0E16;">
                   Sekolah Terpilih: <span id="res-selected-label" style="color:#0F766E;">-</span>
                 </div>
                 <input id="res-school-search" type="text" class="field" style="height:34px; width:300px; max-width:100%;" placeholder="Cari nama sekolah, nama akun, atau username..." oninput="renderRestoreSchoolsTable()" />
               </div>
-              <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
+              <div class="table-wrap table-fill">
                 <table>
                   <thead>
                     <tr>
@@ -876,19 +956,22 @@
             </div>
 
             <!-- Panel Info Seluruh Database (Hanya tampil jika memilih Semua) -->
-            <div id="res-all-panel" class="hidden" style="padding:12px 14px; border:1px solid #FECDD3; background:#FFF1F2; border-radius:8px; color:#881337; font-size:12px;">
-              <strong>Perhatian:</strong> Mode <strong>Seluruh Database</strong> akan mengganti data milik seluruh sekolah dan seluruh akun guru ke kondisi saat file backup dibuat.
+            <div id="res-all-panel" class="hidden sub-panel" style="flex:1; border-color:#FECDD3; background:#FFF1F2; color:#881337; justify-content:center;">
+              <div style="font-size:14px; font-weight:700;">Mode Pemulihan: Seluruh Database (Semua Sekolah &amp; Akun)</div>
+              <p style="font-size:12px; line-height:1.55;">
+                Seluruh data sekolah, akun guru, siswa, nilai, dan rapor di Supabase akan dikembalikan ke isi file backup terpilih. Perubahan terbaru setelah tanggal backup tersebut pada semua pengguna akan digantikan.
+              </p>
             </div>
 
-            <div class="step-footer">
+            <div class="step-footer" style="flex-shrink:0; margin-top:auto;">
               <button type="button" class="btn btn-white" onclick="goRestoreStep(1)">← Kembali</button>
               <button type="button" class="btn btn-primary" id="btn-step2-next" onclick="goRestoreStep(3)">Lanjut ke Konfirmasi →</button>
             </div>
           </div>
 
           <!-- LANGKAH 3: KONFIRMASI BERLAPIS & EKSEKUSI -->
-          <div id="res-step-3" class="card hidden" style="display:flex; flex-direction:column; gap:14px;">
-            <div class="context-strip">
+          <div id="res-step-3" class="card fill-card hidden">
+            <div class="context-strip" style="flex-shrink:0;">
               <div style="display:flex; flex-wrap:wrap; gap:14px;">
                 <div><span style="color:#3A4657;">File:</span> <strong id="res-ctx-file-3" class="mono" style="color:#0A0E16;">-</strong></div>
                 <div><span style="color:#3A4657;">Cakupan:</span> <strong id="res-ctx-scope-3" style="color:#0F766E;">-</strong></div>
@@ -899,25 +982,27 @@
               </div>
             </div>
 
-            <div>
+            <div style="flex-shrink:0;">
               <h3 style="font-size:15px;">Langkah 3 · Konfirmasi Berlapis &amp; Eksekusi</h3>
               <p class="subtext">Periksa dampak, isi PIN keamanan, dan ketik kata konfirmasi sebelum menimpa data Supabase.</p>
             </div>
 
-            <div class="grid-2">
-              <div style="display:flex; flex-direction:column; gap:10px;">
-                <div style="padding:12px; border:1px solid #FCD34D; background:#FEF3C7; color:#78350F; border-radius:8px; font-size:12px;">
-                  <div style="font-weight:700; margin-bottom:4px;">Dampak &amp; Keterangan Tindakan:</div>
-                  <ul style="margin:0; padding-left:18px; line-height:1.5;">
-                    <li id="res-impact-line">-</li>
-                    <li>Perubahan setelah tanggal backup pada cakupan tersebut akan digantikan.</li>
-                  </ul>
-                </div>
+            <div class="grid-2" style="flex:1; align-items:stretch;">
+              <div class="sub-panel" style="justify-content:space-between;">
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                  <div style="padding:12px; border:1px solid #FCD34D; background:#FEF3C7; color:#78350F; border-radius:8px; font-size:12px;">
+                    <div style="font-weight:700; margin-bottom:4px;">Dampak &amp; Keterangan Tindakan:</div>
+                    <ul style="margin:0; padding-left:18px; line-height:1.55;">
+                      <li id="res-impact-line">-</li>
+                      <li>Perubahan setelah tanggal backup pada cakupan tersebut akan digantikan.</li>
+                    </ul>
+                  </div>
 
-                <label class="setting-row" style="background:#FFFFFF;">
-                  <span style="font-size:12px; color:#0A0E16;"><strong>Otomatis buat cadangan darurat</strong> kondisi hari ini sebelum menimpa data</span>
-                  <input type="checkbox" id="res-page-emergency" checked />
-                </label>
+                  <label class="setting-row" style="background:#FFFFFF;">
+                    <span style="font-size:12px; color:#0A0E16;"><strong>Otomatis buat cadangan darurat</strong> kondisi hari ini sebelum menimpa data</span>
+                    <input type="checkbox" id="res-page-emergency" checked />
+                  </label>
+                </div>
 
                 <label class="setting-row" style="border-color:#FDA4AF; background:#FFF1F2;">
                   <span style="font-size:12px; font-weight:700; color:#881337;">Saya paham dan setuju melanjutkan restore database</span>
@@ -925,8 +1010,8 @@
                 </label>
               </div>
 
-              <div style="display:flex; flex-direction:column; gap:10px; justify-content:space-between;">
-                <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="sub-panel" style="justify-content:space-between;">
+                <div style="display:flex; flex-direction:column; gap:12px;">
                   <div>
                     <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">PIN Keamanan (Wajib)</label>
                     <div style="position:relative;">
@@ -940,15 +1025,18 @@
                   </div>
                 </div>
 
-                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
-                  <span id="chk-agree" class="pill">1. Setuju</span>
-                  <span id="chk-pin" class="pill">2. PIN</span>
-                  <span id="chk-phrase" class="pill">3. PULIHKAN</span>
+                <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#FFFFFF; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                  <span class="subtext" style="font-weight:700; color:#0A0E16;">Syarat Konfirmasi:</span>
+                  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+                    <span id="chk-agree" class="pill">1. Setuju</span>
+                    <span id="chk-pin" class="pill">2. PIN</span>
+                    <span id="chk-phrase" class="pill">3. PULIHKAN</span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div class="step-footer">
+            <div class="step-footer" style="flex-shrink:0; margin-top:auto;">
               <button type="button" class="btn btn-white" onclick="goRestoreStep(2)">← Kembali</button>
               <button type="button" class="btn btn-danger" id="btn-restore-exec" style="min-width:190px; height:40px;" disabled onclick="submitPageRestore()">
                 Pulihkan Sekarang
@@ -958,8 +1046,8 @@
         </section>
 
         <!-- PAGE 4: E-RAPORT OFFLINE -->
-        <section id="page-offline" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
-          <div class="card header-card">
+        <section id="page-offline" class="page hidden">
+          <div class="card header-card" style="flex-shrink:0;">
             <div>
               <h3 style="font-size:15px;">E-Raport Versi Offline</h3>
               <p class="subtext">Jalankan E-Raport tanpa koneksi internet memakai file backup terakhir.</p>
@@ -970,7 +1058,7 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" style="flex-shrink:0;">
             <div class="grid-3" style="font-size:12px;">
               <div style="padding:12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
                 <div class="subtext">File Sumber Aktif</div>
@@ -987,15 +1075,15 @@
             </div>
           </div>
 
-          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
-            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <div class="card fill-card">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0;">
               <div>
                 <h3 style="font-size:14px;">Akun Tersedia di E-Raport Offline</h3>
-                <p class="subtext">Gunakan username/email akun berikut untuk masuk ke mode offline.</p>
+                <p class="subtext">Klik Buka di Browser untuk masuk langsung ke akun sekolah tersebut secara offline.</p>
               </div>
               <input id="off-acc-search" type="text" class="field" style="height:34px; width:250px; max-width:100%;" placeholder="Cari sekolah atau username..." oninput="renderOfflineAccounts()" />
             </div>
-            <div class="table-wrap" style="max-height:220px; overflow-y:auto;">
+            <div class="table-wrap table-fill">
               <table>
                 <thead>
                   <tr>
@@ -1013,83 +1101,107 @@
         </section>
 
         <!-- PAGE 5: PENGATURAN -->
-        <section id="page-pengaturan" class="page hidden" style="display:flex; flex-direction:column; gap:14px;">
-          <div class="grid-2">
+        <section id="page-pengaturan" class="page hidden">
+          <div class="grid-2" style="flex:1; min-height:0; align-items:stretch;">
             <!-- Akun Super Admin -->
-            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <h3 style="font-size:14px;">Akun Super Admin</h3>
-                <span id="cfg-acc-badge" class="pill pill-run">Belum Terhubung</span>
-              </div>
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <h3 style="font-size:14px;">Akun Super Admin</h3>
+                  <span id="cfg-acc-badge" class="pill pill-run">Belum Terhubung</span>
+                </div>
 
-              <!-- Ringkasan saat sudah terhubung -->
-              <div id="cfg-acc-loading" class="subtext">Memeriksa status koneksi akun...</div>
-              <div id="cfg-connected-box" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
-                <div style="padding:12px; border:1px solid #2DD4BF; background:#CCFBF144; border-radius:8px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <div id="cfg-acc-loading" class="subtext">Memeriksa status koneksi akun...</div>
+                <div id="cfg-connected-box" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+                  <div style="padding:14px; border:1px solid #2DD4BF; background:#CCFBF144; border-radius:8px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                    <div>
+                      <div id="cfg-acc-name" style="font-weight:700; color:#0A0E16; font-size:14px;">-</div>
+                      <div id="cfg-acc-email" class="mono subtext" style="color:#0F766E;">-</div>
+                    </div>
+                    <span class="pill pill-ok">Sudah Terhubung</span>
+                  </div>
+                  <p class="subtext">Akun sudah terhubung. Backup otomatis saat laptop dinyalakan, akan dimatikan, dan penyesuaian pembaruan aplikasi utama berjalan otomatis.</p>
+                </div>
+
+                <!-- Form hubungkan akun (sembunyi jika sudah terhubung) -->
+                <div id="cfg-login-form" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+                  <p class="subtext">Masuk sekali dengan akun Super Admin agar backup otomatis dan restore berjalan.</p>
                   <div>
-                    <div id="cfg-acc-name" style="font-weight:700; color:#0A0E16; font-size:13px;">-</div>
-                    <div id="cfg-acc-email" class="mono subtext" style="color:#0F766E;">-</div>
+                    <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Email / Username / No. HP</label>
+                    <input id="cfg-ident" type="text" class="field" placeholder="Masukkan akun Super Admin" />
                   </div>
-                  <span class="pill pill-ok">Sudah Terhubung</span>
-                </div>
-                <p class="subtext">Akun sudah terhubung. Backup otomatis saat laptop dinyalakan, akan dimatikan, dan penyesuaian pembaruan aplikasi utama berjalan otomatis.</p>
-                <div class="btn-row">
-                  <button type="button" class="btn btn-white btn-sm" onclick="toggleAccountForm(true)">Ganti Akun</button>
-                  <button type="button" class="btn btn-dark btn-sm" onclick="checkUpdateNow()">Cek Pembaruan Aplikasi</button>
+                  <div>
+                    <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Kata Sandi</label>
+                    <div style="position:relative;">
+                      <input id="cfg-pass" type="password" class="field" style="padding-right:64px;" placeholder="Masukkan kata sandi" onkeydown="if(event.key==='Enter') connectAccount()" />
+                      <button type="button" onclick="toggleInputPw('cfg-pass', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; font-size:11px; font-weight:700; color:#3A4657; cursor:pointer;">Lihat</button>
+                    </div>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-primary" onclick="connectAccount()">Hubungkan Akun</button>
+                    <button type="button" id="cfg-cancel-switch" class="btn btn-white hidden" onclick="toggleAccountForm(false)">Batal</button>
+                  </div>
                 </div>
               </div>
 
-              <!-- Form hubungkan akun (sembunyi jika sudah terhubung) -->
-              <div id="cfg-login-form" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
-                <p class="subtext">Masuk sekali dengan akun Super Admin agar backup otomatis dan restore berjalan.</p>
-                <div>
-                  <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Email / Username / No. HP</label>
-                  <input id="cfg-ident" type="text" class="field" placeholder="Masukkan akun Super Admin" />
-                </div>
-                <div>
-                  <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Kata Sandi</label>
-                  <div style="position:relative;">
-                    <input id="cfg-pass" type="password" class="field" style="padding-right:64px;" placeholder="Masukkan kata sandi" onkeydown="if(event.key==='Enter') connectAccount()" />
-                    <button type="button" onclick="toggleInputPw('cfg-pass', this)" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:transparent; font-size:11px; font-weight:700; color:#3A4657; cursor:pointer;">Lihat</button>
-                  </div>
-                </div>
-                <div class="btn-row">
-                  <button type="button" class="btn btn-primary" onclick="connectAccount()">Hubungkan Akun</button>
-                  <button type="button" id="cfg-cancel-switch" class="btn btn-white hidden" onclick="toggleAccountForm(false)">Batal</button>
-                </div>
+              <div id="cfg-connected-actions" class="btn-row hidden" style="padding-top:10px; border-top:1px solid #E2E8F0;">
+                <button type="button" class="btn btn-white btn-sm" onclick="toggleAccountForm(true)">Ganti Akun</button>
+                <button type="button" class="btn btn-dark btn-sm" onclick="checkUpdateNow()">Cek Pembaruan Aplikasi</button>
               </div>
             </div>
 
             <!-- Folder & Jadwal -->
-            <div class="card" style="display:flex; flex-direction:column; gap:10px;">
-              <h3 style="font-size:14px;">Folder Backup &amp; Jadwal Otomatis</h3>
-              <div>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
-                  <label class="subtext" style="font-weight:700; color:#0A0E16; margin:0;">Lokasi Folder Backup (Di Luar Repo GitHub)</label>
-                  <span id="cfg-dir-badge" class="pill pill-ok">Di luar repo</span>
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <h3 style="font-size:14px;">Folder Backup &amp; Jadwal Otomatis</h3>
+                <div>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
+                    <label class="subtext" style="font-weight:700; color:#0A0E16; margin:0;">Lokasi Folder Backup (Di Luar Repo GitHub)</label>
+                    <span id="cfg-dir-badge" class="pill pill-ok">Di luar repo</span>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <input id="cfg-dir" type="text" class="field mono" style="flex:1;" placeholder="Pilih folder di luar proyek" />
+                    <button type="button" class="btn btn-soft" onclick="pickBackupFolder()">Pilih Folder...</button>
+                  </div>
                 </div>
-                <div style="display:flex; gap:8px; align-items:center;">
-                  <input id="cfg-dir" type="text" class="field mono" style="flex:1;" placeholder="Pilih folder di luar proyek" />
-                  <button type="button" class="btn btn-soft" onclick="pickBackupFolder()">Pilih Folder...</button>
-                </div>
+                <label class="setting-row">
+                  <span style="font-size:12px; font-weight:700; color:#0A0E16;">Pindahkan file backup lama saat ganti folder</span>
+                  <input id="cfg-move" type="checkbox" checked />
+                </label>
+                <label class="setting-row">
+                  <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop dinyalakan</span>
+                  <input id="cfg-start" type="checkbox" checked />
+                </label>
+                <label class="setting-row">
+                  <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop akan dimatikan</span>
+                  <input id="cfg-stop" type="checkbox" checked />
+                </label>
+                <label class="setting-row">
+                  <span style="font-size:12px; font-weight:700; color:#0A0E16;">Otomatis menyesuaikan saat aplikasi utama diperbarui</span>
+                  <input id="cfg-upd" type="checkbox" checked />
+                </label>
               </div>
-              <label class="setting-row">
-                <span style="font-size:12px; font-weight:700; color:#0A0E16;">Pindahkan file backup lama saat ganti folder</span>
-                <input id="cfg-move" type="checkbox" checked />
-              </label>
-              <label class="setting-row">
-                <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop dinyalakan</span>
-                <input id="cfg-start" type="checkbox" checked />
-              </label>
-              <label class="setting-row">
-                <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop akan dimatikan</span>
-                <input id="cfg-stop" type="checkbox" checked />
-              </label>
-              <label class="setting-row">
-                <span style="font-size:12px; font-weight:700; color:#0A0E16;">Otomatis menyesuaikan saat aplikasi utama diperbarui</span>
-                <input id="cfg-upd" type="checkbox" checked />
-              </label>
               <button type="button" class="btn btn-dark" onclick="saveSettings()">Simpan Pengaturan</button>
+            </div>
+          </div>
+
+          <div class="card" style="flex-shrink:0;">
+            <div class="grid-3" style="font-size:12px;">
+              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
+                <div class="subtext">Aturan Penyimpanan</div>
+                <div style="font-weight:700; color:#0A0E16; margin-top:2px;">Retensi 1 Minggu (7 Hari)</div>
+                <div class="subtext">File lama dihapus hanya jika ada backup baru.</div>
+              </div>
+              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
+                <div class="subtext">Lintas Sistem Operasi</div>
+                <div style="font-weight:700; color:#0A0E16; margin-top:2px;">Linux &amp; Windows (.db Tunggal)</div>
+                <div class="subtext">File `.db` sama dapat dipulihkan di kedua sistem.</div>
+              </div>
+              <div style="padding:10px 12px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;">
+                <div class="subtext">Alamat Akses Lokal</div>
+                <div class="mono" style="font-weight:700; color:#0F766E; margin-top:2px;">http://127.0.0.1:4820/</div>
+                <div class="subtext">E-Raport Offline di `/offline/` via browser.</div>
+              </div>
             </div>
           </div>
         </section>
@@ -1327,6 +1439,7 @@
       document.getElementById("cfg-acc-loading")?.classList.add("hidden");
       const connected = Boolean(stateData.connected);
       document.getElementById("cfg-connected-box").classList.toggle("hidden", !connected || show);
+      document.getElementById("cfg-connected-actions")?.classList.toggle("hidden", !connected || show);
       document.getElementById("cfg-login-form").classList.toggle("hidden", connected && !show);
       document.getElementById("cfg-cancel-switch").classList.toggle("hidden", !connected);
     }
@@ -1400,7 +1513,7 @@
         const recentEl = document.getElementById("recent-rows");
         recentEl.innerHTML = s.backups.length === 0
           ? `<tr><td colspan="5" style="text-align:center; color:#64748B;">Belum ada file backup tersimpan.</td></tr>`
-          : s.backups.slice(0, 5).map((b) => `
+          : s.backups.slice(0, 12).map((b) => `
               <tr>
                 <td class="mono" style="color:#0A0E16;">${escHtml(b.file_name)}</td>
                 <td>${fmtDate(b.exported_at)} (${escHtml(b.trigger_source)})</td>
@@ -1595,25 +1708,51 @@
     // RESTORE WIZARD STEP-BY-STEP (1 -> 2 -> 3)
     // =========================================================
     function syncRestoreFileOptions() {
-      const sel = document.getElementById("res-file-select");
-      if (!sel) return;
       const list = stateData?.backups || [];
       const sig = list.map((b) => b.file_name).join("|");
-      if (sig === lastRestoreFileListSig) return;
-      lastRestoreFileListSig = sig;
+      if (sig !== lastRestoreFileListSig) {
+        lastRestoreFileListSig = sig;
+        const prevFile = resFile;
+        if (list.length === 0) {
+          resFile = "";
+        } else if (!resFile || !list.some((b) => b.file_name === resFile)) {
+          resFile = list[0].file_name;
+        }
+        renderRestoreFileList();
+        if (activePage === "restore" && resFile && resFile !== prevFile) {
+          void onRestoreFileSelect(resFile);
+        }
+      }
+    }
 
-      if (list.length === 0) {
-        sel.innerHTML = `<option value="">Belum ada file backup</option>`;
-        resFile = "";
+    function renderRestoreFileList() {
+      const tbody = document.getElementById("res-file-list-rows");
+      if (!tbody) return;
+      const list = stateData?.backups || [];
+      const q = (document.getElementById("res-file-search")?.value || "").trim().toLowerCase();
+      const filtered = list.filter((b) => {
+        if (!q) return true;
+        return (
+          (b.file_name || "").toLowerCase().includes(q) ||
+          (b.trigger_source || "").toLowerCase().includes(q) ||
+          fmtDate(b.exported_at).toLowerCase().includes(q)
+        );
+      });
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748B;">${list.length ? "Tidak ada file backup yang cocok." : "Belum ada file backup tersimpan."}</td></tr>`;
         return;
       }
-      if (!resFile || !list.some((b) => b.file_name === resFile)) {
-        resFile = list[0].file_name;
-      }
-      sel.innerHTML = list.map((b) =>
-        `<option value="${escHtml(b.file_name)}">${escHtml(b.file_name)} (v${escHtml(b.app_version)} · ${fmtDate(b.exported_at)})</option>`
-      ).join("");
-      sel.value = resFile;
+      tbody.innerHTML = filtered.map((b) => {
+        const isSel = b.file_name === resFile;
+        return `
+          <tr class="school-pick-row ${isSel ? "selected" : ""}" onclick="onRestoreFileSelect('${escHtml(b.file_name)}')">
+            <td><input type="radio" name="res_file_pick" ${isSel ? "checked" : ""} /></td>
+            <td class="mono" style="color:#0A0E16;">${escHtml(b.file_name)}</td>
+            <td>${fmtDate(b.exported_at)} (${escHtml(b.trigger_source)})</td>
+            <td>${fmtBytes(b.size_bytes)}</td>
+          </tr>
+        `;
+      }).join("");
     }
 
     function updateStepperUI() {
@@ -1636,6 +1775,7 @@
         }
       }
 
+      document.getElementById("res-step1-filename").textContent = resFile || "-";
       document.getElementById("btn-res-dl").disabled = !resFile;
       document.getElementById("btn-res-del").disabled = !resFile;
       document.getElementById("btn-step1-next").disabled = !resFile;
@@ -1688,8 +1828,7 @@
       resStep = targetStep || 1;
       nav("restore");
       syncRestoreFileOptions();
-      const sel = document.getElementById("res-file-select");
-      if (sel && resFile) sel.value = resFile;
+      renderRestoreFileList();
       if (resFile) {
         await onRestoreFileSelect(resFile, preferredSchoolId);
       }
@@ -1703,6 +1842,7 @@
 
     async function onRestoreFileSelect(fileName, preferredSchoolId = "") {
       resFile = fileName;
+      renderRestoreFileList();
       if (!resFile) {
         updateStepperUI();
         return;
@@ -1725,6 +1865,18 @@
         document.getElementById("res-meta-schools").textContent = `${resInspect.counts?.schools || 0} Sekolah`;
         document.getElementById("res-meta-students").textContent =
           `${resInspect.counts?.students || 0} Siswa · ${resInspect.counts?.summaries || 0} Nilai`;
+
+        const previewBody = document.getElementById("res-step1-schools-preview");
+        if (previewBody) {
+          previewBody.innerHTML = resSchools.length === 0
+            ? `<tr><td colspan="2" style="text-align:center; color:#64748B;">Belum ada sekolah di file ini.</td></tr>`
+            : resSchools.map((s) => `
+                <tr>
+                  <td style="font-weight:700; color:#0A0E16;">${escHtml(s.name)}</td>
+                  <td>${escHtml(s.owner_name || "-")}</td>
+                </tr>
+              `).join("");
+        }
 
         renderRestoreSchoolsTable();
         updateStepperUI();
