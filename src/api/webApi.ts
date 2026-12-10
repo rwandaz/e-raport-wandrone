@@ -882,7 +882,15 @@ export const webApi = {
       schema_match: boolean;
       exported_at: string | null;
       counts: { schools: number; users: number; students: number; summaries: number };
-      schools: { id: string; name: string; npsn: string | null }[];
+      schools: {
+        id: string;
+        name: string;
+        npsn: string | null;
+        owner_name?: string | null;
+        username?: string | null;
+        email?: string | null;
+        role?: string | null;
+      }[];
     }>({ action: "preview", payload });
   },
 

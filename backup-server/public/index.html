@@ -105,6 +105,7 @@
       </div>
       <div class="btn-row">
         <span id="top-conn-badge" class="badge-warn">Memeriksa...</span>
+        <button type="button" id="btn-fullscreen" class="btn btn-dark btn-sm" onclick="toggleFullscreen()">Layar Penuh</button>
       </div>
     </header>
 
@@ -206,6 +207,40 @@
               <div id="activity-list" style="display:flex; flex-direction:column; gap:8px; font-size:12px;"></div>
             </div>
           </div>
+
+          <!-- Daftar & Filter Nama Sekolah & Akun -->
+          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+              <div>
+                <h3 style="font-size:14px;">Daftar Sekolah &amp; Akun dalam Backup</h3>
+                <p class="subtext">Filter berdasarkan nama sekolah, nama akun, username, atau peran.</p>
+              </div>
+              <div class="btn-row" style="flex:1; max-width:520px; justify-content:flex-end;">
+                <input id="acc-search" type="text" class="field" style="height:34px; flex:1; min-width:180px;" placeholder="Cari nama sekolah / nama akun / username..." oninput="renderAccountsTable()" />
+                <select id="acc-role-filter" class="field" style="height:34px; width:150px;" onchange="renderAccountsTable()">
+                  <option value="ALL">Semua Peran</option>
+                  <option value="super_admin">Super Admin</option>
+                  <option value="admin">Admin</option>
+                  <option value="user">Guru</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-wrap" style="max-height:260px; overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nama Sekolah</th>
+                    <th>NPSN</th>
+                    <th>Nama Akun</th>
+                    <th>Username / Email</th>
+                    <th>Peran</th>
+                    <th style="text-align:right;">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="accounts-rows"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- PAGE: RIWAYAT -->
@@ -215,7 +250,10 @@
               <h2 style="font-size:16px;">Riwayat File Backup (Batas 1 Minggu)</h2>
               <p class="subtext">File berusia lebih dari 7 hari hanya dihapus otomatis jika ada backup baru yang berhasil.</p>
             </div>
-            <button type="button" class="btn btn-primary" onclick="openBackupModal()">+ Buat Backup Sekarang</button>
+            <div class="btn-row">
+              <input id="hist-search" type="text" class="field" style="height:36px; width:240px;" placeholder="Filter file / sekolah / akun..." oninput="renderHistoryTable()" />
+              <button type="button" class="btn btn-primary" onclick="openBackupModal()">+ Buat Backup Sekarang</button>
+            </div>
           </div>
           <div class="card">
             <div class="table-wrap">
@@ -480,22 +518,8 @@
               </tr>
             `).join("");
 
-        const histEl = document.getElementById("history-rows");
-        histEl.innerHTML = s.backups.length === 0
-          ? `<tr><td colspan="6" style="text-align:center; color:#64748B;">Belum ada file backup tersimpan.</td></tr>`
-          : s.backups.map((b) => `
-              <tr>
-                <td class="mono" style="color:#0A0E16;">${b.file_name}</td>
-                <td>${fmtDate(b.exported_at)} (${b.trigger_source})</td>
-                <td style="font-weight:700;">v${b.app_version}</td>
-                <td>${b.counts?.schools || 0} Sekolah · ${b.counts?.students || 0} Siswa</td>
-                <td>${fmtBytes(b.size_bytes)}</td>
-                <td style="text-align:right; white-space:nowrap;">
-                  <button type="button" class="btn btn-soft btn-sm" onclick="downloadFile('${b.file_name}')">Download</button>
-                  <button type="button" class="btn btn-danger-soft btn-sm" onclick="openRestoreModal('one', '${b.file_name}')">Restore</button>
-                </td>
-              </tr>
-            `).join("");
+        renderHistoryTable();
+        renderAccountsTable();
 
         const actEl = document.getElementById("activity-list");
         actEl.innerHTML = (s.activities || []).length === 0
@@ -542,6 +566,126 @@
 
     refreshStatus();
     setInterval(refreshStatus, 1200);
+
+    function toggleFullscreen() {
+      const btn = document.getElementById("btn-fullscreen");
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().then(() => {
+          btn.textContent = "Keluar Layar Penuh";
+        }).catch(() => {});
+      } else {
+        document.exitFullscreen?.().then(() => {
+          btn.textContent = "Layar Penuh";
+        }).catch(() => {});
+      }
+    }
+    document.addEventListener("fullscreenchange", () => {
+      const btn = document.getElementById("btn-fullscreen");
+      if (btn) btn.textContent = document.fullscreenElement ? "Keluar Layar Penuh" : "Layar Penuh";
+    });
+
+    function escHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function roleLabel(role) {
+      if (role === "super_admin") return "Super Admin";
+      if (role === "admin") return "Admin";
+      return "Guru";
+    }
+
+    function renderAccountsTable() {
+      const el = document.getElementById("accounts-rows");
+      if (!el) return;
+      const accounts = stateData?.latest_backup?.accounts || [];
+      const q = (document.getElementById("acc-search")?.value || "").trim().toLowerCase();
+      const rf = document.getElementById("acc-role-filter")?.value || "ALL";
+
+      const filtered = accounts.filter((a) => {
+        if (rf !== "ALL" && a.role !== rf) return false;
+        if (!q) return true;
+        return (
+          (a.school_name || "").toLowerCase().includes(q) ||
+          (a.full_name || "").toLowerCase().includes(q) ||
+          (a.username || "").toLowerCase().includes(q) ||
+          (a.email || "").toLowerCase().includes(q) ||
+          (a.npsn || "").toLowerCase().includes(q)
+        );
+      });
+
+      if (accounts.length === 0) {
+        el.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">Belum ada file backup untuk menampilkan daftar sekolah dan akun.</td></tr>`;
+        return;
+      }
+      if (filtered.length === 0) {
+        el.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">Tidak ada sekolah atau akun yang cocok dengan filter.</td></tr>`;
+        return;
+      }
+      const latestName = stateData?.latest_backup?.file_name || "";
+      el.innerHTML = filtered.map((a) => `
+        <tr>
+          <td style="font-weight:700; color:#0A0E16;">${escHtml(a.school_name)}</td>
+          <td class="mono">${escHtml(a.npsn || "-")}</td>
+          <td style="font-weight:600; color:#0A0E16;">${escHtml(a.full_name)}</td>
+          <td class="mono">${escHtml(a.username ? "@" + a.username : a.email || "-")}</td>
+          <td><span class="pill">${escHtml(roleLabel(a.role))}</span></td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn btn-danger-soft btn-sm" onclick="openRestoreForSchool('${escHtml(a.school_id)}', '${escHtml(latestName)}')">Restore Sekolah</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function renderHistoryTable() {
+      const histEl = document.getElementById("history-rows");
+      if (!histEl) return;
+      const list = stateData?.backups || [];
+      const q = (document.getElementById("hist-search")?.value || "").trim().toLowerCase();
+      const filtered = list.filter((b) => {
+        if (!q) return true;
+        if ((b.file_name || "").toLowerCase().includes(q)) return true;
+        return (b.accounts || []).some(
+          (a) =>
+            (a.school_name || "").toLowerCase().includes(q) ||
+            (a.full_name || "").toLowerCase().includes(q) ||
+            (a.username || "").toLowerCase().includes(q)
+        );
+      });
+
+      if (filtered.length === 0) {
+        histEl.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748B;">${list.length === 0 ? "Belum ada file backup tersimpan." : "Tidak ada file backup yang cocok dengan filter."}</td></tr>`;
+        return;
+      }
+
+      histEl.innerHTML = filtered.map((b) => {
+        const previewAccs = (b.accounts || []).slice(0, 2).map((a) => `${escHtml(a.school_name)} (${escHtml(a.full_name)})`).join(", ");
+        const extraCount = Math.max(0, (b.accounts || []).length - 2);
+        return `
+          <tr>
+            <td class="mono" style="color:#0A0E16;">${escHtml(b.file_name)}</td>
+            <td>${fmtDate(b.exported_at)} (${escHtml(b.trigger_source)})</td>
+            <td style="font-weight:700;">v${escHtml(b.app_version)}</td>
+            <td>
+              <div style="font-weight:600; color:#0A0E16;">${b.counts?.schools || 0} Sekolah · ${b.counts?.students || 0} Siswa</div>
+              ${previewAccs ? `<div class="subtext">${previewAccs}${extraCount > 0 ? ` +${extraCount} lainnya` : ""}</div>` : ""}
+            </td>
+            <td>${fmtBytes(b.size_bytes)}</td>
+            <td style="text-align:right; white-space:nowrap;">
+              <button type="button" class="btn btn-soft btn-sm" onclick="downloadFile('${escHtml(b.file_name)}')">Download</button>
+              <button type="button" class="btn btn-danger-soft btn-sm" onclick="openRestoreModal('one', '${escHtml(b.file_name)}')">Restore</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openRestoreForSchool(schoolId, fileName) {
+      openRestoreModal("one", fileName, schoolId);
+    }
 
     function downloadFile(name) {
       window.location.href = `/api/server/download?file=${encodeURIComponent(name)}`;
@@ -662,8 +806,8 @@
       }
     }
 
-    let rStep = 1, rScope = "one", rFile = "", rSchoolId = "", rSchools = [], rInspect = null;
-    async function openRestoreModal(scope = "one", fileName = "") {
+    let rStep = 1, rScope = "one", rFile = "", rSchoolId = "", rSchools = [], rInspect = null, rSchoolFilter = "";
+    async function openRestoreModal(scope = "one", fileName = "", targetSchoolId = "") {
       const files = stateData?.backups || [];
       if (files.length === 0) {
         showErr("Belum ada file backup untuk di-restore.");
@@ -672,6 +816,7 @@
       rScope = scope;
       rFile = fileName || files[0].file_name;
       rStep = 1;
+      rSchoolFilter = "";
       try {
         const infoRes = await api("/api/server/inspect", {
           method: "POST",
@@ -679,7 +824,9 @@
         });
         rInspect = infoRes.info;
         rSchools = infoRes.schools || [];
-        rSchoolId = rSchools[0]?.id || "";
+        rSchoolId = targetSchoolId && rSchools.some((s) => s.id === targetSchoolId)
+          ? targetSchoolId
+          : (rSchools[0]?.id || "");
       } catch {
         rSchools = [];
         rInspect = null;
@@ -700,6 +847,26 @@
         rSchoolId = rSchools[0]?.id || "";
         renderRestoreModal();
       } catch {}
+    }
+
+    function filterRestoreSchools() {
+      const sel = document.getElementById("r-school");
+      if (!sel) return;
+      const q = rSchoolFilter.trim().toLowerCase();
+      const filtered = rSchools.filter((s) => {
+        if (!q) return true;
+        return (
+          (s.name || "").toLowerCase().includes(q) ||
+          (s.owner_name || "").toLowerCase().includes(q) ||
+          (s.username || "").toLowerCase().includes(q)
+        );
+      });
+      if (filtered.length > 0 && !filtered.some((s) => s.id === rSchoolId)) {
+        rSchoolId = filtered[0].id;
+      }
+      sel.innerHTML = filtered.length === 0
+        ? `<option value="">Tidak ada sekolah/akun yang cocok</option>`
+        : filtered.map((s) => `<option value="${escHtml(s.id)}" ${s.id === rSchoolId ? "selected" : ""}>${escHtml(s.name)} — ${escHtml(s.owner_name || "-")} ${s.username ? "(@" + escHtml(s.username) + ")" : ""}</option>`).join("");
     }
 
     function renderRestoreModal() {
@@ -732,9 +899,14 @@
                 <div class="subtext">Akun guru dan sekolah lain tetap aman.</div>
               </div>
             </label>
-            <div class="${rScope === "one" ? "" : "hidden"}" style="padding-left:20px;">
+            <div class="${rScope === "one" ? "" : "hidden"}" style="padding-left:20px; display:flex; flex-direction:column; gap:6px;">
+              <input id="r-school-filter" type="text" class="field" style="height:34px;" value="${escHtml(rSchoolFilter)}" placeholder="Filter nama sekolah atau nama akun..." oninput="rSchoolFilter=this.value;filterRestoreSchools()" />
               <select id="r-school" class="field" onchange="rSchoolId=this.value">
-                ${rSchools.map((s) => `<option value="${s.id}" ${s.id === rSchoolId ? "selected" : ""}>${s.name}</option>`).join("")}
+                ${rSchools.filter((s) => {
+                  const q = rSchoolFilter.trim().toLowerCase();
+                  if (!q) return true;
+                  return (s.name || "").toLowerCase().includes(q) || (s.owner_name || "").toLowerCase().includes(q) || (s.username || "").toLowerCase().includes(q);
+                }).map((s) => `<option value="${s.id}" ${s.id === rSchoolId ? "selected" : ""}>${escHtml(s.name)} — ${escHtml(s.owner_name || "-")} ${s.username ? "(@" + escHtml(s.username) + ")" : ""}</option>`).join("")}
               </select>
             </div>
             <label style="display:flex; gap:8px; padding:10px; border:1px solid #FDA4AF; border-radius:8px; background:#FFF1F2; cursor:pointer;">
@@ -748,7 +920,7 @@
         `;
         foot.innerHTML = `
           <button type="button" class="btn btn-white" onclick="closeModal()">Batal</button>
-          <button type="button" class="btn btn-primary" onclick="rStep=2;renderRestoreModal()">Lanjut</button>
+          <button type="button" class="btn btn-primary" onclick="if(rScope==='one'){const sel=document.getElementById('r-school'); if(sel && sel.value) rSchoolId=sel.value;} rStep=2;renderRestoreModal()">Lanjut</button>
         `;
       } else if (rStep === 2) {
         const schName = rSchools.find((s) => s.id === rSchoolId)?.name || rSchoolId;

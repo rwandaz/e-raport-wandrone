@@ -81,10 +81,19 @@ export function AdminBackupPage() {
     schema_match: boolean;
     exported_at: string | null;
     counts: { schools: number; users: number; students: number; summaries: number };
-    schools: { id: string; name: string; npsn: string | null }[];
+    schools: {
+      id: string;
+      name: string;
+      npsn: string | null;
+      owner_name?: string | null;
+      username?: string | null;
+      email?: string | null;
+      role?: string | null;
+    }[];
   } | null>(null);
   const [restoreScope, setRestoreScope] = useState<"school" | "all">("school");
   const [restoreSchoolId, setRestoreSchoolId] = useState("");
+  const [restoreSchoolFilter, setRestoreSchoolFilter] = useState("");
   const [restoreCreateEmergency, setRestoreCreateEmergency] = useState(true);
   const [restoreAgree, setRestoreAgree] = useState(false);
   const [restorePin, setRestorePin] = useState("");
@@ -181,6 +190,7 @@ export function AdminBackupPage() {
       setRestorePreview(preview);
       setRestoreScope("school");
       setRestoreSchoolId(preview.schools[0]?.id ?? "");
+      setRestoreSchoolFilter("");
       setRestoreCreateEmergency(true);
       setRestoreAgree(false);
       setRestorePin("");
@@ -537,17 +547,48 @@ export function AdminBackupPage() {
                 </label>
 
                 {restoreScope === "school" && (
-                  <div className="pl-5">
+                  <div className="pl-5 space-y-2">
+                    <input
+                      type="text"
+                      value={restoreSchoolFilter}
+                      onChange={(e) => {
+                        const q = e.target.value;
+                        setRestoreSchoolFilter(q);
+                        const ql = q.trim().toLowerCase();
+                        const firstMatch = restorePreview.schools.find(
+                          (sch) =>
+                            !ql ||
+                            sch.name.toLowerCase().includes(ql) ||
+                            (sch.owner_name ?? "").toLowerCase().includes(ql) ||
+                            (sch.username ?? "").toLowerCase().includes(ql)
+                        );
+                        if (firstMatch) setRestoreSchoolId(firstMatch.id);
+                      }}
+                      placeholder="Filter nama sekolah atau nama akun..."
+                      className="w-full h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs focus:border-[#0F766E] focus:outline-none"
+                    />
                     <select
                       value={restoreSchoolId}
                       onChange={(e) => setRestoreSchoolId(e.target.value)}
                       className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs"
                     >
-                      {restorePreview.schools.map((sch) => (
-                        <option key={sch.id} value={sch.id}>
-                          {sch.name} {sch.npsn ? `(NPSN: ${sch.npsn})` : ""}
-                        </option>
-                      ))}
+                      {restorePreview.schools
+                        .filter((sch) => {
+                          const ql = restoreSchoolFilter.trim().toLowerCase();
+                          if (!ql) return true;
+                          return (
+                            sch.name.toLowerCase().includes(ql) ||
+                            (sch.owner_name ?? "").toLowerCase().includes(ql) ||
+                            (sch.username ?? "").toLowerCase().includes(ql)
+                          );
+                        })
+                        .map((sch) => (
+                          <option key={sch.id} value={sch.id}>
+                            {sch.name} — {sch.owner_name || "-"}
+                            {sch.username ? ` (@${sch.username})` : ""}
+                            {sch.npsn ? ` · NPSN ${sch.npsn}` : ""}
+                          </option>
+                        ))}
                     </select>
                   </div>
                 )}

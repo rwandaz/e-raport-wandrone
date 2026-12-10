@@ -307,7 +307,8 @@ Deno.serve(async (req) => {
       const tables = (payload.tables ?? {}) as Record<string, unknown[]>;
       const info = await getLiveCatalogAndManifest(admin);
       const schools = Array.isArray(tables.schools) ? (tables.schools as Record<string, unknown>[]) : [];
-      const users = Array.isArray(tables.users) ? tables.users : [];
+      const usersList = Array.isArray(tables.users) ? (tables.users as Record<string, unknown>[]) : [];
+      const userById = new Map(usersList.map((u) => [String(u.id ?? ""), u]));
       const students = Array.isArray(tables.students) ? tables.students : [];
       const summaries = Array.isArray(tables.student_subject_summaries)
         ? tables.student_subject_summaries
@@ -323,15 +324,22 @@ Deno.serve(async (req) => {
         exported_at: payload.exported_at ?? null,
         counts: {
           schools: schools.length,
-          users: users.length,
+          users: usersList.length,
           students: students.length,
           summaries: summaries.length,
         },
-        schools: schools.map((s) => ({
-          id: String(s.id ?? ""),
-          name: String(s.name ?? "Sekolah Tanpa Nama"),
-          npsn: s.npsn ? String(s.npsn) : null,
-        })),
+        schools: schools.map((s) => {
+          const owner = userById.get(String(s.owner_user_id ?? ""));
+          return {
+            id: String(s.id ?? ""),
+            name: String(s.name ?? "Sekolah Tanpa Nama"),
+            npsn: s.npsn ? String(s.npsn) : null,
+            owner_name: owner ? String(owner.full_name ?? "") : null,
+            username: owner?.username ? String(owner.username) : null,
+            email: owner?.email ? String(owner.email) : null,
+            role: owner?.role ? String(owner.role) : null,
+          };
+        }),
       });
     }
 

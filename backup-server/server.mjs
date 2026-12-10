@@ -298,11 +298,14 @@ async function handleApi(req, res, url) {
       return;
     }
     const info = inspectSqliteBackupFile(filePath);
-    const offlineSummary = getLatestOfflineData();
-    const schools = (offlineSummary?.tables?.schools || []).map((s) => ({
-      id: s.id,
-      name: s.name,
-      npsn: s.npsn || null,
+    const schools = (info.accounts || []).map((a) => ({
+      id: a.school_id,
+      name: a.school_name,
+      npsn: a.npsn,
+      owner_name: a.full_name,
+      username: a.username,
+      email: a.email,
+      role: a.role,
     }));
     sendJson(res, { ok: true, info, schools });
     return;

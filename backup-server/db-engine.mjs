@@ -187,6 +187,41 @@ export function inspectSqliteBackupFile(filePath) {
     }
 
     const counts = meta.counts_json ? JSON.parse(meta.counts_json) : {};
+    let accounts = [];
+    try {
+      const hasSchools = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schools'")
+        .get();
+      const hasUsers = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='users'")
+        .get();
+      if (hasSchools && hasUsers) {
+        const schoolRows = db
+          .prepare("SELECT id, owner_user_id, npsn, name, education_level_code FROM schools ORDER BY name")
+          .all();
+        const userRows = db
+          .prepare("SELECT id, email, username, full_name, role FROM users")
+          .all();
+        const userMap = new Map(userRows.map((u) => [String(u.id), u]));
+        accounts = schoolRows.map((s) => {
+          const owner = userMap.get(String(s.owner_user_id || "")) || {};
+          return {
+            school_id: String(s.id || ""),
+            school_name: String(s.name || "Sekolah Tanpa Nama"),
+            npsn: s.npsn ? String(s.npsn) : null,
+            education_level_code: String(s.education_level_code || "SD"),
+            user_id: String(s.owner_user_id || ""),
+            full_name: String(owner.full_name || s.name || "-"),
+            username: owner.username ? String(owner.username) : "",
+            email: owner.email ? String(owner.email) : "",
+            role: String(owner.role || "user"),
+          };
+        });
+      }
+    } catch {
+      accounts = [];
+    }
+
     return {
       file_name: path.basename(filePath),
       file_path: filePath,
@@ -203,6 +238,7 @@ export function inspectSqliteBackupFile(filePath) {
         students: Number(counts.students || 0),
         summaries: Number(counts.summaries || 0),
       },
+      accounts,
       valid: true,
     };
   } finally {
