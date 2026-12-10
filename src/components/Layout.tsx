@@ -41,6 +41,7 @@ import { isExtensionVersionMismatch } from "../utils/eraporSyncProtections";
 import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "../utils/featureFlags";
 import { isOfflineMode } from "../api/supabaseClient";
 import { getOfflineActiveMeta } from "../api/offlineSupabaseShim";
+import { APP_VERSION } from "../version";
 import { HelpGuideModal } from "./HelpGuideModal";
 
 interface LayoutProps {
@@ -237,9 +238,14 @@ export function Layout({
             className="w-8 h-8 object-contain shrink-0"
           />
           <div className="min-w-0">
-            <h1 className="font-display font-bold text-[#E8EEF4] text-sm tracking-tight leading-tight truncate">
-              E-RAPORT
-            </h1>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h1 className="font-display font-bold text-[#E8EEF4] text-sm tracking-tight leading-tight truncate">
+                E-RAPORT
+              </h1>
+              <span className="shrink-0 rounded bg-[#161F2E] border border-[#232B38] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2DD4BF]">
+                v{APP_VERSION}
+              </span>
+            </div>
             <p className="text-[10px] font-bold text-[#2DD4BF] tracking-wide truncate">
               WanDrone APP
             </p>

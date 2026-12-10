@@ -8,6 +8,11 @@ if (-not $NodeExe) {
   Write-Error "Node.js tidak ditemukan. Pasang Node.js v24+ terlebih dahulu."
 }
 
+if (-not (Test-Path (Join-Path $ScriptDir "node_modules\electron"))) {
+  Write-Host "Memasang komponen jendela desktop (Electron)..."
+  npm install --prefix $ScriptDir
+}
+
 $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 0)
 

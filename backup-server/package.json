@@ -1,0 +1,14 @@
+{
+  "name": "eraport-backup-server",
+  "version": "0.1.0",
+  "description": "E-Raport WanDrone APP Database Backup Server",
+  "main": "electron-main.cjs",
+  "scripts": {
+    "start": "electron --no-sandbox electron-main.cjs"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "electron": "^45.7.0"
+  }
+}

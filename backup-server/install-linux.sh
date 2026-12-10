@@ -39,7 +39,7 @@ cat > "${DESKTOP_DIR}/eraport-backup-server.desktop" <<EOF
 Type=Application
 Name=E-Raport WanDrone APP Database Backup Server
 Comment=Server backup dan restore database Supabase E-Raport
-Exec=/bin/sh -c 'systemctl --user start eraport-backup-server.service || true; if command -v chromium >/dev/null 2>&1; then chromium --app=http://127.0.0.1:4820/ --start-fullscreen; elif command -v google-chrome >/dev/null 2>&1; then google-chrome --app=http://127.0.0.1:4820/ --start-fullscreen; else xdg-open http://127.0.0.1:4820/; fi'
+Exec=/bin/sh -c 'systemctl --user start eraport-backup-server.service || true; if [ -f "${SCRIPT_DIR}/node_modules/electron/cli.js" ]; then "${NODE_BIN}" "${SCRIPT_DIR}/node_modules/electron/cli.js" --no-sandbox "${SCRIPT_DIR}/electron-main.cjs"; elif command -v chromium >/dev/null 2>&1; then chromium --app=http://127.0.0.1:4820/ --start-maximized; else xdg-open http://127.0.0.1:4820/; fi'
 Icon=${REPO_ROOT}/public/favicon.png
 Terminal=false
 Categories=Utility;Database;

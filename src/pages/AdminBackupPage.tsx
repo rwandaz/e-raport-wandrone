@@ -290,13 +290,8 @@ export function AdminBackupPage() {
       <PageHeaderCard
         tone="dark"
         title="Backup & Restore Database"
-        subtitle="Unduh salinan penuh database (.db) yang cocok dengan Backup Server dan E-Raport Offline, atau pulihkan data dengan konfirmasi berlapis."
+        subtitle="Buat dan unduh salinan penuh database (.db) atau pulihkan data dari file backup."
         icon={<DatabaseBackup className="w-5 h-5" />}
-        badges={
-          <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-[#161F2E] text-[#2DD4BF] border border-[#232B38]">
-            Versi v{APP_VERSION} · Khusus Akun Utama
-          </span>
-        }
       />
 
       {bannerMsg && <AlertBanner tone="success" message={bannerMsg} onClose={() => setBannerMsg(null)} />}
