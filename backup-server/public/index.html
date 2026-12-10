@@ -349,9 +349,19 @@
             <div class="card" style="display:flex; flex-direction:column; gap:10px;">
               <h3 style="font-size:14px;">Folder Bersama &amp; Jadwal Otomatis</h3>
               <div>
-                <label class="subtext" style="font-weight:700; color:#0A0E16; display:block; margin-bottom:4px;">Lokasi Folder Backup (Linux &amp; Windows)</label>
-                <input id="cfg-dir" type="text" class="field mono" />
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
+                  <label class="subtext" style="font-weight:700; color:#0A0E16; margin:0;">Lokasi Folder Backup (Di Luar Repo GitHub)</label>
+                  <span id="cfg-dir-badge" class="pill pill-ok">Di luar repo</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <input id="cfg-dir" type="text" class="field mono" style="flex:1;" placeholder="Pilih atau ketik lokasi folder di luar proyek" />
+                  <button type="button" class="btn btn-soft" onclick="pickBackupFolder()">Pilih Folder...</button>
+                </div>
               </div>
+              <label class="setting-row" style="cursor:pointer;">
+                <span style="font-size:12px; font-weight:700; color:#0A0E16;">Pindahkan file backup lama saat ganti folder</span>
+                <input id="cfg-move" type="checkbox" checked />
+              </label>
               <label class="setting-row" style="cursor:pointer;">
                 <span style="font-size:12px; font-weight:700; color:#0A0E16;">Backup otomatis saat laptop dinyalakan</span>
                 <input id="cfg-start" type="checkbox" checked />
@@ -484,6 +494,11 @@
 
         document.getElementById("sb-user").textContent = s.connected ? s.user_name || s.user_email : "Belum terhubung";
         document.getElementById("sb-dir").textContent = s.backup_dir;
+        const dirBadge = document.getElementById("cfg-dir-badge");
+        if (dirBadge) {
+          dirBadge.textContent = s.is_inside_repo ? "Di dalam repo (Pindahkan)" : "Di luar repo (Aman)";
+          dirBadge.className = "pill " + (s.is_inside_repo ? "pill-err" : "pill-ok");
+        }
         document.getElementById("nav-count").textContent = String(s.backups.length);
         document.getElementById("kpi-count").textContent = `${s.backups.length} File (.db)`;
         document.getElementById("kpi-ver").textContent = `v${s.app_version}`;
@@ -724,18 +739,59 @@
       }
     }
 
+    async function pickBackupFolder() {
+      try {
+        const res = await api("/api/server/pick-folder", { method: "POST" });
+        if (res.path) {
+          document.getElementById("cfg-dir").value = res.path;
+          showOk(`Folder dipilih: ${res.path}. Klik "Simpan Pengaturan" untuk menerapkan.`);
+          return;
+        }
+        if (res.unavailable) {
+          openFolderBrowserModal(document.getElementById("cfg-dir").value.trim());
+        }
+      } catch (e) {
+        openFolderBrowserModal(document.getElementById("cfg-dir").value.trim());
+      }
+    }
+
+    async function openFolderBrowserModal(startPath) {
+      try {
+        const q = startPath ? `?path=${encodeURIComponent(startPath)}` : "";
+        const data = await api(`/api/server/browse-dirs${q}`);
+        document.getElementById("m-title").textContent = "Pilih Folder Backup";
+        document.getElementById("m-sub").textContent = "Pilih folder di luar folder proyek GitHub";
+        document.getElementById("m-body").innerHTML = `
+          <div style="padding:8px 10px; border:1px solid #D6DCE5; border-radius:8px; background:#F3F5F8;" class="mono">${escHtml(data.current)}</div>
+          ${data.is_inside_repo ? `<div class="alert-err">Folder ini masih di dalam repo GitHub. Pilih folder di luar E-RAPORT.</div>` : ""}
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;">
+            ${data.parent ? `<button type="button" class="btn btn-white" style="justify-content:flex-start;" onclick="openFolderBrowserModal('${escHtml(data.parent)}')">.. (Folder Atas)</button>` : ""}
+            ${(data.dirs || []).map((d) => `<button type="button" class="btn btn-white" style="justify-content:flex-start;" onclick="openFolderBrowserModal('${escHtml(d.path)}')">${escHtml(d.name)}</button>`).join("")}
+          </div>
+        `;
+        document.getElementById("m-foot").innerHTML = `
+          <button type="button" class="btn btn-white" onclick="closeModal()">Batal</button>
+          <button type="button" class="btn btn-primary" ${data.is_inside_repo ? "disabled" : ""} onclick="document.getElementById('cfg-dir').value='${escHtml(data.current)}';closeModal();">Pilih Folder Ini</button>
+        `;
+        document.getElementById("modal-bg").classList.remove("hidden");
+      } catch (e) {
+        showErr(e.message);
+      }
+    }
+
     async function saveSettings() {
       try {
-        await api("/api/server/settings", {
+        const res = await api("/api/server/settings", {
           method: "POST",
           body: JSON.stringify({
             backup_dir: document.getElementById("cfg-dir").value.trim(),
+            move_existing_files: document.getElementById("cfg-move").checked,
             auto_startup: document.getElementById("cfg-start").checked,
             auto_shutdown: document.getElementById("cfg-stop").checked,
             auto_on_app_update: document.getElementById("cfg-upd").checked,
           }),
         });
-        showOk("Pengaturan berhasil disimpan.");
+        showOk(`Pengaturan disimpan. Lokasi backup: ${res.backup_dir}${res.moved_count ? ` (${res.moved_count} file dipindahkan)` : ""}`);
         refreshStatus();
       } catch (e) {
         showErr(e.message);

@@ -1,9 +1,12 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   appendActivity,
+  isPathInsideRepo,
   loadConfig,
   loadLocalVersionInfo,
   loadState,
@@ -148,6 +151,7 @@ async function handleApi(req, res, url) {
       user_name: cfg.user_name,
       has_supabase_env: Boolean(cfg.supabase_url && cfg.supabase_anon_key),
       backup_dir: cfg.backup_dir,
+      is_inside_repo: isPathInsideRepo(cfg.backup_dir),
       auto_startup: cfg.auto_startup,
       auto_shutdown: cfg.auto_shutdown,
       auto_on_app_update: cfg.auto_on_app_update,
@@ -188,20 +192,114 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  if (pathname === "/api/server/pick-folder" && req.method === "POST") {
+    const cfg = loadConfig();
+    const startDir = fs.existsSync(cfg.backup_dir) ? cfg.backup_dir : os.homedir();
+    const pickWithCmd = (cmd, args) =>
+      new Promise((resolve) => {
+        execFile(cmd, args, { timeout: 60000 }, (err, stdout) => {
+          if (err) {
+            if (err.code === 1) resolve({ canceled: true });
+            else resolve({ unavailable: true });
+            return;
+          }
+          const selected = String(stdout || "").trim();
+          resolve(selected ? { path: selected } : { canceled: true });
+        });
+      });
+
+    let result;
+    if (process.platform === "win32") {
+      const ps = `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.SelectedPath = '${startDir.replace(/'/g, "''")}'; if($d.ShowDialog() -eq 'OK'){ Write-Output $d.SelectedPath }`;
+      result = await pickWithCmd("powershell.exe", ["-NoProfile", "-Command", ps]);
+    } else {
+      result = await pickWithCmd("zenity", [
+        "--file-selection",
+        "--directory",
+        "--title=Pilih Folder Penyimpanan Backup E-Raport",
+        `--filename=${startDir.endsWith("/") ? startDir : `${startDir}/`}`,
+      ]);
+      if (result.unavailable) {
+        result = await pickWithCmd("kdialog", ["--getexistingdirectory", startDir]);
+      }
+    }
+
+    sendJson(res, { ok: true, ...result });
+    return;
+  }
+
+  if (pathname === "/api/server/browse-dirs" && req.method === "GET") {
+    const cfg = loadConfig();
+    const reqDir = url.searchParams.get("path") || (fs.existsSync(cfg.backup_dir) ? cfg.backup_dir : os.homedir());
+    const targetDir = path.resolve(reqDir);
+    if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
+      sendJson(res, { error: "Folder tidak ditemukan." }, 404);
+      return;
+    }
+    const entries = fs.readdirSync(targetDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+      .map((e) => ({ name: e.name, path: path.join(targetDir, e.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const parent = path.dirname(targetDir);
+    sendJson(res, {
+      ok: true,
+      current: targetDir,
+      parent: parent !== targetDir ? parent : null,
+      is_inside_repo: isPathInsideRepo(targetDir),
+      dirs: entries,
+    });
+    return;
+  }
+
   if (pathname === "/api/server/settings" && req.method === "POST") {
     const body = await readJsonBody(req);
+    const oldCfg = loadConfig();
+    const oldDir = path.resolve(oldCfg.backup_dir);
+    const requestedDir = typeof body.backup_dir === "string" && body.backup_dir.trim()
+      ? path.resolve(body.backup_dir.trim())
+      : oldDir;
+
+    if (isPathInsideRepo(requestedDir)) {
+      sendJson(
+        res,
+        {
+          error:
+            "Folder backup tidak boleh di dalam folder proyek GitHub (E-RAPORT). Pilih folder lain di komputer atau partisi data agar tidak pernah ter-upload ke GitHub.",
+        },
+        400
+      );
+      return;
+    }
+
+    fs.mkdirSync(requestedDir, { recursive: true });
+
+    let movedCount = 0;
+    if (body.move_existing_files !== false && oldDir !== requestedDir && fs.existsSync(oldDir)) {
+      for (const entry of fs.readdirSync(oldDir, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith(".db")) continue;
+        if (!entry.name.startsWith("eraport_") && !entry.name.startsWith("darurat_")) continue;
+        const srcPath = path.join(oldDir, entry.name);
+        const dstPath = path.join(requestedDir, entry.name);
+        if (!fs.existsSync(dstPath)) {
+          fs.copyFileSync(srcPath, dstPath);
+          fs.unlinkSync(srcPath);
+          movedCount += 1;
+        }
+      }
+    }
+
     const next = saveConfig({
-      backup_dir: typeof body.backup_dir === "string" && body.backup_dir.trim()
-        ? body.backup_dir.trim()
-        : undefined,
+      backup_dir: requestedDir,
       auto_startup: typeof body.auto_startup === "boolean" ? body.auto_startup : undefined,
       auto_shutdown: typeof body.auto_shutdown === "boolean" ? body.auto_shutdown : undefined,
       auto_on_app_update:
         typeof body.auto_on_app_update === "boolean" ? body.auto_on_app_update : undefined,
     });
-    fs.mkdirSync(next.backup_dir, { recursive: true });
-    pushLog(`Pengaturan diperbarui. Folder backup: ${next.backup_dir}`, "info");
-    sendJson(res, { ok: true, backup_dir: next.backup_dir });
+    pushLog(
+      `Pengaturan diperbarui. Folder backup: ${next.backup_dir}${movedCount > 0 ? ` (${movedCount} file dipindahkan)` : ""}`,
+      "info"
+    );
+    sendJson(res, { ok: true, backup_dir: next.backup_dir, moved_count: movedCount });
     return;
   }
 

@@ -7,8 +7,15 @@ export const REPO_ROOT = path.resolve(__dirname, "..");
 export const CONFIG_PATH = path.join(__dirname, "config.json");
 export const STATE_PATH = path.join(__dirname, "state.json");
 export const VERSION_PATH = path.join(__dirname, "version.json");
-export const DEFAULT_BACKUP_DIR = path.join(REPO_ROOT, "backups");
+export const LEGACY_REPO_BACKUP_DIR = path.join(REPO_ROOT, "backups");
+export const DEFAULT_BACKUP_DIR = path.resolve(REPO_ROOT, "..", "ERAPORT-BACKUP-DATA");
 export const DEFAULT_PORT = 4820;
+
+export function isPathInsideRepo(targetDir) {
+  if (!targetDir) return false;
+  const rel = path.relative(path.resolve(REPO_ROOT), path.resolve(targetDir));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
 
 function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -52,10 +59,16 @@ export function loadConfig() {
     }
   }
 
+  const rawDir = saved.backup_dir || DEFAULT_BACKUP_DIR;
+  const resolvedBackupDir =
+    path.resolve(rawDir) === path.resolve(LEGACY_REPO_BACKUP_DIR)
+      ? DEFAULT_BACKUP_DIR
+      : rawDir;
+
   return {
     supabase_url: saved.supabase_url || process.env.VITE_SUPABASE_URL || envLocal.VITE_SUPABASE_URL || envFile.VITE_SUPABASE_URL || "",
     supabase_anon_key: saved.supabase_anon_key || process.env.VITE_SUPABASE_ANON_KEY || envLocal.VITE_SUPABASE_ANON_KEY || envFile.VITE_SUPABASE_ANON_KEY || "",
-    backup_dir: saved.backup_dir || DEFAULT_BACKUP_DIR,
+    backup_dir: resolvedBackupDir,
     port: Number(saved.port || DEFAULT_PORT),
     auto_startup: saved.auto_startup !== false,
     auto_shutdown: saved.auto_shutdown !== false,
