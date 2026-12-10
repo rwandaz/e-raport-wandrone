@@ -472,6 +472,30 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  if (pathname === "/api/server/delete" && req.method === "POST") {
+    if (consoleState.busy) {
+      sendJson(res, { error: "Masih ada proses yang sedang berjalan." }, 409);
+      return;
+    }
+    const body = await readJsonBody(req);
+    if (!verifyLocalPin(body.pin)) {
+      sendJson(res, { error: "PIN keamanan salah." }, 403);
+      return;
+    }
+    const cfg = loadConfig();
+    const name = path.basename(String(body.file_name || ""));
+    const filePath = path.join(cfg.backup_dir, name);
+    if (!name || !name.endsWith(".db") || !fs.existsSync(filePath)) {
+      sendJson(res, { error: "File backup tidak ditemukan." }, 404);
+      return;
+    }
+    fs.unlinkSync(filePath);
+    appendActivity("Hapus Backup", `File ${name} dihapus secara manual.`, "rose");
+    pushLog(`File backup dihapus: ${name}`, "info");
+    sendJson(res, { ok: true, deleted: name });
+    return;
+  }
+
   // API untuk E-Raport Versi Offline
   if (pathname === "/api/offline/status" && req.method === "GET") {
     sendJson(res, getOfflineStatusSummary());
