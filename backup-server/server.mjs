@@ -142,6 +142,7 @@ async function handleApi(req, res, url) {
     const st = loadState();
     const verInfo = loadLocalVersionInfo();
     const files = listBackupFiles(cfg.backup_dir);
+    const totalSizeBytes = files.reduce((sum, f) => sum + (Number(f.size_bytes) || 0), 0);
     const latest = getLatestValidBackup(cfg.backup_dir);
     sendJson(res, {
       ok: true,
@@ -160,6 +161,7 @@ async function handleApi(req, res, url) {
       last_backup_at: st.last_backup_at,
       last_backup_trigger: st.last_backup_trigger,
       latest_backup: latest,
+      total_size_bytes: totalSizeBytes,
       backups: files,
       activities: st.activities || [],
       console: consoleState,

@@ -680,7 +680,7 @@
             <button type="button" class="kpi-card clickable" onclick="nav('riwayat')">
               <div class="subtext">Ruang Backup (1 Minggu)</div>
               <div id="kpi-count" class="kpi-val">0 File (.db)</div>
-              <div class="subtext">Hapus terlama hanya jika ada baru</div>
+              <div id="kpi-total-size" class="subtext" style="color:#0F766E; font-weight:700;">Total ukuran: 0 KB</div>
             </button>
             <button type="button" class="kpi-card clickable" onclick="nav('pengaturan')">
               <div class="subtext">Jadwal Otomatis</div>
@@ -766,7 +766,10 @@
         <section id="page-riwayat" class="page hidden">
           <div class="card header-card" style="flex-shrink:0;">
             <div>
-              <h3 style="font-size:15px;">Riwayat File Backup (Batas 1 Minggu)</h3>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                <h3 style="font-size:15px;">Riwayat File Backup (Batas 1 Minggu)</h3>
+                <span id="hist-total-badge" class="pill pill-ok">Total: 0 File · 0 KB</span>
+              </div>
               <p class="subtext">File lebih dari 7 hari hanya dihapus otomatis bila sudah ada backup baru yang berhasil.</p>
             </div>
             <div class="btn-row">
@@ -1440,7 +1443,14 @@
         document.getElementById("sb-user").textContent = s.connected ? (s.user_name || s.user_email) : "Belum terhubung";
         document.getElementById("sb-dir").textContent = s.backup_dir;
         document.querySelectorAll("#nav-count").forEach((el) => (el.textContent = String(s.backups.length)));
-        document.getElementById("kpi-count").textContent = `${s.backups.length} File (.db)`;
+        const totalBytes = typeof s.total_size_bytes === "number"
+          ? s.total_size_bytes
+          : (s.backups || []).reduce((acc, b) => acc + (Number(b.size_bytes) || 0), 0);
+        const totalFmt = fmtBytes(totalBytes);
+        document.getElementById("kpi-count").textContent = `${s.backups.length} File · ${totalFmt}`;
+        document.getElementById("kpi-total-size").textContent = "Hapus terlama hanya jika ada baru";
+        const histBadge = document.getElementById("hist-total-badge");
+        if (histBadge) histBadge.textContent = `Total Keseluruhan: ${s.backups.length} File · ${totalFmt}`;
         document.getElementById("kpi-ver").textContent = `v${s.app_version}`;
 
         const autoParts = [];
