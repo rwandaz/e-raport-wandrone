@@ -3528,6 +3528,16 @@ function shadowExtractPageScript(params) {
         subjectSelected = true;
         if (changed) {
           await sleep(550);
+          if (preferredKind === "nilai") {
+            const isRadminHost = /^26\./.test(window.location.hostname || "");
+            const nilaiWaitDeadline = Date.now() + (isRadminHost ? 6500 : 4000);
+            while (Date.now() < nilaiWaitDeadline) {
+              const hasNilaiOrExcel =
+                document.querySelector('input[name^="nilai" i], input[type="checkbox"][name*="_tg" i], a[href*="f_nilai" i]') !== null;
+              if (hasNilaiOrExcel) break;
+              await sleep(240);
+            }
+          }
           await waitForDomSettle(3200);
         }
       }
@@ -3745,10 +3755,16 @@ function shadowExtractPageScript(params) {
       let nilaiWebTpUuids = [];
       if (bestTable && (!preferredKind || bestTableScore >= 0)) {
         headers = extractFlatHeaders(bestTable);
-        const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr"));
+        const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr")).filter(
+          (tr) => !tr.classList.contains("child")
+        );
         const theadCnt = bestTable.querySelectorAll("thead tr").length;
         const srcRows =
-          bodyRows.length > 0 ? bodyRows : Array.from(bestTable.querySelectorAll("tr")).slice(Math.max(1, theadCnt));
+          bodyRows.length > 0
+            ? bodyRows
+            : Array.from(bestTable.querySelectorAll("tr"))
+                .filter((tr) => !tr.classList.contains("child"))
+                .slice(Math.max(1, theadCnt));
         rows = srcRows
           .map((tr) =>
             Array.from(tr.querySelectorAll("td, th")).map((cell) => {
@@ -6508,22 +6524,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               const sel = document.querySelector(selId);
               if (sel) {
                 const opts = Array.from(sel.options).filter((o) => o.value && o.value.trim() !== "");
+                const hasFreshOpt = opts.some((o) => o.getAttribute("data-stale-opt") !== "1");
                 const sig = opts.map((o) => o.value).join("|");
-                if (opts.length > 0 && sig !== prevSig) return opts;
+                if (opts.length > 0 && (hasFreshOpt || sig !== prevSig)) return opts;
               }
               await sleep(200);
             }
             const sel = document.querySelector(selId);
             return sel ? Array.from(sel.options).filter((o) => o.value && o.value.trim() !== "") : [];
           };
-          const waitTableRendered = async (prevSig, maxMs = 5000) => {
+          const waitTableRendered = async (maxMs = 6000) => {
             const start = Date.now();
             while (Date.now() - start < maxMs * waitFactor) {
-              await waitSettle(1200);
-              const trs = Array.from(document.querySelectorAll("#tbl_data tbody tr")).filter((tr) => tr.id !== "terapkanid");
-              const sig = `${trs.length}:${trs[0]?.querySelector("td:nth-child(2)")?.textContent?.trim() || ""}`;
-              if (trs.length > 0 && sig !== prevSig) return;
-              await sleep(200);
+              await waitSettle(1500);
+              const freshTbl = document.querySelector("#tbl_data:not([data-stale-pull])");
+              if (freshTbl) {
+                const trs = Array.from(freshTbl.querySelectorAll("tbody tr")).filter((tr) => tr.id !== "terapkanid");
+                if (trs.length > 0) return;
+              }
+              await sleep(180);
             }
           };
           const parseStudentCell = (td) => {
@@ -6560,14 +6579,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const rawLabelMap = { "1": "Berkembang", "2": "Cakap", "3": "Mahir" };
           const wandroneCodeMap = { "1": "SB", "2": "BSH", "3": "SAB" };
           const activities = [];
-          let lastTblSig = "";
 
           for (const actOpt of actOpts) {
             const kokSel = document.querySelector("select#idkokurikuler, select[name='idkokurikuler']");
             if (!kokSel) break;
-            const prevDimSig = Array.from(
+            const curDimOpts = Array.from(
               document.querySelectorAll("select#iddimensi option, select[name='iddimensi'] option")
-            )
+            );
+            curDimOpts.forEach((o) => o.setAttribute("data-stale-opt", "1"));
+            const prevDimSig = curDimOpts
               .filter((o) => o.value)
               .map((o) => o.value)
               .join("|");
@@ -6578,16 +6598,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             for (const dimOpt of dimOpts) {
               const dimSel = document.querySelector("select#iddimensi, select[name='iddimensi']");
               if (!dimSel) break;
+              document.querySelectorAll("#tbl_data").forEach((el) => el.setAttribute("data-stale-pull", "1"));
               triggerSel(dimSel, dimOpt);
-              await waitTableRendered(lastTblSig);
-              const headerRows = document.querySelectorAll("#tbl_data thead tr");
+              await waitTableRendered();
+              const activeTbl = document.querySelector("#tbl_data:not([data-stale-pull])") || document.querySelector("#tbl_data");
+              const headerRows = activeTbl ? activeTbl.querySelectorAll("thead tr") : [];
               let subdimension = "";
               if (headerRows.length >= 2) {
                 const ths = headerRows[1].querySelectorAll("th");
                 if (ths.length > 0) subdimension = (ths[0].textContent || "").trim();
               }
-              const trs = Array.from(document.querySelectorAll("#tbl_data tbody tr")).filter((tr) => tr.id !== "terapkanid");
-              lastTblSig = `${trs.length}:${trs[0]?.querySelector("td:nth-child(2)")?.textContent?.trim() || ""}`;
+              const trs = Array.from(activeTbl ? activeTbl.querySelectorAll("tbody tr") : []).filter(
+                (tr) => tr.id !== "terapkanid"
+              );
               const rows = [];
               for (const tr of trs) {
                 const tds = tr.querySelectorAll("td");
@@ -6635,7 +6658,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             domFallbackUrl,
             domPullScript,
             [{ targetClassName: payload.className || "", descriptionsByNisn: cachedDescriptions }],
-            { useActiveTab: false, timeoutMs: 25000 }
+            { useActiveTab: false, timeoutMs: 45000 }
           );
           if (domOut?.ok) {
             out = domOut;
@@ -7154,7 +7177,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (stopCriteria === "form") return formCnt > 0;
         if (stopCriteria === "excel") return linkCnt > 0;
         if (stopCriteria === "excel_or_form") return linkCnt > 0 || formCnt > 0;
-        if (stopCriteria === "web_or_excel") return webNilaiCnt > 0 || linkCnt > 0 || rowCnt > 0;
+        if (stopCriteria === "web_or_excel") {
+          return payload.preferredKind === "nilai"
+            ? webNilaiCnt > 0
+            : webNilaiCnt > 0 || linkCnt > 0 || rowCnt > 0;
+        }
         if (stopCriteria === "nilai_web") return webNilaiCnt > 0;
         if (stopCriteria === "rows") return rowCnt > 0;
         return webNilaiCnt > 0 || rowCnt > 0 || linkCnt > 0 || formCnt > 0;

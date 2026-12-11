@@ -3538,6 +3538,43 @@ export const webApi = {
     return { ...proj, target_dimension_ids: uniqueDimIds };
   },
 
+  async syncP5ProjectTargets(projectId: string, dimensionIds: string[]): Promise<void> {
+    const session = await requireWebSession();
+    const uniqueDimIds = Array.from(new Set(dimensionIds.filter(Boolean)));
+    if (!projectId || uniqueDimIds.length === 0) return;
+
+    const sb = getSupabase();
+    const { data: proj, error: projErr } = await sb
+      .from("p5_projects")
+      .select("id, academic_year_id")
+      .eq("id", projectId)
+      .eq("school_id", session.school_id)
+      .maybeSingle();
+    if (projErr) throw new Error(projErr.message);
+    if (!proj) throw new Error("Kegiatan kokurikuler tidak ditemukan.");
+    await assertAcademicYearUnlocked(proj.academic_year_id);
+
+    const { data: existingTargets, error: exErr } = await sb
+      .from("p5_project_targets")
+      .select("p5_dimension_id")
+      .eq("school_id", session.school_id)
+      .eq("p5_project_id", projectId);
+    if (exErr) throw new Error(exErr.message);
+
+    const existingSet = new Set((existingTargets ?? []).map((t) => t.p5_dimension_id));
+    const missing = uniqueDimIds.filter((id) => !existingSet.has(id));
+    if (missing.length === 0) return;
+
+    const { error: insErr } = await sb.from("p5_project_targets").insert(
+      missing.map((dimId) => ({
+        school_id: session.school_id,
+        p5_project_id: projectId,
+        p5_dimension_id: dimId,
+      }))
+    );
+    if (insErr) throw new Error(insErr.message);
+  },
+
   async deleteP5Project(projectId: string): Promise<void> {
     const session = await requireWebSession();
     const sb = getSupabase();

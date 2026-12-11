@@ -1210,6 +1210,7 @@ export interface PushGradeDiffRow {
   eraporPredicateLabel: string;
   eraporTpStatuses: Record<number, "" | "T" | "R">;
   eraporTpSummary: string;
+  eraporTpDetail: string;
   eraporHighestDescription: string;
   eraporLowestDescription: string;
   eraporDescription: string;
@@ -1412,6 +1413,7 @@ export function analyzePushGrades(params: {
     const eraporScore = st.existingScore;
     const wanScore = filled.score;
     const eraporTpSum = summarizeTpMap(st.existingTpStatuses);
+    const eraporTpDetail = summarizeTpCodes(st.existingTpStatuses, params.parsed.tpColumns);
     const wanTpSum = summarizeTpMap(filled.tpStatuses);
     const eraporPredicateLabel = computePredicateDescriptor(eraporScore);
     const eraporHighestDescription = (st.existingHighestDescription || "").trim();
@@ -1437,6 +1439,7 @@ export function analyzePushGrades(params: {
       eraporPredicateLabel,
       eraporTpStatuses: st.existingTpStatuses,
       eraporTpSummary: eraporTpSum,
+      eraporTpDetail,
       eraporHighestDescription,
       eraporLowestDescription,
       eraporDescription,
