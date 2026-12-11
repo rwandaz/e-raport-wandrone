@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type {
   AcademicYear,
   BukuIndukRecord,
@@ -23,6 +24,132 @@ const KOKURIKULER_LABEL: Record<string, string> = {
   SAB: "Sangat Berkembang",
 };
 
+interface ReportPageMetrics {
+  bodyFontPx: number;
+  headerFontPx: number;
+  titleFontPx: number;
+  footerFontPx: number;
+  bodyLineHeight: number;
+  cellPadYPx: number;
+  thPadYPx: number;
+  kokuPadYPx: number;
+  sectionGapPx: number;
+  headerPadYPx: number;
+}
+
+const METRICS_RANGE: Record<
+  "normal" | "compact",
+  { min: ReportPageMetrics; max: ReportPageMetrics }
+> = {
+  normal: {
+    min: {
+      bodyFontPx: 8.2,
+      headerFontPx: 8.8,
+      titleFontPx: 11,
+      footerFontPx: 7.5,
+      bodyLineHeight: 1.22,
+      cellPadYPx: 2,
+      thPadYPx: 3,
+      kokuPadYPx: 4,
+      sectionGapPx: 6,
+      headerPadYPx: 1,
+    },
+    max: {
+      bodyFontPx: 11.4,
+      headerFontPx: 11.2,
+      titleFontPx: 14,
+      footerFontPx: 8.8,
+      bodyLineHeight: 1.46,
+      cellPadYPx: 7.5,
+      thPadYPx: 6,
+      kokuPadYPx: 11,
+      sectionGapPx: 18,
+      headerPadYPx: 2.5,
+    },
+  },
+  compact: {
+    min: {
+      bodyFontPx: 7.6,
+      headerFontPx: 8.4,
+      titleFontPx: 10.5,
+      footerFontPx: 7.2,
+      bodyLineHeight: 1.18,
+      cellPadYPx: 1.5,
+      thPadYPx: 2.5,
+      kokuPadYPx: 3,
+      sectionGapPx: 5,
+      headerPadYPx: 0.75,
+    },
+    max: {
+      bodyFontPx: 10.2,
+      headerFontPx: 10.2,
+      titleFontPx: 12.5,
+      footerFontPx: 8.2,
+      bodyLineHeight: 1.38,
+      cellPadYPx: 6,
+      thPadYPx: 5,
+      kokuPadYPx: 9,
+      sectionGapPx: 14,
+      headerPadYPx: 2,
+    },
+  },
+};
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function interpolateReportMetrics(t: number, compact: boolean): ReportPageMetrics {
+  const { min, max } = compact ? METRICS_RANGE.compact : METRICS_RANGE.normal;
+  return {
+    bodyFontPx: lerp(min.bodyFontPx, max.bodyFontPx, t),
+    headerFontPx: lerp(min.headerFontPx, max.headerFontPx, t),
+    titleFontPx: lerp(min.titleFontPx, max.titleFontPx, t),
+    footerFontPx: lerp(min.footerFontPx, max.footerFontPx, t),
+    bodyLineHeight: lerp(min.bodyLineHeight, max.bodyLineHeight, t),
+    cellPadYPx: lerp(min.cellPadYPx, max.cellPadYPx, t),
+    thPadYPx: lerp(min.thPadYPx, max.thPadYPx, t),
+    kokuPadYPx: lerp(min.kokuPadYPx, max.kokuPadYPx, t),
+    sectionGapPx: lerp(min.sectionGapPx, max.sectionGapPx, t),
+    headerPadYPx: lerp(min.headerPadYPx, max.headerPadYPx, t),
+  };
+}
+
+function toMetricsCssVars(m: ReportPageMetrics): Record<string, string> {
+  return {
+    "--r-body-fs": `${m.bodyFontPx.toFixed(2)}px`,
+    "--r-header-fs": `${m.headerFontPx.toFixed(2)}px`,
+    "--r-title-fs": `${m.titleFontPx.toFixed(2)}px`,
+    "--r-footer-fs": `${m.footerFontPx.toFixed(2)}px`,
+    "--r-body-lh": m.bodyLineHeight.toFixed(3),
+    "--r-cell-py": `${m.cellPadYPx.toFixed(2)}px`,
+    "--r-th-py": `${m.thPadYPx.toFixed(2)}px`,
+    "--r-koku-py": `${m.kokuPadYPx.toFixed(2)}px`,
+    "--r-gap": `${m.sectionGapPx.toFixed(2)}px`,
+    "--r-hdr-py": `${m.headerPadYPx.toFixed(2)}px`,
+  };
+}
+
+function applyMetricsToElement(el: HTMLElement, m: ReportPageMetrics): void {
+  const vars = toMetricsCssVars(m);
+  for (const [k, v] of Object.entries(vars)) {
+    el.style.setProperty(k, v);
+  }
+}
+
+function clampPage2Metrics(m: ReportPageMetrics): ReportPageMetrics {
+  return {
+    ...m,
+    bodyFontPx: Math.min(11, Math.max(9.2, m.bodyFontPx)),
+    headerFontPx: Math.min(11, Math.max(9.5, m.headerFontPx)),
+    footerFontPx: Math.min(8.8, Math.max(7.8, m.footerFontPx)),
+    bodyLineHeight: Math.min(1.42, Math.max(1.3, m.bodyLineHeight)),
+    cellPadYPx: Math.min(7, Math.max(4, m.cellPadYPx)),
+    thPadYPx: Math.min(5.5, Math.max(4, m.thPadYPx)),
+    headerPadYPx: Math.min(2.2, Math.max(1.2, m.headerPadYPx)),
+  };
+}
+
 export function ReportCardDocumentBody({
   card,
   compact = false,
@@ -34,16 +161,133 @@ export function ReportCardDocumentBody({
     card.academic_year.semester === 2 && card.promotion_status
       ? formatPromotionLabel(card.promotion_status, card.next_grade_label)
       : "";
-  const bodyTextClass = compact ? "text-[8.5px]" : "text-[9px]";
-  const headerTextClass = compact ? "text-[9px]" : "text-[9.5px]";
   const signSpacerClass = compact ? "h-[12mm]" : "h-[14mm]";
-  const cellPadClass = compact ? "py-[2.5px]" : "py-[3px]";
+
+  const page1InnerRef = useRef<HTMLDivElement>(null);
+  const page1ProbeRef = useRef<HTMLDivElement>(null);
+  const page1ContentRef = useRef<HTMLDivElement>(null);
+  const page1FooterRef = useRef<HTMLDivElement>(null);
+
+  const [page2Metrics, setPage2Metrics] = useState<ReportPageMetrics>(() =>
+    clampPage2Metrics(interpolateReportMetrics(0.65, compact)),
+  );
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+
+    const fitPage1 = () => {
+      if (cancelled) return;
+      const pageEl = page1InnerRef.current;
+      const probeEl = page1ProbeRef.current;
+      const contentEl = page1ContentRef.current;
+      const footerEl = page1FooterRef.current;
+      if (!pageEl || !probeEl || !contentEl || !footerEl) return;
+
+      const targetPx = probeEl.offsetHeight;
+      const footerPx = footerEl.offsetHeight;
+      if (targetPx <= 0) return;
+
+      const minFooterGapPx = 10;
+      const maxContentPx = Math.max(120, targetPx - footerPx - minFooterGapPx);
+
+      // 1. Cari skala font & spasi terbesar yang muat di Halaman 1
+      let lo = 0;
+      let hi = 1;
+      applyMetricsToElement(pageEl, interpolateReportMetrics(1, compact));
+      if (contentEl.offsetHeight <= maxContentPx) {
+        lo = 1;
+      } else {
+        for (let i = 0; i < 14; i++) {
+          const mid = (lo + hi) / 2;
+          applyMetricsToElement(pageEl, interpolateReportMetrics(mid, compact));
+          if (contentEl.offsetHeight <= maxContentPx) {
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+      }
+
+      const fitted = interpolateReportMetrics(lo, compact);
+      applyMetricsToElement(pageEl, fitted);
+
+      // 2. Serap sisa ruang kosong di Halaman 1 ke padding baris & jarak antar bagian
+      const slack = maxContentPx - contentEl.offsetHeight;
+      if (slack > 2) {
+        const bodyRowCount = Math.max(
+          1,
+          card.subjects.length + Math.max(1, card.extracurriculars.length) + 1,
+        );
+        const padBudget = slack * 0.65;
+        const extraCellPad = Math.min(12, padBudget / (bodyRowCount * 2));
+        fitted.cellPadYPx += extraCellPad;
+        fitted.kokuPadYPx += extraCellPad;
+        fitted.thPadYPx += Math.min(4, extraCellPad * 0.45);
+        fitted.sectionGapPx += Math.min(18, (slack * 0.35) / 3);
+        applyMetricsToElement(pageEl, fitted);
+
+        const remaining = maxContentPx - contentEl.offsetHeight;
+        if (remaining > 2) {
+          fitted.sectionGapPx += remaining / 3;
+          applyMetricsToElement(pageEl, fitted);
+        } else if (remaining < 0) {
+          const minGap = (compact ? METRICS_RANGE.compact : METRICS_RANGE.normal).min.sectionGapPx;
+          fitted.sectionGapPx = Math.max(minGap, fitted.sectionGapPx + remaining / 3 - 0.5);
+          applyMetricsToElement(pageEl, fitted);
+        }
+      }
+
+      const nextP2 = clampPage2Metrics(fitted);
+      setPage2Metrics((prev) =>
+        Math.abs(prev.bodyFontPx - nextP2.bodyFontPx) < 0.05 &&
+        Math.abs(prev.cellPadYPx - nextP2.cellPadYPx) < 0.05 &&
+        Math.abs(prev.bodyLineHeight - nextP2.bodyLineHeight) < 0.01
+          ? prev
+          : nextP2,
+      );
+    };
+
+    fitPage1();
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) fitPage1();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [card, compact]);
+
+  const headerCellStyle: CSSProperties = {
+    paddingTop: "var(--r-hdr-py, 1.5px)",
+    paddingBottom: "var(--r-hdr-py, 1.5px)",
+  };
+  const bodyCellStyle: CSSProperties = {
+    paddingTop: "var(--r-cell-py, 4px)",
+    paddingBottom: "var(--r-cell-py, 4px)",
+  };
+  const thCellStyle: CSSProperties = {
+    paddingTop: "var(--r-th-py, 4.5px)",
+    paddingBottom: "var(--r-th-py, 4.5px)",
+  };
+  const kokuCellStyle: CSSProperties = {
+    paddingTop: "var(--r-koku-py, 7px)",
+    paddingBottom: "var(--r-koku-py, 7px)",
+  };
+  const bodyTableStyle: CSSProperties = {
+    fontSize: "var(--r-body-fs, 10px)",
+    lineHeight: "var(--r-body-lh, 1.34)",
+  };
 
   const pageClass =
     "print-container print-a4-paper a4-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait-15mm print-page-break text-slate-900";
 
   const identityHeader = (
-    <table className={`w-full table-fixed border-collapse ${headerTextClass} leading-[1.35]`}>
+    <table
+      className="w-full table-fixed border-collapse leading-[1.35]"
+      style={{ fontSize: "var(--r-header-fs, 10px)" }}
+    >
       <colgroup>
         <col className="w-[15%]" />
         <col className="w-[2%]" />
@@ -54,40 +298,40 @@ export function ReportCardDocumentBody({
       </colgroup>
       <tbody>
         <tr>
-          <td className="py-[1px] align-top">Nama Murid</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] pr-3 uppercase align-top">{card.student.full_name}</td>
-          <td className="py-[1px] align-top">Kelas</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] align-top">
+          <td style={headerCellStyle} className="align-top">Nama Murid</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.student.full_name}</td>
+          <td style={headerCellStyle} className="align-top">Kelas</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="align-top">
             {card.class_name || `Kelas ${card.grade_label}`}
           </td>
         </tr>
         <tr>
-          <td className="py-[1px] align-top">NIS/NISN</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] pr-3 align-top">
+          <td style={headerCellStyle} className="align-top">NIS/NISN</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="pr-3 align-top">
             {card.student.nis || "-"} / {card.student.nisn || "-"}
           </td>
-          <td className="py-[1px] align-top">Fase</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] align-top">{card.phase_code || "-"}</td>
+          <td style={headerCellStyle} className="align-top">Fase</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="align-top">{card.phase_code || "-"}</td>
         </tr>
         <tr>
-          <td className="py-[1px] align-top">Sekolah</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] pr-3 uppercase align-top">{card.school.name}</td>
-          <td className="py-[1px] align-top">Semester</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] align-top">{card.academic_year.semester}</td>
+          <td style={headerCellStyle} className="align-top">Sekolah</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.school.name}</td>
+          <td style={headerCellStyle} className="align-top">Semester</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="align-top">{card.academic_year.semester}</td>
         </tr>
         <tr>
-          <td className="py-[1px] align-top">Alamat</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] pr-3 align-top">{card.school.address || "-"}</td>
-          <td className="py-[1px] align-top">Tahun Ajaran</td>
-          <td className="py-[1px] text-center align-top">:</td>
-          <td className="py-[1px] align-top">{card.academic_year.year_label}</td>
+          <td style={headerCellStyle} className="align-top">Alamat</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="pr-3 align-top">{card.school.address || "-"}</td>
+          <td style={headerCellStyle} className="align-top">Tahun Ajaran</td>
+          <td style={headerCellStyle} className="text-center align-top">:</td>
+          <td style={headerCellStyle} className="align-top">{card.academic_year.year_label}</td>
         </tr>
       </tbody>
     </table>
@@ -95,9 +339,8 @@ export function ReportCardDocumentBody({
 
   const pageFooter = (pageNumber: number) => (
     <div
-      className={`pt-1 border-t border-slate-700 flex items-center justify-between italic ${
-        compact ? "text-[7.5px]" : "text-[8px]"
-      } text-slate-800`}
+      className="pt-1 border-t border-slate-700 flex items-center justify-between italic text-slate-800"
+      style={{ fontSize: "var(--r-footer-fs, 8px)" }}
     >
       <span>
         {card.class_name || `Kelas ${card.grade_label}`} | {card.student.full_name.toUpperCase()} |{" "}
@@ -115,23 +358,38 @@ export function ReportCardDocumentBody({
     <>
       {/* HALAMAN 1 */}
       <div data-a4-sheet="true" className={pageClass}>
-        <div className="min-h-[264mm] flex flex-col justify-between">
-          <div className={compact ? "space-y-2" : "space-y-2.5"}>
-            {identityHeader}
+        <div
+          ref={page1InnerRef}
+          className="relative min-h-[264mm] flex flex-col justify-between"
+          style={toMetricsCssVars(interpolateReportMetrics(0.65, compact)) as CSSProperties}
+        >
+          <div
+            ref={page1ProbeRef}
+            aria-hidden="true"
+            className="absolute top-0 left-0 w-0 h-[264mm] pointer-events-none"
+          />
+          <div
+            ref={page1ContentRef}
+            className="flex flex-col"
+            style={{ gap: "var(--r-gap, 11px)" }}
+          >
+            <div className="space-y-1.5">
+              {identityHeader}
 
-            <div className="text-center pt-1">
-              <h2
-                className={`${
-                  compact ? "text-[11px]" : "text-[12px]"
-                } font-bold uppercase tracking-wide text-slate-950`}
-              >
-                LAPORAN HASIL BELAJAR
-              </h2>
+              <div className="text-center pt-0.5">
+                <h2
+                  className="font-bold uppercase tracking-wide text-slate-950"
+                  style={{ fontSize: "var(--r-title-fs, 12.5px)" }}
+                >
+                  LAPORAN HASIL BELAJAR
+                </h2>
+              </div>
             </div>
 
             {/* Tabel Mata Pelajaran Wajib */}
             <table
-              className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-[1.28]`}
+              className="w-full table-fixed border-collapse border border-slate-800"
+              style={bodyTableStyle}
             >
               <colgroup>
                 <col className="w-[5%]" />
@@ -141,23 +399,24 @@ export function ReportCardDocumentBody({
               </colgroup>
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th className="border border-slate-800 px-1.5 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-1.5 text-center font-bold">
                     No
                   </th>
-                  <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
                     Mata Pelajaran
                   </th>
-                  <th className="border border-slate-800 px-1.5 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-1.5 text-center font-bold">
                     Nilai Akhir
                   </th>
-                  <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
                     Capaian Kompetensi
                   </th>
                 </tr>
                 <tr>
                   <th
                     colSpan={4}
-                    className="border border-slate-800 px-2 py-[3px] text-left font-bold bg-white"
+                    style={bodyCellStyle}
+                    className="border border-slate-800 px-2 text-left font-bold bg-white"
                   >
                     Mata Pelajaran Wajib
                   </th>
@@ -167,22 +426,26 @@ export function ReportCardDocumentBody({
                 {card.subjects.map((sub, idx) => (
                   <tr key={sub.subject_code}>
                     <td
-                      className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}
+                      style={bodyCellStyle}
+                      className="border border-slate-800 px-1.5 text-center align-middle"
                     >
                       {idx + 1}
                     </td>
                     <td
-                      className={`border border-slate-800 px-2 ${cellPadClass} align-middle break-words [overflow-wrap:anywhere]`}
+                      style={bodyCellStyle}
+                      className="border border-slate-800 px-2 align-middle break-words [overflow-wrap:anywhere]"
                     >
                       {toTitleCase(sub.subject_name)}
                     </td>
                     <td
-                      className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}
+                      style={bodyCellStyle}
+                      className="border border-slate-800 px-1.5 text-center align-middle"
                     >
                       {sub.final_score ?? "-"}
                     </td>
                     <td
-                      className={`border border-slate-800 px-2 ${cellPadClass} leading-[1.28] align-middle whitespace-pre-line break-words [overflow-wrap:anywhere]`}
+                      style={bodyCellStyle}
+                      className="border border-slate-800 px-2 align-middle whitespace-pre-line break-words [overflow-wrap:anywhere]"
                     >
                       {sub.final_description || "-"}
                     </td>
@@ -193,18 +456,19 @@ export function ReportCardDocumentBody({
 
             {/* Kokurikuler */}
             <table
-              className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-[1.35]`}
+              className="w-full table-fixed border-collapse border border-slate-800"
+              style={bodyTableStyle}
             >
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
                     Kokurikuler
                   </th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td className="border border-slate-800 px-2.5 py-2 align-top">
+                  <td style={kokuCellStyle} className="border border-slate-800 px-2.5 align-top">
                     {card.p5_assessments.length === 0 ? (
                       <span className="text-slate-600">
                         Belum ada asesmen kegiatan kokurikuler pada semester ini.
@@ -232,7 +496,8 @@ export function ReportCardDocumentBody({
 
             {/* Ekstrakurikuler */}
             <table
-              className={`w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass} leading-[1.28]`}
+              className="w-full table-fixed border-collapse border border-slate-800"
+              style={bodyTableStyle}
             >
               <colgroup>
                 <col className="w-[5%]" />
@@ -241,13 +506,13 @@ export function ReportCardDocumentBody({
               </colgroup>
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th className="border border-slate-800 px-1.5 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-1.5 text-center font-bold">
                     No
                   </th>
-                  <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
                     Ekstrakurikuler
                   </th>
-                  <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
                     Keterangan
                   </th>
                 </tr>
@@ -257,7 +522,8 @@ export function ReportCardDocumentBody({
                   <tr>
                     <td
                       colSpan={3}
-                      className="border border-slate-800 px-2 py-[3px] text-center text-slate-500"
+                      style={bodyCellStyle}
+                      className="border border-slate-800 px-2 text-center text-slate-500"
                     >
                       Tidak mengikuti kegiatan ekstrakurikuler tercatat
                     </td>
@@ -266,17 +532,20 @@ export function ReportCardDocumentBody({
                   card.extracurriculars.map((e, i) => (
                     <tr key={i}>
                       <td
-                        className={`border border-slate-800 px-1.5 ${cellPadClass} text-center align-middle`}
+                        style={bodyCellStyle}
+                        className="border border-slate-800 px-1.5 text-center align-middle"
                       >
                         {i + 1}
                       </td>
                       <td
-                        className={`border border-slate-800 px-2 ${cellPadClass} align-middle break-words [overflow-wrap:anywhere]`}
+                        style={bodyCellStyle}
+                        className="border border-slate-800 px-2 align-middle break-words [overflow-wrap:anywhere]"
                       >
                         {toTitleCase(e.name)}
                       </td>
                       <td
-                        className={`border border-slate-800 px-2 ${cellPadClass} align-middle leading-[1.28] break-words [overflow-wrap:anywhere]`}
+                        style={bodyCellStyle}
+                        className="border border-slate-800 px-2 align-middle break-words [overflow-wrap:anywhere]"
                       >
                         {e.description || (e.predicate ? toTitleCase(e.predicate) : "-")}
                       </td>
@@ -287,19 +556,23 @@ export function ReportCardDocumentBody({
             </table>
           </div>
 
-          {pageFooter(1)}
+          <div ref={page1FooterRef}>{pageFooter(1)}</div>
         </div>
       </div>
 
       {/* HALAMAN 2 */}
       <div data-a4-sheet="true" className={pageClass}>
-        <div className="min-h-[264mm] flex flex-col justify-between">
-          <div className={compact ? "space-y-3" : "space-y-3.5"}>
+        <div
+          className="min-h-[264mm] flex flex-col justify-between"
+          style={toMetricsCssVars(page2Metrics) as CSSProperties}
+        >
+          <div className={compact ? "space-y-3" : "space-y-4"}>
             {identityHeader}
 
             {/* Ketidakhadiran & Catatan Wali Kelas */}
             <div
-              className={`print-avoid-break grid grid-cols-12 gap-4 items-stretch ${bodyTextClass} leading-[1.3] pt-1`}
+              className="print-avoid-break grid grid-cols-12 gap-4 items-stretch pt-1"
+              style={bodyTableStyle}
             >
               <div className="col-span-4 flex flex-col">
                 <table className="w-full flex-1 border-collapse border border-slate-800">
@@ -307,7 +580,8 @@ export function ReportCardDocumentBody({
                     <tr className="bg-[#f2f2f2]">
                       <th
                         colSpan={2}
-                        className="border border-slate-800 px-2 py-[4px] text-center font-bold"
+                        style={thCellStyle}
+                        className="border border-slate-800 px-2 text-center font-bold"
                       >
                         Ketidakhadiran
                       </th>
@@ -315,26 +589,35 @@ export function ReportCardDocumentBody({
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="border border-slate-800 px-2 py-[4px] align-middle">
+                      <td style={bodyCellStyle} className="border border-slate-800 px-2 align-middle">
                         Sakit
                       </td>
-                      <td className="border border-slate-800 px-2 py-[4px] w-20 text-left align-middle">
+                      <td
+                        style={bodyCellStyle}
+                        className="border border-slate-800 px-2 w-[24mm] whitespace-nowrap text-left align-middle"
+                      >
                         : {card.sick_days} hari
                       </td>
                     </tr>
                     <tr>
-                      <td className="border border-slate-800 px-2 py-[4px] align-middle">
+                      <td style={bodyCellStyle} className="border border-slate-800 px-2 align-middle">
                         Izin
                       </td>
-                      <td className="border border-slate-800 px-2 py-[4px] w-20 text-left align-middle">
+                      <td
+                        style={bodyCellStyle}
+                        className="border border-slate-800 px-2 w-[24mm] whitespace-nowrap text-left align-middle"
+                      >
                         : {card.permission_days} hari
                       </td>
                     </tr>
                     <tr>
-                      <td className="border border-slate-800 px-2 py-[4px] align-middle">
+                      <td style={bodyCellStyle} className="border border-slate-800 px-2 align-middle">
                         Tanpa Keterangan
                       </td>
-                      <td className="border border-slate-800 px-2 py-[4px] w-20 text-left align-middle">
+                      <td
+                        style={bodyCellStyle}
+                        className="border border-slate-800 px-2 w-[24mm] whitespace-nowrap text-left align-middle"
+                      >
                         : {card.absent_days} hari
                       </td>
                     </tr>
@@ -346,7 +629,10 @@ export function ReportCardDocumentBody({
                 <table className="w-full flex-1 border-collapse border border-slate-800">
                   <thead>
                     <tr className="bg-[#f2f2f2]">
-                      <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                      <th
+                        style={thCellStyle}
+                        className="border border-slate-800 px-2 text-center font-bold"
+                      >
                         Catatan Wali Kelas
                       </th>
                     </tr>
@@ -364,11 +650,15 @@ export function ReportCardDocumentBody({
 
             {/* Tanggapan Orang Tua/Wali Murid */}
             <table
-              className={`print-avoid-break w-full table-fixed border-collapse border border-slate-800 ${bodyTextClass}`}
+              className="print-avoid-break w-full table-fixed border-collapse border border-slate-800"
+              style={bodyTableStyle}
             >
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th className="border border-slate-800 px-2 py-[4px] text-center font-bold">
+                  <th
+                    style={thCellStyle}
+                    className="border border-slate-800 px-2 text-center font-bold"
+                  >
                     Tanggapan Orang Tua/Wali Murid
                   </th>
                 </tr>
@@ -387,7 +677,8 @@ export function ReportCardDocumentBody({
             {/* Keputusan Kenaikan Kelas / Kelulusan (Semester Genap) */}
             {promotionText && (
               <div
-                className={`print-avoid-break border border-slate-800 px-2.5 py-1.5 ${bodyTextClass} bg-slate-50`}
+                className="print-avoid-break border border-slate-800 px-2.5 py-1.5 bg-slate-50"
+                style={bodyTableStyle}
               >
                 <span className="font-bold uppercase">Keputusan: </span>
                 <span>
@@ -401,17 +692,18 @@ export function ReportCardDocumentBody({
           <div className={compact ? "mt-auto pt-4 space-y-4" : "mt-auto pt-6 space-y-6"}>
             {/* Tanda Tangan 3 Pihak */}
             <div
-              className={`print-avoid-break ${
+              className={`print-avoid-break leading-[1.35] ${
                 compact ? "space-y-3" : "space-y-4"
-              } ${headerTextClass}`}
+              }`}
+              style={{ fontSize: "var(--r-header-fs, 10px)" }}
             >
               <div className="grid grid-cols-12 gap-4">
                 <div className="col-span-6 pl-1">
-                  <div className="pt-4">Orang Tua Murid</div>
+                  <div className="pt-[1.35em]">Orang Tua Murid</div>
                   <div className={signSpacerClass} />
                   <div>....................................</div>
                 </div>
-                <div className="col-span-6 pl-10">
+                <div className="col-span-6 pl-6 min-w-0 break-words">
                   <div>
                     {card.school.city || "Kota"},{" "}
                     {formatDateId(card.academic_year.final_report_date ?? new Date())}
