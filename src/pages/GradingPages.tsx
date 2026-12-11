@@ -1421,8 +1421,31 @@ export function KokurikulerPage({
     setErr(null);
     setMsg(null);
     try {
+      const proj = projects.find((p) => p.id === selectedProj);
+      const projTitle = proj?.project_title || "Kegiatan Kokurikuler";
+      const dimById = new Map(dims.map((d) => [d.id, d]));
+      const levelLabelMap: Record<string, string> = {
+        Berkembang: "berkembang",
+        Cakap: "cakap",
+        Mahir: "mahir",
+        MB: "berkembang",
+        SB: "berkembang",
+        BSH: "cakap",
+        SAB: "mahir",
+      };
+      const preparedRows = rows.map((r) => {
+        if ((r.process_note ?? "").trim()) return r;
+        const dim = dimById.get(r.p5_dimension_id);
+        const dimName = (dim?.dimension_name || r.dimension_name || "Profil Lulusan").toLowerCase();
+        const subDimName = (dim?.sub_element_name || dim?.element_name || "capaian pembelajaran").toLowerCase();
+        const pred = levelLabelMap[r.achievement_level] ?? "cakap";
+        return {
+          ...r,
+          process_note: `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${projTitle}. Pada dimensi ${dimName}, ananda ${pred} dalam subdimensi ${subDimName}.`,
+        };
+      });
       await api.saveP5Assessments(
-        rows.map((r) => ({
+        preparedRows.map((r) => ({
           student_enrollment_id: r.student_enrollment_id,
           p5_project_id: r.p5_project_id,
           p5_dimension_id: r.p5_dimension_id,
@@ -1430,7 +1453,7 @@ export function KokurikulerPage({
           process_note: r.process_note ?? null,
         }))
       );
-      setRows((prev) => prev.map((x) => ({ ...x, has_saved_record: true })));
+      setRows(preparedRows.map((x) => ({ ...x, has_saved_record: true })));
       setIsDirty(false);
       setMsg("Asesmen kokurikuler siswa berhasil disimpan ke rapor.");
       onRefresh();
@@ -1528,6 +1551,33 @@ export function KokurikulerPage({
           ? { ...x, process_note: cleanNote }
           : x
       )
+    );
+    setIsDirty(true);
+  }
+
+  function generateDapodikNotesForDimension(dimensionId: string) {
+    if (isLocked) return;
+    const proj = projects.find((p) => p.id === selectedProj);
+    const dim = dims.find((d) => d.id === dimensionId);
+    const projTitle = proj?.project_title || "Kegiatan Kokurikuler";
+    const dimName = (dim?.dimension_name || "Profil Lulusan").toLowerCase();
+    const subDimName = (dim?.sub_element_name || dim?.element_name || "capaian pembelajaran").toLowerCase();
+    const levelLabelMap: Record<string, string> = {
+      Berkembang: "berkembang",
+      Cakap: "cakap",
+      Mahir: "mahir",
+      MB: "berkembang",
+      SB: "berkembang",
+      BSH: "cakap",
+      SAB: "mahir",
+    };
+    setRows((prev) =>
+      prev.map((x) => {
+        if (x.p5_dimension_id !== dimensionId) return x;
+        const pred = levelLabelMap[x.achievement_level] ?? "cakap";
+        const note = `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${projTitle}. Pada dimensi ${dimName}, ananda ${pred} dalam subdimensi ${subDimName}.`;
+        return { ...x, process_note: note };
+      })
     );
     setIsDirty(true);
   }
@@ -1847,6 +1897,15 @@ export function KokurikulerPage({
                           className="h-8 rounded border border-wan-line bg-white hover:bg-slate-100 text-wan-ink px-2.5 font-bold disabled:opacity-50"
                         >
                           Isi Catatan Kosong
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => generateDapodikNotesForDimension(group.dimensionId)}
+                          className="h-8 rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 px-2.5 font-bold disabled:opacity-50"
+                          title="Buat deskripsi otomatis sesuai format e-Rapor SD Dapodik"
+                        >
+                          Generate Deskripsi Dapodik
                         </button>
                       </div>
                     </div>

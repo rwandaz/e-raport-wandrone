@@ -445,7 +445,7 @@ export interface ShadowExtractResult {
 }
 
 export function collectCandidateRouteUrls(
-  kind: "siswa" | "tp" | "nilai" | "ekskul" | "absensi",
+  kind: "siswa" | "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler",
   tabInfo?: EraporTabInfo | null,
   siteMap?: EraporSiteMap | null
 ): string[] {
@@ -476,7 +476,7 @@ export function shadowSyncExtract(params: {
   targetUrl?: string;
   candidateUrls?: string[];
   stopCriteria?: "rows" | "excel" | "form" | "excel_or_form" | "web_or_excel" | "nilai_web" | "any";
-  preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
+  preferredKind?: "siswa" | "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler";
   className?: string;
   subjectName?: string;
   subjectCode?: string;
@@ -484,6 +484,41 @@ export function shadowSyncExtract(params: {
   useActiveTab?: boolean;
 }): Promise<ShadowExtractResult> {
   return sendBridgeRequest<ShadowExtractResult>("SHADOW_SYNC_EXTRACT", params, 75000);
+}
+
+export interface KokurikulerPulledRow {
+  studentName: string;
+  nisn: string;
+  nis: string;
+  level: "Berkembang" | "Cakap" | "Mahir" | "";
+}
+
+export interface KokurikulerPulledDimension {
+  id: string;
+  name: string;
+  subdimension: string;
+  rows: KokurikulerPulledRow[];
+}
+
+export interface KokurikulerPulledActivity {
+  id: string;
+  name: string;
+  dimensions: KokurikulerPulledDimension[];
+}
+
+export interface ShadowPullKokurikulerResult {
+  ok: boolean;
+  className?: string;
+  activities: KokurikulerPulledActivity[];
+  error?: string;
+}
+
+export function shadowPullKokurikuler(params: {
+  tabId: number;
+  targetUrl?: string;
+  className?: string;
+}): Promise<ShadowPullKokurikulerResult> {
+  return sendBridgeRequest<ShadowPullKokurikulerResult>("SHADOW_PULL_KOKURIKULER", params, 75000);
 }
 
 export interface ShadowNilaiWebSubmitRow {

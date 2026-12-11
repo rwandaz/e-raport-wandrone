@@ -5437,6 +5437,116 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return { ok: true, data: out };
     }
 
+    if (action === "SHADOW_PULL_KOKURIKULER") {
+      const sourceTab = await assertValidTargetTab(payload.tabId, payload.targetUrl);
+      const [{ result }] = await chrome.scripting.executeScript({
+        target: { tabId: sourceTab.id },
+        args: [payload.className || ""],
+        func: async (targetClassName) => {
+          try {
+            const origin = window.location.origin;
+            const pageRes = await fetch(`${origin}/input_nilkokurikuler`, { credentials: "include" });
+            if (!pageRes.ok) return { ok: false, activities: [], error: `HTTP ${pageRes.status} saat membuka /input_nilkokurikuler` };
+            const pageHtml = await pageRes.text();
+            const doc = new DOMParser().parseFromString(pageHtml, "text/html");
+            const kelasSel = doc.querySelector("select#kelas, select[name='kelas']");
+            if (!kelasSel) return { ok: false, activities: [], error: "Dropdown kelas kokurikuler tidak ditemukan." };
+
+            const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+            const targetNorm = norm(targetClassName);
+            const kelasOpts = Array.from(kelasSel.options).filter((o) => o.value && o.value.trim() !== "");
+            let chosenKelas = kelasOpts.find((o) => targetNorm && (norm(o.textContent).includes(targetNorm) || targetNorm.includes(norm(o.textContent))));
+            if (!chosenKelas) chosenKelas = kelasOpts[0];
+            if (!chosenKelas) return { ok: false, activities: [], error: "Tidak ada kelas/kelompok tersedia di e-Rapor." };
+
+            const idrombel = chosenKelas.value;
+            const className = (chosenKelas.textContent || "").trim();
+
+            const kokRes = await fetch(`${origin}/get_kokurikulernya`, {
+              method: "POST",
+              credentials: "include",
+              headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+              body: new URLSearchParams({ kelas: idrombel }).toString(),
+            });
+            const kokJson = await kokRes.json().catch(() => []);
+            const kokList = Array.isArray(kokJson) ? kokJson : (kokJson?.data || []);
+
+            const levelMap = { "1": "Berkembang", "2": "Cakap", "3": "Mahir" };
+            const activities = [];
+
+            for (const act of kokList) {
+              const actId = String(act.idklp_kokurikuler || act.id || "");
+              const actName = String(act.nama_kokurikuler || act.judul || act.nama || actId).trim();
+              if (!actId) continue;
+
+              const dimRes = await fetch(`${origin}/get_dimensi_dpl`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+                body: new URLSearchParams({ idkokurikuler: actId, kelas: idrombel }).toString(),
+              });
+              const dimJson = await dimRes.json().catch(() => []);
+              const dimList = Array.isArray(dimJson) ? dimJson : (dimJson?.data || []);
+              const dimensions = [];
+
+              for (const dim of dimList) {
+                const dimId = String(dim.id_dimensi || dim.id || "");
+                const dimName = String(dim.dimensi || dim.nama_dimensi || dim.nama || dimId).trim();
+                if (!dimId) continue;
+
+                const tblRes = await fetch(`${origin}/guru_inputnilkokurikuler`, {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+                  body: new URLSearchParams({ idrombel, idkokurikuler: actId, iddimensi: dimId }).toString(),
+                });
+                const tblHtml = await tblRes.text();
+                const tblDoc = new DOMParser().parseFromString(tblHtml, "text/html");
+                const headerRows = tblDoc.querySelectorAll("#tbl_data thead tr");
+                let subdimension = "";
+                if (headerRows.length >= 2) {
+                  const ths = headerRows[1].querySelectorAll("th");
+                  if (ths.length > 0) subdimension = (ths[0].textContent || "").trim();
+                }
+
+                const rows = [];
+                const trs = tblDoc.querySelectorAll("#tbl_data tbody tr");
+                for (const tr of trs) {
+                  if (tr.id === "terapkanid") continue;
+                  const tds = tr.querySelectorAll("td");
+                  if (tds.length < 3) continue;
+                  const nameCell = (tds[1].innerText || tds[1].textContent || "").trim();
+                  const lines = nameCell.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+                  const studentName = lines[0] || "";
+                  let nisn = "";
+                  let nis = "";
+                  for (const ln of lines.slice(1)) {
+                    const mNisn = ln.match(/NISN\s*[:\-]?\s*(\d+)/i);
+                    if (mNisn) nisn = mNisn[1];
+                    const mNis = ln.match(/\bNIS\s*[:\-]?\s*(\d+)/i);
+                    if (mNis) nis = mNis[1];
+                  }
+                  const sel = tr.querySelector("select[name^='nilai']");
+                  const rawVal = sel ? String(sel.value || "").trim() : "";
+                  const level = levelMap[rawVal] || "";
+                  if (studentName) {
+                    rows.push({ studentName, nisn, nis, level });
+                  }
+                }
+                dimensions.push({ id: dimId, name: dimName, subdimension, rows });
+              }
+              activities.push({ id: actId, name: actName, dimensions });
+            }
+
+            return { ok: true, className, activities };
+          } catch (err) {
+            return { ok: false, activities: [], error: String(err?.message || err) };
+          }
+        },
+      });
+      return result || { ok: false, activities: [], error: "Gagal mengekstrak data kokurikuler." };
+    }
+
     if (action === "SHADOW_SYNC_EXTRACT") {
       const targetUrl = payload.targetUrl || undefined;
       const sourceTab = await assertValidTargetTab(payload.tabId, targetUrl);
