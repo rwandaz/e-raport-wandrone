@@ -1843,7 +1843,17 @@ export function KokurikulerPage({
               )}
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+              <ActionButton
+                variant="secondary"
+                disabled={isLocked || pullingDapodik}
+                loading={pullingDapodik}
+                icon={<Download className="w-3.5 h-3.5" />}
+                onClick={handlePullFromDapodik}
+                className="w-full sm:w-auto"
+              >
+                Tarik dari e-Rapor Dapodik
+              </ActionButton>
               <ActionDropdown
                 label="Kegiatan"
                 icon={<Layers className="w-3.5 h-3.5 text-[#0F766E]" />}
