@@ -20,7 +20,7 @@ import { PageHeaderCard } from "../components/PageHeaderCard";
 import { WanTooltip } from "../components/WanTooltip";
 import { buildSplitDescriptions, createDefaultGradeWeightConfig } from "../utils/gradeProcessing";
 import {
-  listOpenEraporTabs,
+  scanEraporTabs,
   pingExtension,
   shadowPullKokurikuler,
 } from "../utils/eraporExtensionBridge";
@@ -1482,7 +1482,7 @@ export function KokurikulerPage({
       if (!ext.installed) {
         throw new Error("Ekstensi WanDrone e-Rapor Bridge belum terpasang atau belum aktif di browser.");
       }
-      const tabs = await listOpenEraporTabs();
+      const tabs = await scanEraporTabs();
       if (!tabs.length) {
         throw new Error("Tab e-Rapor SD Dapodik tidak ditemukan. Silakan buka dan login ke e-Rapor SD terlebih dahulu.");
       }
@@ -1506,6 +1506,7 @@ export function KokurikulerPage({
       const byNis = new Map<string, string>();
       const byName = new Map<string, string>();
       for (const st of classStudents) {
+        if (!st.enrollment_id) continue;
         if (st.nisn) byNisn.set(String(st.nisn).trim(), st.enrollment_id);
         if (st.nis) byNis.set(String(st.nis).trim(), st.enrollment_id);
         byName.set(norm(st.full_name), st.enrollment_id);
@@ -1537,7 +1538,7 @@ export function KokurikulerPage({
             academic_year_id: academicYearId,
             grade_level_id: activeClass.grade_level_id,
             project_title: act.name,
-            theme: KOKURIKULER_THEMES[0],
+            theme_name: KOKURIKULER_THEMES[0],
             activity_form: KOKURIKULER_FORMS[0],
             description: `Ditarik dari e-Rapor SD Dapodik (${pulled.className || activeClass.name})`,
             target_dimension_ids: matchedDimIds,
