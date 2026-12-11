@@ -112,7 +112,7 @@ export function ReportCardDocumentBody({
   return (
     <div className="text-slate-900">
       {/* HALAMAN 1 */}
-      <div className={compact ? "space-y-2" : "space-y-2.5"}>
+      <div className={`print-page-break ${compact ? "space-y-2" : "space-y-2.5"}`}>
         {identityHeader}
 
         <div className="text-center pt-1">
@@ -286,7 +286,7 @@ export function ReportCardDocumentBody({
       </div>
 
       {/* HALAMAN 2 */}
-      <div className={`print-page-break pt-6 ${compact ? "space-y-3" : "space-y-4"}`}>
+      <div className={`pt-2 ${compact ? "space-y-3" : "space-y-4"}`}>
         {identityHeader}
 
         {/* Ketidakhadiran & Catatan Wali Kelas */}
