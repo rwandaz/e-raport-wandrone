@@ -17,6 +17,11 @@ import {
   type ExtensionStatus,
 } from "./eraporExtensionBridge";
 import {
+  buildSplitDescriptions,
+  computeGradePredicate,
+  computePredicateDescriptor,
+} from "./gradeProcessing";
+import {
   condenseForEraporTp,
   evaluateEraporValidation,
   inferDapodikSubjectCode,
@@ -1191,11 +1196,22 @@ export interface PushGradeDiffRow {
   matchedBy: MatchedEraporNilaiRow["matchedBy"];
   studentEnrollmentId: string | null;
   eraporScore: number | null;
+  eraporPredicateLabel: string;
   eraporTpStatuses: Record<number, "" | "T" | "R">;
   eraporTpSummary: string;
+  eraporHighestDescription: string;
+  eraporLowestDescription: string;
+  eraporDescription: string;
   wandroneScore: number | null;
+  wandronePredicate: string;
+  wandronePredicateLabel: string;
   wandroneTpStatuses: Record<number, "" | "T" | "R">;
   wandroneTpSummary: string;
+  wandroneTpDetail: string;
+  wandroneHighestDescription: string;
+  wandroneLowestDescription: string;
+  wandroneDescription: string;
+  isManualDescription: boolean;
   validStatus: "Valid" | "Tidak Valid" | "Kosong";
   trWarning?: string;
   category: PushRowCategory;
@@ -1211,6 +1227,103 @@ function summarizeTpMap(map: Record<number, "" | "T" | "R">): string {
   const tCount = entries.filter(([, v]) => v === "T").length;
   const rCount = entries.filter(([, v]) => v === "R").length;
   return `${tCount}T / ${rCount}R`;
+}
+
+function summarizeTpCodes(
+  map: Record<number, "" | "T" | "R">,
+  tpColumns: ParsedEraporTpCol[]
+): string {
+  const tCodes: string[] = [];
+  const rCodes: string[] = [];
+  tpColumns.forEach((col, idx) => {
+    const flag = map[col.colIndex];
+    const label = col.tpCode?.trim() || `TP${idx + 1}`;
+    if (flag === "T") tCodes.push(label);
+    else if (flag === "R") rCodes.push(label);
+  });
+  const parts: string[] = [];
+  if (tCodes.length > 0) parts.push(`T: ${tCodes.join(", ")}`);
+  if (rCodes.length > 0) parts.push(`R: ${rCodes.join(", ")}`);
+  return parts.join(" · ") || "-";
+}
+
+function splitManualDescription(text: string): { highest: string; lowest: string } {
+  const cleaned = text.trim();
+  if (!cleaned) return { highest: "", lowest: "" };
+  const idx = cleaned.search(/\bPerlu\s+(?:peningkatan|bimbingan)\b/i);
+  if (idx > 0) {
+    return {
+      highest: cleaned.slice(0, idx).trim(),
+      lowest: cleaned.slice(idx).trim(),
+    };
+  }
+  return { highest: cleaned, lowest: "" };
+}
+
+function resolveGradeDescriptions(
+  gradeMatch: SubjectGradeRow | null,
+  tpTextById: Map<string, string>,
+  wanScore: number | null
+): {
+  highest: string;
+  lowest: string;
+  final: string;
+  isManual: boolean;
+} {
+  if (!gradeMatch || wanScore === null) {
+    return { highest: "", lowest: "", final: "", isManual: false };
+  }
+  const optIds =
+    gradeMatch.optimal_tp_ids.length > 0
+      ? gradeMatch.optimal_tp_ids
+      : gradeMatch.highest_tp_id
+      ? [gradeMatch.highest_tp_id]
+      : [];
+  const impIds =
+    wanScore === 100
+      ? []
+      : gradeMatch.improvement_tp_ids.length > 0
+      ? gradeMatch.improvement_tp_ids
+      : gradeMatch.lowest_tp_id
+      ? [gradeMatch.lowest_tp_id]
+      : [];
+
+  const optDescs = optIds.map((id) => tpTextById.get(id)).filter((x): x is string => Boolean(x));
+  const impDescs = impIds.map((id) => tpTextById.get(id)).filter((x): x is string => Boolean(x));
+  const computed = buildSplitDescriptions(optDescs, impDescs, wanScore);
+
+  const rawHighest = (gradeMatch.highest_description || "").trim() || computed.highest || "";
+  const rawLowest = (gradeMatch.lowest_description || "").trim() || computed.lowest || "";
+  const combinedRaw = [rawHighest, rawLowest].filter(Boolean).join(" ").trim();
+  const storedFinal = (gradeMatch.final_description || "").trim();
+  const storedAuto = (gradeMatch.auto_description || "").trim();
+  const isManual = Boolean(gradeMatch.is_manual_override);
+
+  if (isManual && storedFinal) {
+    if (storedFinal !== combinedRaw) {
+      const manualSplit = splitManualDescription(storedFinal);
+      return {
+        highest: manualSplit.highest,
+        lowest: manualSplit.lowest,
+        final: storedFinal,
+        isManual: true,
+      };
+    }
+    return {
+      highest: rawHighest,
+      lowest: rawLowest,
+      final: storedFinal,
+      isManual: true,
+    };
+  }
+
+  const finalDesc = storedFinal || combinedRaw || storedAuto;
+  return {
+    highest: rawHighest,
+    lowest: rawLowest,
+    final: finalDesc,
+    isManual,
+  };
 }
 
 function tpMapsEqual(
@@ -1263,6 +1376,8 @@ export function analyzePushGrades(params: {
     }
   }
 
+  const tpTextById = new Map(params.tps.map((t) => [t.id, t.description]));
+
   let matchedCount = 0;
   let readyNew = 0;
   let conflict = 0;
@@ -1283,23 +1398,51 @@ export function analyzePushGrades(params: {
     const wanScore = filled.score;
     const eraporTpSum = summarizeTpMap(st.existingTpStatuses);
     const wanTpSum = summarizeTpMap(filled.tpStatuses);
+    const eraporPredicateLabel = computePredicateDescriptor(eraporScore);
+    const eraporHighestDescription = (st.existingHighestDescription || "").trim();
+    const eraporLowestDescription = (st.existingLowestDescription || "").trim();
+    const eraporDescription =
+      (st.existingDescription || "").trim() ||
+      [eraporHighestDescription, eraporLowestDescription].filter(Boolean).join(" ").trim();
+
+    const wanPredicate =
+      (gradeMatch?.predicate || "").trim() || computeGradePredicate(wanScore) || "";
+    const wanPredicateLabel = computePredicateDescriptor(wanScore);
+    const wanTpDetail = summarizeTpCodes(filled.tpStatuses, params.parsed.tpColumns);
+    const resolvedDesc = resolveGradeDescriptions(gradeMatch, tpTextById, wanScore);
+
+    const commonMeta = {
+      rowIndex: st.rowIndex,
+      no: st.no,
+      nisn: st.nisn,
+      studentName: st.studentName,
+      matchedBy: filled.matchedBy,
+      studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
+      eraporScore,
+      eraporPredicateLabel,
+      eraporTpStatuses: st.existingTpStatuses,
+      eraporTpSummary: eraporTpSum,
+      eraporHighestDescription,
+      eraporLowestDescription,
+      eraporDescription,
+      wandroneScore: wanScore,
+      wandronePredicate: wanPredicate,
+      wandronePredicateLabel: wanPredicateLabel,
+      wandroneTpStatuses: filled.tpStatuses,
+      wandroneTpSummary: wanTpSum,
+      wandroneTpDetail: wanTpDetail,
+      wandroneHighestDescription: resolvedDesc.highest,
+      wandroneLowestDescription: resolvedDesc.lowest,
+      wandroneDescription: resolvedDesc.final,
+      isManualDescription: resolvedDesc.isManual,
+      validStatus: filled.validStatus,
+    };
 
     if (filled.matchedBy === "TIDAK_COCOK") {
       blocked++;
       return {
-        rowIndex: st.rowIndex,
-        no: st.no,
-        nisn: st.nisn,
-        studentName: st.studentName,
-        matchedBy: filled.matchedBy,
+        ...commonMeta,
         studentEnrollmentId: null,
-        eraporScore,
-        eraporTpStatuses: st.existingTpStatuses,
-        eraporTpSummary: eraporTpSum,
-        wandroneScore: wanScore,
-        wandroneTpStatuses: filled.tpStatuses,
-        wandroneTpSummary: wanTpSum,
-        validStatus: filled.validStatus,
         category: "BLOCKED",
         reason: "Siswa tidak ditemukan di kelas aktif E-Raport WanDrone.",
         choice: "keep_erapor",
@@ -1310,19 +1453,7 @@ export function analyzePushGrades(params: {
       if (mode === "audit" && eraporScore === null) {
         same++;
         return {
-          rowIndex: st.rowIndex,
-          no: st.no,
-          nisn: st.nisn,
-          studentName: st.studentName,
-          matchedBy: filled.matchedBy,
-          studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
-          eraporScore,
-          eraporTpStatuses: st.existingTpStatuses,
-          eraporTpSummary: eraporTpSum,
-          wandroneScore: wanScore,
-          wandroneTpStatuses: filled.tpStatuses,
-          wandroneTpSummary: wanTpSum,
-          validStatus: filled.validStatus,
+          ...commonMeta,
           category: "SAME",
           reason: "Nilai di E-Raport WanDrone & E-Raport Dapodik sama-sama kosong.",
           choice: "keep_erapor",
@@ -1330,19 +1461,7 @@ export function analyzePushGrades(params: {
       }
       blocked++;
       return {
-        rowIndex: st.rowIndex,
-        no: st.no,
-        nisn: st.nisn,
-        studentName: st.studentName,
-        matchedBy: filled.matchedBy,
-        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
-        eraporScore,
-        eraporTpStatuses: st.existingTpStatuses,
-        eraporTpSummary: eraporTpSum,
-        wandroneScore: wanScore,
-        wandroneTpStatuses: filled.tpStatuses,
-        wandroneTpSummary: wanTpSum,
-        validStatus: filled.validStatus,
+        ...commonMeta,
         category: "BLOCKED",
         reason:
           eraporScore === null
@@ -1355,19 +1474,7 @@ export function analyzePushGrades(params: {
     if (filled.validStatus !== "Valid" && mode === "push_excel") {
       blocked++;
       return {
-        rowIndex: st.rowIndex,
-        no: st.no,
-        nisn: st.nisn,
-        studentName: st.studentName,
-        matchedBy: filled.matchedBy,
-        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
-        eraporScore,
-        eraporTpStatuses: st.existingTpStatuses,
-        eraporTpSummary: eraporTpSum,
-        wandroneScore: wanScore,
-        wandroneTpStatuses: filled.tpStatuses,
-        wandroneTpSummary: wanTpSum,
-        validStatus: filled.validStatus,
+        ...commonMeta,
         category: "BLOCKED",
         reason:
           "Status T/R di E-Raport WanDrone belum valid aturan E-Raport Dapodik (nilai <100 wajib minimal 1 R).",
@@ -1386,48 +1493,29 @@ export function analyzePushGrades(params: {
       readyNew++;
       if (trWarning) trWarningCount++;
       return {
-        rowIndex: st.rowIndex,
-        no: st.no,
-        nisn: st.nisn,
-        studentName: st.studentName,
-        matchedBy: filled.matchedBy,
-        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
-        eraporScore,
-        eraporTpStatuses: st.existingTpStatuses,
-        eraporTpSummary: eraporTpSum,
-        wandroneScore: wanScore,
-        wandroneTpStatuses: filled.tpStatuses,
-        wandroneTpSummary: wanTpSum,
-        validStatus: filled.validStatus,
+        ...commonMeta,
         trWarning,
         category: "READY_NEW",
         reason: trWarning
-          ? "Nilai di E-Raport Dapodik masih kosong, siap diisi (dengan catatan T/R)."
-          : "Nilai di E-Raport Dapodik masih kosong, siap diisi.",
+          ? "Nilai di E-Raport Dapodik masih kosong, siap diisi beserta deskripsi (dengan catatan T/R)."
+          : "Nilai di E-Raport Dapodik masih kosong, siap diisi beserta deskripsi & keterangan.",
         choice: "overwrite_erapor",
       };
     }
 
     const sameScore = eraporScore === wanScore;
     const sameTp = tpMapsEqual(st.existingTpStatuses, filled.tpStatuses, colIndices);
-    if (sameScore && sameTp) {
+    const hasComparableEraporDesc = Boolean(eraporDescription && resolvedDesc.final);
+    const sameDesc =
+      !hasComparableEraporDesc ||
+      normalizeText(eraporDescription) === normalizeText(resolvedDesc.final);
+
+    if (sameScore && sameTp && sameDesc) {
       same++;
       return {
-        rowIndex: st.rowIndex,
-        no: st.no,
-        nisn: st.nisn,
-        studentName: st.studentName,
-        matchedBy: filled.matchedBy,
-        studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
-        eraporScore,
-        eraporTpStatuses: st.existingTpStatuses,
-        eraporTpSummary: eraporTpSum,
-        wandroneScore: wanScore,
-        wandroneTpStatuses: filled.tpStatuses,
-        wandroneTpSummary: wanTpSum,
-        validStatus: filled.validStatus,
+        ...commonMeta,
         category: "SAME",
-        reason: "Nilai & T/R sudah sama persis.",
+        reason: "Nilai, T/R & keterangan sudah sama persis.",
         choice: "keep_erapor",
       };
     }
@@ -1435,24 +1523,14 @@ export function analyzePushGrades(params: {
     conflict++;
     if (trWarning) trWarningCount++;
     return {
-      rowIndex: st.rowIndex,
-      no: st.no,
-      nisn: st.nisn,
-      studentName: st.studentName,
-      matchedBy: filled.matchedBy,
-      studentEnrollmentId: gradeMatch?.student_enrollment_id ?? null,
-      eraporScore,
-      eraporTpStatuses: st.existingTpStatuses,
-      eraporTpSummary: eraporTpSum,
-      wandroneScore: wanScore,
-      wandroneTpStatuses: filled.tpStatuses,
-      wandroneTpSummary: wanTpSum,
-      validStatus: filled.validStatus,
+      ...commonMeta,
       trWarning,
       category: "CONFLICT",
       reason: !sameScore
         ? `Nilai berbeda (E-Raport Dapodik: ${eraporScore} vs E-Raport WanDrone: ${wanScore}).`
-        : `Penanda TP T/R berbeda (E-Raport Dapodik: ${eraporTpSum} vs E-Raport WanDrone: ${wanTpSum}).`,
+        : !sameTp
+        ? `Penanda TP T/R berbeda (E-Raport Dapodik: ${eraporTpSum} vs E-Raport WanDrone: ${wanTpSum}).`
+        : "Deskripsi capaian berbeda antara E-Raport Dapodik dan E-Raport WanDrone.",
       choice: "keep_erapor",
     };
   });

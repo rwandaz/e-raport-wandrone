@@ -742,6 +742,9 @@ export interface ParsedEraporNilaiStudent {
   studentName: string;
   existingScore: number | null;
   existingTpStatuses: Record<number, "" | "T" | "R">;
+  existingHighestDescription?: string | null;
+  existingLowestDescription?: string | null;
+  existingDescription?: string | null;
 }
 
 export interface ParsedEraporNilaiTemplate {
@@ -797,6 +800,9 @@ export interface MatchedEraporNilaiRow {
   score: number | null;
   tpStatuses: Record<number, "" | "T" | "R">;
   validStatus: "Valid" | "Tidak Valid" | "Kosong";
+  highestDescription?: string | null;
+  lowestDescription?: string | null;
+  description?: string | null;
 }
 
 function colNumberToLetter(col: number): string {
@@ -1082,14 +1088,22 @@ export async function injectEraporNilaiExcel(params: {
   let trColIdx = 0;
   let opColIdx = 0;
   let validColIdx = 0;
+  let descColIdx = 0;
   const lastTpCol =
     params.tpColumns.length > 0 ? params.tpColumns[params.tpColumns.length - 1].colIndex : 7;
-  for (let c = lastTpCol + 1; c <= Math.min(ws.columnCount + 5, lastTpCol + 8); c++) {
+  for (let c = lastTpCol + 1; c <= Math.min(ws.columnCount + 5, lastTpCol + 12); c++) {
     const h3 = cellText(ws.getCell(3, c).value).toUpperCase();
     const h6 = cellText(ws.getCell(6, c).value).toUpperCase();
     if (h6 === "TR") trColIdx = c;
     else if (h6 === "OP") opColIdx = c;
     else if (h3 === "VALIDASI" || h6 === "VALIDASI") validColIdx = c;
+    else if (
+      !descColIdx &&
+      (/DESKRIPSI|CAPAIAN|KETERANGAN/.test(h3) || /DESKRIPSI|CAPAIAN|KETERANGAN/.test(h6)) &&
+      !/VALIDASI/.test(h3)
+    ) {
+      descColIdx = c;
+    }
   }
 
   for (const row of params.rows) {
@@ -1101,6 +1115,9 @@ export async function injectEraporNilaiExcel(params: {
       ws.getCell(row.rowIndex, col.colIndex).value = flag || null;
       if (flag === "T") tCount++;
       if (flag === "R") rCount++;
+    }
+    if (descColIdx && typeof row.description === "string") {
+      ws.getCell(row.rowIndex, descColIdx).value = row.description ? sanitizeExcelText(row.description) : null;
     }
 
     const updateFormulaCache = (colIdx: number, newResult: string | number) => {

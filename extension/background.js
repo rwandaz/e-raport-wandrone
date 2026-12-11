@@ -416,6 +416,12 @@ function probeTabDomScript() {
       ],
       exclude: /ekskul|ekstrakurikuler|cetak|rekap|leger|status.?nil|kirim.?nil|terkirim|perkembangan|grafik|statistik|pdf/i,
     },
+    deskripsi: {
+      rules: [
+        /proses.?deskripsi|edit.?deskripsi|input.?deskripsi|lihat.?deskripsi|capaian.?kompetensi|deskripsi.?nilai|deskripsi.?rapor/i,
+      ],
+      exclude: /ekskul|kokurikuler|cetak|rekap|leger|pdf|hapus|delete/i,
+    },
     ekskul: {
       rules: [/import.?ekskul|impor.?ekskul|unggah.?ekskul|import.?ekstra/i, /ekskul|ekstrakurikuler/i],
       exclude: /cetak|rekap|pdf|hapus|delete/i,
@@ -1411,12 +1417,59 @@ function fillActivePageInputsScript(rowsToFill) {
       tr.querySelectorAll('input[type="number"], input[type="text"]:not([readonly]):not([disabled])')
     );
     const scoreInput = inputs[0];
+    let rowFilled = false;
     if (scoreInput && item.score !== null && item.score !== undefined) {
       scoreInput.value = String(item.score);
       scoreInput.dispatchEvent(new Event("input", { bubbles: true }));
       scoreInput.dispatchEvent(new Event("change", { bubbles: true }));
-      filledCount++;
+      rowFilled = true;
     }
+
+    const tgBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_tg" i]'));
+    const rdBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_rd" i]'));
+    const optFlags = Array.isArray(item.tpOptimalFlags) ? item.tpOptimalFlags : [];
+    const rdFlags = Array.isArray(item.tpNeedsHelpFlags) ? item.tpNeedsHelpFlags : [];
+    tgBoxes.forEach((box, idx) => {
+      if (idx < optFlags.length && box.checked !== Boolean(optFlags[idx])) {
+        box.checked = Boolean(optFlags[idx]);
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+        rowFilled = true;
+      }
+    });
+    rdBoxes.forEach((box, idx) => {
+      if (idx < rdFlags.length) {
+        const want = Boolean(rdFlags[idx]) && !optFlags[idx];
+        if (box.checked !== want) {
+          box.checked = want;
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+          rowFilled = true;
+        }
+      }
+    });
+
+    const descAreas = Array.from(
+      tr.querySelectorAll("textarea:not([readonly]):not([disabled]), input[name*='deskripsi' i]:not([readonly]):not([disabled]), input[name*='capaian' i]:not([readonly]):not([disabled])")
+    );
+    if (descAreas.length > 0 && (item.highestDescription || item.lowestDescription || item.finalDescription)) {
+      const setDesc = (el, val) => {
+        if (!el || typeof val !== "string") return;
+        el.value = val;
+        if (el.tagName === "TEXTAREA") el.textContent = val;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        rowFilled = true;
+      };
+      if (descAreas.length >= 2) {
+        const highArea = descAreas.find((el) => /tinggi|_tg|optimal|tercapai/i.test(`${el.name} ${el.id} ${el.placeholder}`)) || descAreas[0];
+        const lowArea = descAreas.find((el) => el !== highArea && /rendah|_rd|peningkatan|bimbingan/i.test(`${el.name} ${el.id} ${el.placeholder}`)) || descAreas[1];
+        setDesc(highArea, item.highestDescription || item.finalDescription || "");
+        setDesc(lowArea, item.lowestDescription || "");
+      } else {
+        setDesc(descAreas[0], item.finalDescription || [item.highestDescription, item.lowestDescription].filter(Boolean).join(" "));
+      }
+    }
+
+    if (rowFilled) filledCount++;
   }
 
   return {
@@ -1718,6 +1771,12 @@ function discoverEraporSiteMapScript() {
           /download.?nil|format.?nil|template.?nil/i,
         ],
         exclude: /ekskul|ekstrakurikuler|cetak|rekap|leger|status.?nil|kirim.?nil|terkirim|perkembangan|grafik|statistik|pdf/i,
+      },
+      deskripsi: {
+        rules: [
+          /proses.?deskripsi|edit.?deskripsi|input.?deskripsi|lihat.?deskripsi|capaian.?kompetensi|deskripsi.?nilai|deskripsi.?rapor/i,
+        ],
+        exclude: /ekskul|kokurikuler|cetak|rekap|leger|pdf|hapus|delete/i,
       },
       ekskul: {
         rules: [/import.?ekskul|impor.?ekskul|unggah.?ekskul|import.?ekstra/i, /ekskul|ekstrakurikuler/i],
@@ -3376,6 +3435,7 @@ function shadowExtractPageScript(params) {
       let rows = [];
       const nilaiWebRows = [];
       const tpWebRows = [];
+      let nilaiWebTpHeaders = [];
       if (bestTable && (!preferredKind || bestTableScore >= 0)) {
         headers = extractFlatHeaders(bestTable);
         const bodyRows = Array.from(bestTable.querySelectorAll("tbody tr"));
@@ -3404,6 +3464,38 @@ function shadowExtractPageScript(params) {
           (h) => h.includes("nama") && !/(sekolah|guru|mapel|kelas|rombel)/.test(h)
         );
         const nisnColIdx = lowerHdrs.findIndex((h) => h.includes("nisn") || /\bnis\b/.test(h));
+        const descColIdx = lowerHdrs.findIndex(
+          (h) =>
+            (h.includes("deskripsi") || h.includes("capaian") || h.includes("keterangan")) &&
+            !/tanpa\s+keterangan/.test(h)
+        );
+        const readInputTextVal = (el) => {
+          if (!el) return "";
+          if (el.tagName === "SELECT") {
+            return (el.options[el.selectedIndex]?.text || el.value || "").trim();
+          }
+          return (el.value || el.textContent || "").replace(/\s+/g, " ").trim();
+        };
+        const extractCheckboxTpLabel = (box, tdEl) => {
+          const cand =
+            box.getAttribute("data-original-title") ||
+            box.getAttribute("data-bs-original-title") ||
+            box.getAttribute("title") ||
+            box.getAttribute("aria-label") ||
+            box.getAttribute("data-tp") ||
+            box.closest("label, span, div")?.getAttribute("title") ||
+            box.closest("label, span, div")?.getAttribute("data-original-title") ||
+            "";
+          const cleaned = String(cand).replace(/\s+/g, " ").trim();
+          if (cleaned && !/^(t|r|pilih|centang)$/i.test(cleaned)) return cleaned;
+          if (tdEl) {
+            const cellIdx = Array.from(tdEl.parentElement?.children || []).indexOf(tdEl);
+            const hdr = cellIdx >= 0 ? (headers[cellIdx] || "").trim() : "";
+            if (hdr && !/^(t|r|tp|no|nis|nisn|nama|nilai)$/i.test(hdr)) return hdr;
+          }
+          return "";
+        };
+        let nilaiWebTpHeadersLocal = [];
         for (let rIdx = 0; rIdx < srcRows.length; rIdx++) {
           const tr = srcRows[rIdx];
           const scoreInp = tr.querySelector(
@@ -3413,6 +3505,13 @@ function shadowExtractPageScript(params) {
           const rdBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_rd" i]'));
           if (!scoreInp && tgBoxes.length === 0 && rdBoxes.length === 0) continue;
 
+          if (nilaiWebTpHeadersLocal.length === 0 && (tgBoxes.length > 0 || rdBoxes.length > 0)) {
+            const refBoxes = tgBoxes.length >= rdBoxes.length ? tgBoxes : rdBoxes;
+            nilaiWebTpHeadersLocal = refBoxes.map((box) =>
+              extractCheckboxTpLabel(box, box.closest("td, th"))
+            );
+          }
+
           const cells = Array.from(tr.querySelectorAll("td, th")).map((c) =>
             (c.textContent || "").replace(/\s+/g, " ").trim()
           );
@@ -3421,6 +3520,43 @@ function shadowExtractPageScript(params) {
           const nisnDigits = (nisnSource.match(/\d{8,12}/g) || [])[0] || "";
           const rawScore = (scoreInp?.value || "").trim().replace(",", ".");
           const numScore = rawScore === "" ? null : Number(rawScore);
+
+          const textControls = Array.from(
+            tr.querySelectorAll(
+              'textarea, input[type="text"]:not([name^="nilai" i]):not([id^="nilai" i]):not([type="hidden"])'
+            )
+          );
+          const highCtrl = textControls.find((el) =>
+            /tinggi|_tg|desk_tg|optimal|tercapai|capaian_1|desk_1/i.test(
+              `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+            )
+          );
+          const lowCtrl = textControls.find(
+            (el) =>
+              el !== highCtrl &&
+              /rendah|_rd|desk_rd|peningkatan|bimbingan|capaian_2|desk_2/i.test(
+                `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+              )
+          );
+          const singleDescCtrl = textControls.find(
+            (el) =>
+              el !== highCtrl &&
+              el !== lowCtrl &&
+              /deskripsi|capaian|kompetensi|keterangan/i.test(
+                `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+              )
+          );
+          const highestDescription = readInputTextVal(highCtrl);
+          const lowestDescription = readInputTextVal(lowCtrl);
+          const cellDesc =
+            descColIdx >= 0 && !tr.querySelectorAll("td, th")[descColIdx]?.querySelector("input, textarea")
+              ? cells[descColIdx] || ""
+              : "";
+          const description =
+            readInputTextVal(singleDescCtrl) ||
+            [highestDescription, lowestDescription].filter(Boolean).join(" ").trim() ||
+            cellDesc;
+
           nilaiWebRows.push({
             rowIndex: rIdx + 1,
             name: studentName,
@@ -3428,8 +3564,12 @@ function shadowExtractPageScript(params) {
             score: numScore !== null && Number.isFinite(numScore) ? numScore : null,
             tpOptimalChecked: tgBoxes.map((b) => Boolean(b.checked)),
             tpNeedsHelpChecked: rdBoxes.map((b) => Boolean(b.checked)),
+            highestDescription: highestDescription || undefined,
+            lowestDescription: lowestDescription || undefined,
+            description: description || undefined,
           });
         }
+        nilaiWebTpHeaders = nilaiWebTpHeadersLocal;
 
         // Deteksi tabel Tujuan Pembelajaran (/tujuan_pembelajaran -> /buka_tujuan & mode tambah_tujuan)
         const isTpLikeTable =
@@ -3655,7 +3795,7 @@ function shadowExtractPageScript(params) {
         return found;
       };
 
-      return { bestTableScore, headers, rows, excelLinks, nilaiWebRows, tpWebRows, forms: collectFormsOnPage() };
+      return { bestTableScore, headers, rows, excelLinks, nilaiWebRows, nilaiWebTpHeaders, tpWebRows, forms: collectFormsOnPage() };
     };
 
     let extracted = collectPageData();
@@ -3828,7 +3968,7 @@ function shadowExtractPageScript(params) {
       }
     }
 
-    const { headers, rows, excelLinks, nilaiWebRows = [], tpWebRows = [] } = extracted;
+    const { headers, rows, excelLinks, nilaiWebRows = [], nilaiWebTpHeaders = [], tpWebRows = [] } = extracted;
     const forms = mergedForms;
 
     const activeSelectSummary = Array.from(document.querySelectorAll("select"))
@@ -3850,6 +3990,7 @@ function shadowExtractPageScript(params) {
       headers,
       rows,
       nilaiWebRows,
+      nilaiWebTpHeaders,
       tpWebRows,
       excelLinks,
       forms,
@@ -5761,7 +5902,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (action === "SHADOW_SUBMIT_NILAI_WEB") {
       const targetUrl = payload.pageUrl || undefined;
-      await assertValidTargetTab(payload.tabId, targetUrl);
+      const sourceTab = await assertValidTargetTab(payload.tabId, targetUrl);
+      const useActiveTab = Boolean(payload.useActiveTab);
+      const includeDescription = payload.includeDescription !== false;
+      const deskripsiCandidateUrls = Array.isArray(payload.deskripsiCandidateUrls)
+        ? payload.deskripsiCandidateUrls.filter(
+            (u) => typeof u === "string" && isInspectableHttpUrl(u) && isSameOriginUrl(sourceTab.url, u)
+          )
+        : [];
 
       const submitNilaiWebScript = (args) => {
         return (async () => {
@@ -5771,6 +5919,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             subjectName = "",
             subjectCode = "",
             dapodikCode = "",
+            includeDescription: incDesc = true,
           } = args || {};
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           const norm = (s) =>
@@ -5818,6 +5967,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             } catch {
               // ignore
             }
+          };
+
+          const fillTextControl = (el, val) => {
+            if (!el || typeof val !== "string") return false;
+            el.value = val;
+            if (el.tagName === "TEXTAREA") el.textContent = val;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function") jq(el).val(val).trigger("change");
+            } catch {
+              // ignore
+            }
+            return true;
           };
 
           // 1. Pilih Kelas & paksa trigger AJAX
@@ -5981,6 +6145,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           const usedRows = new Set();
           let filledCount = 0;
+          let inlineDescriptionFilledCount = 0;
 
           for (const item of rows) {
             const targetNisn = normNisn(item.nisn);
@@ -6005,15 +6170,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               'input[name^="nilai" i]:not([type="hidden"]), input[id^="nilai" i]:not([type="hidden"])'
             );
             if (scoreInp && item.score !== undefined && item.score !== null) {
-              scoreInp.value = String(item.score);
-              scoreInp.dispatchEvent(new Event("input", { bubbles: true }));
-              scoreInp.dispatchEvent(new Event("change", { bubbles: true }));
-              try {
-                const jq = window.jQuery || window.$;
-                if (typeof jq === "function") jq(scoreInp).val(String(item.score)).trigger("change");
-              } catch {
-                // ignore
-              }
+              fillTextControl(scoreInp, String(item.score));
             }
 
             const tgBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_tg" i]'));
@@ -6040,6 +6197,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               }
             });
 
+            if (incDesc) {
+              const textCtrls = Array.from(
+                tr.querySelectorAll(
+                  'textarea:not([readonly]):not([disabled]), input[type="text"]:not([readonly]):not([disabled]):not([name^="nilai" i]):not([id^="nilai" i])'
+                )
+              );
+              const highCtrl = textCtrls.find((el) =>
+                /tinggi|_tg|desk_tg|optimal|tercapai|capaian_1|desk_1/i.test(
+                  `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                )
+              );
+              const lowCtrl = textCtrls.find(
+                (el) =>
+                  el !== highCtrl &&
+                  /rendah|_rd|desk_rd|peningkatan|bimbingan|capaian_2|desk_2/i.test(
+                    `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                  )
+              );
+              const combinedCtrl = textCtrls.find(
+                (el) =>
+                  el !== highCtrl &&
+                  el !== lowCtrl &&
+                  /deskripsi|capaian|kompetensi|keterangan/i.test(
+                    `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                  )
+              );
+              let descHit = false;
+              if (highCtrl || lowCtrl) {
+                if (highCtrl && typeof item.highestDescription === "string") {
+                  descHit = fillTextControl(highCtrl, item.highestDescription) || descHit;
+                }
+                if (lowCtrl && typeof item.lowestDescription === "string") {
+                  descHit = fillTextControl(lowCtrl, item.lowestDescription) || descHit;
+                }
+              } else if (combinedCtrl) {
+                const fullDesc =
+                  item.finalDescription ||
+                  [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
+                if (fullDesc) descHit = fillTextControl(combinedCtrl, fullDesc) || descHit;
+              } else if (textCtrls.length >= 2) {
+                descHit =
+                  fillTextControl(textCtrls[0], item.highestDescription || item.finalDescription || "") || descHit;
+                descHit = fillTextControl(textCtrls[1], item.lowestDescription || "") || descHit;
+              } else if (textCtrls.length === 1) {
+                const fullDesc =
+                  item.finalDescription ||
+                  [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
+                if (fullDesc) descHit = fillTextControl(textCtrls[0], fullDesc) || descHit;
+              }
+              if (descHit) inlineDescriptionFilledCount++;
+            }
+
             filledCount++;
           }
 
@@ -6050,6 +6259,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               error: "Tidak ada siswa yang cocok di tabel Input Nilai Rapor E-Raport Dapodik.",
             };
           }
+
+          const editDescBtn = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
+            /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
+              (el.textContent || el.value || "").replace(/\s+/g, " ").trim()
+            )
+          );
+          const editDescHref =
+            editDescBtn && editDescBtn.tagName === "A" && editDescBtn.getAttribute("href")
+              ? (() => {
+                  try {
+                    const h = editDescBtn.getAttribute("href") || "";
+                    if (!h || h === "#" || /^javascript:/i.test(h)) return "";
+                    return new URL(h, window.location.href).href;
+                  } catch {
+                    return "";
+                  }
+                })()
+              : "";
 
           const form = targetTable.closest("form");
           const submitBtn =
@@ -6063,13 +6290,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
           if (submitBtn) {
             submitBtn.click();
-            await sleep(2400);
-            return { ok: true, filledCount, submitted: true, pageUrl: window.location.href };
+            await sleep(2200);
+            return {
+              ok: true,
+              filledCount,
+              inlineDescriptionFilledCount,
+              hasEditDescTrigger: Boolean(editDescBtn),
+              editDescHref,
+              submitted: true,
+              pageUrl: window.location.href,
+            };
           }
           if (form) {
             form.submit();
-            await sleep(2400);
-            return { ok: true, filledCount, submitted: true, pageUrl: window.location.href };
+            await sleep(2200);
+            return {
+              ok: true,
+              filledCount,
+              inlineDescriptionFilledCount,
+              hasEditDescTrigger: Boolean(editDescBtn),
+              editDescHref,
+              submitted: true,
+              pageUrl: window.location.href,
+            };
           }
           return {
             ok: false,
@@ -6079,21 +6322,380 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         })();
       };
 
-      const out = await runInShadowTab(
-        payload.tabId,
-        targetUrl,
-        submitNilaiWebScript,
-        [
+      const submitDeskripsiWebScript = (args) => {
+        return (async () => {
+          const {
+            rows = [],
+            className = "",
+            subjectName = "",
+            subjectCode = "",
+            dapodikCode = "",
+            clickEditTrigger = true,
+          } = args || {};
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const norm = (s) =>
+            String(s || "")
+              .toLowerCase()
+              .replace(/[.,'`’‘-]+/g, "")
+              .replace(/[^a-z0-9\s]/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+          const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const normNisn = (s) => {
+            const d = String(s || "").replace(/[^0-9]/g, "");
+            if (!d || /^0+$/.test(d)) return "";
+            return d.length <= 10 ? d.padStart(10, "0") : d;
+          };
+
+          const hasDescriptionFields = () =>
+            Array.from(document.querySelectorAll("table")).some((t) =>
+              Array.from(
+                t.querySelectorAll(
+                  'tbody tr textarea:not([readonly]):not([disabled]), tbody tr input[type="text"][name*="deskripsi" i]:not([readonly]):not([disabled]), tbody tr input[type="text"][name*="capaian" i]:not([readonly]):not([disabled]), tbody tr input[type="text"][name*="desk_" i]:not([readonly]):not([disabled])'
+                )
+              ).length > 0
+            );
+
+          if (!hasDescriptionFields() && clickEditTrigger) {
+            const trigger = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
+              /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
+                (el.textContent || el.value || "").replace(/\s+/g, " ").trim()
+              )
+            );
+            if (trigger) {
+              if (trigger.tagName === "A") {
+                const rawHref = trigger.getAttribute("href") || "";
+                if (rawHref && rawHref !== "#" && !/^javascript:/i.test(rawHref)) {
+                  try {
+                    const nextHref = new URL(rawHref, window.location.href).href;
+                    if (nextHref !== window.location.href) {
+                      return { ok: true, needsNavigateUrl: nextHref, descriptionFilledCount: 0 };
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }
+              }
+              trigger.click();
+              for (let i = 0; i < 12; i++) {
+                await sleep(350);
+                if (hasDescriptionFields()) break;
+              }
+            }
+          }
+
+          // Pilih kelas/mapel jika halaman deskripsi terpisah punya filter dropdown
+          const forceTriggerSelect = (sel, opt) => {
+            if (!sel || !opt) return;
+            Array.from(sel.options).forEach((o) => {
+              o.selected = o === opt;
+            });
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event("input", { bubbles: true }));
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function") {
+                jq(sel).val(opt.value).trigger("change");
+              }
+            } catch {
+              // ignore
+            }
+          };
+
+          if (!hasDescriptionFields() && className) {
+            const stripCls = (s) =>
+              norm(s)
+                .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+            const baseCls = stripCls(className) || norm(className);
+            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+              const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
+              if (!/kelas|rombel|rombongan/.test(hint)) continue;
+              const opt = Array.from(sel.options).find((o) => {
+                if (!o.value) return false;
+                const ob = stripCls(o.textContent || "");
+                return ob === baseCls;
+              });
+              if (opt && sel.value !== opt.value) {
+                forceTriggerSelect(sel, opt);
+                await sleep(800);
+                break;
+              }
+            }
+          }
+
+          if (!hasDescriptionFields() && (subjectName || subjectCode || dapodikCode)) {
+            const normSubj = norm(subjectName);
+            const normCode = norm(subjectCode);
+            const normDap = norm(dapodikCode);
+            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+              const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
+              if (/length|entries|kelas|rombel/.test(hint)) continue;
+              let bestOpt = null;
+              let bestSc = 0;
+              for (const opt of Array.from(sel.options)) {
+                if (!opt.value) continue;
+                const c = norm(`${opt.textContent || ""} ${opt.value || ""}`);
+                let sc = 0;
+                if (normSubj && c.includes(normSubj)) sc += 100;
+                if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
+                if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+                if (sc > bestSc) {
+                  bestSc = sc;
+                  bestOpt = opt;
+                }
+              }
+              if (bestOpt && bestSc >= 60 && sel.value !== bestOpt.value) {
+                forceTriggerSelect(sel, bestOpt);
+                await sleep(1100);
+                break;
+              }
+            }
+          }
+
+          const descTable = Array.from(document.querySelectorAll("table")).find((t) =>
+            Array.from(
+              t.querySelectorAll(
+                'tbody tr textarea:not([readonly]):not([disabled]), tbody tr input[type="text"][name*="deskripsi" i]:not([readonly]):not([disabled]), tbody tr input[type="text"][name*="capaian" i]:not([readonly]):not([disabled]), tbody tr input[type="text"][name*="desk_" i]:not([readonly]):not([disabled])'
+              )
+            ).length > 0
+          );
+          if (!descTable) {
+            return { ok: true, descriptionFilledCount: 0, foundEditor: false };
+          }
+
+          const fillCtrl = (el, val) => {
+            if (!el || typeof val !== "string") return false;
+            el.value = val;
+            if (el.tagName === "TEXTAREA") el.textContent = val;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function") jq(el).val(val).trigger("change");
+            } catch {
+              // ignore
+            }
+            return true;
+          };
+
+          const trs = Array.from(descTable.querySelectorAll("tbody tr"));
+          const trMetas = trs.map((r) => {
+            const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
+              (c.textContent || "").replace(/\s+/g, " ").trim()
+            );
+            const nisns = [];
+            for (const ct of cells) {
+              const matches = ct.match(/\d{8,12}/g) || [];
+              for (const d of matches) {
+                const nn = normNisn(d);
+                if (nn) nisns.push(nn);
+              }
+            }
+            return { r, cells, nisns };
+          });
+
+          const usedRows = new Set();
+          let descriptionFilledCount = 0;
+
+          for (const item of rows) {
+            const targetNisn = normNisn(item.nisn);
+            const targetName = norm(item.name);
+            let trMeta = targetNisn
+              ? trMetas.find((m) => !usedRows.has(m.r) && m.nisns.includes(targetNisn))
+              : undefined;
+            if (!trMeta && targetName) {
+              const nameCandidates = trMetas.filter((m) => {
+                if (usedRows.has(m.r)) return false;
+                if (!m.cells.some((ct) => norm(ct) === targetName)) return false;
+                if (targetNisn && m.nisns.length > 0 && !m.nisns.includes(targetNisn)) return false;
+                return true;
+              });
+              if (nameCandidates.length === 1) trMeta = nameCandidates[0];
+            }
+            const tr = trMeta?.r;
+            if (!tr) continue;
+            usedRows.add(tr);
+
+            const ctrls = Array.from(
+              tr.querySelectorAll(
+                'textarea:not([readonly]):not([disabled]), input[type="text"][name*="deskripsi" i]:not([readonly]):not([disabled]), input[type="text"][name*="capaian" i]:not([readonly]):not([disabled]), input[type="text"][name*="desk_" i]:not([readonly]):not([disabled])'
+              )
+            );
+            if (ctrls.length === 0) continue;
+
+            const highCtrl = ctrls.find((el) =>
+              /tinggi|_tg|desk_tg|optimal|tercapai|capaian_1|desk_1/i.test(
+                `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+              )
+            );
+            const lowCtrl = ctrls.find(
+              (el) =>
+                el !== highCtrl &&
+                /rendah|_rd|desk_rd|peningkatan|bimbingan|capaian_2|desk_2/i.test(
+                  `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                )
+            );
+
+            let hit = false;
+            if (highCtrl || lowCtrl) {
+              if (highCtrl && typeof item.highestDescription === "string") {
+                hit = fillCtrl(highCtrl, item.highestDescription) || hit;
+              }
+              if (lowCtrl && typeof item.lowestDescription === "string") {
+                hit = fillCtrl(lowCtrl, item.lowestDescription) || hit;
+              }
+            } else if (ctrls.length >= 2) {
+              hit = fillCtrl(ctrls[0], item.highestDescription || item.finalDescription || "") || hit;
+              hit = fillCtrl(ctrls[1], item.lowestDescription || "") || hit;
+            } else {
+              const fullDesc =
+                item.finalDescription ||
+                [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
+              if (fullDesc) hit = fillCtrl(ctrls[0], fullDesc) || hit;
+            }
+            if (hit) descriptionFilledCount++;
+          }
+
+          if (descriptionFilledCount > 0) {
+            const form = descTable.closest("form");
+            const saveBtn =
+              (form &&
+                Array.from(
+                  form.querySelectorAll('button, input[type="submit"], button.btn-primary, button.btn-success')
+                ).find((b) => /simpan|save|update|kirim/i.test((b.textContent || b.value || "").trim()))) ||
+              Array.from(document.querySelectorAll('button, input[type="submit"]')).find((b) =>
+                /simpan\s*(?:data|deskripsi|perubahan)?/i.test((b.textContent || b.value || "").trim())
+              );
+            if (saveBtn) {
+              saveBtn.click();
+              await sleep(2000);
+            } else if (form) {
+              form.submit();
+              await sleep(2000);
+            }
+          }
+
+          return {
+            ok: true,
+            foundEditor: true,
+            descriptionFilledCount,
+            pageUrl: window.location.href,
+          };
+        })();
+      };
+
+      const runSubmitLifecycle = async (execTabId) => {
+        const res1 = await executeScriptInTab(execTabId, submitNilaiWebScript, [
           {
             rows: payload.rows || [],
             className: payload.className || "",
             subjectName: payload.subjectName || "",
             subjectCode: payload.subjectCode || "",
             dapodikCode: payload.dapodikCode || "",
+            includeDescription,
           },
-        ],
-        { useActiveTab: Boolean(payload.useActiveTab) }
-      );
+        ]);
+        if (!res1 || !res1.ok || res1.sessionExpired) return res1;
+
+        let descriptionFilledCount = res1.inlineDescriptionFilledCount || 0;
+        let descriptionMode = descriptionFilledCount > 0 ? "inline" : "auto_via_tr";
+        const anyWantedDesc =
+          includeDescription &&
+          (payload.rows || []).some(
+            (r) => r.highestDescription || r.lowestDescription || r.finalDescription
+          );
+
+        if (anyWantedDesc && descriptionFilledCount === 0) {
+          await waitForTabLoad(execTabId, 6000).catch(() => {});
+          if (res1.editDescHref && isSameOriginUrl(sourceTab.url, res1.editDescHref)) {
+            await navigateTabAndWait(execTabId, res1.editDescHref, 12000).catch(() => {});
+          }
+          let descRes = await executeScriptInTab(execTabId, submitDeskripsiWebScript, [
+            {
+              rows: payload.rows || [],
+              className: payload.className || "",
+              subjectName: payload.subjectName || "",
+              subjectCode: payload.subjectCode || "",
+              dapodikCode: payload.dapodikCode || "",
+              clickEditTrigger: true,
+            },
+          ]).catch(() => null);
+
+          if (descRes?.needsNavigateUrl && isSameOriginUrl(sourceTab.url, descRes.needsNavigateUrl)) {
+            await navigateTabAndWait(execTabId, descRes.needsNavigateUrl, 12000).catch(() => {});
+            descRes = await executeScriptInTab(execTabId, submitDeskripsiWebScript, [
+              {
+                rows: payload.rows || [],
+                className: payload.className || "",
+                subjectName: payload.subjectName || "",
+                subjectCode: payload.subjectCode || "",
+                dapodikCode: payload.dapodikCode || "",
+                clickEditTrigger: false,
+              },
+            ]).catch(() => null);
+          }
+
+          if ((!descRes || !descRes.foundEditor) && deskripsiCandidateUrls.length > 0) {
+            for (const dUrl of deskripsiCandidateUrls.slice(0, 2)) {
+              await navigateTabAndWait(execTabId, dUrl, 12000).catch(() => {});
+              const candRes = await executeScriptInTab(execTabId, submitDeskripsiWebScript, [
+                {
+                  rows: payload.rows || [],
+                  className: payload.className || "",
+                  subjectName: payload.subjectName || "",
+                  subjectCode: payload.subjectCode || "",
+                  dapodikCode: payload.dapodikCode || "",
+                  clickEditTrigger: true,
+                },
+              ]).catch(() => null);
+              if (candRes?.foundEditor) {
+                descRes = candRes;
+                break;
+              }
+            }
+          }
+
+          if (descRes?.descriptionFilledCount > 0) {
+            descriptionFilledCount = descRes.descriptionFilledCount;
+            descriptionMode = "edit_page";
+          }
+        }
+
+        return {
+          ...res1,
+          descriptionFilledCount,
+          descriptionMode,
+        };
+      };
+
+      let out = null;
+      if (useActiveTab) {
+        if (targetUrl && sourceTab.url !== targetUrl) {
+          await chrome.tabs.update(payload.tabId, { url: targetUrl });
+          await waitForTabLoad(payload.tabId, 15000);
+        }
+        out = await runSubmitLifecycle(payload.tabId);
+      } else {
+        const tempTab = await chrome.tabs.create({
+          url: targetUrl || sourceTab.url,
+          active: false,
+          windowId: sourceTab.windowId,
+          index: typeof sourceTab.index === "number" ? sourceTab.index + 1 : undefined,
+        });
+        if (!tempTab?.id) {
+          return { ok: false, error: "Gagal membuka Tab Bayangan latar belakang." };
+        }
+        try {
+          await waitForTabLoad(tempTab.id, 15000);
+          out = await runSubmitLifecycle(tempTab.id);
+        } finally {
+          await chrome.tabs.remove(tempTab.id).catch(() => {});
+        }
+      }
+
       if (!out) return { ok: false, error: "Gagal mengirim nilai langsung via form web E-Raport Dapodik." };
       return { ok: true, data: out };
     }
@@ -7094,6 +7696,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const categoryMatchers = [
         ["import_nilai", /import.?nil|impor.?nil|import_nil_rapor|unggah.?nil/i],
         ["input_nilai", /input.?nil|input_nil_rapor|nilai_akhir|nilai.?sumatif|nilai.?rapor|\bpenilaian\b/i],
+        ["deskripsi", /proses.?deskripsi|edit.?deskripsi|input.?deskripsi|lihat.?deskripsi|capaian.?kompetensi/i],
         ["import_ekskul", /import.?ekskul|impor.?ekskul|unggah.?ekskul/i],
         ["ekskul", /ekskul|ekstrakurikuler/i],
         ["absensi", /absen|kehadiran|ketidakhadiran|presensi/i],

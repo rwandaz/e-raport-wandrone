@@ -81,6 +81,7 @@ export interface EraporTabInfo {
     siswa: EraporRouteRef | null;
     tp: EraporRouteRef | null;
     nilai: EraporRouteRef | null;
+    deskripsi?: EraporRouteRef | null;
     ekskul: EraporRouteRef | null;
     absensi: EraporRouteRef | null;
     catatan?: EraporRouteRef | null;
@@ -183,6 +184,7 @@ export interface EraporSiteMap {
     siswa: string | null;
     tp: string | null;
     nilai: string | null;
+    deskripsi?: string | null;
     ekskul: string | null;
     absensi: string | null;
     catatan?: string | null;
@@ -346,7 +348,16 @@ export function submitFormUpload(
 
 export function fillActivePageInputs(
   tabId: number,
-  rows: { nisn?: string; name: string; score: number | null }[]
+  rows: {
+    nisn?: string;
+    name: string;
+    score: number | null;
+    tpOptimalFlags?: boolean[];
+    tpNeedsHelpFlags?: boolean[];
+    highestDescription?: string;
+    lowestDescription?: string;
+    finalDescription?: string;
+  }[]
 ): Promise<FillInputsResult> {
   return sendBridgeRequest<FillInputsResult>(
     "FILL_ACTIVE_PAGE_INPUTS",
@@ -414,6 +425,9 @@ export interface ShadowNilaiWebRow {
   score: number | null;
   tpOptimalChecked: boolean[];
   tpNeedsHelpChecked: boolean[];
+  highestDescription?: string;
+  lowestDescription?: string;
+  description?: string;
 }
 
 export interface ShadowTpWebRow {
@@ -438,6 +452,7 @@ export interface ShadowExtractResult {
   headers: string[];
   rows: string[][];
   nilaiWebRows?: ShadowNilaiWebRow[];
+  nilaiWebTpHeaders?: string[];
   tpWebRows?: ShadowTpWebRow[];
   excelLinks: (EraporExcelLink & { contextText?: string })[];
   forms: (EraporFormInfo & { contextText?: string })[];
@@ -445,7 +460,7 @@ export interface ShadowExtractResult {
 }
 
 export function collectCandidateRouteUrls(
-  kind: "siswa" | "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler",
+  kind: "siswa" | "tp" | "nilai" | "deskripsi" | "ekskul" | "absensi" | "kokurikuler",
   tabInfo?: EraporTabInfo | null,
   siteMap?: EraporSiteMap | null
 ): string[] {
@@ -525,8 +540,14 @@ export interface ShadowNilaiWebSubmitRow {
   nisn?: string;
   name: string;
   score: number;
+  predicate?: string;
+  predicateLabel?: string;
   tpOptimalFlags: boolean[];
   tpNeedsHelpFlags: boolean[];
+  highestDescription?: string;
+  lowestDescription?: string;
+  finalDescription?: string;
+  isManualDescription?: boolean;
 }
 
 export function shadowSubmitNilaiWeb(params: {
@@ -537,16 +558,20 @@ export function shadowSubmitNilaiWeb(params: {
   subjectName?: string;
   subjectCode?: string;
   dapodikCode?: string;
+  includeDescription?: boolean;
+  deskripsiCandidateUrls?: string[];
   useActiveTab?: boolean;
 }): Promise<{
   ok: boolean;
   filledCount?: number;
+  descriptionFilledCount?: number;
+  descriptionMode?: "inline" | "edit_page" | "auto_via_tr";
   submitted?: boolean;
   sessionExpired?: boolean;
   pageUrl?: string;
   error?: string;
 }> {
-  return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 45000);
+  return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 60000);
 }
 
 export interface ShadowTpEditItem {

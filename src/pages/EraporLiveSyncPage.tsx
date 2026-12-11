@@ -244,6 +244,7 @@ function pickShadowEkskulExcelUrl(
 
 function buildParsedTemplateFromWebRows(params: {
   webRows: ShadowNilaiWebRow[];
+  tpHeaders?: string[];
   subject: Subject;
   wandroneTps: TujuanPembelajaran[];
   activeClass: ClassGroup;
@@ -252,13 +253,31 @@ function buildParsedTemplateFromWebRows(params: {
     0,
     ...params.webRows.map((r) => Math.max(r.tpOptimalChecked.length, r.tpNeedsHelpChecked.length))
   );
+  const usedTpIds = new Set<string>();
   const tpColumns: ParsedEraporTpCol[] = Array.from({ length: maxTpCount }, (_, i) => {
-    const matchedTp = params.wandroneTps[i];
+    const rawHeader = (params.tpHeaders?.[i] || "").replace(/\s+/g, " ").trim();
+    const meaningfulHeader =
+      rawHeader.length >= 6 && !/^(?:tp\s*\d+|\d+|t|r)$/i.test(rawHeader) ? rawHeader : "";
+    let matchedTp: TujuanPembelajaran | undefined;
+    if (meaningfulHeader) {
+      const hdrLower = meaningfulHeader.toLowerCase();
+      matchedTp = params.wandroneTps.find(
+        (t) =>
+          !usedTpIds.has(t.id) &&
+          (t.description.trim().toLowerCase() === hdrLower ||
+            (t.tp_code && hdrLower.includes(t.tp_code.trim().toLowerCase())))
+      );
+    }
+    if (!matchedTp) {
+      const fallbackTp = params.wandroneTps[i];
+      if (fallbackTp && !usedTpIds.has(fallbackTp.id)) matchedTp = fallbackTp;
+    }
+    if (matchedTp) usedTpIds.add(matchedTp.id);
     return {
       colIndex: 8 + i,
       colLetter: `TP${i + 1}`,
       tpUuid: matchedTp?.id || `web_tp_${i + 1}`,
-      tpText: matchedTp?.description || `TP ${i + 1} (Input Web E-Raport Dapodik)`,
+      tpText: meaningfulHeader || matchedTp?.description || `TP ${i + 1} (Input Web E-Raport Dapodik)`,
       tpCode: matchedTp?.tp_code || `TP${i + 1}`,
     };
   });
@@ -277,6 +296,9 @@ function buildParsedTemplateFromWebRows(params: {
       studentName: row.name,
       existingScore: row.score,
       existingTpStatuses,
+      existingHighestDescription: row.highestDescription || null,
+      existingLowestDescription: row.lowestDescription || null,
+      existingDescription: row.description || null,
     };
   });
   return {
@@ -727,6 +749,7 @@ export function EraporLiveSyncPage({
   const [pushTpOnlyNew, setPushTpOnlyNew] = useState(true);
   const [pushNilaiDefaultChoice, setPushNilaiDefaultChoice] = useState<"only_empty" | "overwrite_all_diff">("only_empty");
   const [pushIncludeTr, setPushIncludeTr] = useState(true);
+  const [pushIncludeDescription, setPushIncludeDescription] = useState(true);
   const [pushEkskulMode, setPushEkskulMode] = useState<"fill_empty" | "overwrite_all">("fill_empty");
   const [pushAbsensiScope, setPushAbsensiScope] = useState<"both" | "attendance_only" | "note_only">("both");
   const [pushSiswaMode, setPushSiswaMode] = useState<"fill_empty" | "overwrite_from_wandrone">("fill_empty");
@@ -1342,6 +1365,7 @@ export function EraporLiveSyncPage({
     pushTpOnlyNew,
     pushNilaiDefaultChoice,
     pushIncludeTr,
+    pushIncludeDescription,
     pushEkskulMode,
     pushAbsensiScope,
     pushSiswaMode,
@@ -1576,6 +1600,22 @@ export function EraporLiveSyncPage({
 
   const filledPushGradeCount = useMemo(
     () => gradeRows.filter((g) => g.final_score !== null).length,
+    [gradeRows]
+  );
+
+  const filledPushDescCount = useMemo(
+    () =>
+      gradeRows.filter(
+        (g) =>
+          g.final_score !== null &&
+          Boolean(
+            (g.final_description || "").trim() ||
+              (g.highest_description || "").trim() ||
+              (g.lowest_description || "").trim() ||
+              g.optimal_tp_ids.length > 0 ||
+              g.improvement_tp_ids.length > 0
+          )
+      ).length,
     [gradeRows]
   );
 
@@ -2208,6 +2248,7 @@ export function EraporLiveSyncPage({
           webPageUrl = shadowRes.pageUrl || nilaiCandidates[0];
           parsed = buildParsedTemplateFromWebRows({
             webRows: shadowRes.nilaiWebRows!,
+            tpHeaders: shadowRes.nilaiWebTpHeaders,
             subject,
             wandroneTps,
             activeClass,
@@ -3589,8 +3630,12 @@ export function EraporLiveSyncPage({
               nilaiDiffs.push({
                 id: `aud-nil-${s.id}-${r.rowIndex}`,
                 label: `${s.short_name || s.code} · ${r.studentName}`,
-                wandroneValue: `${r.wandroneScore ?? "-"} (${r.wandroneTpSummary})`,
-                eraporValue: `${r.eraporScore ?? "-"} (${r.eraporTpSummary})`,
+                wandroneValue: `${r.wandroneScore ?? "-"} (${r.wandronePredicateLabel} · ${r.wandroneTpSummary})${
+                  r.wandroneDescription ? ` · ${r.wandroneDescription.slice(0, 75)}${r.wandroneDescription.length > 75 ? "..." : ""}` : ""
+                }`,
+                eraporValue: `${r.eraporScore ?? "-"} (${r.eraporPredicateLabel} · ${r.eraporTpSummary})${
+                  r.eraporDescription ? ` · ${r.eraporDescription.slice(0, 75)}${r.eraporDescription.length > 75 ? "..." : ""}` : ""
+                }`,
                 note: r.reason,
                 fixKind: r.eraporScore !== null && r.wandroneScore === null ? "pull_nilai" : "push_nilai",
                 subjectId: s.id,
@@ -4475,7 +4520,7 @@ export function EraporLiveSyncPage({
       // 2. Jalur Utama Tanpa Excel: kirim langsung via Form Input Nilai Web (/input_nil_rapor) bila tersedia
       if (pushNilaiWebPageUrl && !loadedTemplateBuffer) {
         setProgressText(
-          `Mengisi & menyimpan Nilai + T/R (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik...`
+          `Mengisi & menyimpan Nilai, T/R${pushIncludeDescription ? " & Deskripsi" : ""} (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik...`
         );
         const webRowsPayload = actionablePushRows.map((row) => {
           const flagsObj = pushIncludeTr ? row.wandroneTpStatuses : row.eraporTpStatuses ?? {};
@@ -4485,8 +4530,14 @@ export function EraporLiveSyncPage({
             nisn: row.nisn,
             name: row.studentName,
             score: row.wandroneScore ?? 0,
+            predicate: row.wandronePredicate,
+            predicateLabel: row.wandronePredicateLabel,
             tpOptimalFlags,
             tpNeedsHelpFlags,
+            highestDescription: pushIncludeDescription ? row.wandroneHighestDescription : undefined,
+            lowestDescription: pushIncludeDescription ? row.wandroneLowestDescription : undefined,
+            finalDescription: pushIncludeDescription ? row.wandroneDescription : undefined,
+            isManualDescription: row.isManualDescription,
           };
         });
         const webSubmitRes = await shadowSubmitNilaiWeb({
@@ -4497,6 +4548,8 @@ export function EraporLiveSyncPage({
           subjectName: selectedSubject.name,
           subjectCode: selectedSubject.code || "",
           dapodikCode: inferDapodikSubjectCode(selectedSubject) || "",
+          includeDescription: pushIncludeDescription,
+          deskripsiCandidateUrls: collectCandidateRouteUrls("deskripsi", freshTab, siteMap),
           useActiveTab: !useShadowTab,
         });
         if (webSubmitRes.sessionExpired) {
@@ -4506,11 +4559,20 @@ export function EraporLiveSyncPage({
           throw new Error(webSubmitRes.error || "Gagal menyimpan nilai melalui form web E-Raport Dapodik.");
         }
 
+        const sentCount = webSubmitRes.filledCount || actionablePushRows.length;
+        const sentDescCount = webSubmitRes.descriptionFilledCount || 0;
+        const descSummaryNote =
+          sentDescCount > 0
+            ? ` + ${sentDescCount} deskripsi capaian (${webSubmitRes.descriptionMode === "edit_page" ? "editor deskripsi" : "form inline"})`
+            : pushIncludeDescription
+            ? " (deskripsi dibentuk otomatis dari T/R oleh E-Raport Dapodik)"
+            : "";
+
         const nextPoints = await appendRestorePoint({
           direction: "push",
           dataType: "nilai",
-          title: `Kirim Nilai Web ${selectedSubject.name} (${webSubmitRes.filledCount || actionablePushRows.length} siswa)`,
-          summary: `${webSubmitRes.filledCount || actionablePushRows.length} nilai + T/R disimpan langsung lewat Input Nilai Web E-Raport Dapodik (Tanpa Excel).`,
+          title: `Kirim Nilai Web ${selectedSubject.name} (${sentCount} siswa)`,
+          summary: `${sentCount} nilai + T/R${descSummaryNote} disimpan langsung lewat Input Nilai Web E-Raport Dapodik.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -4523,10 +4585,16 @@ export function EraporLiveSyncPage({
             "Perubahan dikirim langsung ke form Input Nilai Web. Periksa ulang di menu Input Nilai E-Raport Dapodik bila ingin mengubahnya lagi.",
           diffItems: actionablePushRows.map((r) => ({
             label: r.studentName,
-            sublabel: `NISN: ${r.nisn || "-"}`,
+            sublabel: `NISN: ${r.nisn || "-"} · ${r.wandronePredicateLabel}`,
             beforeText:
-              r.eraporScore !== null ? `${r.eraporScore} (${r.eraporTpSummary})` : "(Kosong)",
-            afterText: `${r.wandroneScore} (${r.wandroneTpSummary})`,
+              r.eraporScore !== null
+                ? `${r.eraporScore} (${r.eraporPredicateLabel} · ${r.eraporTpSummary})${
+                    r.eraporDescription ? ` · ${r.eraporDescription}` : ""
+                  }`
+                : "(Kosong)",
+            afterText: `${r.wandroneScore} (${r.wandronePredicateLabel} · ${r.wandroneTpSummary})${
+              pushIncludeDescription && r.wandroneDescription ? ` · ${r.wandroneDescription}` : ""
+            }`,
           })),
         });
         setRestorePoints(nextPoints);
@@ -4538,7 +4606,11 @@ export function EraporLiveSyncPage({
         });
         setPushAnalyzedKind(null);
         setBannerMsg(
-          `Berhasil mengirim ${webSubmitRes.filledCount || actionablePushRows.length} nilai (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik tanpa Excel!`
+          sentDescCount > 0
+            ? `Berhasil mengirim ${sentCount} nilai, T/R & ${sentDescCount} deskripsi capaian (${selectedSubject.name}) langsung ke E-Raport Dapodik!`
+            : `Berhasil mengirim ${sentCount} nilai & T/R (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik tanpa Excel${
+                pushIncludeDescription ? " (deskripsi otomatis terbentuk dari T/R di E-Raport Dapodik)" : ""
+              }!`
         );
         return;
       }
@@ -4565,6 +4637,18 @@ export function EraporLiveSyncPage({
               : orig?.existingTpStatuses ?? {}
             : orig?.existingTpStatuses ?? {},
           validStatus: row.validStatus,
+          highestDescription:
+            shouldWrite && pushIncludeDescription
+              ? row.wandroneHighestDescription
+              : orig?.existingHighestDescription ?? null,
+          lowestDescription:
+            shouldWrite && pushIncludeDescription
+              ? row.wandroneLowestDescription
+              : orig?.existingLowestDescription ?? null,
+          description:
+            shouldWrite && pushIncludeDescription
+              ? row.wandroneDescription
+              : orig?.existingDescription ?? null,
         };
       });
 
@@ -4587,7 +4671,7 @@ export function EraporLiveSyncPage({
           direction: "push",
           dataType: "nilai",
           title: `Kirim Nilai ${selectedSubject.name} (${actionablePushRows.length} siswa)`,
-          summary: `${actionablePushRows.length} nilai dikirim ke E-Raport Dapodik (${overwriteConflictRows.length} menimpa nilai lama).`,
+          summary: `${actionablePushRows.length} nilai & T/R dikirim ke E-Raport Dapodik (${overwriteConflictRows.length} menimpa nilai lama).`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -4598,10 +4682,16 @@ export function EraporLiveSyncPage({
           canAutoRollback: true,
           diffItems: actionablePushRows.map((r) => ({
             label: r.studentName,
-            sublabel: `NISN: ${r.nisn || "-"}`,
+            sublabel: `NISN: ${r.nisn || "-"} · ${r.wandronePredicateLabel}`,
             beforeText:
-              r.eraporScore !== null ? `${r.eraporScore} (${r.eraporTpSummary})` : "(Kosong)",
-            afterText: `${r.wandroneScore} (${r.wandroneTpSummary})`,
+              r.eraporScore !== null
+                ? `${r.eraporScore} (${r.eraporPredicateLabel} · ${r.eraporTpSummary})${
+                    r.eraporDescription ? ` · ${r.eraporDescription}` : ""
+                  }`
+                : "(Kosong)",
+            afterText: `${r.wandroneScore} (${r.wandronePredicateLabel} · ${r.wandroneTpSummary})${
+              pushIncludeDescription && r.wandroneDescription ? ` · ${r.wandroneDescription}` : ""
+            }`,
           })),
           eraporRollback: {
             originalTemplateBase64,
@@ -4648,18 +4738,26 @@ export function EraporLiveSyncPage({
       } else {
         const fillRes = await fillActivePageInputs(
           freshTab.tabId,
-          actionablePushRows.map((r) => ({
-            nisn: r.nisn,
-            name: r.studentName,
-            score: r.wandroneScore,
-          }))
+          actionablePushRows.map((r) => {
+            const flagsObj = pushIncludeTr ? r.wandroneTpStatuses : r.eraporTpStatuses ?? {};
+            return {
+              nisn: r.nisn,
+              name: r.studentName,
+              score: r.wandroneScore,
+              tpOptimalFlags: parsedTemplate.tpColumns.map((col) => flagsObj[col.colIndex] === "T"),
+              tpNeedsHelpFlags: parsedTemplate.tpColumns.map((col) => flagsObj[col.colIndex] === "R"),
+              highestDescription: pushIncludeDescription ? r.wandroneHighestDescription : undefined,
+              lowestDescription: pushIncludeDescription ? r.wandroneLowestDescription : undefined,
+              finalDescription: pushIncludeDescription ? r.wandroneDescription : undefined,
+            };
+          })
         );
         if (fillRes.ok) {
           const nextPoints = await appendRestorePoint({
             direction: "push",
             dataType: "nilai",
             title: `Isi Kolom Nilai ${selectedSubject.name} (${fillRes.filledCount} siswa)`,
-            summary: `Mengisi ${fillRes.filledCount} kolom nilai langsung pada Tab E-Raport Dapodik.`,
+            summary: `Mengisi ${fillRes.filledCount} kolom nilai${pushIncludeDescription ? " & deskripsi" : ""} langsung pada Tab E-Raport Dapodik.`,
             classId: activeClass.id,
             className: activeClass.name,
             academicYearId,
@@ -4670,9 +4768,11 @@ export function EraporLiveSyncPage({
             canAutoRollback: true,
             diffItems: actionablePushRows.map((r) => ({
               label: r.studentName,
-              sublabel: `NISN: ${r.nisn || "-"}`,
+              sublabel: `NISN: ${r.nisn || "-"} · ${r.wandronePredicateLabel}`,
               beforeText: r.eraporScore !== null ? String(r.eraporScore) : "(Kosong)",
-              afterText: String(r.wandroneScore),
+              afterText: `${r.wandroneScore} (${r.wandronePredicateLabel})${
+                pushIncludeDescription && r.wandroneDescription ? ` · ${r.wandroneDescription}` : ""
+              }`,
             })),
             eraporRollback: {
               originalTemplateBase64,
@@ -6310,9 +6410,9 @@ export function EraporLiveSyncPage({
                     disabled={controlsLocked || !selectedTabId || !activeClass}
                     onClick={async () => {
                       if (!selectedTabId || !activeClass) return;
-                      setBusy(true);
-                      setErr(null);
-                      setMsg(null);
+                      setBusyAction(true);
+                      setBannerErr(null);
+                      setBannerMsg(null);
                       try {
                         const tab = tabs.find((t) => t.tabId === selectedTabId);
                         const pulled = await shadowPullKokurikuler({
@@ -6324,7 +6424,7 @@ export function EraporLiveSyncPage({
                           throw new Error(pulled.error || "Gagal menarik data kokurikuler dari e-Rapor SD Dapodik.");
                         }
                         if (!pulled.activities.length) {
-                          setMsg("Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.");
+                          setBannerMsg("Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.");
                           return;
                         }
                         const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -6404,12 +6504,12 @@ export function EraporLiveSyncPage({
                             syncedRows += toSave.length;
                           }
                         }
-                        setMsg(`Berhasil menarik ${syncedProjects} kegiatan dan ${syncedRows} nilai kokurikuler dari e-Rapor SD Dapodik.`);
-                        onRefresh();
+                        setBannerMsg(`Berhasil menarik ${syncedProjects} kegiatan dan ${syncedRows} nilai kokurikuler dari e-Rapor SD Dapodik.`);
+                        onRefresh?.();
                       } catch (e) {
-                        setErr(e instanceof Error ? e.message : String(e));
+                        setBannerErr(e instanceof Error ? e.message : String(e));
                       } finally {
-                        setBusy(false);
+                        setBusyAction(false);
                       }
                     }}
                     className="h-8 rounded-lg bg-[#0F766E] hover:bg-[#0D5F58] text-white px-3 text-[11px] font-bold disabled:opacity-50"
@@ -6738,7 +6838,7 @@ export function EraporLiveSyncPage({
                         <strong className="text-wan-ink">
                           {pushKind === "tp"
                             ? `${subjectTps.length} TP pada ${selectedSubject.name}`
-                            : `${filledPushGradeCount}/${students.length} siswa bernilai pada ${selectedSubject.name}`}
+                            : `${filledPushGradeCount}/${students.length} siswa bernilai (${filledPushDescCount} deskripsi & keterangan siap) pada ${selectedSubject.name}`}
                         </strong>
                         {!inferDapodikSubjectCode(selectedSubject) && (
                           <span className="ml-2 text-rose-700 font-semibold">
@@ -6811,6 +6911,15 @@ export function EraporLiveSyncPage({
                               onChange={(e) => setPushIncludeTr(e.target.checked)}
                             />
                             <span>Sertakan T/R otomatis</span>
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-wan-slate cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={controlsLocked}
+                              checked={pushIncludeDescription}
+                              onChange={(e) => setPushIncludeDescription(e.target.checked)}
+                            />
+                            <span>Sertakan Deskripsi &amp; Keterangan (sesuai E-Raport WanDrone)</span>
                           </label>
                         </>
                       )}
@@ -8029,7 +8138,8 @@ export function EraporLiveSyncPage({
                       <th className="px-3 py-2">No</th>
                       <th className="px-3 py-2">Siswa (Konflik Ditaruh Paling Atas)</th>
                       <th className="px-3 py-2">E-Raport Dapodik Sekarang</th>
-                      <th className="px-3 py-2">E-Raport WanDrone Baru</th>
+                      <th className="px-3 py-2">Nilai &amp; T/R WanDrone</th>
+                      <th className="px-3 py-2 min-w-[260px]">Deskripsi &amp; Keterangan (Sistem Anda)</th>
                       <th className="px-3 py-2">Status &amp; Proteksi</th>
                       <th className="px-3 py-2">Keputusan</th>
                     </tr>
@@ -8046,32 +8156,92 @@ export function EraporLiveSyncPage({
                             : "bg-white hover:bg-[#F3F5F8]"
                         }
                       >
-                        <td className="px-3 py-2">{row.no}</td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 align-top">{row.no}</td>
+                        <td className="px-3 py-2 align-top">
                           <div className="font-semibold text-wan-ink">{row.studentName}</div>
                           <div className="text-[11px] text-wan-slate font-mono">
                             NISN: {row.nisn || "-"} · {row.matchedBy}
                           </div>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 align-top">
                           {row.eraporScore !== null ? (
-                            <span className="font-mono font-semibold">
-                              {row.eraporScore} ({row.eraporTpSummary})
-                            </span>
+                            <div className="space-y-0.5">
+                              <span className="font-mono font-semibold">
+                                {row.eraporScore} ({row.eraporTpSummary})
+                              </span>
+                              <div className="text-[11px] text-wan-slate">
+                                Keterangan: <strong>{row.eraporPredicateLabel}</strong>
+                              </div>
+                              {row.eraporDescription && (
+                                <div className="text-[11px] text-slate-600 leading-snug max-w-[240px]">
+                                  {row.eraporDescription}
+                                </div>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-slate-400 italic">Kosong</span>
                           )}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 align-top">
                           {row.wandroneScore !== null ? (
-                            <span className="font-mono font-bold text-[#0F766E]">
-                              {row.wandroneScore} ({row.wandroneTpSummary})
-                            </span>
+                            <div className="space-y-0.5">
+                              <span className="font-mono font-bold text-[#0F766E]">
+                                {row.wandroneScore} ({row.wandroneTpSummary})
+                              </span>
+                              {row.wandroneTpDetail !== "-" && (
+                                <div className="text-[10px] font-mono text-wan-slate">
+                                  {row.wandroneTpDetail}
+                                </div>
+                              )}
+                              <div>
+                                <span
+                                  className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                    row.validStatus === "Valid"
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-amber-50 text-amber-800 border border-amber-200"
+                                  }`}
+                                >
+                                  {row.validStatus}
+                                </span>
+                              </div>
+                            </div>
                           ) : (
                             <span className="text-slate-400 italic">Kosong</span>
                           )}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 align-top max-w-[340px]">
+                          {row.wandroneScore !== null ? (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="inline-flex rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-1.5 py-0.5 text-[10px] font-bold text-[#0F766E]">
+                                  {row.wandronePredicateLabel}
+                                </span>
+                                {row.isManualDescription && (
+                                  <span className="inline-flex rounded bg-sky-100 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                    Manual
+                                  </span>
+                                )}
+                                {!pushIncludeDescription && (
+                                  <span className="inline-flex rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    Deskripsi tidak dikirim
+                                  </span>
+                                )}
+                              </div>
+                              {row.wandroneDescription ? (
+                                <p className="text-[11px] text-wan-ink leading-relaxed whitespace-pre-line">
+                                  {row.wandroneDescription}
+                                </p>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">
+                                  Deskripsi belum terbentuk (lengkapi centang TP T/R)
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">-</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 align-top">
                           {row.category === "READY_NEW" && (
                             <span className="inline-flex rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
                               Siap Isi Baru
@@ -8099,7 +8269,7 @@ export function EraporLiveSyncPage({
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 align-top">
                           {row.category === "BLOCKED" || row.category === "SAME" ? (
                             <span className="text-slate-400 text-[11px]">
                               {row.category === "BLOCKED" ? "Ditolak" : "Dilewati"}
@@ -8138,8 +8308,13 @@ export function EraporLiveSyncPage({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="text-xs text-wan-slate">
                   Akan dikirim: <strong>{actionablePushRows.length}</strong> siswa (
-                  <strong>{overwriteConflictRows.length}</strong> menimpa nilai lama) · Tarik balik:{" "}
-                  <strong>{pullBackConflictRows.length}</strong> siswa
+                  <strong>{overwriteConflictRows.length}</strong> menimpa nilai lama ·{" "}
+                  <strong>
+                    {pushIncludeDescription
+                      ? actionablePushRows.filter((r) => Boolean(r.wandroneDescription)).length
+                      : 0}
+                  </strong>{" "}
+                  deskripsi &amp; keterangan) · Tarik balik: <strong>{pullBackConflictRows.length}</strong> siswa
                 </div>
                 <button
                   type="button"
@@ -8159,8 +8334,10 @@ export function EraporLiveSyncPage({
                   )}
                   <span>
                     {activeBtnKey === "exec_push"
-                      ? "Mengirim Nilai..."
-                      : "Langkah 4 · Kirim Nilai ke Tab E-Raport Dapodik"}
+                      ? "Mengirim Nilai & Deskripsi..."
+                      : pushIncludeDescription
+                      ? "Langkah 4 · Kirim Nilai, T/R & Deskripsi ke Tab E-Raport Dapodik"
+                      : "Langkah 4 · Kirim Nilai & T/R ke Tab E-Raport Dapodik"}
                   </span>
                 </button>
               </div>
