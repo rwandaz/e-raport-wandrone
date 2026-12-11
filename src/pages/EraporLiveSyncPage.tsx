@@ -2840,27 +2840,36 @@ export function EraporLiveSyncPage({
             : analysis.rows;
         const matchedStuCnt = scopedForWarn.filter((r) => Boolean(r.matchedStudent)).length;
         if (distinctRombels.length > 1 && !rombelMatch) {
-          setBannerErr(
-            `Terdeteksi ${distinctRombels.length} kelas/rombel (${incoming.length} siswa 1 sekolah). Pilih dulu kelas/rombel target di filter Langkah 3 sebelum menyimpan!`
-          );
+          notifySyncOutcome({
+            status: "warning",
+            direction: "pull",
+            title: "Periksa Tarik Siswa Perlu Pilih Rombel",
+            message: `Terdeteksi ${distinctRombels.length} kelas/rombel (${incoming.length} siswa 1 sekolah). Pilih dulu kelas/rombel target di filter Langkah 3 sebelum menyimpan!`,
+          });
         } else if (
           students.length >= 3 &&
           scopedForWarn.length >= 3 &&
           matchedStuCnt / scopedForWarn.length < 0.35
         ) {
-          setBannerErr(
-            `Peringatan Keras: Hanya ${matchedStuCnt} dari ${scopedForWarn.length} siswa E-Raport Dapodik yang cocok dengan kelas ${
+          notifySyncOutcome({
+            status: "warning",
+            direction: "pull",
+            title: "Periksa Tarik Siswa: Peringatan Kecocokan",
+            message: `Peringatan Keras: Hanya ${matchedStuCnt} dari ${scopedForWarn.length} siswa E-Raport Dapodik yang cocok dengan kelas ${
               activeClass?.name || "aktif"
-            }. Pastikan kelas/rombel di E-Raport WanDrone dan E-Raport Dapodik sudah sama sebelum menyimpan!`
-          );
+            }. Pastikan kelas/rombel di E-Raport WanDrone dan E-Raport Dapodik sudah sama sebelum menyimpan!`,
+          });
         } else {
-          setBannerMsg(
-            `Pratinjau siap: Terbaca ${incoming.length} siswa${
+          notifySyncOutcome({
+            status: "success",
+            direction: "pull",
+            title: "Periksa Tarik Data Siswa Berhasil",
+            message: `Pratinjau siap: Terbaca ${incoming.length} siswa${
               initialRombelFilter && initialRombelFilter !== "__ALL__"
                 ? ` (otomatis difilter ke rombel "${initialRombelFilter}")`
                 : ""
-            }. Periksa & filter di Langkah 3 sebelum konfirmasi simpan.`
-          );
+            }. Periksa & filter di Langkah 3 sebelum konfirmasi simpan.`,
+          });
         }
       } else if (kind === "tp") {
         if (!targetPullSubj) {
@@ -2885,9 +2894,12 @@ export function EraporLiveSyncPage({
         setPullTpPreviewSemFilter("ALL");
         setPullTpItems(filteredTps.map((t) => ({ ...t, selected: true })));
         setPullAnalyzedKind("tp");
-        setBannerMsg(
-          `Pratinjau siap: Terbaca ${filteredTps.length} TP khusus ${targetPullSubj.name} dari E-Raport Dapodik.`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "pull",
+          title: `Periksa Tarik TP ${targetPullSubj.name} Berhasil`,
+          message: `Pratinjau siap: Terbaca ${filteredTps.length} TP khusus ${targetPullSubj.name} dari E-Raport Dapodik.`,
+        });
       } else if (kind === "nilai") {
         if (!targetPullSubj || !activeClass) {
           throw new Error("Pilih mata pelajaran terlebih dahulu di panel Ambil Nilai.");
@@ -2955,9 +2967,12 @@ export function EraporLiveSyncPage({
         );
         setPullGradeRows(analysis.rows);
         setPullAnalyzedKind("nilai");
-        setBannerMsg(
-          `Pratinjau siap: Berhasil membaca ${loadedNilai.parsed.students.length} baris nilai ${targetPullSubj.name} dari E-Raport Dapodik.`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "pull",
+          title: `Periksa Tarik Nilai ${targetPullSubj.name} Berhasil`,
+          message: `Pratinjau siap: Berhasil membaca ${loadedNilai.parsed.students.length} baris nilai ${targetPullSubj.name} dari E-Raport Dapodik.`,
+        });
       } else if (kind === "ekskul") {
         setProgressText(
           `Mengambil data ekstrakurikuler di ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
@@ -3013,9 +3028,15 @@ export function EraporLiveSyncPage({
         setPullSelectedEkskulRowIdxs(selectedIdxs);
         setPullEkskulItems(withEraporValue);
         setPullAnalyzedKind("ekskul");
-        setBannerMsg(
-          `Pratinjau siap: Ditemukan ${withEraporValue.length} baris ekstrakurikuler terisi di E-Raport Dapodik (${selectedIdxs.size} dipilih sesuai mode).`
-        );
+        notifySyncOutcome({
+          status: withEraporValue.length === 0 ? "warning" : "success",
+          direction: "pull",
+          title:
+            withEraporValue.length === 0
+              ? "Periksa Tarik Ekstrakurikuler: Belum Ada Nilai Terisi"
+              : "Periksa Tarik Ekstrakurikuler Berhasil",
+          message: `Pratinjau siap: Ditemukan ${withEraporValue.length} baris ekstrakurikuler terisi di E-Raport Dapodik (${selectedIdxs.size} dipilih sesuai mode).`,
+        });
       } else if (kind === "absensi") {
         setProgressText(
           `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
@@ -3068,9 +3089,15 @@ export function EraporLiveSyncPage({
         const countHasErapor = analyzed.filter(
           (r) => r.eraporSick !== null || r.eraporPermission !== null || r.eraporAbsent !== null || Boolean(r.eraporNote)
         ).length;
-        setBannerMsg(
-          `Pratinjau siap: Terbaca ${countHasErapor} baris kehadiran/catatan dari Tab E-Raport Dapodik.`
-        );
+        notifySyncOutcome({
+          status: countHasErapor === 0 ? "warning" : "success",
+          direction: "pull",
+          title:
+            countHasErapor === 0
+              ? "Periksa Tarik Kehadiran & Catatan: Data Kosong"
+              : "Periksa Tarik Kehadiran & Catatan Berhasil",
+          message: `Pratinjau siap: Terbaca ${countHasErapor} baris kehadiran/catatan dari Tab E-Raport Dapodik.`,
+        });
       } else if (kind === "kokurikuler") {
         if (!activeClass) throw new Error("Kelas aktif belum dipilih.");
         setProgressText("Membaca data kokurikuler (8 Dimensi) dari Tab E-Raport Dapodik...");
@@ -3197,9 +3224,15 @@ export function EraporLiveSyncPage({
         setPullKokurikulerMeta(pulled);
         setPullKokurikulerRows(previewRows);
         setPullAnalyzedKind("kokurikuler");
-        setBannerMsg(
-          `Pratinjau siap: Terbaca ${previewRows.length} nilai kokurikuler dari ${pulled.activities.length} kegiatan (1 Berkembang → SB, 2 Cakap → BSH, 3 Mahir → SAB; MB hanya diisi manual jika belum tercapai). Silakan tinjau lalu klik Simpan.`
-        );
+        notifySyncOutcome({
+          status: previewRows.length === 0 ? "warning" : "success",
+          direction: "pull",
+          title:
+            previewRows.length === 0
+              ? "Periksa Tarik Kokurikuler: Nilai Belum Terisi"
+              : "Periksa Tarik Kokurikuler Berhasil",
+          message: `Pratinjau siap: Terbaca ${previewRows.length} nilai kokurikuler dari ${pulled.activities.length} kegiatan (1 Berkembang → SB, 2 Cakap → BSH, 3 Mahir → SAB; MB hanya diisi manual jika belum tercapai). Silakan tinjau lalu klik Simpan.`,
+        });
       }
     } catch (e) {
       notifySyncOutcome({
@@ -4016,7 +4049,12 @@ export function EraporLiveSyncPage({
     setBannerErr(null);
     setBannerMsg(null);
     if (!preflight.canOperate) {
-      setBannerErr(preflight.hardBlocks[0] || "Prasyarat kesiapan Tab E-Raport Dapodik belum terpenuhi.");
+      notifySyncOutcome({
+        status: "warning",
+        direction: "sync",
+        title: "Pemeriksaan Menyeluruh Belum Siap",
+        message: preflight.hardBlocks[0] || "Prasyarat kesiapan Tab E-Raport Dapodik belum terpenuhi.",
+      });
       return;
     }
 
@@ -4578,13 +4616,26 @@ export function EraporLiveSyncPage({
         totalDiffs,
         sections,
       });
-      setBannerMsg(
-        totalDiffs === 0 && anyScanned
-          ? "Pemeriksaan selesai: Semua data yang terpindai sudah sesuai!"
-          : `Pemeriksaan selesai: Ditemukan ${totalDiffs} selisih untuk ditinjau.`
-      );
+      notifySyncOutcome({
+        status: totalDiffs === 0 && anyScanned ? "success" : "warning",
+        direction: "sync",
+        title:
+          totalDiffs === 0 && anyScanned
+            ? "Periksa Menyeluruh Berhasil (Sesuai)"
+            : "Periksa Menyeluruh Selesai",
+        message:
+          totalDiffs === 0 && anyScanned
+            ? "Pemeriksaan selesai: Semua data yang terpindai sudah sesuai!"
+            : `Pemeriksaan selesai: Ditemukan ${totalDiffs} selisih untuk ditinjau.`,
+        details: sections.map((s) => `${s.title}: ${s.note}`),
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "sync",
+        title: "Periksa Menyeluruh Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       setAuditBusy(false);
       setProgressText(null);
@@ -4605,7 +4656,12 @@ export function EraporLiveSyncPage({
     const targetSubj = subjects.find((s) => s.id === targetSubjId) ?? selectedSubject;
     if (!activeClass) return;
     if ((targetKind === "tp" || targetKind === "nilai") && !targetSubj) {
-      setBannerErr("Pilih mata pelajaran terlebih dahulu untuk mengirim TP atau Nilai.");
+      notifySyncOutcome({
+        status: "warning",
+        direction: "push",
+        title: "Pilih Mata Pelajaran",
+        message: "Pilih mata pelajaran terlebih dahulu untuk memeriksa atau mengirim TP atau Nilai.",
+      });
       return;
     }
 
@@ -4726,19 +4782,25 @@ export function EraporLiveSyncPage({
         setSubjectNilaiStatuses((prev) => ({ ...prev, [targetSubj.id]: nextState }));
 
         if (analysis.rombelMismatchBlock) {
-          setBannerErr(
-            `DIBLOKIR: Kecocokan siswa antara kelas aktif E-Raport WanDrone dan data E-Raport Dapodik di bawah 50% (${Math.round(
+          notifySyncOutcome({
+            status: "error",
+            direction: "push",
+            title: `Periksa Kirim Nilai ${targetSubj.name} Diblokir`,
+            message: `DIBLOKIR: Kecocokan siswa antara kelas aktif E-Raport WanDrone dan data E-Raport Dapodik di bawah 50% (${Math.round(
               analysis.matchedRatio * 100
-            )}%). Kemungkinan salah pilih rombel atau semester!`
-          );
+            )}%). Kemungkinan salah pilih rombel atau semester!`,
+          });
         } else {
-          setBannerMsg(
-            `Langkah 3 siap (${loadedNilai.webPageUrl ? "Form Web Tanpa Excel · " : ""}Nilai ${targetSubj.name}): ${
+          notifySyncOutcome({
+            status: "success",
+            direction: "push",
+            title: `Periksa Kirim Nilai ${targetSubj.name} Berhasil`,
+            message: `Langkah 3 siap (${loadedNilai.webPageUrl ? "Form Web Tanpa Excel · " : ""}Nilai ${targetSubj.name}): ${
               analysis.summary.readyNew
             } siap isi baru, ${analysis.summary.conflict} konflik berbeda, ${analysis.summary.same} sudah sama, ${
               analysis.summary.blocked
-            } tertahan.`
-          );
+            } tertahan.`,
+          });
         }
       } else if (targetKind === "tp" && targetSubj) {
         const tpRes = await loadEraporTpsForSubject({
@@ -4775,11 +4837,14 @@ export function EraporLiveSyncPage({
           [targetSubj.id]: allSame && plan.orphans.length === 0 ? "synced" : hasConflict ? "conflict" : "idle",
         }));
 
-        setBannerMsg(
-          `Langkah 3 siap (Review TP ${targetSubj.name}): ${editCnt} edit di tempat, ${addCnt} tambah baru, ${
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: `Periksa Kirim TP ${targetSubj.name} Berhasil`,
+          message: `Langkah 3 siap (Review TP ${targetSubj.name}): ${editCnt} edit di tempat, ${addCnt} tambah baru, ${
             diff.filter((d) => d.category === "SAME").length
-          } sudah sama, ${plan.orphans.length} hanya ada di E-Raport Dapodik.`
-        );
+          } sudah sama, ${plan.orphans.length} hanya ada di E-Raport Dapodik.`,
+        });
       } else if (targetKind === "ekskul") {
         setProgressText(
           `Menyiapkan data ekstrakurikuler via ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
@@ -4799,11 +4864,17 @@ export function EraporLiveSyncPage({
         setMatchedEkskulRows(eksData.previewRows);
         setPushAnalyzedKind("ekskul");
         const matchedCnt = eksData.previewRows.filter((r) => r.matched).length;
-        setBannerMsg(
-          `Langkah 3 siap (Ekstrakurikuler${eksData.buffer ? "" : " Web"}): ${matchedCnt} dari ${
+        notifySyncOutcome({
+          status: matchedCnt === 0 ? "warning" : "success",
+          direction: "push",
+          title:
+            matchedCnt === 0
+              ? "Periksa Kirim Ekskul: Belum Ada Baris Cocok"
+              : "Periksa Kirim Ekstrakurikuler Berhasil",
+          message: `Langkah 3 siap (Ekstrakurikuler${eksData.buffer ? "" : " Web"}): ${matchedCnt} dari ${
             eksData.previewRows.length
-          } baris cocok dengan data E-Raport WanDrone.`
-        );
+          } baris cocok dengan data E-Raport WanDrone.`,
+        });
       } else if (targetKind === "absensi") {
         setProgressText(
           `Membaca tabel kehadiran & catatan di ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
@@ -4831,13 +4902,16 @@ export function EraporLiveSyncPage({
               });
         setPushAttendanceRows(analyzed);
         setPushAnalyzedKind("absensi");
-        setBannerMsg(
-          `Langkah 3 siap (Absensi & Catatan): ${
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: "Periksa Kirim Absensi & Catatan Berhasil",
+          message: `Langkah 3 siap (Absensi & Catatan): ${
             analyzed.filter((r) => r.category === "READY_NEW").length
           } siap isi baru, ${analyzed.filter((r) => r.category === "CONFLICT").length} beda, ${
             analyzed.filter((r) => r.category === "SAME").length
-          } sama.`
-        );
+          } sama.`,
+        });
       } else if (targetKind === "siswa") {
         setProgressText(
           `Membaca data & kelengkapan siswa (/data_siswa_walas) di ${
@@ -4955,9 +5029,12 @@ export function EraporLiveSyncPage({
         setPushSiswaRows(mergedRows);
         setPushAnalyzedKind("siswa");
         const readyCnt = mergedRows.filter((r) => r.selected).length;
-        setBannerMsg(
-          `Langkah 3 siap (Kelengkapan Siswa): ${mergedRows.length} siswa terbaca dari /data_siswa_walas (${readyCnt} siswa memiliki perubahan siap kirim). Anda dapat mengedit kolom langsung atau mengisi massal sebelum mengirim.`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: "Periksa Kirim Kelengkapan Siswa Berhasil",
+          message: `Langkah 3 siap (Kelengkapan Siswa): ${mergedRows.length} siswa terbaca dari /data_siswa_walas (${readyCnt} siswa memiliki perubahan siap kirim). Anda dapat mengedit kolom langsung atau mengisi massal sebelum mengirim.`,
+        });
       } else if (targetKind === "kokurikuler") {
         setProgressText("Menyiapkan data Kokurikuler (8 Dimensi) dari E-Raport WanDrone...");
         const [dims, projects, classStudents] = await Promise.all([
@@ -5016,9 +5093,12 @@ export function EraporLiveSyncPage({
         setPushKokurikulerProjectTitle(projects.map((p) => p.project_title).join(", "));
         setPushKokurikulerRows(preview);
         setPushAnalyzedKind("kokurikuler");
-        setBannerMsg(
-          `Langkah 3 siap (Kokurikuler): ${preview.length} nilai capaian siap dikirim ke e-Rapor SD Dapodik (MB / SB → 1 (Berkembang), BSH → 2 (Cakap), SAB → 3 (Mahir)).`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: "Periksa Kirim Kokurikuler Berhasil",
+          message: `Langkah 3 siap (Kokurikuler): ${preview.length} nilai capaian siap dikirim ke e-Rapor SD Dapodik (MB / SB → 1 (Berkembang), BSH → 2 (Cakap), SAB → 3 (Mahir)).`,
+        });
       }
     } catch (e) {
       notifySyncOutcome({
