@@ -93,7 +93,7 @@ export function ReportCardDocumentBody({
 
   const pageFooter = (pageNumber: number) => (
     <div
-      className={`mt-4 pt-1 border-t border-slate-800 flex items-center justify-between italic ${
+      className={`mt-auto pt-2 border-t border-slate-800 flex items-center justify-between italic ${
         compact ? "text-[8px]" : "text-[8.5px]"
       } text-slate-700`}
     >
@@ -112,7 +112,11 @@ export function ReportCardDocumentBody({
   return (
     <div className="text-slate-900">
       {/* HALAMAN 1 */}
-      <div className={`print-page-break ${compact ? "space-y-1.5" : "space-y-2"}`}>
+      <div
+        className={`print-page-break min-h-[265mm] flex flex-col ${
+          compact ? "space-y-1.5" : "space-y-2"
+        }`}
+      >
         {identityHeader}
 
         <div className="text-center pt-1">
@@ -286,7 +290,11 @@ export function ReportCardDocumentBody({
       </div>
 
       {/* HALAMAN 2 */}
-      <div className={`pt-1 ${compact ? "space-y-2.5" : "space-y-3"}`}>
+      <div
+        className={`min-h-[265mm] flex flex-col pt-1 ${
+          compact ? "space-y-2.5" : "space-y-3"
+        }`}
+      >
         {identityHeader}
 
         {/* Ketidakhadiran & Catatan Wali Kelas */}
