@@ -1772,13 +1772,6 @@ export function KokurikulerPage({
                     ? [
                         { type: "divider" as const },
                         {
-                          key: "edit-proj",
-                          label: "Edit Kegiatan Ini",
-                          icon: <Pencil className="w-3.5 h-3.5 text-[#0F766E]" />,
-                          disabled: isLocked,
-                          onClick: () => openEditModal(activeProject),
-                        },
-                        {
                           key: "delete-proj",
                           label: "Hapus Kegiatan Ini",
                           icon: <Trash2 className="w-3.5 h-3.5 text-rose-600" />,
