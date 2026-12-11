@@ -206,6 +206,14 @@ interface PushKokurikulerPreviewRow {
   selected: boolean;
 }
 
+interface SyncOutcomePopupState {
+  status: "success" | "warning" | "error";
+  direction: "pull" | "push" | "rollback" | "sync";
+  title: string;
+  message: string;
+  details?: string[];
+}
+
 interface PushSiswaKelengkapanRow {
   pesertaDidikId: string;
   no: number;
@@ -994,6 +1002,18 @@ export function EraporLiveSyncPage({
   const [restorePoints, setRestorePoints] = useState<RestorePointRecord[]>([]);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [bannerErr, setBannerErr] = useState<string | null>(null);
+  const [syncOutcomePopup, setSyncOutcomePopup] = useState<SyncOutcomePopupState | null>(null);
+
+  const notifySyncOutcome = useCallback((outcome: SyncOutcomePopupState) => {
+    if (outcome.status === "error" || outcome.status === "warning") {
+      setBannerMsg(null);
+      setBannerErr(outcome.message);
+    } else {
+      setBannerErr(null);
+      setBannerMsg(outcome.message);
+    }
+    setSyncOutcomePopup(outcome);
+  }, []);
 
   const selectedTab = useMemo(
     () => tabs.find((t) => t.tabId === selectedTabId) ?? tabs[0] ?? null,
@@ -1955,9 +1975,12 @@ export function EraporLiveSyncPage({
         subject: fb.subject,
       });
       if (!foundForm) {
-        setBannerErr(
-          `Form upload ${fb.kind.toUpperCase()} masih belum terdeteksi. Buka halaman ${fb.menuGuide} di Tab E-Raport Dapodik lalu coba lagi, atau unduh file Excel untuk upload manual.`
-        );
+        notifySyncOutcome({
+          status: "error",
+          direction: "push",
+          title: `Import ${fb.kind.toUpperCase()} Belum Siap`,
+          message: `Form upload ${fb.kind.toUpperCase()} masih belum terdeteksi. Buka halaman ${fb.menuGuide} di Tab E-Raport Dapodik lalu coba lagi, atau unduh file Excel untuk upload manual.`,
+        });
         return;
       }
       setResolvedUploadForm(foundForm);
@@ -1979,7 +2002,12 @@ export function EraporLiveSyncPage({
       await fb.onSuccessComplete(foundForm);
       setManualImportFallback(null);
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: `Kirim Manual ${fb.kind.toUpperCase()} Gagal`,
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -1990,9 +2018,12 @@ export function EraporLiveSyncPage({
     const fb = manualImportFallback;
     triggerExcelDownload(fb.buffer, fb.fileName);
     setManualImportFallback(null);
-    setBannerMsg(
-      `File ${fb.fileName} sudah diunduh. Silakan unggah secara manual pada menu ${fb.menuGuide} di Tab E-Raport Dapodik.`
-    );
+    notifySyncOutcome({
+      status: "success",
+      direction: "push",
+      title: "File Excel Siap Upload Manual",
+      message: `File ${fb.fileName} sudah diunduh. Silakan unggah secara manual pada menu ${fb.menuGuide} di Tab E-Raport Dapodik.`,
+    });
   }
 
   /**
@@ -2656,7 +2687,12 @@ export function EraporLiveSyncPage({
     setBannerMsg(null);
     const lockReason = getPullLockReason(kind, targetSubjId);
     if (lockReason) {
-      setBannerErr(lockReason);
+      notifySyncOutcome({
+        status: "warning",
+        direction: "pull",
+        title: "Tarik Data Terkunci",
+        message: lockReason,
+      });
       return;
     }
 
@@ -3052,7 +3088,12 @@ export function EraporLiveSyncPage({
           throw new Error(pulled.error || "Gagal menarik data kokurikuler dari e-Rapor SD Dapodik.");
         }
         if (!pulled.activities.length) {
-          setBannerMsg("Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.");
+          notifySyncOutcome({
+            status: "warning",
+            direction: "pull",
+            title: "Kokurikuler Kosong di e-Rapor",
+            message: "Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.",
+          });
           return;
         }
         const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -3161,7 +3202,12 @@ export function EraporLiveSyncPage({
         );
       }
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: "Gagal Membaca Data E-Raport Dapodik",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -3273,11 +3319,19 @@ export function EraporLiveSyncPage({
       await loadWorkspaceData();
       onRefresh?.();
       setPullAnalyzedKind(null);
-      setBannerMsg(
-        `${totalSaved} nilai kokurikuler berhasil disimpan ke E-Raport WanDrone (${byActivityName.size} kegiatan).`
-      );
+      notifySyncOutcome({
+        status: "success",
+        direction: "pull",
+        title: "Tarik Kokurikuler Berhasil",
+        message: `${totalSaved} nilai kokurikuler berhasil disimpan ke E-Raport WanDrone (${byActivityName.size} kegiatan).`,
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: "Tarik Kokurikuler Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -3410,15 +3464,42 @@ export function EraporLiveSyncPage({
       await loadWorkspaceData();
       onRefresh?.();
       if (savedCount === 0 && errors.length > 0) {
-        setBannerErr(`Gagal menyimpan seluruh data siswa (${errors.length} gagal): ${errors[0]}`);
+        notifySyncOutcome({
+          status: "error",
+          direction: "pull",
+          title: "Tarik Data Siswa Gagal",
+          message: `Gagal menyimpan seluruh data siswa (${errors.length} gagal): ${errors[0]}`,
+          details: errors.slice(0, 10),
+        });
+      } else if (errors.length > 0) {
+        setPullAnalyzedKind(null);
+        notifySyncOutcome({
+          status: "warning",
+          direction: "pull",
+          title: "Tarik Data Siswa Selesai Sebagian",
+          message: `Selesai menarik data siswa: ${savedCount} tersimpan (titik pemulihan tercatat di Konsol Riwayat), ${errors.length} gagal (${errors[0]})`,
+          details: errors.slice(0, 10),
+        });
       } else {
         setPullAnalyzedKind(null);
-        setBannerMsg(
-          `Selesai menarik data siswa: ${savedCount} tersimpan (titik pemulihan tercatat di Konsol Riwayat)${
-            errors.length > 0 ? `, ${errors.length} gagal (${errors[0]})` : "."
-          }`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "pull",
+          title: "Tarik Data Siswa Berhasil",
+          message: `Selesai menarik data siswa: ${savedCount} tersimpan (titik pemulihan tercatat di Konsol Riwayat).`,
+          details: [
+            `${addedStudentIds.length} siswa baru ditambahkan`,
+            `${updatedStudents.length} data siswa diperbarui`,
+          ],
+        });
       }
+    } catch (e) {
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: "Tarik Data Siswa Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -3482,8 +3563,13 @@ export function EraporLiveSyncPage({
             });
 
       if (filteredPicked.length === 0) {
-        setBannerMsg(`Semua TP yang dipilih sudah ada di ${pullSubject.name}.`);
         setPullAnalyzedKind(null);
+        notifySyncOutcome({
+          status: "success",
+          direction: "pull",
+          title: "TP Sudah Sinkron",
+          message: `Semua TP yang dipilih sudah ada di ${pullSubject.name}.`,
+        });
         return;
       }
 
@@ -3562,11 +3648,19 @@ export function EraporLiveSyncPage({
       await loadWorkspaceData();
       onRefresh?.();
       setPullAnalyzedKind(null);
-      setBannerMsg(
-        `${inserted.length} TP dari E-Raport Dapodik berhasil disimpan ke ${pullSubject.name} (titik pemulihan tercatat).`
-      );
+      notifySyncOutcome({
+        status: "success",
+        direction: "pull",
+        title: `Tarik TP ${pullSubject.name} Berhasil`,
+        message: `${inserted.length} TP dari E-Raport Dapodik berhasil disimpan ke ${pullSubject.name} (titik pemulihan tercatat).`,
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: `Tarik TP ${pullSubject.name} Gagal`,
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -3683,11 +3777,19 @@ export function EraporLiveSyncPage({
       setPullSubjectGradeRows(freshGrades);
       setPullAnalyzedKind(null);
       onRefresh?.();
-      setBannerMsg(
-        `${rowsWithEraporScore.length} nilai dari E-Raport Dapodik berhasil ditarik ke E-Raport WanDrone (${pullSubject.name}).`
-      );
+      notifySyncOutcome({
+        status: "success",
+        direction: "pull",
+        title: `Tarik Nilai ${pullSubject.name} Berhasil`,
+        message: `${rowsWithEraporScore.length} nilai dari E-Raport Dapodik berhasil ditarik ke E-Raport WanDrone (${pullSubject.name}).`,
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: `Tarik Nilai ${pullSubject.name} Gagal`,
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -3802,9 +3904,19 @@ export function EraporLiveSyncPage({
       await loadWorkspaceData();
       onRefresh?.();
       setPullAnalyzedKind(null);
-      setBannerMsg(`${saved} data ekstrakurikuler dari E-Raport Dapodik berhasil disimpan ke E-Raport WanDrone.`);
+      notifySyncOutcome({
+        status: "success",
+        direction: "pull",
+        title: "Tarik Ekstrakurikuler Berhasil",
+        message: `${saved} data ekstrakurikuler dari E-Raport Dapodik berhasil disimpan ke E-Raport WanDrone.`,
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: "Tarik Ekstrakurikuler Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -3881,11 +3993,19 @@ export function EraporLiveSyncPage({
       await loadWorkspaceData();
       onRefresh?.();
       setPullAnalyzedKind(null);
-      setBannerMsg(
-        `${candidates.length} data kehadiran & catatan berhasil ditarik ke E-Raport WanDrone (titik pemulihan tercatat).`
-      );
+      notifySyncOutcome({
+        status: "success",
+        direction: "pull",
+        title: "Tarik Kehadiran & Catatan Berhasil",
+        message: `${candidates.length} data kehadiran & catatan berhasil ditarik ke E-Raport WanDrone (titik pemulihan tercatat).`,
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "pull",
+        title: "Tarik Kehadiran & Catatan Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -4503,7 +4623,12 @@ export function EraporLiveSyncPage({
     setBannerMsg(null);
     const pushLockReason = getPushLockReason(targetKind, targetSubj, Boolean(subjectIdOverride));
     if (pushLockReason) {
-      setBannerErr(pushLockReason);
+      notifySyncOutcome({
+        status: "warning",
+        direction: "push",
+        title: "Kirim Data Terkunci",
+        message: pushLockReason,
+      });
       return;
     }
 
@@ -4896,7 +5021,12 @@ export function EraporLiveSyncPage({
         );
       }
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: "Gagal Memeriksa Data Kirim",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -5113,13 +5243,24 @@ export function EraporLiveSyncPage({
       });
       setRestorePoints(pts);
       setPushAnalyzedKind(null);
-      setBannerMsg(
-        `Berhasil mengirim ${res.savedCount ?? picked.length} nilai kokurikuler ke E-Raport Dapodik${
+      notifySyncOutcome({
+        status: res.failedDims?.length ? "warning" : "success",
+        direction: "push",
+        title: res.failedDims?.length
+          ? "Kirim Kokurikuler Selesai dengan Catatan"
+          : "Kirim Kokurikuler Berhasil",
+        message: `Berhasil mengirim ${res.savedCount ?? picked.length} nilai kokurikuler ke E-Raport Dapodik${
           res.failedDims?.length ? ` (Peringatan dimensi: ${res.failedDims.join(", ")})` : "!"
-        }`
-      );
+        }`,
+        details: res.failedDims?.length ? res.failedDims : undefined,
+      });
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: "Kirim Kokurikuler Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -5322,10 +5463,28 @@ export function EraporLiveSyncPage({
       const okCnt = items.filter((x) => x.status === "synced").length;
       const errCnt = items.filter((x) => x.status === "error").length;
       setBatchPushReport({ running: false, kind: "nilai", done: subjects.length, total: subjects.length, items });
-      setBannerMsg(`Batch Kirim Semua Mapel selesai: ${okCnt} mapel sukses/sesuai, ${errCnt} gagal.`);
+      notifySyncOutcome({
+        status: errCnt > 0 && okCnt === 0 ? "error" : errCnt > 0 ? "warning" : "success",
+        direction: "push",
+        title:
+          errCnt > 0 && okCnt === 0
+            ? "Batch Kirim Semua Mapel Gagal"
+            : errCnt > 0
+            ? "Batch Kirim Semua Mapel Selesai Sebagian"
+            : "Batch Kirim Semua Mapel Berhasil",
+        message: `Batch Kirim Semua Mapel selesai: ${okCnt} mapel sukses/sesuai, ${errCnt} gagal.`,
+        details: items.map(
+          (x) => `[${x.status === "error" ? "GAGAL" : "OK"}] ${x.subjectName}${x.note ? ` — ${x.note}` : ""}`
+        ),
+      });
     } catch (e) {
       setBatchPushReport((prev) => (prev ? { ...prev, running: false } : null));
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: "Batch Kirim Semua Mapel Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -5505,21 +5664,33 @@ export function EraporLiveSyncPage({
       }
 
       if (failedItems.length > 0) {
-        setBannerMsg(
-          `Berhasil memperbarui ${succeededItems.length} siswa. ${failedItems.length} siswa gagal (${failedItems
+        notifySyncOutcome({
+          status: "warning",
+          direction: "push",
+          title: "Kirim Kelengkapan Siswa Selesai Sebagian",
+          message: `Berhasil memperbarui ${succeededItems.length} siswa. ${failedItems.length} siswa gagal (${failedItems
             .slice(0, 3)
             .map((f) => `${f.name}: ${f.reason}`)
-            .join("; ")}).`
-        );
+            .join("; ")}).`,
+          details: failedItems.map((f) => `${f.name}: ${f.reason}`),
+        });
       } else {
         setPushAnalyzedKind(null);
-        setBannerMsg(
-          `Berhasil memperbarui kelengkapan ${succeededItems.length} siswa di /data_siswa_walas Tab E-Raport Dapodik!`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: "Kirim Kelengkapan Siswa Berhasil",
+          message: `Berhasil memperbarui kelengkapan ${succeededItems.length} siswa di /data_siswa_walas Tab E-Raport Dapodik!`,
+        });
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: "Kirim Kelengkapan Siswa Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -5664,7 +5835,12 @@ export function EraporLiveSyncPage({
         setGradeRows(reloaded);
         onRefresh?.();
         setPushAnalyzedKind(null);
-        setBannerMsg(`${pullBackConflictRows.length} nilai berhasil ditarik dari E-Raport Dapodik ke E-Raport WanDrone.`);
+        notifySyncOutcome({
+          status: "success",
+          direction: "pull",
+          title: `Tarik Nilai ${selectedSubject.name} Berhasil`,
+          message: `${pullBackConflictRows.length} nilai berhasil ditarik dari E-Raport Dapodik ke E-Raport WanDrone.`,
+        });
         return;
       }
 
@@ -5783,18 +5959,29 @@ export function EraporLiveSyncPage({
             : ` · Verifikasi baca-ulang: ${verifyRes.verifiedCount}/${verifyRes.checkedCount} cocok, ${verifyRes.mismatchCount} selisih.`
           : "";
         if (unmatchedList.length > 0) {
-          setBannerErr(
-            `${sentCount} nilai terkirim, namun ${unmatchedList.length} siswa tidak ditemukan di form web: ${unmatchedList
+          notifySyncOutcome({
+            status: "warning",
+            direction: "push",
+            title: `Kirim Nilai ${selectedSubject.name} Selesai Sebagian`,
+            message: `${sentCount} nilai terkirim, namun ${unmatchedList.length} siswa tidak ditemukan di form web: ${unmatchedList
               .slice(0, 5)
-              .join(", ")}.`
-          );
+              .join(", ")}.`,
+            details: unmatchedList.map((name) => `Tidak ditemukan di form web: ${name}`),
+          });
         } else {
-          setBannerMsg(
-            (sentDescCount > 0
-              ? `Berhasil mengirim ${sentCount} nilai, T/R & ${sentDescCount} deskripsi capaian (${selectedSubject.name}) langsung ke E-Raport Dapodik!`
-              : `Berhasil mengirim ${sentCount} nilai & T/R (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik!`) +
-              verifyNote
-          );
+          notifySyncOutcome({
+            status: verifyRes && !verifyRes.passed ? "warning" : "success",
+            direction: "push",
+            title:
+              verifyRes && !verifyRes.passed
+                ? `Kirim Nilai ${selectedSubject.name} Ada Selisih`
+                : `Kirim Nilai ${selectedSubject.name} Berhasil`,
+            message:
+              (sentDescCount > 0
+                ? `Berhasil mengirim ${sentCount} nilai, T/R & ${sentDescCount} deskripsi capaian (${selectedSubject.name}) langsung ke E-Raport Dapodik!`
+                : `Berhasil mengirim ${sentCount} nilai & T/R (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik!`) +
+              verifyNote,
+          });
         }
         return;
       }
@@ -5895,9 +6082,12 @@ export function EraporLiveSyncPage({
           kind: "nilai",
         });
         setPushAnalyzedKind(null);
-        setBannerMsg(
-          `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab E-Raport Dapodik! Titik pemulihan tercatat di Konsol Riwayat.`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: `Kirim Nilai ${selectedSubject.name} Berhasil`,
+          message: `Berhasil mengirim ${actionablePushRows.length} nilai (${selectedSubject.name}) ke Tab E-Raport Dapodik! Titik pemulihan tercatat di Konsol Riwayat.`,
+        });
       };
 
       if (uploadForm) {
@@ -5976,6 +6166,12 @@ export function EraporLiveSyncPage({
           setBannerMsg(
             `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab E-Raport Dapodik yang terbuka. Silakan klik tombol Simpan di Tab E-Raport Dapodik.`
           );
+          notifySyncOutcome({
+            status: "success",
+            direction: "push",
+            title: `Pengisian Nilai ${selectedSubject.name} Selesai`,
+            message: `Berhasil mengisi langsung ${fillRes.filledCount} kolom nilai pada halaman Tab E-Raport Dapodik yang terbuka. Silakan klik tombol Simpan di Tab E-Raport Dapodik.`,
+          });
         } else {
           setManualImportFallback({
             kind: "nilai",
@@ -6002,6 +6198,12 @@ export function EraporLiveSyncPage({
           .catch(() => null);
       }
       setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: `Kirim Nilai ${selectedSubject?.name || ""} Gagal`.trim(),
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -6340,7 +6542,12 @@ export function EraporLiveSyncPage({
         setPushAnalyzedKind(null);
         setPushTpRows([]);
         setPushTpOrphans([]);
-        setBannerMsg(`TP ${selectedSubject.name} berhasil disinkronkan ke E-Raport Dapodik (${summaryLabel})!`);
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: `Kirim TP ${selectedSubject.name} Berhasil`,
+          message: `TP ${selectedSubject.name} berhasil disinkronkan ke E-Raport Dapodik (${summaryLabel})!`,
+        });
       };
 
       if (leftoverAddTps.length === 0 && webDone) {
@@ -6418,7 +6625,12 @@ export function EraporLiveSyncPage({
 
       throw new Error("Tidak ada aksi sinkronisasi TP yang berhasil dijalankan.");
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: `Kirim TP ${selectedSubject?.name || ""} Gagal`.trim(),
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -6507,18 +6719,30 @@ export function EraporLiveSyncPage({
         setRestorePoints(nextPoints);
         setPushAnalyzedKind(null);
         if (webRes.unmatchedStudents?.length) {
-          setBannerErr(
-            `${sent} baris ekstrakurikuler terkirim, namun ${webRes.unmatchedStudents.length} siswa tidak ditemukan di form web: ${webRes.unmatchedStudents
+          notifySyncOutcome({
+            status: "warning",
+            direction: "push",
+            title: "Kirim Ekstrakurikuler Selesai Sebagian",
+            message: `${sent} baris ekstrakurikuler terkirim, namun ${webRes.unmatchedStudents.length} siswa tidak ditemukan di form web: ${webRes.unmatchedStudents
               .slice(0, 5)
-              .join(", ")}.`
-          );
+              .join(", ")}.`,
+            details: webRes.unmatchedStudents.map((name) => `Tidak ditemukan di form web: ${name}`),
+          });
         } else {
-          setBannerMsg(
-            `${sent} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik via Form Web!`
-          );
+          notifySyncOutcome({
+            status: "success",
+            direction: "push",
+            title: "Kirim Ekstrakurikuler Berhasil",
+            message: `${sent} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik via Form Web!`,
+          });
         }
       } catch (e) {
-        setBannerErr(e instanceof Error ? e.message : String(e));
+        notifySyncOutcome({
+          status: "error",
+          direction: "push",
+          title: "Kirim Ekstrakurikuler Gagal",
+          message: e instanceof Error ? e.message : String(e),
+        });
       } finally {
         finishBusyAction();
       }
@@ -6584,7 +6808,12 @@ export function EraporLiveSyncPage({
         });
         setRestorePoints(nextPoints);
         setPushAnalyzedKind(null);
-        setBannerMsg(`${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik!`);
+        notifySyncOutcome({
+          status: "success",
+          direction: "push",
+          title: "Kirim Ekstrakurikuler Berhasil",
+          message: `${matchedCount} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik!`,
+        });
       };
 
       if (!uploadForm) {
@@ -6623,7 +6852,12 @@ export function EraporLiveSyncPage({
 
       await finalizeEkskulUploadSuccess(uploadForm);
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: "Kirim Ekstrakurikuler Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -6890,17 +7124,29 @@ export function EraporLiveSyncPage({
         setPushAnalyzedKind(null);
         const partialWarnings = [catPushError, kenaikanError].filter(Boolean);
         if (partialWarnings.length > 0) {
-          setBannerErr(
-            `Absensi (${doneCount} siswa) diproses, namun ada kendala: ${partialWarnings.join(" | ")}`
-          );
+          notifySyncOutcome({
+            status: "warning",
+            direction: "push",
+            title: "Kirim Absensi & Catatan Selesai dengan Peringatan",
+            message: `Absensi (${doneCount} siswa) diproses, namun ada kendala: ${partialWarnings.join(" | ")}`,
+            details: partialWarnings.map((w) => String(w)),
+          });
         } else {
-          setBannerMsg(
-            `Berhasil memproses ${doneCount} data Absensi & Catatan Wali Kelas ke Tab E-Raport Dapodik!`
-          );
+          notifySyncOutcome({
+            status: "success",
+            direction: "push",
+            title: "Kirim Absensi & Catatan Berhasil",
+            message: `Berhasil memproses ${doneCount} data Absensi & Catatan Wali Kelas ke Tab E-Raport Dapodik!`,
+          });
         }
       }
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "push",
+        title: "Kirim Absensi & Catatan Gagal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -7055,9 +7301,12 @@ export function EraporLiveSyncPage({
         setRestorePoints(nextPoints);
         await loadWorkspaceData();
         onRefresh?.();
-        setBannerMsg(
-          `Berhasil Rollback Langkah #${record.stepNumber}! Data E-Raport WanDrone sudah dikembalikan ke kondisi sebelumnya.`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "rollback",
+          title: `Rollback Langkah #${record.stepNumber} Berhasil`,
+          message: `Berhasil Rollback Langkah #${record.stepNumber}! Data E-Raport WanDrone sudah dikembalikan ke kondisi sebelumnya.`,
+        });
       } else if (record.direction === "push" && record.eraporWebRollback?.previousRows?.length) {
         const wrb = record.eraporWebRollback;
         const freshTab = await assertTabSessionFresh();
@@ -7138,7 +7387,12 @@ export function EraporLiveSyncPage({
         );
         setRestorePoints(nextPoints);
         eraporTemplateCacheRef.current.clear();
-        setBannerMsg(`Berhasil memulihkan data web E-Raport Dapodik dari Langkah #${record.stepNumber}!`);
+        notifySyncOutcome({
+          status: "success",
+          direction: "rollback",
+          title: `Pemulihan Langkah #${record.stepNumber} Berhasil`,
+          message: `Berhasil memulihkan data web E-Raport Dapodik dari Langkah #${record.stepNumber}!`,
+        });
       } else if (record.direction === "push" && record.eraporRollback?.originalTemplateBase64) {
         const erb = record.eraporRollback;
         const freshTab = await assertTabSessionFresh();
@@ -7164,9 +7418,12 @@ export function EraporLiveSyncPage({
             base64ToArrayBuffer(erb.originalTemplateBase64),
             erb.fileName
           );
-          setBannerMsg(
-            `Tab E-Raport Dapodik belum berada di halaman Upload ${targetKindLabel}. File Excel pemulihan berisi data lama (${erb.fileName}) sudah diunduh agar bisa diunggah manual.`
-          );
+          notifySyncOutcome({
+            status: "warning",
+            direction: "rollback",
+            title: `File Pemulihan ${targetKindLabel} Diunduh`,
+            message: `Tab E-Raport Dapodik belum berada di halaman Upload ${targetKindLabel}. File Excel pemulihan berisi data lama (${erb.fileName}) sudah diunduh agar bisa diunggah manual.`,
+          });
           return;
         }
 
@@ -7211,14 +7468,22 @@ export function EraporLiveSyncPage({
           historyScopeKey
         );
         setRestorePoints(nextPoints);
-        setBannerMsg(
-          `Berhasil memulihkan ${targetKindLabel.toLowerCase()} lama ke Tab E-Raport Dapodik dari Langkah #${record.stepNumber}!`
-        );
+        notifySyncOutcome({
+          status: "success",
+          direction: "rollback",
+          title: `Pemulihan Langkah #${record.stepNumber} Berhasil`,
+          message: `Berhasil memulihkan ${targetKindLabel.toLowerCase()} lama ke Tab E-Raport Dapodik dari Langkah #${record.stepNumber}!`,
+        });
       } else {
         throw new Error("Titik pemulihan ini tidak memiliki payload rollback otomatis.");
       }
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      notifySyncOutcome({
+        status: "error",
+        direction: "rollback",
+        title: `Rollback Langkah #${record.stepNumber} Gagal`,
+        message: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       finishBusyAction();
     }
@@ -11095,6 +11360,110 @@ export function EraporLiveSyncPage({
         onConfirm={executePushEkskul}
         onCancel={() => setConfirmEkskulWebOpen(false)}
       />
+
+      <ModalDialog
+        open={Boolean(syncOutcomePopup)}
+        title={syncOutcomePopup?.title || "Status Sinkronisasi Live"}
+        subtitle={
+          syncOutcomePopup
+            ? syncOutcomePopup.direction === "pull"
+              ? "Tarik Data (e-Rapor Dapodik → WanDrone)"
+              : syncOutcomePopup.direction === "push"
+              ? "Kirim Data (WanDrone → e-Rapor Dapodik)"
+              : syncOutcomePopup.direction === "rollback"
+              ? "Pemulihan / Rollback Data"
+              : "Sinkronisasi Live"
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+        onClose={() => setSyncOutcomePopup(null)}
+      >
+        {syncOutcomePopup && (
+          <div className="space-y-4">
+            <div
+              className={`rounded-xl border p-4 flex items-start gap-3 ${
+                syncOutcomePopup.status === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                  : syncOutcomePopup.status === "warning"
+                  ? "bg-amber-50 border-amber-200 text-amber-950"
+                  : "bg-rose-50 border-rose-200 text-rose-950"
+              }`}
+            >
+              <div
+                className={`mt-0.5 shrink-0 rounded-full p-1.5 ${
+                  syncOutcomePopup.status === "success"
+                    ? "bg-emerald-100 text-emerald-700"
+                    : syncOutcomePopup.status === "warning"
+                    ? "bg-amber-100 text-amber-700"
+                    : "bg-rose-100 text-rose-700"
+                }`}
+              >
+                {syncOutcomePopup.status === "success" ? (
+                  <CheckCircle2 className="w-5 h-5" />
+                ) : syncOutcomePopup.status === "warning" ? (
+                  <AlertTriangle className="w-5 h-5" />
+                ) : (
+                  <XCircle className="w-5 h-5" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                      syncOutcomePopup.status === "success"
+                        ? "bg-emerald-200/80 text-emerald-900"
+                        : syncOutcomePopup.status === "warning"
+                        ? "bg-amber-200/80 text-amber-900"
+                        : "bg-rose-200/80 text-rose-900"
+                    }`}
+                  >
+                    {syncOutcomePopup.status === "success"
+                      ? "Berhasil"
+                      : syncOutcomePopup.status === "warning"
+                      ? "Selesai dengan Catatan"
+                      : "Gagal"}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-medium leading-relaxed break-words">
+                  {syncOutcomePopup.message}
+                </p>
+              </div>
+            </div>
+
+            {syncOutcomePopup.details && syncOutcomePopup.details.length > 0 && (
+              <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3">
+                <div className="text-[11px] font-bold text-wan-slate uppercase tracking-wide mb-2">
+                  Rincian Proses ({syncOutcomePopup.details.length})
+                </div>
+                <ul className="max-h-48 overflow-y-auto space-y-1.5 text-xs text-wan-ink pr-1">
+                  {syncOutcomePopup.details.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2 leading-snug">
+                      <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
+                      <span className="break-words">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSyncOutcomePopup(null)}
+                className={`inline-flex items-center justify-center px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  syncOutcomePopup.status === "success"
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    : syncOutcomePopup.status === "warning"
+                    ? "bg-amber-600 hover:bg-amber-700 text-white"
+                    : "bg-rose-600 hover:bg-rose-700 text-white"
+                }`}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalDialog>
 
       <ModalDialog
         open={confirmPushTpReviewOpen}
