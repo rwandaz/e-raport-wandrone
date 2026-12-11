@@ -3483,6 +3483,36 @@ export const webApi = {
     }));
   },
 
+  async listP5ProjectSavedCounts(
+    classGroupId: string,
+    projectIds: string[]
+  ): Promise<Record<string, number>> {
+    const uniqueIds = Array.from(new Set(projectIds.filter(Boolean)));
+    if (!classGroupId || uniqueIds.length === 0) return {};
+    const session = await requireWebSession();
+    const sb = getSupabase();
+    const { data: enrs, error: enrErr } = await sb
+      .from("student_enrollments")
+      .select("id")
+      .eq("school_id", session.school_id)
+      .eq("class_group_id", classGroupId);
+    if (enrErr) throw new Error(enrErr.message);
+    const enrIds = (enrs ?? []).map((e) => e.id);
+    if (enrIds.length === 0) return {};
+    const { data: savedRows, error: sErr } = await sb
+      .from("p5_student_assessments")
+      .select("p5_project_id")
+      .eq("school_id", session.school_id)
+      .in("p5_project_id", uniqueIds)
+      .in("student_enrollment_id", enrIds);
+    if (sErr) throw new Error(sErr.message);
+    const counts: Record<string, number> = {};
+    for (const r of savedRows ?? []) {
+      counts[r.p5_project_id] = (counts[r.p5_project_id] ?? 0) + 1;
+    }
+    return counts;
+  },
+
   async createP5Project(input: {
     academic_year_id: string;
     grade_level_id: number;

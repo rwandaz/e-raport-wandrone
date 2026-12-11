@@ -3643,7 +3643,11 @@ export function EraporLiveSyncPage({
         title: "Tarik Kokurikuler Berhasil",
         message: `${syncedCatalogCount} daftar kegiatan kokurikuler lengkap${
           createdActivityNames.length > 0 ? ` (${createdActivityNames.length} kegiatan baru dibuat)` : ""
-        } dan ${totalSaved} nilai capaian siswa berhasil disinkronkan ke E-Raport WanDrone.`,
+        } dan ${totalSaved} nilai beserta catatan/deskripsi perkembangan siswa berhasil disinkronkan ke E-Raport WanDrone.${
+          pullKokurikulerActivities.some((a) => a.selected && a.dimensions.every((d) => d.filledCount === 0))
+            ? ` Catatan: Kegiatan yang nilainya masih 0 di e-Rapor Dapodik telah ditambahkan daftarnya, sedangkan deskripsi tersimpan pada kegiatan/dimensi yang memiliki nilai (${Array.from(byActivityName.keys()).join(", ") || "-"}).`
+            : ""
+        }`,
       });
     } catch (e) {
       notifySyncOutcome({
@@ -9774,7 +9778,7 @@ export function EraporLiveSyncPage({
                 </div>
               )}
 
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-96 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
@@ -9988,7 +9992,7 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
@@ -10223,7 +10227,7 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-96 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0 z-10">
                     <tr>
@@ -10473,7 +10477,7 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
@@ -10615,7 +10619,7 @@ export function EraporLiveSyncPage({
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-72 overflow-y-auto">
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                     <tr>
@@ -10839,7 +10843,7 @@ export function EraporLiveSyncPage({
                       </button>
                     </div>
                   </div>
-                  <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
+                  <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
                     <table className="w-full text-xs text-left">
                       <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0 z-10">
                         <tr>
@@ -10913,7 +10917,13 @@ export function EraporLiveSyncPage({
                                   const nextNote = e.target.value;
                                   setPullKokurikulerRows((prev) =>
                                     prev.map((r) =>
-                                      r.rowKey === row.rowKey ? { ...r, processNote: nextNote } : r
+                                      r.rowKey === row.rowKey
+                                        ? {
+                                            ...r,
+                                            processNote: nextNote,
+                                            selected: r.studentEnrollmentId ? true : r.selected,
+                                          }
+                                        : r
                                     )
                                   );
                                 }}
@@ -12580,7 +12590,7 @@ export function EraporLiveSyncPage({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-80 overflow-y-auto rounded-lg border border-[#D6DCE5]">
+          <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
             <table className="w-full text-xs text-left">
               <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                 <tr>
@@ -12724,7 +12734,7 @@ export function EraporLiveSyncPage({
             </div>
           </div>
 
-          <div className="max-h-72 overflow-y-auto rounded-lg border border-[#D6DCE5]">
+          <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
             <table className="w-full text-xs text-left">
               <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
                 <tr>

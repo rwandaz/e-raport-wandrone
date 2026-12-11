@@ -1284,6 +1284,7 @@ export function KokurikulerPage({
 
   const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
   const [editingProj, setEditingProj] = useState<P5Project | null>(null);
+  const [projSavedCounts, setProjSavedCounts] = useState<Record<string, number>>({});
   const [deletingProj, setDeletingProj] = useState(false);
   const [creatingProj, setCreatingProj] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -1318,16 +1319,22 @@ export function KokurikulerPage({
         api.listP5Projects(academicYearId, gradeLevelId),
         classId ? api.listStudents(academicYearId, classId) : Promise.resolve([]),
       ]);
+      const savedCounts =
+        classId && p.length > 0
+          ? await api.listP5ProjectSavedCounts(classId, p.map((x) => x.id)).catch(() => ({} as Record<string, number>))
+          : ({} as Record<string, number>);
       if (seq !== loadMasterSeqRef.current) return;
       setHasStudents(stuList.length > 0);
       setDims(d);
       setProjects(p);
+      setProjSavedCounts(savedCounts);
       setTargetDims((prev) =>
         prev.length > 0 ? prev : [d[0]?.id, d[4]?.id].filter((id): id is string => Boolean(id))
       );
       setSelectedProj((prev) => {
         if (p.length === 0) return "";
-        return p.some((x) => x.id === prev) ? prev : p[0].id;
+        if (p.some((x) => x.id === prev)) return prev;
+        return p.find((x) => (savedCounts[x.id] ?? 0) > 0)?.id ?? p[0].id;
       });
       if (p.length === 0) {
         setRows([]);
@@ -1585,7 +1592,10 @@ export function KokurikulerPage({
     setActiveDimId((prev) => {
       if (prev === "__ALL__" && dimensionGroups.length > 1) return prev;
       if (dimensionGroups.some((g) => g.dimensionId === prev)) return prev;
-      return dimensionGroups[0].dimensionId;
+      const firstFilled = dimensionGroups.find(
+        (g) => g.filledNotes > 0 || g.rows.some((r) => r.has_saved_record)
+      );
+      return (firstFilled ?? dimensionGroups[0]).dimensionId;
     });
   }, [dimensionGroups]);
 
@@ -1786,11 +1796,14 @@ export function KokurikulerPage({
                 onChange={(e) => handleSelectProject(e.target.value)}
                 className="h-9 rounded-lg border border-wan-line bg-white px-3 text-xs font-semibold w-full sm:w-auto sm:min-w-[240px]"
               >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.project_title} · {p.theme_name}
-                  </option>
-                ))}
+                {projects.map((p) => {
+                  const savedCnt = projSavedCounts[p.id] ?? 0;
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.project_title} · {p.theme_name} ({savedCnt > 0 ? `${savedCnt} data tersimpan` : "Belum ada nilai"})
+                    </option>
+                  );
+                })}
               </select>
               <span className="h-9 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#0F766E] px-2.5 text-[11px] font-bold text-[#0A0E16] whitespace-nowrap">
                 {projects.length} Kegiatan
