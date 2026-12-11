@@ -1,5 +1,5 @@
 import { FormEvent, TextareaHTMLAttributes, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Calculator, ClipboardCheck, Download, FileSpreadsheet, Info, Layers, Loader2, Plus, Save, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Calculator, ClipboardCheck, Download, FileSpreadsheet, Info, Layers, Loader2, Pencil, Plus, Save, Trash2, Upload } from "lucide-react";
 import { api } from "../api/webApi";
 import { ActionDropdown } from "../components/ActionDropdown";
 import { AlertBanner } from "../components/AlertBanner";
@@ -1263,6 +1263,7 @@ export function KokurikulerPage({
   const [pendingProjId, setPendingProjId] = useState<string | null>(null);
 
   const [confirmDeleteProj, setConfirmDeleteProj] = useState<P5Project | null>(null);
+  const [editingProj, setEditingProj] = useState<P5Project | null>(null);
   const [deletingProj, setDeletingProj] = useState(false);
   const [creatingProj, setCreatingProj] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -1365,14 +1366,41 @@ export function KokurikulerPage({
 
   function openCreateModal() {
     if (isLocked) return;
+    setEditingProj(null);
     setCreateModalErr(null);
-    if (targetDims.length === 0 && dims.length > 0) {
-      setTargetDims([dims[0]?.id, dims[4]?.id].filter((id): id is string => Boolean(id)));
-    }
+    setActivityForm(KOKURIKULER_FORMS[0]);
+    setTheme(KOKURIKULER_THEMES[0]);
+    setCustomTheme("");
+    setTitle("");
+    setTargetDims([dims[0]?.id, dims[4]?.id].filter((id): id is string => Boolean(id)));
     setCreateModalOpen(true);
   }
 
-  async function handleCreateProject(e: FormEvent) {
+  function openEditModal(proj: P5Project) {
+    if (isLocked) return;
+    setEditingProj(proj);
+    setCreateModalErr(null);
+    setActivityForm(proj.activity_form?.trim() || KOKURIKULER_FORMS[0]);
+    const matchedPresetTheme = KOKURIKULER_THEMES.find((t) => t === proj.theme_name);
+    if (matchedPresetTheme) {
+      setTheme(matchedPresetTheme);
+      setCustomTheme("");
+    } else {
+      setTheme("__CUSTOM__");
+      setCustomTheme(proj.theme_name);
+    }
+    setTitle(proj.project_title);
+    setTargetDims(
+      proj.target_dimension_ids.length > 0
+        ? [...proj.target_dimension_ids]
+        : dims[0]?.id
+        ? [dims[0].id]
+        : []
+    );
+    setCreateModalOpen(true);
+  }
+
+  async function handleSaveProjectModal(e: FormEvent) {
     e.preventDefault();
     if (isLocked) return;
     const resolvedTheme = theme === "__CUSTOM__" ? customTheme.trim() : theme;
@@ -1385,21 +1413,39 @@ export function KokurikulerPage({
     setMsg(null);
     setCreatingProj(true);
     try {
-      const created = await api.createP5Project({
-        academic_year_id: academicYearId,
-        grade_level_id: activeClass.grade_level_id,
-        activity_form: activityForm,
-        theme_name: resolvedTheme,
-        project_title: title,
-        target_dimension_ids: targetDims,
-      });
+      let savedProj: P5Project;
+      if (editingProj) {
+        savedProj = await api.updateP5Project(editingProj.id, {
+          activity_form: activityForm,
+          theme_name: resolvedTheme,
+          project_title: title,
+          target_dimension_ids: targetDims,
+        });
+        setMsg(`Kegiatan kokurikuler "${savedProj.project_title}" berhasil diperbarui.`);
+      } else {
+        savedProj = await api.createP5Project({
+          academic_year_id: academicYearId,
+          grade_level_id: activeClass.grade_level_id,
+          activity_form: activityForm,
+          theme_name: resolvedTheme,
+          project_title: title,
+          target_dimension_ids: targetDims,
+        });
+        setMsg(`Program kokurikuler "${savedProj.project_title}" berhasil ditambahkan.`);
+      }
       setTitle("");
       if (theme === "__CUSTOM__") setCustomTheme("");
+      setEditingProj(null);
       setCreateModalOpen(false);
-      setMsg(`Program kokurikuler "${created.project_title}" berhasil ditambahkan.`);
       await loadMaster();
       onRefresh();
-      if (!isDirty) setSelectedProj(created.id);
+      if (!isDirty) {
+        setSelectedProj(savedProj.id);
+        if (editingProj) {
+          const freshRows = await api.listP5Assessments(classId, savedProj.id).catch(() => []);
+          setRows(freshRows);
+        }
+      }
     } catch (e) {
       setCreateModalErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1726,6 +1772,13 @@ export function KokurikulerPage({
                     ? [
                         { type: "divider" as const },
                         {
+                          key: "edit-proj",
+                          label: "Edit Kegiatan Ini",
+                          icon: <Pencil className="w-3.5 h-3.5 text-[#0F766E]" />,
+                          disabled: isLocked,
+                          onClick: () => openEditModal(activeProject),
+                        },
+                        {
                           key: "delete-proj",
                           label: "Hapus Kegiatan Ini",
                           icon: <Trash2 className="w-3.5 h-3.5 text-rose-600" />,
@@ -1753,18 +1806,29 @@ export function KokurikulerPage({
           </div>
 
           {activeProject && (
-            <div className="rounded bg-wan-mist border border-wan-line px-4 py-2.5 text-xs flex flex-wrap gap-4">
-              <span>
-                Bentuk: <strong>{activeProject.activity_form || "-"}</strong>
-              </span>
-              <span>
-                Tema: <strong>{activeProject.theme_name}</strong>
-              </span>
-              <span className="text-slate-600">
-                Rubrik (sesuai e-Rapor SD Dapodik): <strong>SB</strong> = 1 (Berkembang) ·{" "}
-                <strong>BSH</strong> = 2 (Cakap) · <strong>SAB</strong> = 3 (Mahir) ·{" "}
-                <strong>MB</strong> = Berkembang (diisi manual jika belum tercapai)
-              </span>
+            <div className="rounded bg-wan-mist border border-wan-line px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-4">
+                <span>
+                  Bentuk: <strong>{activeProject.activity_form || "-"}</strong>
+                </span>
+                <span>
+                  Tema: <strong>{activeProject.theme_name}</strong>
+                </span>
+                <span className="text-slate-600">
+                  Rubrik (sesuai e-Rapor SD Dapodik): <strong>SB</strong> = 1 (Berkembang) ·{" "}
+                  <strong>BSH</strong> = 2 (Cakap) · <strong>SAB</strong> = 3 (Mahir) ·{" "}
+                  <strong>MB</strong> = Berkembang (diisi manual jika belum tercapai)
+                </span>
+              </div>
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => openEditModal(activeProject)}
+                  className="inline-flex items-center gap-1 rounded border border-[#0F766E]/40 bg-white hover:bg-[#CCFBF1] px-2.5 py-1 text-[11px] font-bold text-[#0F766E] shrink-0"
+                >
+                  <Pencil className="w-3 h-3" /> Edit Kegiatan
+                </button>
+              )}
             </div>
           )}
 
@@ -2077,16 +2141,17 @@ export function KokurikulerPage({
 
       <ModalDialog
         open={createModalOpen}
-        title="Tambah Kegiatan Kokurikuler"
+        title={editingProj ? "Edit Kegiatan Kokurikuler" : "Tambah Kegiatan Kokurikuler"}
         subtitle={`${activeClass.name} · ${activeClass.grade_label}`}
         maxWidthClass="max-w-3xl"
         busy={creatingProj}
         onClose={() => {
           setCreateModalOpen(false);
+          setEditingProj(null);
           setCreateModalErr(null);
         }}
       >
-        <form onSubmit={handleCreateProject} className="space-y-4 text-xs">
+        <form onSubmit={handleSaveProjectModal} className="space-y-4 text-xs">
           {createModalErr && (
             <AlertBanner
               tone="error"
@@ -2202,6 +2267,7 @@ export function KokurikulerPage({
               disabled={creatingProj}
               onClick={() => {
                 setCreateModalOpen(false);
+                setEditingProj(null);
                 setCreateModalErr(null);
               }}
               className="h-9 rounded-lg border border-wan-line bg-white hover:bg-slate-100 px-4 font-semibold text-wan-ink disabled:opacity-50"
@@ -2213,8 +2279,22 @@ export function KokurikulerPage({
               disabled={isLocked || creatingProj}
               className="h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-4 font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
-              {creatingProj ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{creatingProj ? "Membuat..." : "Buat Kegiatan"}</span>
+              {creatingProj ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : editingProj ? (
+                <Save className="w-3.5 h-3.5" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {creatingProj
+                  ? editingProj
+                    ? "Menyimpan..."
+                    : "Membuat..."
+                  : editingProj
+                  ? "Simpan Perubahan"
+                  : "Buat Kegiatan"}
+              </span>
             </button>
           </div>
         </form>

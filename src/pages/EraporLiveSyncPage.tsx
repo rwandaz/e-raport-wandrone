@@ -3439,7 +3439,7 @@ export function EraporLiveSyncPage({
             previewRows.length === 0
               ? `Periksa Tarik Kokurikuler: ${activityPreviews.length} Kegiatan Siap Disinkronkan`
               : "Periksa Tarik Kokurikuler Berhasil",
-          message: `Pratinjau siap: Terbaca ${activityPreviews.length} daftar kegiatan kokurikuler (1:1 sesuai e-Rapor SD Dapodik) dan ${previewRows.length} nilai capaian siswa (1 Berkembang → SB, 2 Cakap → BSH, 3 Mahir → SAB). Klik Langkah 4 untuk menyinkronkan seluruh daftar kegiatan & nilainya ke WanDrone.`,
+          message: `Pratinjau siap: Terbaca ${activityPreviews.length} daftar kegiatan kokurikuler sesuai e-Rapor SD Dapodik dan ${previewRows.length} nilai capaian siswa (1 Berkembang → SB, 2 Cakap → BSH, 3 Mahir → SAB). Klik Langkah 4 untuk menyinkronkan seluruh daftar kegiatan & nilainya ke WanDrone.`,
         });
       }
     } catch (e) {
@@ -3467,7 +3467,7 @@ export function EraporLiveSyncPage({
     if (
       !beginBusyAction(
         "apply_pull",
-        `Menyinkronkan ${selectedActs.length} kegiatan kokurikuler (1:1) & ${picked.length} nilai siswa ke E-Raport WanDrone...`
+        `Menyinkronkan ${selectedActs.length} kegiatan kokurikuler & ${picked.length} nilai siswa ke E-Raport WanDrone...`
       )
     ) {
       return;
@@ -3486,7 +3486,7 @@ export function EraporLiveSyncPage({
         byActivityName.set(r.activityName, list);
       }
 
-      // 1. Pastikan seluruh daftar kegiatan & dimensi kokurikuler ada 1:1 di WanDrone terlebih dahulu (meski sebagian nilai belum diisi)
+      // 1. Pastikan seluruh daftar kegiatan & dimensi kokurikuler sesuai e-Rapor Dapodik ada di WanDrone terlebih dahulu (meski sebagian nilai belum diisi)
       const createdActivityNames: string[] = [];
       const projectByNormName = new Map<string, P5Project>();
       for (const p of currentProjects) {
@@ -3582,7 +3582,7 @@ export function EraporLiveSyncPage({
       if (totalSaved > 0 || createdActivityNames.length > 0) {
         const catalogNote =
           createdActivityNames.length > 0
-            ? `Menambahkan ${createdActivityNames.length} kegiatan kokurikuler 1:1 (${createdActivityNames.join(", ")}).`
+            ? `Menambahkan ${createdActivityNames.length} kegiatan kokurikuler (${createdActivityNames.join(", ")}).`
             : `Menyinkronkan ${syncedCatalogCount} daftar kegiatan kokurikuler.`;
         const pts = await appendRestorePoint({
           direction: "pull",
@@ -3604,7 +3604,7 @@ export function EraporLiveSyncPage({
               ? diffItems
               : createdActivityNames.map((name) => ({
                   label: name,
-                  sublabel: "Daftar Kegiatan Kokurikuler 1:1",
+                  sublabel: "Daftar Kegiatan Kokurikuler Lengkap",
                   beforeText: "(Belum ada)",
                   afterText: "Ditambahkan sesuai Dapodik",
                 })),
@@ -3622,7 +3622,7 @@ export function EraporLiveSyncPage({
         status: "success",
         direction: "pull",
         title: "Tarik Kokurikuler Berhasil",
-        message: `${syncedCatalogCount} daftar kegiatan kokurikuler lengkap 1:1${
+        message: `${syncedCatalogCount} daftar kegiatan kokurikuler lengkap${
           createdActivityNames.length > 0 ? ` (${createdActivityNames.length} kegiatan baru dibuat)` : ""
         } dan ${totalSaved} nilai capaian siswa berhasil disinkronkan ke E-Raport WanDrone.`,
       });
@@ -10701,10 +10701,10 @@ export function EraporLiveSyncPage({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display font-bold text-sm text-wan-ink">
-                    Langkah 3 · Sinkronisasi Daftar Kegiatan (1:1) &amp; Nilai Kokurikuler
+                    Langkah 3 · Sinkronisasi Daftar Kegiatan &amp; Nilai Kokurikuler
                   </h3>
                   <div className="text-[11px] text-wan-slate">
-                    1) Seluruh kegiatan &amp; dimensi dari e-Rapor SD Dapodik disinkronkan 1:1 ke WanDrone terlebih dahulu ·{" "}
+                    1) Seluruh kegiatan &amp; dimensi dari e-Rapor SD Dapodik disinkronkan lengkap ke WanDrone terlebih dahulu ·{" "}
                     2) Nilai capaian: <strong>1 (Berkembang) → SB</strong> · <strong>2 (Cakap) → BSH</strong> ·{" "}
                     <strong>3 (Mahir) → SAB</strong> (MB hanya manual).
                   </div>
@@ -10718,7 +10718,7 @@ export function EraporLiveSyncPage({
               {pullKokurikulerActivities.length > 0 && (
                 <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-3 space-y-2">
                   <div className="text-xs font-bold text-[#0F766E]">
-                    Daftar Kegiatan Kokurikuler di E-Raport Dapodik ({pullKokurikulerActivities.length} Kegiatan · Sinkron 1:1 ke WanDrone)
+                    Daftar Kegiatan Kokurikuler di E-Raport Dapodik ({pullKokurikulerActivities.length} Kegiatan · Sinkron Lengkap ke WanDrone)
                   </div>
                   <div className="overflow-x-auto rounded border border-[#D6DCE5] bg-white">
                     <table className="w-full text-xs text-left">
@@ -10774,7 +10774,7 @@ export function EraporLiveSyncPage({
                                   </span>
                                 ) : (
                                   <span className="rounded bg-emerald-50 border border-emerald-300 px-1.5 py-0.5 font-semibold text-emerald-800">
-                                    ✓ Sudah ada 1:1
+                                    ✓ Sudah lengkap
                                   </span>
                                 )
                               ) : (
@@ -10888,7 +10888,7 @@ export function EraporLiveSyncPage({
               ) : (
                 <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
                   Belum ada nilai capaian siswa (1/2/3) yang terisi pada kegiatan di e-Rapor Dapodik. Klik{" "}
-                  <strong>Langkah 4</strong> tetap aman untuk membuat seluruh daftar kegiatan kokurikuler 1:1 terlebih dahulu di WanDrone.
+                  <strong>Langkah 4</strong> tetap aman untuk membuat seluruh daftar kegiatan kokurikuler secara lengkap terlebih dahulu di WanDrone.
                 </div>
               )}
 

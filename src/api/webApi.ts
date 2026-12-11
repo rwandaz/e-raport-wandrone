@@ -3538,6 +3538,71 @@ export const webApi = {
     return { ...proj, target_dimension_ids: uniqueDimIds };
   },
 
+  async updateP5Project(
+    projectId: string,
+    input: {
+      activity_form?: string;
+      theme_name: string;
+      project_title: string;
+      description?: string;
+      target_dimension_ids: string[];
+    }
+  ): Promise<P5Project> {
+    const session = await requireWebSession();
+    const cleanTitle = input.project_title.trim();
+    const cleanTheme = input.theme_name.trim();
+    const uniqueDimIds = Array.from(new Set(input.target_dimension_ids.filter(Boolean)));
+    if (!cleanTitle) throw new Error("Judul kegiatan kokurikuler wajib diisi.");
+    if (!cleanTheme) throw new Error("Tema kegiatan kokurikuler wajib diisi.");
+    if (uniqueDimIds.length === 0) {
+      throw new Error("Pilih minimal 1 Dimensi Profil Lulusan.");
+    }
+
+    const sb = getSupabase();
+    const { data: existingProj, error: exErr } = await sb
+      .from("p5_projects")
+      .select("id, academic_year_id")
+      .eq("id", projectId)
+      .eq("school_id", session.school_id)
+      .maybeSingle();
+    if (exErr) throw new Error(exErr.message);
+    if (!existingProj) throw new Error("Kegiatan kokurikuler tidak ditemukan.");
+    await assertAcademicYearUnlocked(existingProj.academic_year_id);
+
+    const { data: updated, error: updErr } = await sb
+      .from("p5_projects")
+      .update({
+        activity_form:
+          input.activity_form?.trim() || "Pembelajaran Kolaboratif Lintas Disiplin Ilmu",
+        theme_name: cleanTheme,
+        project_title: cleanTitle,
+        ...(input.description !== undefined ? { description: input.description?.trim() || null } : {}),
+      })
+      .eq("id", projectId)
+      .eq("school_id", session.school_id)
+      .select("*")
+      .single();
+    if (updErr) throw new Error(updErr.message);
+
+    const { error: delTgtErr } = await sb
+      .from("p5_project_targets")
+      .delete()
+      .eq("p5_project_id", projectId)
+      .eq("school_id", session.school_id);
+    if (delTgtErr) throw new Error(delTgtErr.message);
+
+    const { error: insTgtErr } = await sb.from("p5_project_targets").insert(
+      uniqueDimIds.map((dimId) => ({
+        school_id: session.school_id,
+        p5_project_id: projectId,
+        p5_dimension_id: dimId,
+      }))
+    );
+    if (insTgtErr) throw new Error(insTgtErr.message);
+
+    return { ...updated, target_dimension_ids: uniqueDimIds };
+  },
+
   async syncP5ProjectTargets(projectId: string, dimensionIds: string[]): Promise<void> {
     const session = await requireWebSession();
     const uniqueDimIds = Array.from(new Set(dimensionIds.filter(Boolean)));

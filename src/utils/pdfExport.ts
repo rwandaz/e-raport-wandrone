@@ -39,7 +39,7 @@ async function waitForContainerReady(container: HTMLElement): Promise<void> {
     ]);
   }
 
-  // Beri kesempatan ResizeObserver pada A4PreviewCanvas menghitung potongan halaman 1:1
+  // Beri kesempatan ResizeObserver pada A4PreviewCanvas menghitung potongan halaman ukuran asli
   await new Promise<void>((resolve) => {
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
@@ -57,7 +57,7 @@ async function renderSheetToPngDataUrl(
   const captureH = Math.max(sheet.offsetHeight, sheet.scrollHeight);
 
   // Prioritaskan html-to-image (SVG foreignObject menggunakan engine browser asli:
-  // border-collapse, rowSpan, vertical-align, dan table-fixed dirender presisi 1:1)
+  // border-collapse, rowSpan, vertical-align, dan table-fixed dirender presisi asli)
   try {
     const { toPng } = await import("html-to-image");
     const imgData = await Promise.race([

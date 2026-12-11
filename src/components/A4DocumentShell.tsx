@@ -29,7 +29,7 @@ interface PageSlice {
 }
 
 /**
- * Menghitung potongan halaman A4 1:1 sesuai perilaku browser print:
+ * Menghitung potongan halaman A4 ukuran asli sesuai perilaku browser print:
  * menjaga `tr` dan `.print-avoid-break` tetap utuh, mencegah judul/thead yatim di dasar halaman,
  * dan memperhitungkan `thead` berulang ketika tabel terbelah ke halaman berikutnya.
  */
@@ -409,7 +409,7 @@ export function A4PreviewCanvas({
             <span
               title={
                 pageCount > 1
-                  ? `Pratinjau dibagi ${pageCount} lembar A4 sama persis (1:1) dengan hasil cetak.`
+                  ? `Pratinjau dibagi ${pageCount} lembar A4 sama persis dengan hasil cetak.`
                   : isNearFull
                   ? `Pengisian area cetak mencapai ${fillPct}%. Mendekati batas bawah halaman 1.`
                   : `Isi dokumen muat dalam 1 lembar A4 (${fillPct}% area cetak terpakai).`
@@ -497,7 +497,7 @@ export function A4PreviewCanvas({
                 : "text-wan-slate hover:text-wan-ink"
             }`}
           >
-            <ZoomIn className="w-3 h-3" /> 100% (1:1)
+            <ZoomIn className="w-3 h-3" /> 100% (Ukuran Asli)
           </button>
         </div>
       </div>
@@ -525,7 +525,7 @@ export function A4PreviewCanvas({
               <div className="space-y-6 print:space-y-0">{children}</div>
             ) : (
               <>
-                {/* Sumber kanonik: dipakai ukur 1:1 di layar & dicetak utuh satu kali saat @media print */}
+                {/* Sumber kanonik: dipakai ukur ukuran asli di layar & dicetak utuh satu kali saat @media print */}
                 <div
                   className="print-canonical-source relative a4-doc-font"
                   style={{ width: `${printableMmW}mm` }}
@@ -543,7 +543,7 @@ export function A4PreviewCanvas({
                   <div ref={measureRef}>{children}</div>
                 </div>
 
-                {/* Lembar preview layar 1:1 sesuai hasil paginasi cetak */}
+                {/* Lembar preview layar ukuran asli sesuai hasil paginasi cetak */}
                 <div className="no-print space-y-6">
                   {slices.map((slice, idx) => {
                     const sliceHeight =

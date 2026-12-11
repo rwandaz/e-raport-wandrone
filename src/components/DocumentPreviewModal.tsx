@@ -198,7 +198,7 @@ async function parseExcelBufferForPreview(buffer: ArrayBuffer): Promise<ParsedSh
 
     const colLetters = Array.from({ length: maxCol }, (_, i) => colIndexToLetters(i + 1));
 
-    // Sesuaikan lebar kolom 1:1 dengan lebar kolom Excel asli (1 char width ≈ 7.5px + padding)
+    // Sesuaikan lebar kolom persis dengan lebar kolom Excel asli (1 char width ≈ 7.5px + padding)
     const defaultColW = ws.properties?.defaultColWidth ?? 11;
     const colWidthsPx = Array.from({ length: maxCol }, (_, i) => {
       const col = ws.getColumn(i + 1);
