@@ -494,22 +494,43 @@ export function ReportCardDocumentBody({
                       <span className="text-slate-600">
                         Belum ada asesmen kegiatan kokurikuler pada semester ini.
                       </span>
-                    ) : (
-                      <div className="space-y-0.5">
-                        <p>
-                          Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan
-                          profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler{" "}
-                          {uniqueProjects.map((t) => toTitleCase(t)).join(", ")}.
-                        </p>
-                        {card.p5_assessments.map((p, idx) => (
-                          <p key={idx}>
-                            Pada dimensi {p.dimension_name.toLowerCase()}, ananda{" "}
-                            {(KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level).toLowerCase()}
-                            {p.process_note ? ` dalam ${p.process_note}` : "."}
+                    ) : (() => {
+                      const nonEmptyNotes = card.p5_assessments
+                        .map((p) => (p.process_note ?? "").trim())
+                        .filter(Boolean);
+                      const allNarratives =
+                        nonEmptyNotes.length > 0 &&
+                        nonEmptyNotes.every((n) => /^pada semester ini\b/i.test(n));
+                      if (allNarratives) {
+                        // Catatan sudah berupa paragraf lengkap (dari e-Rapor/auto-generate), tampilkan unik tanpa duplikasi pembuka
+                        const uniqueNarratives = Array.from(new Set(nonEmptyNotes));
+                        return (
+                          <div className="space-y-1">
+                            {uniqueNarratives.map((text, idx) => (
+                              <p key={idx} className="whitespace-pre-line">
+                                {text}
+                              </p>
+                            ))}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="space-y-0.5">
+                          <p>
+                            Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan
+                            profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler{" "}
+                            {uniqueProjects.map((t) => toTitleCase(t)).join(", ")}.
                           </p>
-                        ))}
-                      </div>
-                    )}
+                          {card.p5_assessments.map((p, idx) => (
+                            <p key={idx}>
+                              Pada dimensi {p.dimension_name.toLowerCase()}, ananda{" "}
+                              {(KOKURIKULER_LABEL[p.achievement_level] ?? p.achievement_level).toLowerCase()}
+                              {p.process_note ? ` dalam ${p.process_note}` : "."}
+                            </p>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               </tbody>

@@ -207,6 +207,7 @@ interface PullKokurikulerPreviewRow {
   rawLabel: string;
   processNote: string;
   hasEraporDesc: boolean;
+  fromDescOnly?: boolean;
   existingLevel: string | null;
   existingNote: string | null;
   selected: boolean;
@@ -3324,13 +3325,66 @@ export function EraporLiveSyncPage({
         const byNisn = new Map<string, string>();
         const byNis = new Map<string, string>();
         const byName = new Map<string, string>();
+        const stuByEnr = new Map<string, Student>();
         for (const st of classStudents) {
           if (!st.enrollment_id) continue;
+          stuByEnr.set(st.enrollment_id, st);
           const nn = normalizeNisn(st.nisn);
           if (nn) byNisn.set(nn, st.enrollment_id);
           if (st.nis) byNis.set(String(st.nis).trim(), st.enrollment_id);
           byName.set(norm(st.full_name), st.enrollment_id);
         }
+
+        const lookupPulledDesc = (
+          r: { nisn?: string; studentName: string },
+          enrollmentId: string | null
+        ): string => {
+          const map = pulled.descriptionsByNisn;
+          if (!map) return "";
+          const candidates: string[] = [];
+          const nn = normalizeNisn(r.nisn);
+          if (nn) {
+            candidates.push(nn, nn.replace(/^0+/, ""));
+          }
+          if (r.nisn?.trim()) candidates.push(r.nisn.trim());
+          const st = enrollmentId ? stuByEnr.get(enrollmentId) : undefined;
+          const stNisn = normalizeNisn(st?.nisn);
+          if (stNisn) {
+            candidates.push(stNisn, stNisn.replace(/^0+/, ""));
+          }
+          if (r.studentName) candidates.push(`name:${norm(r.studentName)}`);
+          if (st?.full_name) candidates.push(`name:${norm(st.full_name)}`);
+          for (const key of candidates) {
+            if (key && map[key]?.trim()) return map[key].trim();
+          }
+          return "";
+        };
+
+        const inferLevelFromPulledDesc = (
+          desc: string,
+          dimName: string,
+          fallback: "SB" | "BSH" | "SAB" = "BSH"
+        ): "SB" | "BSH" | "SAB" => {
+          const escDim = dimName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          if (escDim) {
+            const dimRe = new RegExp(
+              `pada\\s+dimensi\\s+${escDim}[^.\\n]*?\\bananda\\s+(mahir|cakap|berkembang)\\b`,
+              "i"
+            );
+            const dimM = desc.match(dimRe);
+            if (dimM?.[1]) {
+              const word = dimM[1].toLowerCase();
+              if (word === "mahir") return "SAB";
+              if (word === "berkembang") return "SB";
+              return "BSH";
+            }
+          }
+          const lower = desc.toLowerCase();
+          if (lower.includes("capaian yang sangat baik")) return "SAB";
+          if (lower.includes("capaian yang cukup baik")) return "SB";
+          if (lower.includes("capaian yang baik")) return "BSH";
+          return fallback;
+        };
 
         const normalizePulledScale = (
           rawLevel: string,
@@ -3371,8 +3425,6 @@ export function EraporLiveSyncPage({
             let filledCount = 0;
             for (const r of d.rows) {
               const mapped = normalizePulledScale(r.level, r.rawCode);
-              if (!mapped) continue;
-              filledCount++;
               const nn = normalizeNisn(r.nisn);
               const enrollmentId =
                 (nn && byNisn.get(nn)) ||
@@ -3383,21 +3435,39 @@ export function EraporLiveSyncPage({
                 enrollmentId && existingMap ? existingMap.get(`${enrollmentId}:${foundDim.id}`) ?? null : null;
               const existingNote =
                 enrollmentId && existingNoteMap ? existingNoteMap.get(`${enrollmentId}:${foundDim.id}`) ?? null : null;
-              const pulledDesc =
-                (nn && pulled.descriptionsByNisn?.[nn]) ||
-                (r.nisn && pulled.descriptionsByNisn?.[r.nisn.trim()]) ||
-                pulled.descriptionsByNisn?.[`name:${norm(r.studentName)}`] ||
-                "";
-              const trimmedPulledDesc = pulledDesc.trim();
+              const trimmedPulledDesc = lookupPulledDesc(r, enrollmentId);
               const hasEraporDesc = Boolean(trimmedPulledDesc);
+              if (!mapped && !hasEraporDesc) continue;
+              if (mapped) filledCount++;
+
+              const fallbackLvl =
+                existingLevel === "SB" || existingLevel === "BSH" || existingLevel === "SAB"
+                  ? existingLevel
+                  : "BSH";
+              const effectiveLevel: "SB" | "BSH" | "SAB" = mapped
+                ? mapped.level
+                : inferLevelFromPulledDesc(trimmedPulledDesc, foundDim.dimension_name, fallbackLvl);
+              const effectiveLabel = mapped
+                ? mapped.label
+                : effectiveLevel === "SB"
+                ? "1 (Berkembang) · dari deskripsi"
+                : effectiveLevel === "SAB"
+                ? "3 (Mahir) · dari deskripsi"
+                : "2 (Cakap) · dari deskripsi";
+
               const qualityPhrase =
-                mapped.level === "SB" ? "cukup baik" : mapped.level === "SAB" ? "sangat baik" : "baik";
+                effectiveLevel === "SB" ? "cukup baik" : effectiveLevel === "SAB" ? "sangat baik" : "baik";
               const rawPhrase =
-                mapped.level === "SB" ? "berkembang" : mapped.level === "SAB" ? "mahir" : "cakap";
+                effectiveLevel === "SB" ? "berkembang" : effectiveLevel === "SAB" ? "mahir" : "cakap";
               const processNote =
                 trimmedPulledDesc ||
                 `Pada semester ini, ananda menunjukkan capaian yang ${qualityPhrase} dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${act.name}.\nPada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${rawPhrase} dalam subdimensi ${subDimName.toLowerCase()}.`;
-              const noteChanged = hasEraporDesc && (existingNote || "").trim() !== trimmedPulledDesc;
+              const existingTrimmedNote = (existingNote || "").trim();
+              const noteNeedsFill = !existingTrimmedNote && Boolean(processNote.trim());
+              const noteChanged = (hasEraporDesc && existingTrimmedNote !== trimmedPulledDesc) || noteNeedsFill;
+              const levelChanged = mapped ? !existingLevel || existingLevel !== mapped.level : false;
+              const shouldSelect =
+                Boolean(enrollmentId) && (levelChanged || noteChanged || (!existingLevel && hasEraporDesc));
               previewRows.push({
                 rowKey: `kok_${act.id}_${foundDim.id}_${previewRows.length}`,
                 activityId: act.id,
@@ -3409,13 +3479,14 @@ export function EraporLiveSyncPage({
                 nisn: nn || r.nisn || "",
                 nis: r.nis || "",
                 studentEnrollmentId: enrollmentId,
-                level: mapped.level,
-                rawLabel: mapped.label,
+                level: effectiveLevel,
+                rawLabel: effectiveLabel,
                 processNote,
                 hasEraporDesc,
+                fromDescOnly: !mapped,
                 existingLevel,
                 existingNote,
-                selected: Boolean(enrollmentId) && (!existingLevel || existingLevel !== mapped.level || noteChanged),
+                selected: shouldSelect,
               });
             }
             actDimensions.push({
@@ -3643,9 +3714,9 @@ export function EraporLiveSyncPage({
         title: "Tarik Kokurikuler Berhasil",
         message: `${syncedCatalogCount} daftar kegiatan kokurikuler lengkap${
           createdActivityNames.length > 0 ? ` (${createdActivityNames.length} kegiatan baru dibuat)` : ""
-        } dan ${totalSaved} nilai beserta catatan/deskripsi perkembangan siswa berhasil disinkronkan ke E-Raport WanDrone.${
-          pullKokurikulerActivities.some((a) => a.selected && a.dimensions.every((d) => d.filledCount === 0))
-            ? ` Catatan: Kegiatan yang nilainya masih 0 di e-Rapor Dapodik telah ditambahkan daftarnya, sedangkan deskripsi tersimpan pada kegiatan/dimensi yang memiliki nilai (${Array.from(byActivityName.keys()).join(", ") || "-"}).`
+        } dan ${totalSaved} baris nilai beserta catatan/deskripsi perkembangan siswa berhasil disinkronkan ke E-Raport WanDrone.${
+          picked.some((r) => r.fromDescOnly)
+            ? ` (${picked.filter((r) => r.fromDescOnly).length} baris disinkronkan langsung dari Deskripsi Kokurikuler e-Rapor.)`
             : ""
         }`,
       });
@@ -10818,7 +10889,7 @@ export function EraporLiveSyncPage({
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-wan-ink">
-                      Pratinjau Nilai Capaian Siswa ({pullKokurikulerRows.length} baris terisi di Dapodik)
+                      Pratinjau Nilai &amp; Catatan Siswa ({pullKokurikulerRows.length} baris siap disinkronkan)
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -10893,7 +10964,12 @@ export function EraporLiveSyncPage({
                               <div className="text-[11px] text-wan-slate">{row.dimensionName}</div>
                             </td>
                             <td className="px-3 py-2 font-bold text-[#0F766E]">
-                              {formatLevelLabel(row.level)}
+                              <div>{formatLevelLabel(row.level)}</div>
+                              {row.fromDescOnly && (
+                                <div className="text-[10px] font-medium text-amber-700 mt-0.5">
+                                  Nilai kosong · disimpulkan dari deskripsi
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-wan-slate">
                               {row.existingLevel ? formatLevelLabel(row.existingLevel) : "(Belum ada)"}
