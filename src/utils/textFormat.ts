@@ -38,7 +38,21 @@ const PRESERVED_ACRONYMS: Record<string, string> = {
   ix: "IX",
 };
 
-function formatSegment(seg: string): string {
+const LOWERCASE_PARTICLES = new Set([
+  "dan",
+  "atau",
+  "yang",
+  "di",
+  "ke",
+  "dari",
+  "pada",
+  "dalam",
+  "untuk",
+  "dengan",
+  "terhadap",
+]);
+
+function formatSegment(seg: string, isFirstWord = false): string {
   if (!seg) return seg;
   const match = seg.match(/^([^A-Za-z0-9]*)([A-Za-z0-9]+)([^A-Za-z0-9]*)$/);
   if (!match) return seg;
@@ -48,6 +62,9 @@ function formatSegment(seg: string): string {
   if (PRESERVED_ACRONYMS[lower]) {
     return `${prefix}${PRESERVED_ACRONYMS[lower]}${suffix}`;
   }
+  if (!isFirstWord && !prefix && LOWERCASE_PARTICLES.has(lower)) {
+    return `${lower}${suffix}`;
+  }
   if (/^\d+[a-zA-Z]+$/.test(core)) {
     return `${prefix}${core.toUpperCase()}${suffix}`;
   }
@@ -56,7 +73,8 @@ function formatSegment(seg: string): string {
 
 /**
  * Mengubah teks menjadi Title Case / Capital Case dengan tetap menjaga akronim pendidikan Indonesia
- * (SD, SDN, IPAS, PJOK, PPKn, dll.) serta kata berhubung tanda hubung seperti "Laki-Laki".
+ * (SD, SDN, IPAS, PJOK, PPKn, dll.), kata hubung bahasa Indonesia (dan, atau, di, ke, dll.),
+ * serta kata berhubung tanda hubung seperti "Laki-Laki".
  */
 export function toTitleCase(
   input: string | null | undefined,
@@ -66,7 +84,12 @@ export function toTitleCase(
   if (!clean) return fallback;
   return clean
     .split(" ")
-    .map((word) => word.split("-").map(formatSegment).join("-"))
+    .map((word, wordIdx) =>
+      word
+        .split("-")
+        .map((seg, segIdx) => formatSegment(seg, wordIdx === 0 && segIdx === 0))
+        .join("-")
+    )
     .join(" ");
 }
 
@@ -92,7 +115,12 @@ export function formatSubjectShortLabel(subject: {
   const lowerShort = short.toLowerCase();
   const lowerName = (subject.name || "").trim().toLowerCase();
 
-  if (code === "PPKN" || lowerShort === "pancasila" || lowerName === "pendidikan pancasila") {
+  if (
+    code === "PPKN" ||
+    lowerShort === "pancasila" ||
+    lowerName === "pendidikan pancasila" ||
+    lowerName === "pendidikan pancasila dan kewarganegaraan"
+  ) {
     return "PPKn";
   }
   if (code === "BIND" || lowerShort === "b. indo" || lowerShort === "b. indo." || lowerName === "bahasa indonesia") {
@@ -101,16 +129,26 @@ export function formatSubjectShortLabel(subject: {
   if (code === "BING" || lowerShort === "b. ing" || lowerName === "bahasa inggris") {
     return "B.Ing";
   }
-  if (code === "MTK" || lowerShort === "mtk" || lowerName === "matematika") {
+  if (
+    code === "MTK" ||
+    lowerShort === "mtk" ||
+    lowerName === "matematika" ||
+    lowerName === "matematika (umum)"
+  ) {
     return "MTK";
   }
-  if (code === "IPAS" || lowerShort === "ipas") {
+  if (code === "IPAS" || lowerShort === "ipas" || lowerName.includes("ilmu pengetahuan alam dan sosial")) {
     return "IPAS";
   }
   if (code === "PJOK" || lowerShort === "pjok") {
     return "PJOK";
   }
-  if (code === "SBD" || lowerShort === "seni" || lowerName === "seni dan budaya") {
+  if (
+    code === "SBD" ||
+    lowerShort === "seni" ||
+    lowerName === "seni dan budaya" ||
+    lowerName === "seni budaya"
+  ) {
     return "Seni";
   }
   if (code === "SBD_RUPA") return "S.Rupa";

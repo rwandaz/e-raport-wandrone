@@ -300,57 +300,59 @@ export function ReportCardDocumentBody({
     "print-container print-a4-paper a4-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait-15mm print-page-break text-slate-900";
 
   const identityHeader = (
-    <table
-      className="w-full table-fixed border-collapse leading-[1.35]"
-      style={{ fontSize: "var(--r-header-fs, 10px)" }}
-    >
-      <colgroup>
-        <col className="w-[15%]" />
-        <col className="w-[2%]" />
-        <col className="w-[41%]" />
-        <col className="w-[15%]" />
-        <col className="w-[2%]" />
-        <col className="w-[25%]" />
-      </colgroup>
-      <tbody>
-        <tr>
-          <td style={headerCellStyle} className="align-top">Nama Murid</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.student.full_name}</td>
-          <td style={headerCellStyle} className="align-top">Kelas</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="align-top">
-            {card.class_name || `Kelas ${card.grade_label}`}
-          </td>
-        </tr>
-        <tr>
-          <td style={headerCellStyle} className="align-top">NIS/NISN</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="pr-3 align-top">
-            {card.student.nis || "-"} / {card.student.nisn || "-"}
-          </td>
-          <td style={headerCellStyle} className="align-top">Fase</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="align-top">{card.phase_code || "-"}</td>
-        </tr>
-        <tr>
-          <td style={headerCellStyle} className="align-top">Sekolah</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.school.name}</td>
-          <td style={headerCellStyle} className="align-top">Semester</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="align-top">{card.academic_year.semester}</td>
-        </tr>
-        <tr>
-          <td style={headerCellStyle} className="align-top">Alamat</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="pr-3 align-top">{card.school.address || "-"}</td>
-          <td style={headerCellStyle} className="align-top">Tahun Ajaran</td>
-          <td style={headerCellStyle} className="text-center align-top">:</td>
-          <td style={headerCellStyle} className="align-top">{card.academic_year.year_label}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div className="pb-2 border-b border-slate-700">
+      <table
+        className="w-full table-fixed border-collapse leading-[1.35]"
+        style={{ fontSize: "var(--r-header-fs, 10px)" }}
+      >
+        <colgroup>
+          <col className="w-[15%]" />
+          <col className="w-[2%]" />
+          <col className="w-[41%]" />
+          <col className="w-[15%]" />
+          <col className="w-[2%]" />
+          <col className="w-[25%]" />
+        </colgroup>
+        <tbody>
+          <tr>
+            <td style={headerCellStyle} className="align-top">Nama Murid</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.student.full_name}</td>
+            <td style={headerCellStyle} className="align-top">Kelas</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="align-top">
+              {card.class_name || `Kelas ${card.grade_label}`}
+            </td>
+          </tr>
+          <tr>
+            <td style={headerCellStyle} className="align-top">NIS/NISN</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="pr-3 align-top">
+              {card.student.nis || "-"} / {card.student.nisn || "-"}
+            </td>
+            <td style={headerCellStyle} className="align-top">Fase</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="align-top">{card.phase_code || "-"}</td>
+          </tr>
+          <tr>
+            <td style={headerCellStyle} className="align-top">Sekolah</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.school.name}</td>
+            <td style={headerCellStyle} className="align-top">Semester</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="align-top">{card.academic_year.semester}</td>
+          </tr>
+          <tr>
+            <td style={headerCellStyle} className="align-top">Alamat</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="pr-3 align-top">{card.school.address || "-"}</td>
+            <td style={headerCellStyle} className="align-top">Tahun Ajaran</td>
+            <td style={headerCellStyle} className="text-center align-top">:</td>
+            <td style={headerCellStyle} className="align-top">{card.academic_year.year_label}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 
   const pageFooter = (pageNumber: number) => (
