@@ -34,9 +34,9 @@ export function ReportCardDocumentBody({
     card.academic_year.semester === 2 && card.promotion_status
       ? formatPromotionLabel(card.promotion_status, card.next_grade_label)
       : "";
-  const bodyTextClass = compact ? "text-[9px]" : "text-[9.5px]";
-  const signSpacerClass = compact ? "h-[12mm]" : "h-[14mm]";
-  const cellPadClass = compact ? "py-[2px]" : "py-[3px]";
+  const bodyTextClass = compact ? "text-[8.5px]" : "text-[9px]";
+  const signSpacerClass = compact ? "h-[11mm]" : "h-[13mm]";
+  const cellPadClass = compact ? "py-[1.5px]" : "py-[2px]";
 
   const identityHeader = (
     <table className={`w-full table-fixed border-collapse ${bodyTextClass} leading-[1.3]`}>
@@ -112,7 +112,7 @@ export function ReportCardDocumentBody({
   return (
     <div className="text-slate-900">
       {/* HALAMAN 1 */}
-      <div className={`print-page-break ${compact ? "space-y-2" : "space-y-2.5"}`}>
+      <div className={`print-page-break ${compact ? "space-y-1.5" : "space-y-2"}`}>
         {identityHeader}
 
         <div className="text-center pt-1">
@@ -286,7 +286,7 @@ export function ReportCardDocumentBody({
       </div>
 
       {/* HALAMAN 2 */}
-      <div className={`pt-2 ${compact ? "space-y-3" : "space-y-4"}`}>
+      <div className={`pt-1 ${compact ? "space-y-2.5" : "space-y-3"}`}>
         {identityHeader}
 
         {/* Ketidakhadiran & Catatan Wali Kelas */}
