@@ -55,14 +55,14 @@ const METRICS_RANGE: Record<
       headerPadYPx: 1,
     },
     max: {
-      bodyFontPx: 11.4,
-      headerFontPx: 11.2,
-      titleFontPx: 14,
-      footerFontPx: 8.8,
-      bodyLineHeight: 1.46,
-      cellPadYPx: 7.5,
-      thPadYPx: 6,
-      kokuPadYPx: 11,
+      bodyFontPx: 12,
+      headerFontPx: 11.5,
+      titleFontPx: 14.5,
+      footerFontPx: 9,
+      bodyLineHeight: 1.5,
+      cellPadYPx: 8,
+      thPadYPx: 6.5,
+      kokuPadYPx: 12,
       sectionGapPx: 18,
       headerPadYPx: 2.5,
     },
@@ -150,6 +150,17 @@ function clampPage2Metrics(m: ReportPageMetrics): ReportPageMetrics {
   };
 }
 
+function isSameMetrics(a: ReportPageMetrics, b: ReportPageMetrics): boolean {
+  return (
+    Math.abs(a.bodyFontPx - b.bodyFontPx) < 0.03 &&
+    Math.abs(a.headerFontPx - b.headerFontPx) < 0.03 &&
+    Math.abs(a.bodyLineHeight - b.bodyLineHeight) < 0.005 &&
+    Math.abs(a.cellPadYPx - b.cellPadYPx) < 0.05 &&
+    Math.abs(a.kokuPadYPx - b.kokuPadYPx) < 0.05 &&
+    Math.abs(a.sectionGapPx - b.sectionGapPx) < 0.05
+  );
+}
+
 export function ReportCardDocumentBody({
   card,
   compact = false,
@@ -168,9 +179,16 @@ export function ReportCardDocumentBody({
   const page1ContentRef = useRef<HTMLDivElement>(null);
   const page1FooterRef = useRef<HTMLDivElement>(null);
 
-  const [page2Metrics, setPage2Metrics] = useState<ReportPageMetrics>(() =>
-    clampPage2Metrics(interpolateReportMetrics(0.65, compact)),
-  );
+  const [layoutMetrics, setLayoutMetrics] = useState<{
+    page1: ReportPageMetrics;
+    page2: ReportPageMetrics;
+  }>(() => {
+    const initial = interpolateReportMetrics(0.65, compact);
+    return {
+      page1: initial,
+      page2: clampPage2Metrics(initial),
+    };
+  });
 
   useLayoutEffect(() => {
     let cancelled = false;
@@ -219,11 +237,11 @@ export function ReportCardDocumentBody({
           card.subjects.length + Math.max(1, card.extracurriculars.length) + 1,
         );
         const padBudget = slack * 0.65;
-        const extraCellPad = Math.min(12, padBudget / (bodyRowCount * 2));
+        const extraCellPad = Math.min(14, padBudget / (bodyRowCount * 2));
         fitted.cellPadYPx += extraCellPad;
         fitted.kokuPadYPx += extraCellPad;
-        fitted.thPadYPx += Math.min(4, extraCellPad * 0.45);
-        fitted.sectionGapPx += Math.min(18, (slack * 0.35) / 3);
+        fitted.thPadYPx += Math.min(4.5, extraCellPad * 0.45);
+        fitted.sectionGapPx += Math.min(20, (slack * 0.35) / 3);
         applyMetricsToElement(pageEl, fitted);
 
         const remaining = maxContentPx - contentEl.offsetHeight;
@@ -238,12 +256,10 @@ export function ReportCardDocumentBody({
       }
 
       const nextP2 = clampPage2Metrics(fitted);
-      setPage2Metrics((prev) =>
-        Math.abs(prev.bodyFontPx - nextP2.bodyFontPx) < 0.05 &&
-        Math.abs(prev.cellPadYPx - nextP2.cellPadYPx) < 0.05 &&
-        Math.abs(prev.bodyLineHeight - nextP2.bodyLineHeight) < 0.01
+      setLayoutMetrics((prev) =>
+        isSameMetrics(prev.page1, fitted) && isSameMetrics(prev.page2, nextP2)
           ? prev
-          : nextP2,
+          : { page1: fitted, page2: nextP2 },
       );
     };
 
@@ -361,7 +377,7 @@ export function ReportCardDocumentBody({
         <div
           ref={page1InnerRef}
           className="relative min-h-[264mm] flex flex-col justify-between"
-          style={toMetricsCssVars(interpolateReportMetrics(0.65, compact)) as CSSProperties}
+          style={toMetricsCssVars(layoutMetrics.page1) as CSSProperties}
         >
           <div
             ref={page1ProbeRef}
@@ -564,7 +580,7 @@ export function ReportCardDocumentBody({
       <div data-a4-sheet="true" className={pageClass}>
         <div
           className="min-h-[264mm] flex flex-col justify-between"
-          style={toMetricsCssVars(page2Metrics) as CSSProperties}
+          style={toMetricsCssVars(layoutMetrics.page2) as CSSProperties}
         >
           <div className={compact ? "space-y-3" : "space-y-4"}>
             {identityHeader}

@@ -156,7 +156,7 @@ import {
 } from "../utils/eraporSyncProtections";
 
 type SyncDirection = "pull" | "push";
-type PullDataKind = "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
+type PullDataKind = "siswa" | "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler";
 type PushDataKind = "nilai" | "tp" | "ekskul" | "absensi" | "siswa";
 type SubjectSyncState = "idle" | "conflict" | "blocked" | "synced";
 
@@ -6348,7 +6348,7 @@ export function EraporLiveSyncPage({
             {direction === "pull" ? (
               /* TAB AMBIL DATA (PULL) — 1 BARIS PEMILIH + 1 PANEL AKSI AKTIF */
               <div className="space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                   {(
                     [
                       {
@@ -6364,6 +6364,7 @@ export function EraporLiveSyncPage({
                       },
                       { key: "ekskul" as const, label: "Ekstrakurikuler", badge: `${ekskulRows.length} data` },
                       { key: "absensi" as const, label: "Kehadiran & Catatan", badge: `${attRows.length} siswa` },
+                      { key: "kokurikuler" as const, label: "Kokurikuler", badge: "8 Dimensi" },
                     ] as const
                   ).map((item) => {
                     const active = pullKind === item.key;
