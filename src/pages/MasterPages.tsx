@@ -41,6 +41,7 @@ import type {
   ExcelImportResult,
   GradeLevel,
   PageId,
+  ReportPlaceMode,
   School,
   Student,
   Subject,
@@ -50,6 +51,7 @@ import type {
   UserSession,
 } from "../types";
 import { formatDateId, formatDateShortId } from "../utils/dateFormat";
+import { normalizeReportPlaceMode, resolveSchoolReportPlace } from "../utils/textFormat";
 import type { ParsedStudentsExcelResult } from "../utils/eraporSdBridge";
 import type { StudentExcelImportRow } from "../utils/eraporSyncProtections";
 
@@ -375,7 +377,7 @@ export function SchoolAndClassPage({
               Identitas Satuan Pendidikan (Kop Rapor)
             </h3>
             <p className="text-xs text-wan-slate">
-              Data Kepala Sekolah, Kabupaten/Kota, dan NIP otomatis mengisi Kop Rapor &amp; blok tanda tangan Rapor PDF A4.
+              Data Kepala Sekolah, wilayah penanggalan dokumen, dan NIP otomatis mengisi Kop Rapor &amp; blok tanda tangan seluruh dokumen PDF/cetak.
             </p>
           </div>
           <span className="text-xs font-mono text-wan-slate">Jenjang Terdaftar: SD</span>
@@ -486,6 +488,90 @@ export function SchoolAndClassPage({
               className="w-full h-10 rounded border border-wan-line bg-white px-3 text-sm"
             />
           </div>
+          {(() => {
+            const activePlaceMode = normalizeReportPlaceMode(school.report_place_mode);
+            const placeOptions: {
+              value: ReportPlaceMode;
+              label: string;
+              rawValue: string;
+            }[] = [
+              {
+                value: "village",
+                label: "Desa / Kelurahan",
+                rawValue: (school.village ?? "").trim(),
+              },
+              {
+                value: "district",
+                label: "Kecamatan",
+                rawValue: (school.district ?? "").trim(),
+              },
+              {
+                value: "city",
+                label: "Kabupaten / Kota",
+                rawValue: (school.city ?? "").trim() === "-" ? "" : (school.city ?? "").trim(),
+              },
+            ];
+            const selectedOpt = placeOptions.find((o) => o.value === activePlaceMode);
+            return (
+              <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-wan-line bg-wan-mist/60 p-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-wan-ink">
+                      Tempat Penanggalan di Seluruh Dokumen Cetak
+                    </div>
+                    <p className="text-[11px] text-wan-slate">
+                      Pilih nama tempat sebelum tanggal pada blok tanda tangan Rapor, Biodata/Sampul, Leger, Buku Induk, dan Daftar Nilai.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center rounded-md border border-[#0F766E]/40 bg-[#CCFBF1] px-2.5 py-1 text-[11px] font-bold text-[#0A0E16] shrink-0">
+                    Pratinjau: {resolveSchoolReportPlace(school)},{" "}
+                    {formatDateId(activeYear?.final_report_date ?? new Date())}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {placeOptions.map((opt) => {
+                    const checked = activePlaceMode === opt.value;
+                    return (
+                      <label
+                        key={opt.value}
+                        className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 cursor-pointer transition-colors ${
+                          checked
+                            ? "border-[#0F766E] bg-white shadow-sm ring-1 ring-[#0F766E]/30"
+                            : "border-wan-line bg-white/70 hover:bg-white"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="report_place_mode"
+                          value={opt.value}
+                          checked={checked}
+                          onChange={() => setSchool({ ...school, report_place_mode: opt.value })}
+                          className="mt-0.5 accent-[#0F766E]"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-wan-ink">{opt.label}</div>
+                          <div
+                            className={`text-[11px] truncate ${
+                              opt.rawValue ? "text-wan-slate" : "text-amber-700 italic"
+                            }`}
+                            title={opt.rawValue || "Belum diisi"}
+                          >
+                            {opt.rawValue || "Belum diisi"}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+                {selectedOpt && !selectedOpt.rawValue && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                    Kolom <strong>{selectedOpt.label}</strong> masih kosong; dokumen sementara memakai fallback{" "}
+                    <strong>{resolveSchoolReportPlace(school)}</strong> hingga kolom tersebut diisi.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-dashed border-wan-line bg-wan-mist/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-14 h-14 rounded-lg border border-wan-line bg-white flex items-center justify-center overflow-hidden shrink-0">

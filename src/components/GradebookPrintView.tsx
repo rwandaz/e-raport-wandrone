@@ -17,7 +17,7 @@ import {
   computeGradebookRow,
   computeGradebookStats,
 } from "../utils/gradeProcessing";
-import { toTitleCase } from "../utils/textFormat";
+import { resolveSchoolReportPlace, toTitleCase } from "../utils/textFormat";
 import { A4PreviewCanvas, triggerA4Print } from "./A4DocumentShell";
 
 export function GradebookDocumentBody({
@@ -66,7 +66,7 @@ export function GradebookDocumentBody({
     activeYear?.final_report_date || new Date(),
     formatDateId(new Date())
   );
-  const placeCity = school?.city?.trim() || "Tempat";
+  const placeCity = resolveSchoolReportPlace(school, "Tempat");
 
   // Proporsi lebar kolom A4 Landscape (~1040px area cetak): kolom angka dibuat ramping,
   // sedangkan kolom TP Optimal (T) & Perlu Peningkatan (R) mendapat ruang lebar untuk deskripsi.

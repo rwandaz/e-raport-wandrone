@@ -1,3 +1,5 @@
+import type { ReportPlaceMode, School } from "../types";
+
 const PRESERVED_ACRONYMS: Record<string, string> = {
   sd: "SD",
   sdn: "SDN",
@@ -181,4 +183,38 @@ export function formatClassPhaseLabel(
       ? cls || grade || "-"
       : `${cls} (${grade})`;
   return phase ? `${base} · Fase ${phase}` : base;
+}
+
+export function normalizeReportPlaceMode(mode?: string | null): ReportPlaceMode {
+  if (mode === "village" || mode === "district" || mode === "city") return mode;
+  return "city";
+}
+
+/**
+ * Mengambil nama tempat untuk penanggalan tanda tangan seluruh dokumen sesuai pengaturan
+ * pada Profil Guru & Kelas ('village' = Desa/Kelurahan, 'district' = Kecamatan, 'city' = Kabupaten/Kota),
+ * dengan fallback aman jika isian pilihan masih kosong.
+ */
+export function resolveSchoolReportPlace(
+  school?: Pick<
+    School,
+    "village" | "district" | "city" | "report_place_mode" | "report_place_override"
+  > | null,
+  fallback = "Kota"
+): string {
+  const clean = (v?: string | null) => {
+    const s = (v ?? "").trim();
+    return s && s !== "-" ? s : "";
+  };
+  const override = clean(school?.report_place_override);
+  if (override) return override;
+
+  const mode = normalizeReportPlaceMode(school?.report_place_mode);
+  const village = clean(school?.village);
+  const district = clean(school?.district);
+  const city = clean(school?.city);
+
+  if (mode === "village") return village || district || city || fallback;
+  if (mode === "district") return district || city || village || fallback;
+  return city || district || village || fallback;
 }

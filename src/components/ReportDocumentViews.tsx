@@ -14,6 +14,7 @@ import { formatPromotionLabel } from "../utils/eraporSdBridge";
 import {
   formatClassPhaseLabel,
   formatSubjectShortLabel,
+  resolveSchoolReportPlace,
   toTitleCase,
 } from "../utils/textFormat";
 
@@ -746,7 +747,7 @@ export function ReportCardDocumentBody({
                 </div>
                 <div className="w-fit max-w-[44%] min-w-0 text-left break-words">
                   <div>
-                    {card.school.city || "Kota"},{" "}
+                    {resolveSchoolReportPlace(card.school, "Kota")},{" "}
                     {formatDateId(card.academic_year.final_report_date ?? new Date())}
                   </div>
                   <div>Wali Kelas</div>
@@ -1102,7 +1103,7 @@ export function LegerDocumentBody({
         </div>
         <div>
           <div>
-            {school?.city || "Kota"},{" "}
+            {resolveSchoolReportPlace(school, "Kota")},{" "}
             {formatDateId(activeYear?.final_report_date ?? new Date())}
           </div>
           <div>Wali Kelas {activeClass.name}</div>
@@ -1388,7 +1389,7 @@ export function BukuIndukDocumentBody({ record }: { record: BukuIndukRecord }) {
       <div className="print-avoid-break pt-2 flex justify-end text-[10px]">
         <div className="min-w-[230px] text-center">
           <div>
-            {record.school?.city || "Kota"}, {formatDateId(new Date())}
+            {resolveSchoolReportPlace(record.school, "Kota")}, {formatDateId(new Date())}
           </div>
           <div>Mengetahui, Kepala Sekolah</div>
           <div className="h-[13mm]" />

@@ -1,6 +1,10 @@
 import type { AcademicYear, School, Student } from "../types";
 import { formatDateId } from "../utils/dateFormat";
-import { formatGenderTitleCase, toTitleCase } from "../utils/textFormat";
+import {
+  formatGenderTitleCase,
+  resolveSchoolReportPlace,
+  toTitleCase,
+} from "../utils/textFormat";
 
 interface RaporCoverBiodataProps {
   school: School;
@@ -209,7 +213,7 @@ export function RaporCoverBiodataPages({
 
             <div className="text-[11.5px] leading-relaxed min-w-[210px] text-slate-900">
               <div>
-                {cleanText(school.city) !== "-" ? cleanText(school.city) : "...................."},{" "}
+                {resolveSchoolReportPlace(school, "") || "...................."},{" "}
                 {reportDate !== "-" ? reportDate : "...................."}
               </div>
               <div>Kepala Sekolah,</div>

@@ -83,6 +83,7 @@ import {
 } from "../utils/eraporZipExport";
 import { setSyncHistoryScope } from "../utils/eraporSyncHistory";
 import { normalizeEnabledFeatures } from "../utils/featureFlags";
+import { resolveSchoolReportPlace } from "../utils/textFormat";
 import {
   checkTemplateSubjectMatch,
   mapEraporTpFlagsToWandroneIds,
@@ -1233,6 +1234,10 @@ export const webApi = {
         logo_url: payload.logo_url || null,
         principal_name: payload.principal_name || null,
         principal_nip: payload.principal_nip || null,
+        report_place_mode:
+          payload.report_place_mode === "village" || payload.report_place_mode === "district"
+            ? payload.report_place_mode
+            : "city",
         updated_at: new Date().toISOString(),
       })
       .eq("id", session.school_id)
@@ -4382,7 +4387,7 @@ export const webApi = {
       const baseSchool = snap.school_snapshot ?? school;
       const frozenSchool: School = {
         ...baseSchool,
-        city: snap.report_place ?? baseSchool.city,
+        report_place_override: snap.report_place ?? null,
         principal_name: snap.principal_name ?? baseSchool.principal_name,
         principal_nip: snap.principal_nip ?? baseSchool.principal_nip,
       };
@@ -4547,7 +4552,7 @@ export const webApi = {
         principal_nip: card.school.principal_nip ?? null,
         homeroom_teacher_name: card.homeroom_teacher_name ?? null,
         homeroom_teacher_nip: card.homeroom_teacher_nip ?? null,
-        report_place: card.school.city ?? null,
+        report_place: resolveSchoolReportPlace(card.school, "") || null,
         report_date: card.academic_year.final_report_date ?? null,
         is_finalized: true,
         finalized_by_user_id: session.user_id,

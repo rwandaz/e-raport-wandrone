@@ -55,6 +55,8 @@ export interface SelfAccountProfile {
   created_at: string;
 }
 
+export type ReportPlaceMode = "village" | "district" | "city";
+
 export interface School {
   id: string;
   npsn?: string | null;
@@ -73,6 +75,9 @@ export interface School {
   logo_url?: string | null;
   principal_name?: string | null;
   principal_nip?: string | null;
+  report_place_mode?: ReportPlaceMode | null;
+  /** Override tempat khusus untuk arsip/snapshot rapor yang sudah dibekukan (in-memory). */
+  report_place_override?: string | null;
   is_active: boolean;
 }
 
