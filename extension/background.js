@@ -1603,8 +1603,12 @@ function fillActivePageInputsScript(rowsToFill) {
       rowFilled = true;
     }
 
-    const tgBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_tg" i]'));
-    const rdBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_rd" i]'));
+    const tgBoxes = Array.from(
+      tr.querySelectorAll('input[type="checkbox"][name*="_tg" i], input[type="checkbox"][basedate="tg" i]')
+    );
+    const rdBoxes = Array.from(
+      tr.querySelectorAll('input[type="checkbox"][name*="_rd" i], input[type="checkbox"][basedate="rd" i]')
+    );
     const optFlags = Array.isArray(item.tpOptimalFlags) ? item.tpOptimalFlags : [];
     const rdFlags = Array.isArray(item.tpNeedsHelpFlags) ? item.tpNeedsHelpFlags : [];
     const tpUuidList = Array.isArray(item.tpUuids) ? item.tpUuids : [];
@@ -3834,8 +3838,12 @@ function shadowExtractPageScript(params) {
           const scoreInp = tr.querySelector(
             'input[name^="nilai" i]:not([type="hidden"]), input[id^="nilai" i]:not([type="hidden"])'
           );
-          const tgBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_tg" i]'));
-          const rdBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_rd" i]'));
+          const tgBoxes = Array.from(
+            tr.querySelectorAll('input[type="checkbox"][name*="_tg" i], input[type="checkbox"][basedate="tg" i]')
+          );
+          const rdBoxes = Array.from(
+            tr.querySelectorAll('input[type="checkbox"][name*="_rd" i], input[type="checkbox"][basedate="rd" i]')
+          );
           if (!scoreInp && tgBoxes.length === 0 && rdBoxes.length === 0) continue;
 
           if (nilaiWebTpHeadersLocal.length === 0 && (tgBoxes.length > 0 || rdBoxes.length > 0)) {
@@ -6173,7 +6181,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           };
           try {
             const origin = window.location.origin;
-            const entryUrl = targetUrlArg || `${origin}/input_nilkokurikuler`;
+            const entryUrl = /kokurikuler/i.test(targetUrlArg || "")
+              ? targetUrlArg
+              : `${origin}/input_nilkokurikuler`;
             const pageRes = await fetchWithTimeout(entryUrl);
             if (!pageRes.ok) {
               return { ok: false, activities: [], error: `HTTP ${pageRes.status} saat membuka ${entryUrl}` };
@@ -6339,7 +6349,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         },
         [payload.className || "", payload.targetUrl || "", payload.deskripsiUrl || ""]
       );
-      return out || { ok: false, activities: [], error: "Gagal mengekstrak data kokurikuler." };
+      return {
+        ok: true,
+        data: out || { ok: false, activities: [], error: "Gagal mengekstrak data kokurikuler." },
+      };
     }
 
     if (action === "CHECK_ERAPOR_HEALTH") {
@@ -7344,8 +7357,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               fillTextControl(scoreInp, String(item.score));
             }
 
-            const tgBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_tg" i]'));
-            const rdBoxes = Array.from(tr.querySelectorAll('input[type="checkbox"][name*="_rd" i]'));
+            const tgBoxes = Array.from(
+              tr.querySelectorAll('input[type="checkbox"][name*="_tg" i], input[type="checkbox"][basedate="tg" i]')
+            );
+            const rdBoxes = Array.from(
+              tr.querySelectorAll('input[type="checkbox"][name*="_rd" i], input[type="checkbox"][basedate="rd" i]')
+            );
             const optFlags = Array.isArray(item.tpOptimalFlags) ? item.tpOptimalFlags : [];
             const rdFlags = Array.isArray(item.tpNeedsHelpFlags) ? item.tpNeedsHelpFlags : [];
             const tpUuidList = Array.isArray(item.tpUuids) ? item.tpUuids : [];

@@ -1899,6 +1899,93 @@ export function isUploadFormMatchingSubject(
   return checkTpSubjectContextMatch(haystack, subject).ok;
 }
 
+const GENERIC_TP_COL_LABEL_RE = /^(?:tp[\s._-]*\d+|tujuan\s+pembelajaran\s*\d*)(?:\s*\(|$)/i;
+
+/** Memetakan setiap kolom TP e-Rapor ke TP WanDrone (UUID -> teks persis/kondensasi -> kemiripan token -> kode/urutan). */
+export function mapEraporTpColumnsToWandroneTps(
+  tpColumns: ParsedEraporTpCol[],
+  wandroneTps: TujuanPembelajaran[]
+): Map<number, TujuanPembelajaran> {
+  const result = new Map<number, TujuanPembelajaran>();
+  if (tpColumns.length === 0 || wandroneTps.length === 0) return result;
+
+  const byId = new Map(wandroneTps.map((t) => [t.id, t]));
+  const usedIds = new Set<string>();
+
+  // 1. Prioritas UUID persis, lalu teks normalisasi / kondensasi persis, lalu kecocokan token
+  tpColumns.forEach((col) => {
+    if (col.tpUuid && byId.has(col.tpUuid)) {
+      const hit = byId.get(col.tpUuid)!;
+      result.set(col.colIndex, hit);
+      usedIds.add(hit.id);
+      return;
+    }
+    const colNorm = normalizeText(col.tpText);
+    const colCondNorm = normalizeText(condenseForEraporTp(col.tpText || ""));
+    const isGeneric = !colNorm || GENERIC_TP_COL_LABEL_RE.test((col.tpText || "").trim());
+
+    if (!isGeneric) {
+      const exactText = wandroneTps.find((tp) => {
+        if (usedIds.has(tp.id)) return false;
+        const tpNorm = normalizeText(tp.description);
+        const tpCond = normalizeText(condenseForEraporTp(tp.description));
+        return (
+          (colNorm && (tpNorm === colNorm || tpCond === colNorm)) ||
+          (colCondNorm && (tpCond === colCondNorm || tpNorm === colCondNorm)) ||
+          (colNorm.length >= 14 && tpNorm.length >= 14 && (tpNorm.includes(colNorm) || colNorm.includes(tpNorm)))
+        );
+      });
+      if (exactText) {
+        result.set(col.colIndex, exactText);
+        usedIds.add(exactText.id);
+        return;
+      }
+
+      let bestTp: TujuanPembelajaran | null = null;
+      let bestSim = 0.25;
+      for (const tp of wandroneTps) {
+        if (usedIds.has(tp.id)) continue;
+        const sim = Math.max(
+          tokenSimilarity(col.tpText, tp.description),
+          tokenSimilarity(condenseForEraporTp(col.tpText), condenseForEraporTp(tp.description))
+        );
+        if (sim > bestSim) {
+          bestSim = sim;
+          bestTp = tp;
+        }
+      }
+      if (bestTp) {
+        result.set(col.colIndex, bestTp);
+        usedIds.add(bestTp.id);
+      }
+    }
+  });
+
+  // 2. Fallback kode TP atau posisi sejajar (bila label web generic "TP 1" atau redaksi TP diedit total)
+  tpColumns.forEach((col, colIdx) => {
+    if (result.has(col.colIndex)) return;
+    const colCodeNorm = normalizeText(col.tpCode);
+    if (colCodeNorm) {
+      const byCode = wandroneTps.find(
+        (tp) => !usedIds.has(tp.id) && normalizeText(tp.tp_code) === colCodeNorm
+      );
+      if (byCode) {
+        result.set(col.colIndex, byCode);
+        usedIds.add(byCode.id);
+        return;
+      }
+    }
+    const isGeneric = !col.tpText || GENERIC_TP_COL_LABEL_RE.test(col.tpText.trim());
+    const posCandidate = wandroneTps[colIdx];
+    if (posCandidate && !usedIds.has(posCandidate.id) && (isGeneric || tpColumns.length === wandroneTps.length)) {
+      result.set(col.colIndex, posCandidate);
+      usedIds.add(posCandidate.id);
+    }
+  });
+
+  return result;
+}
+
 export function mapEraporTpFlagsToWandroneIds(
   eraporTpStatuses: Record<number, "" | "T" | "R">,
   tpColumns: ParsedEraporTpCol[],
@@ -1906,27 +1993,17 @@ export function mapEraporTpFlagsToWandroneIds(
 ): { optimalTpIds: string[]; improvementTpIds: string[] } {
   const optimalTpIds: string[] = [];
   const improvementTpIds: string[] = [];
+  const colToTp = mapEraporTpColumnsToWandroneTps(tpColumns, wandroneTps);
 
   for (const col of tpColumns) {
     const flag = eraporTpStatuses[col.colIndex];
     if (flag !== "T" && flag !== "R") continue;
-    if (!col.tpText) continue;
-
-    let bestTp: TujuanPembelajaran | null = null;
-    let bestSim = 0.35;
-    for (const tp of wandroneTps) {
-      const sim = tokenSimilarity(col.tpText, tp.description);
-      if (sim > bestSim) {
-        bestSim = sim;
-        bestTp = tp;
-      }
-    }
-    if (bestTp) {
-      if (flag === "T" && !optimalTpIds.includes(bestTp.id)) {
-        optimalTpIds.push(bestTp.id);
-      } else if (flag === "R" && !improvementTpIds.includes(bestTp.id)) {
-        improvementTpIds.push(bestTp.id);
-      }
+    const matchedTp = colToTp.get(col.colIndex);
+    if (!matchedTp) continue;
+    if (flag === "T" && !optimalTpIds.includes(matchedTp.id)) {
+      optimalTpIds.push(matchedTp.id);
+    } else if (flag === "R" && !improvementTpIds.includes(matchedTp.id)) {
+      improvementTpIds.push(matchedTp.id);
     }
   }
 
