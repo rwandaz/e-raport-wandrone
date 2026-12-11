@@ -1225,6 +1225,26 @@ const KOKURIKULER_THEMES = [
   "7 Kebiasaan Anak Indonesia Hebat",
 ];
 
+const AUTO_KOKURIKULER_NOTE_RE = /^Pada semester ini, ananda menunjukkan capaian yang /i;
+
+function isAutoKokurikulerNote(note?: string | null): boolean {
+  return AUTO_KOKURIKULER_NOTE_RE.test((note ?? "").trim());
+}
+
+function buildKokurikulerAutoNote(
+  projectTitle: string,
+  dimensionName: string,
+  subDimensionName: string,
+  achievementLevel: string
+): string {
+  const key = String(achievementLevel || "").trim().toUpperCase();
+  const isSab = key === "SAB" || key === "MAHIR" || key === "3";
+  const isSb = key === "SB" || key === "MB" || key === "BERKEMBANG" || key === "1";
+  const qualityPhrase = isSab ? "sangat baik" : isSb ? "cukup baik" : "baik";
+  const levelWord = isSab ? "mahir" : isSb ? "berkembang" : "cakap";
+  return `Pada semester ini, ananda menunjukkan capaian yang ${qualityPhrase} dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${projectTitle}.\nPada dimensi ${dimensionName.toLowerCase()}, ananda ${levelWord} dalam subdimensi ${subDimensionName.toLowerCase()}.`;
+}
+
 export function KokurikulerPage({
   academicYearId,
   activeClass,
@@ -1337,6 +1357,7 @@ export function KokurikulerPage({
             Berkembang: "SB",
             Cakap: "BSH",
             Mahir: "SAB",
+            MB: "SB",
           };
           setRows(
             list.map((r) => ({
@@ -1443,7 +1464,18 @@ export function KokurikulerPage({
         setSelectedProj(savedProj.id);
         if (editingProj) {
           const freshRows = await api.listP5Assessments(classId, savedProj.id).catch(() => []);
-          setRows(freshRows);
+          const normMap: Record<string, P5AssessmentRow["achievement_level"]> = {
+            Berkembang: "SB",
+            Cakap: "BSH",
+            Mahir: "SAB",
+            MB: "SB",
+          };
+          setRows(
+            freshRows.map((r) => ({
+              ...r,
+              achievement_level: normMap[r.achievement_level] ?? r.achievement_level,
+            }))
+          );
         }
       }
     } catch (e) {
@@ -1480,24 +1512,14 @@ export function KokurikulerPage({
       const proj = projects.find((p) => p.id === selectedProj);
       const projTitle = proj?.project_title || "Kegiatan Kokurikuler";
       const dimById = new Map(dims.map((d) => [d.id, d]));
-      const levelLabelMap: Record<string, string> = {
-        Berkembang: "berkembang",
-        Cakap: "cakap",
-        Mahir: "mahir",
-        MB: "berkembang",
-        SB: "berkembang",
-        BSH: "cakap",
-        SAB: "mahir",
-      };
       const preparedRows = rows.map((r) => {
         if ((r.process_note ?? "").trim()) return r;
         const dim = dimById.get(r.p5_dimension_id);
-        const dimName = (dim?.dimension_name || r.dimension_name || "Profil Lulusan").toLowerCase();
-        const subDimName = (dim?.sub_element_name || dim?.element_name || "capaian pembelajaran").toLowerCase();
-        const pred = levelLabelMap[r.achievement_level] ?? "cakap";
+        const dimName = dim?.dimension_name || r.dimension_name || "Profil Lulusan";
+        const subDimName = dim?.sub_element_name || dim?.element_name || "capaian pembelajaran";
         return {
           ...r,
-          process_note: `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${projTitle}. Pada dimensi ${dimName}, ananda ${pred} dalam subdimensi ${subDimName}.`,
+          process_note: buildKokurikulerAutoNote(projTitle, dimName, subDimName, r.achievement_level),
         };
       });
       await api.saveP5Assessments(
@@ -1572,12 +1594,30 @@ export function KokurikulerPage({
     dimensionId: string,
     patch: Partial<Pick<P5AssessmentRow, "achievement_level" | "process_note">>
   ) {
+    const proj = projects.find((p) => p.id === selectedProj);
+    const dim = dims.find((d) => d.id === dimensionId);
+    const projTitle = proj?.project_title || "Kegiatan Kokurikuler";
+    const dimName = dim?.dimension_name || "Profil Lulusan";
+    const subDimName = dim?.sub_element_name || dim?.element_name || "capaian pembelajaran";
+
     setRows((prev) =>
-      prev.map((x) =>
-        x.student_enrollment_id === enrollmentId && x.p5_dimension_id === dimensionId
-          ? { ...x, ...patch }
-          : x
-      )
+      prev.map((x) => {
+        if (x.student_enrollment_id !== enrollmentId || x.p5_dimension_id !== dimensionId) return x;
+        const nextRow = { ...x, ...patch };
+        if (
+          patch.achievement_level &&
+          patch.process_note === undefined &&
+          (!(x.process_note ?? "").trim() || isAutoKokurikulerNote(x.process_note))
+        ) {
+          nextRow.process_note = buildKokurikulerAutoNote(
+            projTitle,
+            dimName,
+            subDimName,
+            patch.achievement_level
+          );
+        }
+        return nextRow;
+      })
     );
     setIsDirty(true);
   }
@@ -1589,12 +1629,31 @@ export function KokurikulerPage({
     if (isLocked) return;
     if (mode === "level") {
       const targetLevel = bulkLevelByDim[dimensionId] ?? "BSH";
+      const proj = projects.find((p) => p.id === selectedProj);
+      const dim = dims.find((d) => d.id === dimensionId);
+      const projTitle = proj?.project_title || "Kegiatan Kokurikuler";
+      const dimName = dim?.dimension_name || "Profil Lulusan";
+      const subDimName = dim?.sub_element_name || dim?.element_name || "capaian pembelajaran";
       setRows((prev) =>
-        prev.map((x) =>
-          x.p5_dimension_id === dimensionId
-            ? { ...x, achievement_level: targetLevel }
-            : x
-        )
+        prev.map((x) => {
+          if (x.p5_dimension_id !== dimensionId) return x;
+          const shouldSyncNote =
+            !(x.process_note ?? "").trim() || isAutoKokurikulerNote(x.process_note);
+          return {
+            ...x,
+            achievement_level: targetLevel,
+            ...(shouldSyncNote
+              ? {
+                  process_note: buildKokurikulerAutoNote(
+                    projTitle,
+                    dimName,
+                    subDimName,
+                    targetLevel
+                  ),
+                }
+              : {}),
+          };
+        })
       );
       setIsDirty(true);
       return;
@@ -1611,28 +1670,25 @@ export function KokurikulerPage({
     setIsDirty(true);
   }
 
-  function generateDapodikNotesForDimension(dimensionId: string) {
+  function generateNotesForDimension(dimensionId: string) {
     if (isLocked) return;
     const proj = projects.find((p) => p.id === selectedProj);
     const dim = dims.find((d) => d.id === dimensionId);
     const projTitle = proj?.project_title || "Kegiatan Kokurikuler";
-    const dimName = (dim?.dimension_name || "Profil Lulusan").toLowerCase();
-    const subDimName = (dim?.sub_element_name || dim?.element_name || "capaian pembelajaran").toLowerCase();
-    const levelLabelMap: Record<string, string> = {
-      Berkembang: "berkembang",
-      Cakap: "cakap",
-      Mahir: "mahir",
-      MB: "berkembang",
-      SB: "berkembang",
-      BSH: "cakap",
-      SAB: "mahir",
-    };
+    const dimName = dim?.dimension_name || "Profil Lulusan";
+    const subDimName = dim?.sub_element_name || dim?.element_name || "capaian pembelajaran";
     setRows((prev) =>
       prev.map((x) => {
         if (x.p5_dimension_id !== dimensionId) return x;
-        const pred = levelLabelMap[x.achievement_level] ?? "cakap";
-        const note = `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${projTitle}. Pada dimensi ${dimName}, ananda ${pred} dalam subdimensi ${subDimName}.`;
-        return { ...x, process_note: note };
+        return {
+          ...x,
+          process_note: buildKokurikulerAutoNote(
+            projTitle,
+            dimName,
+            subDimName,
+            x.achievement_level
+          ),
+        };
       })
     );
     setIsDirty(true);
@@ -1808,9 +1864,8 @@ export function KokurikulerPage({
                   Tema: <strong>{activeProject.theme_name}</strong>
                 </span>
                 <span className="text-slate-600">
-                  Rubrik (sesuai e-Rapor SD Dapodik): <strong>SB</strong> = 1 (Berkembang) ·{" "}
-                  <strong>BSH</strong> = 2 (Cakap) · <strong>SAB</strong> = 3 (Mahir) ·{" "}
-                  <strong>MB</strong> = Berkembang (diisi manual jika belum tercapai)
+                  Capaian: <strong>Berkembang (1)</strong> · <strong>Cakap (2)</strong> ·{" "}
+                  <strong>Mahir (3)</strong>
                 </span>
               </div>
               {!isLocked && (
@@ -1830,7 +1885,7 @@ export function KokurikulerPage({
               <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
               <span>
                 {rows.filter((r) => r.has_saved_record === false).length} penilaian masih berstatus{" "}
-                <strong>Belum Disimpan</strong> (menampilkan bawaan BSH · 2 Cakap). Klik tombol{" "}
+                <strong>Belum Disimpan</strong> (menampilkan bawaan Cakap). Klik tombol{" "}
                 <strong>Simpan</strong> di atas agar asesmen masuk ke rapor siswa.
               </span>
             </div>
@@ -1933,10 +1988,9 @@ export function KokurikulerPage({
                           }
                           className="h-8 rounded border border-wan-line bg-white px-2 font-semibold disabled:bg-slate-100"
                         >
-                          <option value="SB">SB — 1 (Berkembang)</option>
-                          <option value="BSH">BSH — 2 (Cakap)</option>
-                          <option value="SAB">SAB — 3 (Mahir)</option>
-                          <option value="MB">MB — Berkembang (Manual · Belum Tercapai)</option>
+                          <option value="SB">Berkembang</option>
+                          <option value="BSH">Cakap</option>
+                          <option value="SAB">Mahir</option>
                         </select>
                         <button
                           type="button"
@@ -1944,7 +1998,7 @@ export function KokurikulerPage({
                           onClick={() => applyBulkToDimension(group.dimensionId, "level")}
                           className="h-8 rounded border border-[#0F766E] bg-white hover:bg-[#CCFBF1] text-[#0F766E] px-2.5 font-bold disabled:opacity-50"
                         >
-                          Terapkan Rubrik ke Semua
+                          Terapkan Capaian ke Semua
                         </button>
                         <input
                           disabled={isLocked}
@@ -1969,11 +2023,11 @@ export function KokurikulerPage({
                         <button
                           type="button"
                           disabled={isLocked}
-                          onClick={() => generateDapodikNotesForDimension(group.dimensionId)}
+                          onClick={() => generateNotesForDimension(group.dimensionId)}
                           className="h-8 rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 px-2.5 font-bold disabled:opacity-50"
-                          title="Buat deskripsi otomatis sesuai format e-Rapor SD Dapodik"
+                          title="Buat deskripsi otomatis sesuai capaian penilaian"
                         >
-                          Generate Deskripsi Dapodik
+                          Generate Deskripsi
                         </button>
                       </div>
                     </div>
@@ -2009,17 +2063,17 @@ export function KokurikulerPage({
                               }
                               className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                             >
-                              <option value="SB">SB — 1 (Berkembang)</option>
-                              <option value="BSH">BSH — 2 (Cakap)</option>
-                              <option value="SAB">SAB — 3 (Mahir)</option>
-                              <option value="MB">MB — Berkembang (Manual · Belum Tercapai)</option>
+                              <option value="SB">Berkembang</option>
+                              <option value="BSH">Cakap</option>
+                              <option value="SAB">Mahir</option>
                             </select>
                           </div>
                           <div>
                             <label className="block font-semibold text-wan-slate mb-1">
-                              Catatan / Deskripsi Perkembangan (Opsional)
+                              Catatan / Deskripsi Perkembangan
                             </label>
-                            <input
+                            <textarea
+                              rows={3}
                               disabled={isLocked}
                               value={r.process_note ?? ""}
                               placeholder="Deskripsi perkembangan yang terlihat..."
@@ -2028,7 +2082,7 @@ export function KokurikulerPage({
                                   process_note: e.target.value,
                                 })
                               }
-                              className="w-full h-10 rounded-lg border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                              className="w-full min-h-[78px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 leading-relaxed resize-y focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                             />
                           </div>
                         </div>
@@ -2041,16 +2095,16 @@ export function KokurikulerPage({
                         <thead className="bg-slate-50 text-wan-slate border-b border-wan-line">
                           <tr>
                             <th className="px-3 py-2.5 text-center w-12">No</th>
-                            <th className="px-3 py-2.5 text-left min-w-[200px]">Nama Siswa</th>
-                            <th className="px-3 py-2.5 text-left w-64">Capaian Rubrik</th>
-                            <th className="px-3 py-2.5 text-left">
-                              Catatan / Deskripsi Perkembangan (Opsional)
+                            <th className="px-3 py-2.5 text-left min-w-[180px]">Nama Siswa</th>
+                            <th className="px-3 py-2.5 text-left w-44">Capaian</th>
+                            <th className="px-3 py-2.5 text-left min-w-[360px]">
+                              Catatan / Deskripsi Perkembangan
                             </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-wan-line">
                           {group.rows.map((r, rIdx) => (
-                            <tr key={`${r.student_enrollment_id}-${r.p5_dimension_id}`}>
+                            <tr key={`${r.student_enrollment_id}-${r.p5_dimension_id}`} className="align-top">
                               <td className="px-3 py-2.5 text-center font-mono text-wan-slate">
                                 {rIdx + 1}
                               </td>
@@ -2080,14 +2134,14 @@ export function KokurikulerPage({
                                   }
                                   className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                                 >
-                                  <option value="SB">SB — 1 (Berkembang)</option>
-                                  <option value="BSH">BSH — 2 (Cakap)</option>
-                                  <option value="SAB">SAB — 3 (Mahir)</option>
-                                  <option value="MB">MB — Berkembang (Manual · Belum Tercapai)</option>
+                                  <option value="SB">Berkembang</option>
+                                  <option value="BSH">Cakap</option>
+                                  <option value="SAB">Mahir</option>
                                 </select>
                               </td>
                               <td className="px-3 py-2.5">
-                                <input
+                                <textarea
+                                  rows={3}
                                   disabled={isLocked}
                                   value={r.process_note ?? ""}
                                   placeholder="Deskripsi perkembangan yang terlihat..."
@@ -2098,7 +2152,7 @@ export function KokurikulerPage({
                                       { process_note: e.target.value }
                                     )
                                   }
-                                  className="w-full h-9 rounded border border-slate-300 bg-white px-2.5 focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                                  className="w-full min-h-[76px] rounded border border-slate-300 bg-white px-2.5 py-1.5 leading-relaxed resize-y focus:border-wan-tealDeep focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                                 />
                               </td>
                             </tr>

@@ -6336,23 +6336,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     return Boolean(targetNorm && (ot === targetNorm || ot.includes(targetNorm)));
                   }) || dOpts[0];
                 if (dOpt?.value) {
-                  for (const p of [{ idkelas: dOpt.value }, { kelas: dOpt.value }]) {
+                  const normNisnKey = (s) => {
+                    const digits = String(s || "").replace(/[^0-9]/g, "");
+                    if (!digits) return "";
+                    return digits.length <= 10 ? digits.padStart(10, "0") : digits;
+                  };
+                  for (const p of [{ kelas: dOpt.value }, { idkelas: dOpt.value }, { idrombel: dOpt.value }]) {
                     const bRes = await postForm(`${origin}/buka_dekripsi_dplko`, p);
                     if (!bRes.ok) continue;
                     const bHtml = await bRes.text();
                     const bDoc = new DOMParser().parseFromString(bHtml, "text/html");
-                    const trs = Array.from(bDoc.querySelectorAll("#tbl_data tbody tr"));
-                    if (trs.length === 0) continue;
-                    for (const tr of trs) {
-                      const tas = Array.from(tr.querySelectorAll('textarea[name^="dimensi" i]'));
-                      const note = tas.map((ta) => (ta.value || ta.textContent || "").trim()).filter(Boolean).join(" ").trim();
+                    let foundAny = false;
+
+                    // e-Rapor SD 2025.1 memakai layout Bootstrap <div class="row"> dengan textarea[name^="dimensi"]
+                    const textareas = Array.from(bDoc.querySelectorAll('textarea[name^="dimensi" i], #frm-catwalas textarea'));
+                    for (const ta of textareas) {
+                      const note = (ta.value || ta.textContent || "").trim();
                       if (!note) continue;
-                      const rowTxt = (tr.textContent || "").replace(/\s+/g, " ");
-                      const nisnM = rowTxt.match(/\b(\d{8,12})\b/);
-                      const key = nisnM ? nisnM[1] : norm(tr.querySelectorAll("td")[1]?.textContent || "");
-                      if (key) descriptionsByNisn[key] = note;
+                      const rowBox = ta.closest(".row") || ta.parentElement?.parentElement;
+                      const rowTxt = (rowBox?.textContent || "").replace(/\s+/g, " ").trim();
+                      const boldName = (rowBox?.querySelector("b, strong")?.textContent || "").trim();
+                      const nisnM = rowTxt.match(/NISN\s*[:\-]?\s*(\d{8,12})/i) || rowTxt.match(/\b(\d{10})\b/);
+                      if (nisnM?.[1]) {
+                        descriptionsByNisn[nisnM[1]] = note;
+                        const padKey = normNisnKey(nisnM[1]);
+                        if (padKey) descriptionsByNisn[padKey] = note;
+                        foundAny = true;
+                      }
+                      if (boldName) {
+                        descriptionsByNisn[`name:${norm(boldName)}`] = note;
+                        foundAny = true;
+                      }
                     }
-                    break;
+
+                    if (!foundAny) {
+                      for (const tr of Array.from(bDoc.querySelectorAll("#tbl_data tbody tr"))) {
+                        const tas = Array.from(tr.querySelectorAll('textarea[name^="dimensi" i], textarea'));
+                        const note = tas.map((ta) => (ta.value || ta.textContent || "").trim()).filter(Boolean).join("\n").trim();
+                        if (!note) continue;
+                        const rowTxt = (tr.textContent || "").replace(/\s+/g, " ");
+                        const nisnM = rowTxt.match(/\b(\d{8,12})\b/);
+                        if (nisnM?.[1]) {
+                          descriptionsByNisn[nisnM[1]] = note;
+                          const padKey = normNisnKey(nisnM[1]);
+                          if (padKey) descriptionsByNisn[padKey] = note;
+                        }
+                        const tdName = norm(tr.querySelectorAll("td")[1]?.textContent || "");
+                        if (tdName) descriptionsByNisn[`name:${tdName}`] = note;
+                        foundAny = true;
+                      }
+                    }
+                    if (foundAny) break;
                   }
                 }
               }

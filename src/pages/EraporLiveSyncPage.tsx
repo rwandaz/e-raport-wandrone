@@ -206,7 +206,9 @@ interface PullKokurikulerPreviewRow {
   level: "SB" | "BSH" | "SAB";
   rawLabel: string;
   processNote: string;
+  hasEraporDesc: boolean;
   existingLevel: string | null;
+  existingNote: string | null;
   selected: boolean;
 }
 
@@ -3303,15 +3305,20 @@ export function EraporLiveSyncPage({
           api.listStudents(academicYearId, activeClass.id),
         ]);
         const existingAssessmentsByProject = new Map<string, Map<string, string>>();
+        const existingNotesByProject = new Map<string, Map<string, string>>();
         for (const p of existingProjects) {
           const rows = await api.listP5Assessments(activeClass.id, p.id).catch(() => []);
           const map = new Map<string, string>();
+          const noteMap = new Map<string, string>();
           for (const item of rows) {
             if (item.has_saved_record) {
-              map.set(`${item.student_enrollment_id}:${item.p5_dimension_id}`, item.achievement_level);
+              const key = `${item.student_enrollment_id}:${item.p5_dimension_id}`;
+              map.set(key, item.achievement_level);
+              if (item.process_note) noteMap.set(key, item.process_note);
             }
           }
           existingAssessmentsByProject.set(p.id, map);
+          existingNotesByProject.set(p.id, noteMap);
         }
 
         const byNisn = new Map<string, string>();
@@ -3348,6 +3355,7 @@ export function EraporLiveSyncPage({
         for (const act of pulled.activities) {
           const matchedProject = existingProjects.find((p) => norm(p.project_title) === norm(act.name));
           const existingMap = matchedProject ? existingAssessmentsByProject.get(matchedProject.id) : undefined;
+          const existingNoteMap = matchedProject ? existingNotesByProject.get(matchedProject.id) : undefined;
           const actDimensions: PullKokurikulerActivityPreview["dimensions"] = [];
           const actDimIds: string[] = [];
 
@@ -3373,15 +3381,23 @@ export function EraporLiveSyncPage({
                 null;
               const existingLevel =
                 enrollmentId && existingMap ? existingMap.get(`${enrollmentId}:${foundDim.id}`) ?? null : null;
+              const existingNote =
+                enrollmentId && existingNoteMap ? existingNoteMap.get(`${enrollmentId}:${foundDim.id}`) ?? null : null;
               const pulledDesc =
                 (nn && pulled.descriptionsByNisn?.[nn]) ||
                 (r.nisn && pulled.descriptionsByNisn?.[r.nisn.trim()]) ||
+                pulled.descriptionsByNisn?.[`name:${norm(r.studentName)}`] ||
                 "";
+              const trimmedPulledDesc = pulledDesc.trim();
+              const hasEraporDesc = Boolean(trimmedPulledDesc);
+              const qualityPhrase =
+                mapped.level === "SB" ? "cukup baik" : mapped.level === "SAB" ? "sangat baik" : "baik";
               const rawPhrase =
                 mapped.level === "SB" ? "berkembang" : mapped.level === "SAB" ? "mahir" : "cakap";
               const processNote =
-                pulledDesc.trim() ||
-                `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${act.name}. Pada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${rawPhrase} dalam subdimensi ${subDimName.toLowerCase()}.`;
+                trimmedPulledDesc ||
+                `Pada semester ini, ananda menunjukkan capaian yang ${qualityPhrase} dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${act.name}.\nPada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${rawPhrase} dalam subdimensi ${subDimName.toLowerCase()}.`;
+              const noteChanged = hasEraporDesc && (existingNote || "").trim() !== trimmedPulledDesc;
               previewRows.push({
                 rowKey: `kok_${act.id}_${foundDim.id}_${previewRows.length}`,
                 activityId: act.id,
@@ -3396,8 +3412,10 @@ export function EraporLiveSyncPage({
                 level: mapped.level,
                 rawLabel: mapped.label,
                 processNote,
+                hasEraporDesc,
                 existingLevel,
-                selected: Boolean(enrollmentId) && (!existingLevel || existingLevel !== mapped.level),
+                existingNote,
+                selected: Boolean(enrollmentId) && (!existingLevel || existingLevel !== mapped.level || noteChanged),
               });
             }
             actDimensions.push({
@@ -3432,6 +3450,7 @@ export function EraporLiveSyncPage({
         setPullKokurikulerActivities(activityPreviews);
         setPullKokurikulerRows(previewRows);
         setPullAnalyzedKind("kokurikuler");
+        const pulledDescCount = previewRows.filter((r) => r.hasEraporDesc).length;
         notifySyncOutcome({
           status: activityPreviews.length === 0 ? "warning" : "success",
           direction: "pull",
@@ -3439,7 +3458,7 @@ export function EraporLiveSyncPage({
             previewRows.length === 0
               ? `Periksa Tarik Kokurikuler: ${activityPreviews.length} Kegiatan Siap Disinkronkan`
               : "Periksa Tarik Kokurikuler Berhasil",
-          message: `Pratinjau siap: Terbaca ${activityPreviews.length} daftar kegiatan kokurikuler sesuai e-Rapor SD Dapodik dan ${previewRows.length} nilai capaian siswa (1 Berkembang → SB, 2 Cakap → BSH, 3 Mahir → SAB). Klik Langkah 4 untuk menyinkronkan seluruh daftar kegiatan & nilainya ke WanDrone.`,
+          message: `Pratinjau siap: Terbaca ${activityPreviews.length} kegiatan kokurikuler sesuai e-Rapor SD Dapodik, ${previewRows.length} nilai capaian (Berkembang / Cakap / Mahir), dan ${pulledDescCount} catatan deskripsi dari Dapodik. Klik Langkah 4 untuk menyimpan seluruh kegiatan, nilai & deskripsinya ke WanDrone.`,
         });
       }
     } catch (e) {
@@ -10705,8 +10724,8 @@ export function EraporLiveSyncPage({
                   </h3>
                   <div className="text-[11px] text-wan-slate">
                     1) Seluruh kegiatan &amp; dimensi dari e-Rapor SD Dapodik disinkronkan lengkap ke WanDrone terlebih dahulu ·{" "}
-                    2) Nilai capaian: <strong>1 (Berkembang) → SB</strong> · <strong>2 (Cakap) → BSH</strong> ·{" "}
-                    <strong>3 (Mahir) → SAB</strong> (MB hanya manual).
+                    2) Capaian penilaian hanya menggunakan 3 tingkatan: <strong>Berkembang</strong>, <strong>Cakap</strong>,{" "}
+                    dan <strong>Mahir</strong> beserta <strong>Catatan / Deskripsi Perkembangan</strong>.
                   </div>
                 </div>
                 <span className="rounded bg-[#CCFBF1] border border-[#0F766E]/30 px-2.5 py-0.5 text-[11px] font-bold text-[#0F766E]">
@@ -10822,18 +10841,26 @@ export function EraporLiveSyncPage({
                   </div>
                   <div className="overflow-x-auto rounded-lg border border-[#D6DCE5] max-h-80 overflow-y-auto">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0">
+                      <thead className="bg-[#0A0E16] text-[#E8EEF4] sticky top-0 z-10">
                         <tr>
                           <th className="px-3 py-2 w-10 text-center">Pilih</th>
                           <th className="px-3 py-2">Siswa</th>
                           <th className="px-3 py-2">Kegiatan &amp; Dimensi</th>
-                          <th className="px-3 py-2">Skala e-Rapor SD Dapodik</th>
-                          <th className="px-3 py-2">Target / Saat Ini di WanDrone</th>
+                          <th className="px-3 py-2">Capaian Dapodik</th>
+                          <th className="px-3 py-2">Di WanDrone Sekarang</th>
+                          <th className="px-3 py-2 min-w-[320px]">Catatan / Deskripsi Perkembangan (Dapat Diedit)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#D6DCE5]">
-                        {pullKokurikulerRows.map((row) => (
-                          <tr key={row.rowKey} className="hover:bg-[#F3F5F8]">
+                        {pullKokurikulerRows.map((row) => {
+                          const formatLevelLabel = (lvl: string) =>
+                            lvl === "SAB" || lvl === "Mahir" || lvl === "3"
+                              ? "Mahir"
+                              : lvl === "BSH" || lvl === "Cakap" || lvl === "2"
+                              ? "Cakap"
+                              : "Berkembang";
+                          return (
+                          <tr key={row.rowKey} className="hover:bg-[#F3F5F8] align-top">
                             <td className="px-3 py-2 text-center">
                               <input
                                 type="checkbox"
@@ -10862,25 +10889,40 @@ export function EraporLiveSyncPage({
                               <div className="text-[11px] text-wan-slate">{row.dimensionName}</div>
                             </td>
                             <td className="px-3 py-2 font-bold text-[#0F766E]">
-                              {row.rawLabel} → {row.level}
+                              {formatLevelLabel(row.level)}
                             </td>
                             <td className="px-3 py-2 text-wan-slate">
-                              {row.existingLevel
-                                ? `${row.existingLevel}${
-                                    row.existingLevel === "MB"
-                                      ? " (Berkembang · Manual)"
-                                      : row.existingLevel === "SB"
-                                      ? " · 1 (Berkembang)"
-                                      : row.existingLevel === "BSH"
-                                      ? " · 2 (Cakap)"
-                                      : row.existingLevel === "SAB"
-                                      ? " · 3 (Mahir)"
-                                      : ""
-                                  }`
-                                : "(Belum ada)"}
+                              {row.existingLevel ? formatLevelLabel(row.existingLevel) : "(Belum ada)"}
+                            </td>
+                            <td className="px-3 py-2 space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${
+                                    row.hasEraporDesc
+                                      ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                                      : "bg-slate-100 border-slate-300 text-slate-600"
+                                  }`}
+                                >
+                                  {row.hasEraporDesc ? "Dari e-Rapor" : "Otomatis"}
+                                </span>
+                              </div>
+                              <textarea
+                                rows={3}
+                                value={row.processNote}
+                                onChange={(e) => {
+                                  const nextNote = e.target.value;
+                                  setPullKokurikulerRows((prev) =>
+                                    prev.map((r) =>
+                                      r.rowKey === row.rowKey ? { ...r, processNote: nextNote } : r
+                                    )
+                                  );
+                                }}
+                                className="w-full min-h-[68px] rounded border border-[#D6DCE5] bg-white px-2 py-1 text-[11px] leading-relaxed resize-y"
+                              />
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

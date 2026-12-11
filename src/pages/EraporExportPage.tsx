@@ -2019,7 +2019,7 @@ export function EraporExportPage({
                 </div>
                 <div className="text-[11px] text-slate-600 leading-snug space-y-0.5">
                   <div>
-                    2. Rubrik otomatis dipetakan ke kode resmi (<strong>MB / SB → 1 Berkembang</strong>, <strong>BSH → 2 Cakap</strong>, <strong>SAB → 3 Mahir</strong>).
+                    2. Rubrik otomatis dipetakan ke kode resmi (<strong>Berkembang → 1</strong>, <strong>Cakap → 2</strong>, <strong>Mahir → 3</strong>).
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
