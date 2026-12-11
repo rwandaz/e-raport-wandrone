@@ -1,5 +1,8 @@
 import type {
   GradeLevel,
+  P5AssessmentRow,
+  P5Project,
+  Student,
   StudentExtracurricularRow,
   Subject,
   SubjectGradeRow,
@@ -296,6 +299,18 @@ export function normalizeEkskulPredicate(
   if (s.includes("cukup")) return "Cukup";
   if (s.includes("baik")) return "Baik";
   return null;
+}
+
+/** Konversi predikat ekstrakurikuler WanDrone/teks ke kode angka wajib template Excel e-Rapor SD (1..4). */
+export function ekskulPredicateToEraporCode(
+  raw: string | null | undefined
+): "" | "1" | "2" | "3" | "4" {
+  const norm = normalizeEkskulPredicate(raw);
+  if (norm === "Sangat Baik") return "4";
+  if (norm === "Baik") return "3";
+  if (norm === "Cukup") return "2";
+  if (norm === "Kurang") return "1";
+  return "";
 }
 
 const EKSKUL_ALIAS_GROUPS: string[][] = [
@@ -1525,7 +1540,8 @@ export async function buildEraporEkskulExcelFallback(params: {
     ws.getCell(r, 9).value = sanitizeExcelText(row.nisn ?? "");
     ws.getCell(r, 10).value = sanitizeExcelText(row.nis ?? "");
     ws.getCell(r, 11).value = sanitizeExcelText(row.extracurricular_name);
-    ws.getCell(r, 12).value = sanitizeExcelText(row.predicate);
+    const eksCode = ekskulPredicateToEraporCode(row.predicate);
+    ws.getCell(r, 12).value = eksCode ? Number(eksCode) : sanitizeExcelText(row.predicate);
     ws.getCell(r, 13).value = sanitizeExcelText(row.description || "");
     for (let c = 1; c <= 13; c++) {
       const cell = ws.getCell(r, c);
@@ -2141,7 +2157,7 @@ export async function previewAndInjectEraporEkskul(params: {
   const k3 = cellText(ws.getCell("K3").value).toUpperCase();
   if (!c3.includes("ekstra") || !k3.includes("EKSKUL")) {
     throw new Error(
-      "File yang diunggah bukan template Format Nilai Ekstrakurikuler E-Raport Dapodik (f_nilai_ekskulwalas_*.xlsx)."
+      "File yang diunggah bukan template Format Nilai Ekstrakurikuler E-Raport Dapodik (f_nilai_ekskulwalas_*.xlsx / f_nilai_ekskulguru_*.xlsx)."
     );
   }
 
@@ -2179,7 +2195,8 @@ export async function previewAndInjectEraporEkskul(params: {
       if (nameHits.length === 1) found = nameHits[0];
     }
 
-    const eraporPred = cellText(ws.getCell(r, 12).value);
+    const rawEraporPred = cellText(ws.getCell(r, 12).value);
+    const eraporPred = normalizeEkskulPredicate(rawEraporPred) ?? rawEraporPred;
     const eraporDesc = cellText(ws.getCell(r, 13).value);
     const pred =
       params.overwriteMode === "fill_empty" && eraporPred
@@ -2190,7 +2207,10 @@ export async function previewAndInjectEraporEkskul(params: {
         ? eraporDesc
         : found?.description || eraporDesc || "";
     if (params.writeFile && found) {
-      ws.getCell(r, 12).value = sanitizeExcelText(pred);
+      // Template resmi e-Rapor SD 2025.1 (f_nilai_ekskulwalas & f_nilai_ekskulguru)
+      // memakai validasi daftar "1,2,3,4" pada kolom L (NILAI).
+      const eksCode = ekskulPredicateToEraporCode(pred);
+      ws.getCell(r, 12).value = eksCode ? Number(eksCode) : sanitizeExcelText(pred);
       ws.getCell(r, 13).value = sanitizeExcelText(desc);
     }
 
@@ -2210,7 +2230,7 @@ export async function previewAndInjectEraporEkskul(params: {
 
   if (outRows.length > 0 && missingDapodikIdsCount === outRows.length) {
     throw new Error(
-      "Template ekstrakurikuler tidak membawa UUID peserta didik asli dari E-Raport Dapodik. Unduh template f_nilai_ekskulwalas_*.xlsx langsung dari menu Wali Kelas → Input Kelengkapan → Input Nilai Ekskul di E-Raport Dapodik."
+      "Template ekstrakurikuler tidak membawa UUID peserta didik asli dari E-Raport Dapodik. Unduh template f_nilai_ekskulwalas_*.xlsx / f_nilai_ekskulguru_*.xlsx langsung dari menu Input Nilai Ekskul di E-Raport Dapodik."
     );
   }
 
@@ -2222,4 +2242,333 @@ export async function previewAndInjectEraporEkskul(params: {
     };
   }
   return { rows: outRows };
+}
+
+export interface EraporKokurikulerDimensionCol {
+  colIndex: number;
+  colLetter: string;
+  dimensionUuid: string;
+  subdimensionUuid: string;
+  dimensionName: string;
+  subdimensionName: string;
+}
+
+export interface MatchedEraporKokurikulerCell {
+  colIndex: number;
+  dimensionName: string;
+  subdimensionName: string;
+  code: "" | "1" | "2" | "3";
+  wandroneLevel: string;
+  matched: boolean;
+}
+
+export interface MatchedEraporKokurikulerRow {
+  rowIndex: number;
+  no: number;
+  studentName: string;
+  nisn: string;
+  matched: boolean;
+  studentEnrollmentId: string | null;
+  cells: MatchedEraporKokurikulerCell[];
+}
+
+export interface ParsedEraporKokurikulerTemplate {
+  groupLabel: string;
+  activityTitle: string;
+  goalText: string;
+  kelasUuid: string;
+  kegiatanUuid: string;
+  dimensions: EraporKokurikulerDimensionCol[];
+  rows: MatchedEraporKokurikulerRow[];
+  matchedProjectId: string | null;
+  matchedProjectTitle: string | null;
+}
+
+/** Konversi capaian Kokurikuler WanDrone/e-Rapor ke kode angka resmi template f_nilko_*.xlsx (1=Berkembang, 2=Cakap, 3=Mahir). */
+export function kokurikulerLevelToEraporCode(raw: string | null | undefined): "" | "1" | "2" | "3" {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return "";
+  if (
+    s === "1" ||
+    s === "mb" ||
+    s === "sb" ||
+    s === "berkembang" ||
+    s === "mulai berkembang" ||
+    s === "sedang berkembang"
+  ) {
+    return "1";
+  }
+  if (s === "2" || s === "bsh" || s === "cakap" || s === "berkembang sesuai harapan") {
+    return "2";
+  }
+  if (s === "3" || s === "sab" || s === "mahir" || s === "sangat berkembang") {
+    return "3";
+  }
+  return "";
+}
+
+function normalizeKokurikulerToken(text: string | null | undefined): string {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Mencocokkan nama dimensi pada template f_nilko_*.xlsx dengan nama dimensi DPL di WanDrone. */
+export function matchKokurikulerDimensionName(
+  eraporDimName: string | null | undefined,
+  eraporSubdimName: string | null | undefined,
+  localDimName: string | null | undefined
+): boolean {
+  const a = normalizeKokurikulerToken(eraporDimName);
+  const sub = normalizeKokurikulerToken(eraporSubdimName);
+  const b = normalizeKokurikulerToken(localDimName);
+  if (!b || (!a && !sub)) return false;
+  if (a && (a === b || a.includes(b) || b.includes(a))) return true;
+  if (
+    a &&
+    ((a.includes("iman") && b.includes("iman")) ||
+      (a.includes("takwa") && b.includes("takwa")) ||
+      (a.includes("nalar") && b.includes("nalar")) ||
+      (a.includes("kritis") && b.includes("kritis")))
+  ) {
+    return true;
+  }
+  if (sub && (sub === b || b.includes(sub))) return true;
+  return false;
+}
+
+function matchKokurikulerProject(
+  activityTitle: string,
+  projects: P5Project[],
+  selectedProjectId?: string | null
+): P5Project | null {
+  if (selectedProjectId) {
+    const picked = projects.find((p) => p.id === selectedProjectId);
+    if (picked) return picked;
+  }
+  if (projects.length === 0) return null;
+  const target = normalizeKokurikulerToken(activityTitle);
+  if (target) {
+    const exact = projects.find((p) => normalizeKokurikulerToken(p.project_title) === target);
+    if (exact) return exact;
+    const incl = projects.find((p) => {
+      const pt = normalizeKokurikulerToken(p.project_title);
+      return Boolean(pt && (pt.includes(target) || target.includes(pt)));
+    });
+    if (incl) return incl;
+    const tTokens = new Set(target.split(" ").filter((w) => w.length >= 3));
+    if (tTokens.size > 0) {
+      let best: { proj: P5Project; score: number } | null = null;
+      for (const p of projects) {
+        const pTokens = new Set(
+          normalizeKokurikulerToken(p.project_title)
+            .split(" ")
+            .filter((w) => w.length >= 3)
+        );
+        if (pTokens.size === 0) continue;
+        let common = 0;
+        tTokens.forEach((w) => {
+          if (pTokens.has(w)) common++;
+        });
+        const ratio = common / Math.min(tTokens.size, pTokens.size);
+        if (ratio >= 0.5 && (!best || ratio > best.score)) {
+          best = { proj: p, score: ratio };
+        }
+      }
+      if (best) return best.proj;
+    }
+  }
+  return projects.length === 1 ? projects[0] : null;
+}
+
+/**
+ * Mem-parse dan (opsional) mengisi template resmi Import Nilai Kokurikuler e-Rapor SD 2025.1
+ * (`f_nilko_*.xlsx`, marker `B3 = F_KOIMPORT`).
+ */
+export async function previewAndInjectEraporKokurikuler(params: {
+  templateBuffer: ArrayBuffer;
+  students: Student[];
+  projects: P5Project[];
+  assessmentsByProject: Record<string, P5AssessmentRow[]>;
+  selectedProjectId?: string | null;
+  writeFile?: boolean;
+  overwriteMode?: "fill_empty" | "overwrite_all";
+}): Promise<{
+  parsed: ParsedEraporKokurikulerTemplate;
+  outputBuffer?: ArrayBuffer;
+}> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(params.templateBuffer);
+  const ws = wb.worksheets[0];
+  if (!ws) throw new Error("Sheet Worksheet pada template kokurikuler tidak ditemukan.");
+
+  const a1 = cellText(ws.getCell("A1").value);
+  const b3 = cellText(ws.getCell("B3").value).toUpperCase();
+  if (b3 !== "F_KOIMPORT" && !a1.toUpperCase().includes("FORMAT IMPORT NILAI KOKURIKULER")) {
+    throw new Error(
+      "File yang diunggah bukan template resmi Format Import Nilai Kokurikuler E-Raport Dapodik (f_nilko_*.xlsx)."
+    );
+  }
+
+  const a2 = cellText(ws.getCell("A2").value);
+  const a3 = cellText(ws.getCell("A3").value);
+  const activityTitle = a2.replace(/^Kegiatan\s+Kokurikuler\s*:\s*/i, "").trim() || a2 || "Kegiatan Kokurikuler";
+  const goalText = a3.replace(/^Tujuan\s+Akhir\s*:\s*/i, "").trim();
+  const groupLabel = a1.replace(/^FORMAT\s+IMPORT\s+NILAI\s+KOKURIKULER\s*,?\s*/i, "").trim();
+  const kelasUuid = cellText(ws.getCell("B4").value);
+  const kegiatanUuid = cellText(ws.getCell("C4").value);
+
+  const declaredCols = Number(cellText(ws.getCell("B1").value)) || 0;
+  const maxColScan = Math.max(declaredCols, Math.min(ws.columnCount || 20, 30));
+  const dimensions: EraporKokurikulerDimensionCol[] = [];
+  for (let c = 6; c <= maxColScan; c++) {
+    const dimUuid = cellText(ws.getCell(6, c).value);
+    const subdimUuid = cellText(ws.getCell(7, c).value);
+    const dimName = cellText(ws.getCell(8, c).value);
+    const subdimName = cellText(ws.getCell(9, c).value);
+    if (!dimUuid && !dimName && !subdimName) {
+      if (dimensions.length > 0 && c > declaredCols) break;
+      continue;
+    }
+    dimensions.push({
+      colIndex: c,
+      colLetter: ws.getColumn(c).letter || String(c),
+      dimensionUuid: dimUuid,
+      subdimensionUuid: subdimUuid,
+      dimensionName: dimName || subdimName || `Dimensi ${dimensions.length + 1}`,
+      subdimensionName: subdimName,
+    });
+  }
+
+  if (dimensions.length === 0) {
+    throw new Error(
+      "Kolom Dimensi Profil Lulusan tidak ditemukan pada baris 6–9 template f_nilko_*.xlsx."
+    );
+  }
+
+  const matchedProject = matchKokurikulerProject(
+    activityTitle,
+    params.projects,
+    params.selectedProjectId
+  );
+  const projectAssessments = matchedProject
+    ? params.assessmentsByProject[matchedProject.id] ?? []
+    : [];
+
+  const studentByNisn = new Map<string, Student>();
+  const studentByName = new Map<string, Student[]>();
+  for (const s of params.students) {
+    if (!s.enrollment_id) continue;
+    const n = normalizeNisn(s.nisn);
+    if (n) studentByNisn.set(n, s);
+    const nm = normalizeStudentName(s.full_name);
+    if (nm) {
+      const arr = studentByName.get(nm) ?? [];
+      arr.push(s);
+      studentByName.set(nm, arr);
+    }
+  }
+
+  const declaredLastRow = Number(cellText(ws.getCell("B2").value)) || 0;
+  const maxRowScan = declaredLastRow >= 10 ? declaredLastRow : ws.rowCount;
+  const outRows: MatchedEraporKokurikulerRow[] = [];
+  let missingUuidCount = 0;
+
+  for (let r = 10; r <= maxRowScan; r++) {
+    const col1Text = cellText(ws.getCell(r, 1).value).toUpperCase();
+    const pesertaDidikUuid = cellText(ws.getCell(r, 2).value);
+    const nilrptUuid = cellText(ws.getCell(r, 3).value);
+    const rawNisn = cellText(ws.getCell(r, 4).value);
+    const nisn = normalizeNisn(rawNisn) || rawNisn.replace(/[^0-9]/g, "");
+    const stuName = cellText(ws.getCell(r, 5).value);
+    if (col1Text.startsWith("ALUR PERKEMBANGAN") || stuName.toUpperCase().startsWith("ALUR PERKEMBANGAN")) {
+      break;
+    }
+    if (!stuName && !nisn) continue;
+    if (!pesertaDidikUuid || !nilrptUuid) {
+      missingUuidCount++;
+    }
+
+    const normName = normalizeStudentName(stuName);
+    let matchedStudent = nisn ? studentByNisn.get(nisn) : undefined;
+    if (!matchedStudent && normName) {
+      const nameHits = (studentByName.get(normName) ?? []).filter((s) => {
+        const sNisn = normalizeNisn(s.nisn);
+        return !nisn || !sNisn || sNisn === nisn;
+      });
+      if (nameHits.length === 1) matchedStudent = nameHits[0];
+    }
+
+    const stuAssessments = matchedStudent?.enrollment_id
+      ? projectAssessments.filter((a) => a.student_enrollment_id === matchedStudent?.enrollment_id)
+      : [];
+
+    const cells: MatchedEraporKokurikulerCell[] = dimensions.map((dim) => {
+      const existingRaw = cellText(ws.getCell(r, dim.colIndex).value);
+      const existingCode = kokurikulerLevelToEraporCode(existingRaw);
+      const foundAssess = stuAssessments.find((a) =>
+        matchKokurikulerDimensionName(dim.dimensionName, dim.subdimensionName, a.dimension_name)
+      );
+      const wandroneCode = foundAssess
+        ? kokurikulerLevelToEraporCode(foundAssess.achievement_level)
+        : "";
+      const nextCode =
+        params.overwriteMode === "fill_empty" && existingCode
+          ? existingCode
+          : wandroneCode || existingCode || "";
+
+      if (params.writeFile && nextCode) {
+        // Template f_nilko_*.xlsx mewajibkan angka bulat 1, 2, atau 3 (tanpa formula).
+        ws.getCell(r, dim.colIndex).value = Number(nextCode);
+      }
+
+      return {
+        colIndex: dim.colIndex,
+        dimensionName: dim.dimensionName,
+        subdimensionName: dim.subdimensionName,
+        code: nextCode,
+        wandroneLevel: foundAssess?.achievement_level ?? "",
+        matched: Boolean(foundAssess && wandroneCode),
+      };
+    });
+
+    outRows.push({
+      rowIndex: r,
+      no: Number(cellText(ws.getCell(r, 1).value)) || outRows.length + 1,
+      studentName: stuName || "-",
+      nisn,
+      matched: Boolean(matchedStudent),
+      studentEnrollmentId: matchedStudent?.enrollment_id ?? null,
+      cells,
+    });
+  }
+
+  if (outRows.length > 0 && missingUuidCount === outRows.length) {
+    throw new Error(
+      "Template kokurikuler tidak membawa UUID NILRPT asli dari E-Raport Dapodik. Unduh template f_nilko_*.xlsx langsung dari menu Nilai Kokurikuler → Import Nilai Kokurikuler di E-Raport Dapodik."
+    );
+  }
+
+  const parsed: ParsedEraporKokurikulerTemplate = {
+    groupLabel,
+    activityTitle,
+    goalText,
+    kelasUuid,
+    kegiatanUuid,
+    dimensions,
+    rows: outRows,
+    matchedProjectId: matchedProject?.id ?? null,
+    matchedProjectTitle: matchedProject?.project_title ?? null,
+  };
+
+  if (params.writeFile) {
+    wb.calcProperties.fullCalcOnLoad = true;
+    return {
+      parsed,
+      outputBuffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer,
+    };
+  }
+  return { parsed };
 }

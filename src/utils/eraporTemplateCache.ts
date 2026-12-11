@@ -23,11 +23,21 @@ export interface CachedEkskulTemplateItem {
   updatedAt: number;
 }
 
+export interface CachedKokurikulerTemplateItem {
+  id: string;
+  fileName: string;
+  buffer: ArrayBuffer;
+  selectedProjectId: string;
+  overwriteMode: "fill_empty" | "overwrite_all";
+  updatedAt: number;
+}
+
 export interface CachedClassExportTemplates {
   scopeKey: string;
   tpTemplates: Record<string, CachedTpTemplateItem>;
   nilaiTemplates: CachedNilaiTemplateItem[];
   ekskulTemplate: CachedEkskulTemplateItem | null;
+  kokurikulerTemplates?: CachedKokurikulerTemplateItem[];
   updatedAt: number;
 }
 
@@ -198,5 +208,30 @@ export async function saveCachedEkskulTemplate(
           updatedAt: Date.now(),
         }
       : null,
+  }));
+}
+
+export async function saveCachedKokurikulerTemplates(
+  academicYearId: string,
+  classId: string,
+  items: {
+    id: string;
+    fileName: string;
+    buffer: ArrayBuffer;
+    selectedProjectId: string;
+    overwriteMode: "fill_empty" | "overwrite_all";
+  }[]
+): Promise<void> {
+  const now = Date.now();
+  await writeScopeRecord(academicYearId, classId, (prev) => ({
+    ...prev,
+    kokurikulerTemplates: items.map((it) => ({
+      id: it.id,
+      fileName: it.fileName,
+      buffer: it.buffer.slice(0),
+      selectedProjectId: it.selectedProjectId,
+      overwriteMode: it.overwriteMode,
+      updatedAt: now,
+    })),
   }));
 }

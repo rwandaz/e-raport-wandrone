@@ -32,6 +32,7 @@ import type {
   P5AssessmentRow,
   P5Project,
   PageId,
+  Student,
   StudentExtracurricularRow,
   Subject,
   SubjectGradeRow,
@@ -41,15 +42,18 @@ import {
   buildEraporNilaiExcel,
   buildEraporTpExcel,
   condenseForEraporTp,
+  ekskulPredicateToEraporCode,
   evaluateEraporValidation,
   inferDapodikSubjectCode,
   matchAndFillEraporNilai,
   parseEraporNilaiTemplate,
   parseEraporTpTemplateMeta,
   previewAndInjectEraporEkskul,
+  previewAndInjectEraporKokurikuler,
   validateEraporNilaiTemplateCompatibility,
   type MatchedEraporEkskulRow,
   type MatchedEraporNilaiRow,
+  type ParsedEraporKokurikulerTemplate,
   type ParsedEraporNilaiTemplate,
 } from "../utils/eraporSdBridge";
 import {
@@ -60,6 +64,7 @@ import {
 import {
   loadCachedExportTemplates,
   saveCachedEkskulTemplate,
+  saveCachedKokurikulerTemplates,
   saveCachedNilaiTemplates,
   saveCachedTpTemplates,
 } from "../utils/eraporTemplateCache";
@@ -97,8 +102,8 @@ const STEP_GUIDES: Record<SectionKey, StepGuideMeta> = {
   ekskul: {
     stepNumber: 3,
     shortTitle: "3. Ekskul",
-    dapodikMenu: "Wali Kelas → Input Kelengkapan → Input Nilai Ekskul",
-    fileHint: "f_nilai_ekskulwalas_*.xlsx",
+    dapodikMenu: "Wali Kelas / Pembina → Input Nilai Ekskul",
+    fileHint: "f_nilai_ekskulwalas_*.xlsx / f_nilai_ekskulguru_*.xlsx",
   },
   absensi: {
     stepNumber: 4,
@@ -109,8 +114,8 @@ const STEP_GUIDES: Record<SectionKey, StepGuideMeta> = {
   kokurikuler: {
     stepNumber: 5,
     shortTitle: "5. Kokurikuler",
-    dapodikMenu: "Nilai Kokurikuler → Input Nilai & Deskripsi Kokurikuler",
-    fileHint: "Tanpa file Excel (Salin & Tempel)",
+    dapodikMenu: "Nilai Kokurikuler → Import Nilai Kokurikuler (& Deskripsi)",
+    fileHint: "f_nilko_*.xlsx + Salin Deskripsi",
   },
 };
 
@@ -162,6 +167,15 @@ interface LoadedNilaiTemplate {
   parsed: ParsedEraporNilaiTemplate;
   matchedSubjectId: string;
   rows: MatchedEraporNilaiRow[];
+}
+
+interface LoadedKokurikulerTemplate {
+  id: string;
+  fileName: string;
+  buffer: ArrayBuffer;
+  selectedProjectId: string;
+  overwriteMode: "fill_empty" | "overwrite_all";
+  parsed: ParsedEraporKokurikulerTemplate;
 }
 
 function sanitizeFileSlug(text: string): string {
@@ -255,6 +269,7 @@ export function EraporExportPage({
   const [previewNilaiSubjectId, setPreviewNilaiSubjectId] = useState<string | null>(null);
   const [ekskulRows, setEkskulRows] = useState<StudentExtracurricularRow[]>([]);
   const [attRows, setAttRows] = useState<AttendanceAndNoteRow[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
   const [p5Projects, setP5Projects] = useState<P5Project[]>([]);
   const [p5AssessmentsByProject, setP5AssessmentsByProject] = useState<
     Record<string, P5AssessmentRow[]>
@@ -303,8 +318,11 @@ export function EraporExportPage({
   );
   const [matchedEkskulRows, setMatchedEkskulRows] = useState<MatchedEraporEkskulRow[]>([]);
 
+  // Kokurikuler f_nilko_*.xlsx Template Injection state
+  const [kokurikulerTemplates, setKokurikulerTemplates] = useState<LoadedKokurikulerTemplate[]>([]);
+
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [dragTarget, setDragTarget] = useState<"nilai" | "ekskul" | null>(null);
+  const [dragTarget, setDragTarget] = useState<"nilai" | "ekskul" | "kokurikuler" | null>(null);
 
   const classId = activeClass?.id ?? "";
   const classSlug = sanitizeFileSlug(activeClass?.name || "Kelas_SD");
@@ -316,9 +334,11 @@ export function EraporExportPage({
     setNilaiTemplates([]);
     setPreviewNilaiSubjectId(null);
     setSubjectGradesBySubId({});
+    setStudents([]);
     setEkskulBuf(null);
     setEkskulFileName("");
     setMatchedEkskulRows([]);
+    setKokurikulerTemplates([]);
     setCompletedSteps(loadCompletedStepsStorage(academicYearId, classId));
     setActiveStep("tp");
   }, [classId, academicYearId]);
@@ -351,12 +371,14 @@ export function EraporExportPage({
       api.listStudentExtracurriculars(classId),
       api.listAttendanceAndNotes(classId, "AKHIR_SEMESTER"),
       api.listP5Projects(academicYearId, activeClass?.grade_level_id),
+      api.listStudents(academicYearId, classId),
     ])
-      .then(async ([eks, att, projs]) => {
+      .then(async ([eks, att, projs, stuList]) => {
         if (cancelled) return;
         setEkskulRows(eks);
         setAttRows(att);
         setP5Projects(projs);
+        setStudents(stuList);
         const assessMap: Record<string, P5AssessmentRow[]> = {};
         if (projs.length > 0) {
           const allAssess = await Promise.all(
@@ -513,6 +535,35 @@ export function EraporExportPage({
               // Abaikan cache ekskul yang tidak valid
             }
           }
+
+          const restoredKokurikuler: LoadedKokurikulerTemplate[] = [];
+          for (const item of cached.kokurikulerTemplates ?? []) {
+            try {
+              const mode = item.overwriteMode ?? "fill_empty";
+              const res = await previewAndInjectEraporKokurikuler({
+                templateBuffer: item.buffer,
+                students,
+                projects: p5Projects,
+                assessmentsByProject: p5AssessmentsByProject,
+                selectedProjectId: item.selectedProjectId || null,
+                writeFile: false,
+                overwriteMode: mode,
+              });
+              restoredKokurikuler.push({
+                id: item.id,
+                fileName: item.fileName,
+                buffer: item.buffer,
+                selectedProjectId: item.selectedProjectId || res.parsed.matchedProjectId || "",
+                overwriteMode: mode,
+                parsed: res.parsed,
+              });
+            } catch {
+              // Abaikan cache kokurikuler yang tidak valid
+            }
+          }
+          if (!cancelled && restoredKokurikuler.length > 0) {
+            setKokurikulerTemplates(restoredKokurikuler);
+          }
         } else {
           hydratedScopeRef.current = scopeKey;
         }
@@ -566,6 +617,38 @@ export function EraporExportPage({
       cancelled = true;
     };
   }, [ekskulRows, ekskulBuf, ekskulOverwriteMode]);
+
+  useEffect(() => {
+    if (kokurikulerTemplates.length === 0) return;
+    let cancelled = false;
+    Promise.all(
+      kokurikulerTemplates.map(async (tpl) => {
+        try {
+          const res = await previewAndInjectEraporKokurikuler({
+            templateBuffer: tpl.buffer,
+            students,
+            projects: p5Projects,
+            assessmentsByProject: p5AssessmentsByProject,
+            selectedProjectId: tpl.selectedProjectId || null,
+            writeFile: false,
+            overwriteMode: tpl.overwriteMode,
+          });
+          return {
+            ...tpl,
+            selectedProjectId: tpl.selectedProjectId || res.parsed.matchedProjectId || "",
+            parsed: res.parsed,
+          };
+        } catch {
+          return tpl;
+        }
+      })
+    ).then((updated) => {
+      if (!cancelled) setKokurikulerTemplates(updated);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [students, p5Projects, p5AssessmentsByProject]);
 
   function isTpSubjectExportable(sub: Subject): boolean {
     const subTps = tpsBySubject.get(sub.id) ?? [];
@@ -1090,7 +1173,7 @@ export function EraporExportPage({
   async function handleDownloadEkskul() {
     if (!ekskulBuf || matchedEkskulRows.length === 0) {
       setErr(
-        "Muat template f_nilai_ekskulwalas_*.xlsx dari E-Raport Dapodik (yang memiliki baris peserta) terlebih dahulu."
+        "Muat template f_nilai_ekskulwalas_*.xlsx atau f_nilai_ekskulguru_*.xlsx dari E-Raport Dapodik (yang memiliki baris peserta) terlebih dahulu."
       );
       return;
     }
@@ -1109,13 +1192,214 @@ export function EraporExportPage({
           ? ekskulFileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
           : "f_nilai_ekskulwalas_siap_import.xlsx";
         triggerExcelDownload(res.outputBuffer, outName);
-        setMsg(`File "${outName}" berhasil diunduh untuk di-import ke E-Raport Dapodik.`);
+        setMsg(
+          `File "${outName}" berhasil diunduh (nilai dikodekan 1–4 sesuai validasi E-Raport Dapodik) untuk di-import ke E-Raport Dapodik.`
+        );
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setDlBusy(null);
       setDlKey(null);
+    }
+  }
+
+  async function processKokurikulerTemplateFiles(files: FileList | File[]) {
+    setErr(null);
+    setMsg(null);
+    const list = Array.from(files);
+    if (list.length === 0) return;
+
+    const nextList = [...kokurikulerTemplates];
+    const errors: string[] = [];
+    let addedCount = 0;
+
+    for (const file of list) {
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await previewAndInjectEraporKokurikuler({
+          templateBuffer: buf,
+          students,
+          projects: p5Projects,
+          assessmentsByProject: p5AssessmentsByProject,
+          writeFile: false,
+          overwriteMode: "fill_empty",
+        });
+        const item: LoadedKokurikulerTemplate = {
+          id: `${file.name}::${res.parsed.kegiatanUuid || Date.now()}`,
+          fileName: file.name,
+          buffer: buf,
+          selectedProjectId: res.parsed.matchedProjectId || "",
+          overwriteMode: "fill_empty",
+          parsed: res.parsed,
+        };
+        const existingIdx = nextList.findIndex(
+          (x) =>
+            (res.parsed.kegiatanUuid && x.parsed.kegiatanUuid === res.parsed.kegiatanUuid) ||
+            x.fileName.toLowerCase() === file.name.toLowerCase()
+        );
+        if (existingIdx >= 0) {
+          nextList[existingIdx] = item;
+        } else {
+          nextList.push(item);
+        }
+        addedCount++;
+      } catch (e) {
+        errors.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+
+    setKokurikulerTemplates(nextList);
+    void saveCachedKokurikulerTemplates(academicYearId, classId, nextList);
+
+    if (errors.length > 0 && addedCount === 0) {
+      setErr(errors.join(" | "));
+    } else if (errors.length > 0) {
+      setErr(errors.join(" | "));
+      setMsg(`${addedCount} template f_nilko_*.xlsx berhasil dimuat & dipetakan.`);
+    } else if (addedCount > 0) {
+      setMsg(
+        `${addedCount} template f_nilko_*.xlsx berhasil dimuat & dipetakan ke skala e-Rapor (MB/SB → 1, BSH → 2, SAB → 3).`
+      );
+    }
+  }
+
+  async function handlePickKokurikulerTemplates(e: ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    await processKokurikulerTemplateFiles(files);
+    e.target.value = "";
+  }
+
+  function handleRemoveKokurikulerTemplate(tplId: string) {
+    setKokurikulerTemplates((prev) => {
+      const next = prev.filter((t) => t.id !== tplId);
+      void saveCachedKokurikulerTemplates(academicYearId, classId, next);
+      return next;
+    });
+  }
+
+  function handleClearKokurikulerTemplates() {
+    setKokurikulerTemplates([]);
+    void saveCachedKokurikulerTemplates(academicYearId, classId, []);
+    setMsg("Seluruh template f_nilko_*.xlsx tersimpan untuk kelas ini telah dibersihkan.");
+  }
+
+  async function refreshSingleKokurikulerTemplate(
+    tplId: string,
+    patch: { selectedProjectId?: string; overwriteMode?: "fill_empty" | "overwrite_all" }
+  ) {
+    const target = kokurikulerTemplates.find((t) => t.id === tplId);
+    if (!target) return;
+    const nextProjectId =
+      patch.selectedProjectId !== undefined ? patch.selectedProjectId : target.selectedProjectId;
+    const nextMode =
+      patch.overwriteMode !== undefined ? patch.overwriteMode : target.overwriteMode;
+    try {
+      const res = await previewAndInjectEraporKokurikuler({
+        templateBuffer: target.buffer,
+        students,
+        projects: p5Projects,
+        assessmentsByProject: p5AssessmentsByProject,
+        selectedProjectId: nextProjectId || null,
+        writeFile: false,
+        overwriteMode: nextMode,
+      });
+      const nextList = kokurikulerTemplates.map((t) =>
+        t.id === tplId
+          ? {
+              ...t,
+              selectedProjectId: nextProjectId,
+              overwriteMode: nextMode,
+              parsed: res.parsed,
+            }
+          : t
+      );
+      setKokurikulerTemplates(nextList);
+      void saveCachedKokurikulerTemplates(academicYearId, classId, nextList);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleDownloadKokurikulerSingle(tpl: LoadedKokurikulerTemplate) {
+    setErr(null);
+    setDlBusy(`Menyiapkan ${tpl.fileName}...`);
+    setDlKey(`koku_${tpl.id}`);
+    try {
+      const res = await previewAndInjectEraporKokurikuler({
+        templateBuffer: tpl.buffer,
+        students,
+        projects: p5Projects,
+        assessmentsByProject: p5AssessmentsByProject,
+        selectedProjectId: tpl.selectedProjectId || null,
+        writeFile: true,
+        overwriteMode: tpl.overwriteMode,
+      });
+      if (res.outputBuffer) {
+        const outName = tpl.fileName.replace(/(\.xlsx)?$/i, "_SIAP_IMPORT.xlsx");
+        triggerExcelDownload(res.outputBuffer, outName);
+        setMsg(
+          `File "${outName}" berhasil diunduh (nilai kode 1–3 siap import ke menu Nilai Kokurikuler → Import Nilai Kokurikuler).`
+        );
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlBusy(null);
+      setDlKey(null);
+    }
+  }
+
+  async function buildKokurikulerZipEntries(prefixDir = ""): Promise<ZipEntryInput[]> {
+    const entries: ZipEntryInput[] = [];
+    const usedPaths = new Set<string>();
+    for (const tpl of kokurikulerTemplates) {
+      if (tpl.parsed.rows.length === 0) continue;
+      const res = await previewAndInjectEraporKokurikuler({
+        templateBuffer: tpl.buffer,
+        students,
+        projects: p5Projects,
+        assessmentsByProject: p5AssessmentsByProject,
+        selectedProjectId: tpl.selectedProjectId || null,
+        writeFile: true,
+        overwriteMode: tpl.overwriteMode,
+      });
+      if (!res.outputBuffer) continue;
+      const baseName = tpl.fileName.replace(/(\.xlsx)?$/i, "_SIAP_IMPORT.xlsx");
+      let entryPath = `${prefixDir}${baseName}`;
+      let dupIdx = 2;
+      while (usedPaths.has(entryPath.toLowerCase())) {
+        entryPath = `${prefixDir}${baseName.replace(/\.xlsx$/i, `_${dupIdx}.xlsx`)}`;
+        dupIdx += 1;
+      }
+      usedPaths.add(entryPath.toLowerCase());
+      entries.push({ path: entryPath, data: res.outputBuffer });
+    }
+    return entries;
+  }
+
+  async function handleDownloadAllKokurikulerZip() {
+    setZipBusy("kokurikuler");
+    setErr(null);
+    setMsg(null);
+    try {
+      const entries = await buildKokurikulerZipEntries();
+      if (entries.length === 0) {
+        setErr(
+          "Belum ada template f_nilko_*.xlsx dari E-Raport Dapodik yang dimuat & siap diunduh."
+        );
+        return;
+      }
+      const zipName = `Kokurikuler_ERaport_Dapodik_${classSlug}.zip`;
+      await downloadEntriesAsZip(entries, zipName);
+      setMsg(
+        `Berhasil mengunduh ${zipName} berisi ${entries.length} file f_nilko_*.xlsx siap import ke E-Raport Dapodik.`
+      );
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setZipBusy(null);
     }
   }
 
@@ -1147,14 +1431,16 @@ export function EraporExportPage({
       const { entries: nilaiEntries, skippedInvalidSubjects } =
         await buildAllNilaiZipEntries("2_Nilai_Rapor/");
       const ekskulEntries = await buildEkskulZipEntries("3_Ekstrakurikuler/");
+      const kokurikulerEntries = await buildKokurikulerZipEntries("4_Kokurikuler/");
       const entries: ZipEntryInput[] = [
         ...tpEntries,
         ...nilaiEntries,
         ...ekskulEntries,
+        ...kokurikulerEntries,
       ];
       if (entries.length === 0) {
         setErr(
-          "Belum ada file kompatibel E-Raport Dapodik (TP berkode Dapodik, atau Nilai/Ekskul dengan template UUID asli) yang siap diunduh."
+          "Belum ada file kompatibel E-Raport Dapodik (TP berkode Dapodik, atau Nilai/Ekskul/Kokurikuler dengan template UUID asli) yang siap diunduh."
         );
         return;
       }
@@ -1162,7 +1448,7 @@ export function EraporExportPage({
       await downloadEntriesAsZip(entries, zipName);
       setIsDirty(false);
       setMsg(
-        `Berhasil mengunduh "${zipName}" (${entries.length} file kompatibel E-Raport Dapodik: TP ${tpEntries.length}, Nilai ${nilaiEntries.length}, Ekskul ${ekskulEntries.length}).${
+        `Berhasil mengunduh "${zipName}" (${entries.length} file kompatibel E-Raport Dapodik: TP ${tpEntries.length}, Nilai ${nilaiEntries.length}, Ekskul ${ekskulEntries.length}, Kokurikuler ${kokurikulerEntries.length}).${
           skippedInvalidSubjects.length > 0
             ? ` Mapel Nilai dilewati karena baris Tidak Valid: ${skippedInvalidSubjects.join(", ")}.`
             : ""
@@ -1222,6 +1508,7 @@ export function EraporExportPage({
     return Boolean(tpl && !tpl.rows.some((r) => r.validStatus === "Tidak Valid"));
   }).length;
   const ekskulReady = Boolean(ekskulBuf) && matchedEkskulRows.length > 0;
+  const kokurikulerReadyCount = kokurikulerTemplates.filter((t) => t.parsed.rows.length > 0).length;
   const completedStepsCount = STEP_ORDER.filter((k) => completedSteps[k]).length;
 
   function toggleStepCompleted(stepKey: SectionKey, forceValue?: boolean) {
@@ -1297,7 +1584,7 @@ export function EraporExportPage({
 
   function renderStepGuidePanel(stepKey: SectionKey) {
     const meta = STEP_GUIDES[stepKey];
-    const isTwoCol = stepKey === "tp" || stepKey === "absensi" || stepKey === "kokurikuler";
+    const isTwoCol = stepKey === "tp" || stepKey === "absensi";
     const ekskulOutName = ekskulFileName
       ? ekskulFileName.replace(/\.xlsx$/i, "_SIAP_IMPORT.xlsx")
       : `f_nilai_ekskulwalas_${classSlug}_SIAP_IMPORT.xlsx`;
@@ -1524,14 +1811,14 @@ export function EraporExportPage({
                   )}
                 </div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  1. Pastikan peserta &gt; 0, buka menu <strong>Wali Kelas → Input Kelengkapan → Input Nilai Ekskul</strong> → klik{" "}
-                  <strong>Format Nilai</strong> (<code>f_nilai_ekskulwalas_*.xlsx</code>), lalu muat ke sini.
+                  1. Pastikan peserta &gt; 0, buka menu <strong>Wali Kelas → Input Nilai Ekskul</strong> (<code>f_nilai_ekskulwalas_*.xlsx</code>) atau{" "}
+                  <strong>Pembina → Input Nilai Ekskul</strong> (<code>f_nilai_ekskulguru_*.xlsx</code>) → klik <strong>Format Nilai</strong>, lalu muat ke sini.
                 </div>
                 <div className="flex items-center gap-1.5">
                   <label className="h-8 flex-1 min-w-0 inline-flex items-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
                     <FileSpreadsheet className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
                     <span className="truncate">
-                      {ekskulFileName || "Jatuhkan / Pilih f_nilai_ekskulwalas_*.xlsx"}
+                      {ekskulFileName || "Jatuhkan / Pilih f_nilai_ekskul*.xlsx"}
                     </span>
                     <input
                       type="file"
@@ -1589,8 +1876,8 @@ export function EraporExportPage({
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="font-bold text-slate-900 text-[11px]">③ Upload ke E-Raport Dapodik</div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  3. Kembali ke menu <strong>Wali Kelas → Input Kelengkapan → Input Nilai Ekskul</strong> → pilih{" "}
-                  <code>{ekskulOutName}</code> → <strong>Import Nilai</strong> → Simpan.
+                  3. Kembali ke menu <strong>Input Nilai Ekskul</strong> (Wali Kelas atau Pembina) → pilih{" "}
+                  <code>{ekskulOutName}</code> → <strong>Import Nilai</strong> → Simpan. <em>(Kolom nilai otomatis dikodekan 1–4)</em>
                 </div>
                 {renderStepCompletionFooter("ekskul")}
               </div>
@@ -1663,41 +1950,118 @@ export function EraporExportPage({
 
           {stepKey === "kokurikuler" && (
             <>
-              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragTarget("kokurikuler");
+                }}
+                onDragLeave={() => setDragTarget((c) => (c === "kokurikuler" ? null : c))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragTarget(null);
+                  if (e.dataTransfer.files?.length) {
+                    void processKokurikulerTemplateFiles(e.dataTransfer.files);
+                  }
+                }}
+                className={`rounded-lg border p-2.5 flex flex-col justify-between space-y-1.5 transition-colors ${
+                  dragTarget === "kokurikuler"
+                    ? "border-[#0F766E] bg-[#CCFBF1] ring-2 ring-[#2DD4BF]/60"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-bold text-slate-900 text-[11px]">① Salin Capaian &amp; Deskripsi (Tanpa Excel)</span>
-                  <span className="font-mono text-[10px] font-bold text-[#0F766E]">
-                    {p5Projects.length} keg.
+                  <span className="font-bold text-slate-900 text-[11px]">① Ambil &amp; Muat Format E-Raport Dapodik</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      kokurikulerReadyCount > 0
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {kokurikulerReadyCount} file
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-600 leading-snug">
-                  1. Tanpa file Excel — pastikan kegiatan sudah dibuat di E-Raport Dapodik, lalu salin deskripsi per siswa atau klik tombol di bawah.
+                  1. Buka menu <strong>Nilai Kokurikuler → Import Nilai Kokurikuler</strong> → klik{" "}
+                  <strong>Download Format Kelompok ini</strong> (<code>f_nilko_*.xlsx</code>), lalu muat ke sini <em>(bisa banyak kegiatan &amp; tersimpan otomatis)</em>.
                 </div>
-                <button
-                  type="button"
-                  disabled={kokurikulerRowsCount === 0}
-                  onClick={() =>
-                    handleCopyText(
-                      "koku_all",
-                      buildKokurikulerNotesPlainText({
-                        className: activeClass?.name ?? "",
-                        projects: p5Projects,
-                        assessmentsByProject: p5AssessmentsByProject,
-                      })
-                    )
-                  }
-                  className="h-8 w-full inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:opacity-50"
-                >
-                  {copiedId === "koku_all" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedId === "koku_all" ? "Tersalin" : "Salin Semua Kokurikuler"}</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <label className="h-8 flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0A0E16] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                    <span className="truncate">Jatuhkan / Pilih f_nilko_*.xlsx</span>
+                    <input
+                      type="file"
+                      accept=".xlsx"
+                      multiple
+                      onChange={handlePickKokurikulerTemplates}
+                      className="hidden"
+                    />
+                  </label>
+                  {kokurikulerTemplates.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearKokurikulerTemplates}
+                      className="h-8 w-8 inline-flex items-center justify-center rounded border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                      title="Hapus semua template f_nilko_*.xlsx tersimpan"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
-                <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan di E-Raport Dapodik</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-900 text-[11px]">② Unduh File Import / Salin</span>
+                  <span className={`font-mono text-[10px] font-bold ${kokurikulerReadyCount > 0 ? "text-[#0F766E]" : "text-amber-700"}`}>
+                    {kokurikulerReadyCount > 0 ? `${kokurikulerReadyCount} siap` : "Butuh f_nilko"}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-600 leading-snug space-y-0.5">
+                  <div>
+                    2. Rubrik otomatis dipetakan ke kode resmi (<strong>MB / SB → 1 Berkembang</strong>, <strong>BSH → 2 Cakap</strong>, <strong>SAB → 3 Mahir</strong>).
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={kokurikulerReadyCount === 0 || zipBusy !== null}
+                    onClick={handleDownloadAllKokurikulerZip}
+                    className="h-8 flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-2.5 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  >
+                    {zipBusy === "kokurikuler" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5" />
+                    )}
+                    <span>{zipBusy === "kokurikuler" ? "ZIP..." : "Unduh Excel (.zip)"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={kokurikulerRowsCount === 0}
+                    onClick={() =>
+                      handleCopyText(
+                        "koku_all",
+                        buildKokurikulerNotesPlainText({
+                          className: activeClass?.name ?? "",
+                          projects: p5Projects,
+                          assessmentsByProject: p5AssessmentsByProject,
+                        })
+                      )
+                    }
+                    className="h-8 inline-flex items-center justify-center gap-1 rounded border border-slate-300 bg-white hover:bg-slate-50 px-2.5 text-[11px] font-bold text-slate-800 disabled:opacity-50"
+                  >
+                    {copiedId === "koku_all" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedId === "koku_all" ? "Tersalin" : "Salin Deskripsi"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
+                <div className="font-bold text-slate-900 text-[11px]">③ Upload ke E-Raport Dapodik</div>
                 <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
-                  <li>2. Samakan predikat sesuai e-Rapor SD Dapodik (<strong>MB / SB → 1 Berkembang</strong>, <strong>BSH → 2 Cakap</strong>, <strong>SAB → 3 Mahir</strong>) di menu <strong>Nilai Kokurikuler → Input Nilai Kokurikuler</strong>.</li>
-                  <li>3. Tempel deskripsi di menu <strong>Nilai Kokurikuler → Input Deskripsi Kokurikuler</strong> lalu klik <strong>Simpan</strong>.</li>
+                  <li>3. Unggah <code>*_SIAP_IMPORT.xlsx</code> di menu <strong>Nilai Kokurikuler → Import Nilai Kokurikuler</strong>.</li>
+                  <li>4. Buka <strong>Deskripsi Kokurikuler</strong> → klik <em>Generate Otomatis</em> atau tempel catatan di bawah lalu <strong>Simpan</strong>.</li>
                 </ol>
                 {renderStepCompletionFooter("kokurikuler")}
               </div>
@@ -1773,7 +2137,10 @@ export function EraporExportPage({
               {
                 key: "kokurikuler" as SectionKey,
                 label: STEP_GUIDES.kokurikuler.shortTitle,
-                badge: `${p5Projects.length} keg.`,
+                badge:
+                  kokurikulerReadyCount > 0
+                    ? `${kokurikulerReadyCount} file`
+                    : `${p5Projects.length} keg.`,
               },
             ] as const
           ).map((item) => {
@@ -2826,7 +3193,7 @@ export function EraporExportPage({
           <div className="flex flex-wrap items-center gap-2">
             <Award className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
-              3. Format Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx)
+              3. Format Ekstrakurikuler (f_nilai_ekskulwalas_*.xlsx / f_nilai_ekskulguru_*.xlsx)
             </span>
             <span
               className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
@@ -2867,7 +3234,19 @@ export function EraporExportPage({
                         <td className="px-3 py-1.5 font-semibold text-slate-900">{r.studentName}</td>
                         <td className="px-3 py-1.5">{r.ekskulName}</td>
                         <td className="px-3 py-1.5 font-bold text-[#0F766E]">
-                          {r.predicate || "-"}
+                          {(() => {
+                            const code = ekskulPredicateToEraporCode(r.predicate);
+                            return code ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="rounded bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 font-mono text-[10px] text-emerald-900">
+                                  Kode {code}
+                                </span>
+                                <span>{r.predicate}</span>
+                              </span>
+                            ) : (
+                              r.predicate || "-"
+                            );
+                          })()}
                         </td>
                         <td className="px-3 py-1.5 text-slate-600">{r.description || "-"}</td>
                       </tr>
@@ -3112,7 +3491,7 @@ export function EraporExportPage({
       </section>
       )}
 
-      {/* BAGIAN 5: SALIN CEPAT KOKURIKULER SD (TANPA FORMAT EXCEL) */}
+      {/* BAGIAN 5: INTEGRASI IMPORT EXCEL KOKURIKULER (f_nilko_*.xlsx) & SALIN DESKRIPSI */}
       {activeStep === "kokurikuler" && (
       <section
         id="erapor-sec-kokurikuler"
@@ -3122,22 +3501,188 @@ export function EraporExportPage({
           <div className="flex flex-wrap items-center gap-2">
             <Compass className="w-4 h-4 text-[#0F766E] shrink-0" />
             <span className="font-display font-bold text-sm text-slate-900">
-              5. Kokurikuler SD — 8 Dimensi Profil Lulusan (Salin ke E-Raport Dapodik)
+              5. Kokurikuler SD — Import Excel (f_nilko_*.xlsx) &amp; Salin Deskripsi
             </span>
             <span
               className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                kokurikulerRowsCount > 0
+                kokurikulerReadyCount > 0 || kokurikulerRowsCount > 0
                   ? "bg-emerald-100 border border-emerald-300 text-emerald-900"
                   : "bg-amber-100 border border-amber-300 text-amber-950"
               }`}
             >
-              {p5Projects.length} Kegiatan · {kokurikulerRowsCount} Baris Penilaian
+              {kokurikulerReadyCount > 0
+                ? `${kokurikulerReadyCount} Template f_nilko Siap Unduh · ${p5Projects.length} Kegiatan`
+                : `${p5Projects.length} Kegiatan · ${kokurikulerRowsCount} Baris Penilaian`}
             </span>
           </div>
         </div>
 
         <div className="p-3.5 sm:p-4 space-y-3">
             {renderStepGuidePanel("kokurikuler")}
+
+            {kokurikulerTemplates.length > 0 && (
+              <div className="space-y-3">
+                {kokurikulerTemplates.map((tpl) => {
+                  const matchedStudentsCount = tpl.parsed.rows.filter((r) => r.matched).length;
+                  const filledCellsCount = tpl.parsed.rows.reduce(
+                    (acc, r) => acc + r.cells.filter((c) => Boolean(c.code)).length,
+                    0
+                  );
+                  const totalCellsCount =
+                    tpl.parsed.rows.length * Math.max(tpl.parsed.dimensions.length, 1);
+                  const outName = tpl.fileName.replace(/(\.xlsx)?$/i, "_SIAP_IMPORT.xlsx");
+                  return (
+                    <div
+                      key={tpl.id}
+                      className="rounded-lg border border-[#0F766E]/40 bg-white overflow-hidden shadow-sm"
+                    >
+                      <div className="px-3 py-2.5 bg-[#F0FDFA] border-b border-[#0F766E]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <FileSpreadsheet className="w-4 h-4 text-[#0F766E] shrink-0" />
+                            <span className="font-bold text-slate-900 truncate">
+                              {tpl.parsed.activityTitle}
+                            </span>
+                            <span className="rounded bg-white border border-slate-300 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+                              {tpl.fileName}
+                            </span>
+                            <span className="rounded bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-900">
+                              {matchedStudentsCount}/{tpl.parsed.rows.length} siswa · {filledCellsCount}/{totalCellsCount} sel terisi
+                            </span>
+                          </div>
+                          {tpl.parsed.goalText && (
+                            <div className="text-[11px] text-slate-600 line-clamp-1">
+                              Tujuan: {tpl.parsed.goalText}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <select
+                            value={tpl.selectedProjectId}
+                            onChange={(e) =>
+                              void refreshSingleKokurikulerTemplate(tpl.id, {
+                                selectedProjectId: e.target.value,
+                              })
+                            }
+                            className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-800 max-w-[230px]"
+                            title="Kegiatan Kokurikuler sumber nilai dari WanDrone"
+                          >
+                            <option value="">-- Pilih Kegiatan Sumber --</option>
+                            {p5Projects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.project_title}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={tpl.overwriteMode}
+                            onChange={(e) =>
+                              void refreshSingleKokurikulerTemplate(tpl.id, {
+                                overwriteMode: e.target.value as "fill_empty" | "overwrite_all",
+                              })
+                            }
+                            className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] font-semibold text-slate-800"
+                            title="Mode pengisian sel"
+                          >
+                            <option value="fill_empty">Isi kosong</option>
+                            <option value="overwrite_all">Timpa semua</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={dlKey === `koku_${tpl.id}` || tpl.parsed.rows.length === 0}
+                            onClick={() => void handleDownloadKokurikulerSingle(tpl)}
+                            className="h-8 inline-flex items-center gap-1.5 rounded bg-[#2DD4BF] hover:bg-[#22B8A6] text-[#0A0E16] px-3 text-[11px] font-bold disabled:bg-slate-200 disabled:text-slate-500"
+                            title={`Unduh ${outName}`}
+                          >
+                            {dlKey === `koku_${tpl.id}` ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Download className="w-3.5 h-3.5" />
+                            )}
+                            <span>Unduh .xlsx</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveKokurikulerTemplate(tpl.id)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700"
+                            title="Hapus template ini"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                        <table className="w-full text-xs min-w-[620px]">
+                          <thead className="bg-slate-100 text-slate-800 border-b border-slate-300 sticky top-0 z-10">
+                            <tr>
+                              <th className="px-3 py-2 text-left w-10">No</th>
+                              <th className="px-3 py-2 text-left min-w-[160px]">Nama Siswa</th>
+                              <th className="px-3 py-2 text-left w-28">NISN</th>
+                              {tpl.parsed.dimensions.map((d) => (
+                                <th key={d.colIndex} className="px-3 py-2 text-center min-w-[140px]">
+                                  <div className="capitalize">{d.dimensionName}</div>
+                                  {d.subdimensionName && (
+                                    <div className="text-[10px] font-normal text-slate-600">
+                                      {d.subdimensionName}
+                                    </div>
+                                  )}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {tpl.parsed.rows.map((r) => (
+                              <tr key={r.rowIndex} className="even:bg-slate-50">
+                                <td className="px-3 py-1.5 font-mono">{r.no}</td>
+                                <td className="px-3 py-1.5 font-semibold text-slate-900">
+                                  <span>{r.studentName}</span>
+                                  {!r.matched && (
+                                    <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-900">
+                                      Belum cocok
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-3 py-1.5 font-mono text-slate-600">
+                                  {r.nisn || "-"}
+                                </td>
+                                {r.cells.map((cell) => {
+                                  const label =
+                                    cell.code === "1"
+                                      ? "Berkembang"
+                                      : cell.code === "2"
+                                      ? "Cakap"
+                                      : cell.code === "3"
+                                      ? "Mahir"
+                                      : "";
+                                  return (
+                                    <td key={cell.colIndex} className="px-3 py-1.5 text-center">
+                                      {cell.code ? (
+                                        <span className="inline-flex items-center gap-1 rounded bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[11px] font-bold text-emerald-950">
+                                          <span className="font-mono">{cell.code}</span>
+                                          <span>({label})</span>
+                                          {cell.wandroneLevel && (
+                                            <span className="font-mono text-[9px] text-emerald-700">
+                                              · {cell.wandroneLevel}
+                                            </span>
+                                          )}
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-400">-</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {kokurikulerRowsCount === 0 ? (
               <EmptyStateBanner
                 title="Belum Ada Data Penilaian Kokurikuler"
