@@ -735,7 +735,7 @@ export function ReportCardDocumentBody({
               </div>
 
               <div className="flex justify-center pt-2">
-                <div className="w-fit min-w-[200px] max-w-[46%] text-left break-words">
+                <div className="w-fit max-w-[46%] text-left break-words">
                   <div>Kepala Sekolah</div>
                   <div className={signSpacerClass} />
                   <div className="font-bold underline">
