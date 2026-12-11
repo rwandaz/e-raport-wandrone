@@ -19,11 +19,6 @@ import { ModalDialog } from "../components/ModalDialog";
 import { PageHeaderCard } from "../components/PageHeaderCard";
 import { WanTooltip } from "../components/WanTooltip";
 import { buildSplitDescriptions, createDefaultGradeWeightConfig } from "../utils/gradeProcessing";
-import {
-  scanEraporTabs,
-  pingExtension,
-  shadowPullKokurikuler,
-} from "../utils/eraporExtensionBridge";
 import type {
   AcademicYear,
   AttendanceAndNoteRow,
@@ -1249,7 +1244,6 @@ export function KokurikulerPage({
   const [dims, setDims] = useState<P5Dimension[]>([]);
   const [projects, setProjects] = useState<P5Project[]>([]);
   const [selectedProj, setSelectedProj] = useState("");
-  const [pullingDapodik, setPullingDapodik] = useState(false);
   const [rows, setRows] = useState<P5AssessmentRow[]>([]);
   const [activeDimId, setActiveDimId] = useState<string>("");
   const [bulkLevelByDim, setBulkLevelByDim] = useState<
@@ -1472,134 +1466,6 @@ export function KokurikulerPage({
     }
   }
 
-  async function handlePullFromDapodik() {
-    if (!activeClass || isLocked) return;
-    setPullingDapodik(true);
-    setErr(null);
-    setMsg(null);
-    try {
-      const ext = await pingExtension();
-      if (!ext.installed) {
-        throw new Error("Ekstensi WanDrone e-Rapor Bridge belum terpasang atau belum aktif di browser.");
-      }
-      const tabs = await scanEraporTabs();
-      if (!tabs.length) {
-        throw new Error("Tab e-Rapor SD Dapodik tidak ditemukan. Silakan buka dan login ke e-Rapor SD terlebih dahulu.");
-      }
-      const tab = tabs[0];
-      const pulled = await shadowPullKokurikuler({
-        tabId: tab.tabId,
-        targetUrl: tab.url,
-        className: activeClass.name,
-      });
-      if (!pulled.ok) {
-        throw new Error(pulled.error || "Gagal menarik data kokurikuler dari e-Rapor SD Dapodik.");
-      }
-      if (!pulled.activities.length) {
-        setMsg("Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.");
-        return;
-      }
-
-      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const classStudents = await api.listStudents(activeClass.id);
-      const byNisn = new Map<string, string>();
-      const byNis = new Map<string, string>();
-      const byName = new Map<string, string>();
-      for (const st of classStudents) {
-        if (!st.enrollment_id) continue;
-        if (st.nisn) byNisn.set(String(st.nisn).trim(), st.enrollment_id);
-        if (st.nis) byNis.set(String(st.nis).trim(), st.enrollment_id);
-        byName.set(norm(st.full_name), st.enrollment_id);
-      }
-
-      let syncedProjects = 0;
-      let syncedRows = 0;
-      let lastProjId = selectedProj;
-      const currentProjects = [...projects];
-
-      for (const act of pulled.activities) {
-        const matchedDimIds: string[] = [];
-        for (const d of act.dimensions) {
-          const dNorm = norm(d.name);
-          const foundDim = dims.find(
-            (x) => norm(x.dimension_name).includes(dNorm) || dNorm.includes(norm(x.dimension_name))
-          );
-          if (foundDim && !matchedDimIds.includes(foundDim.id)) {
-            matchedDimIds.push(foundDim.id);
-          }
-        }
-        if (matchedDimIds.length === 0 && dims.length > 0) {
-          matchedDimIds.push(dims[0].id);
-        }
-
-        let proj = currentProjects.find((p) => norm(p.project_title) === norm(act.name));
-        if (!proj) {
-          proj = await api.createP5Project({
-            academic_year_id: academicYearId,
-            grade_level_id: activeClass.grade_level_id,
-            project_title: act.name,
-            theme_name: KOKURIKULER_THEMES[0],
-            activity_form: KOKURIKULER_FORMS[0],
-            description: `Ditarik dari e-Rapor SD Dapodik (${pulled.className || activeClass.name})`,
-            target_dimension_ids: matchedDimIds,
-          });
-          currentProjects.push(proj);
-        }
-        syncedProjects++;
-        lastProjId = proj.id;
-
-        const toSave: Array<{
-          student_enrollment_id: string;
-          p5_project_id: string;
-          p5_dimension_id: string;
-          achievement_level: P5AssessmentRow["achievement_level"];
-          process_note?: string | null;
-        }> = [];
-
-        for (const d of act.dimensions) {
-          const dNorm = norm(d.name);
-          const foundDim =
-            dims.find((x) => norm(x.dimension_name).includes(dNorm) || dNorm.includes(norm(x.dimension_name))) ||
-            dims[0];
-          if (!foundDim) continue;
-          const subDimName = (d.subdimension || foundDim.sub_element_name || "capaian pembelajaran").toLowerCase();
-
-          for (const r of d.rows) {
-            if (!r.level) continue;
-            const enrollmentId =
-              (r.nisn && byNisn.get(r.nisn.trim())) ||
-              (r.nis && byNis.get(r.nis.trim())) ||
-              byName.get(norm(r.studentName));
-            if (!enrollmentId) continue;
-
-            const pred = r.level.toLowerCase();
-            toSave.push({
-              student_enrollment_id: enrollmentId,
-              p5_project_id: proj.id,
-              p5_dimension_id: foundDim.id,
-              achievement_level: r.level,
-              process_note: `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${proj.project_title}. Pada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${pred} dalam subdimensi ${subDimName}.`,
-            });
-          }
-        }
-
-        if (toSave.length > 0) {
-          await api.saveP5Assessments(toSave);
-          syncedRows += toSave.length;
-        }
-      }
-
-      setProjects(currentProjects);
-      if (lastProjId) setSelectedProj(lastProjId);
-      setMsg(`Berhasil menarik ${syncedProjects} kegiatan dan ${syncedRows} nilai kokurikuler dari e-Rapor SD Dapodik.`);
-      onRefresh();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPullingDapodik(false);
-    }
-  }
-
   const dimensionGroups = useMemo(() => {
     const dimMeta = new Map(dims.map((d) => [d.id, d]));
     const groups = new Map<
@@ -1779,27 +1645,15 @@ export function KokurikulerPage({
               </span>
             }
             actions={
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <ActionButton
-                  variant="secondary"
-                  disabled={isLocked || pullingDapodik}
-                  loading={pullingDapodik}
-                  icon={<Download className="w-3.5 h-3.5" />}
-                  onClick={handlePullFromDapodik}
-                  className="w-full sm:w-auto"
-                >
-                  Tarik dari e-Rapor Dapodik
-                </ActionButton>
-                <ActionButton
-                  variant="primary"
-                  disabled={isLocked}
-                  icon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={openCreateModal}
-                  className="w-full sm:w-auto"
-                >
-                  Tambah Kegiatan
-                </ActionButton>
-              </div>
+              <ActionButton
+                variant="primary"
+                disabled={isLocked}
+                icon={<Plus className="w-3.5 h-3.5" />}
+                onClick={openCreateModal}
+                className="w-full sm:w-auto"
+              >
+                Tambah Kegiatan
+              </ActionButton>
             }
           />
           <EmptyStateBanner
@@ -1843,17 +1697,7 @@ export function KokurikulerPage({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-              <ActionButton
-                variant="secondary"
-                disabled={isLocked || pullingDapodik}
-                loading={pullingDapodik}
-                icon={<Download className="w-3.5 h-3.5" />}
-                onClick={handlePullFromDapodik}
-                className="w-full sm:w-auto"
-              >
-                Tarik dari e-Rapor Dapodik
-              </ActionButton>
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
               <ActionDropdown
                 label="Kegiatan"
                 icon={<Layers className="w-3.5 h-3.5 text-[#0F766E]" />}
