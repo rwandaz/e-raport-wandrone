@@ -24,6 +24,7 @@ import {
 import { getLatestValidBackup, listBackupFiles } from "./retention.mjs";
 import {
   checkOnlineAndManifest,
+  checkSessionHealth,
   loginSuperAdmin,
   runBackupFlow,
   runRestoreFlow,
@@ -148,6 +149,8 @@ async function handleApi(req, res, url) {
       ok: true,
       platform: process.platform,
       connected: Boolean(cfg.refresh_token || cfg.access_token),
+      session_expired: Boolean((cfg.refresh_token || cfg.access_token) && st.session_expired),
+      session_expired_at: st.session_expired_at || null,
       user_email: cfg.user_email,
       user_name: cfg.user_name,
       has_supabase_env: Boolean(cfg.supabase_url && cfg.supabase_anon_key),
@@ -565,7 +568,14 @@ export function startBackupServer(portOverride) {
 
       serveStaticFile(res, path.join(PUBLIC_DIR, "index.html"));
     } catch (err) {
-      sendJson(res, { error: err instanceof Error ? err.message : "Terjadi kesalahan server." }, 500);
+      sendJson(
+        res,
+        {
+          error: err instanceof Error ? err.message : "Terjadi kesalahan server.",
+          code: err?.code || undefined,
+        },
+        err?.code === "SESSION_EXPIRED" ? 401 : err?.code === "NETWORK" ? 503 : 500
+      );
     }
   });
 
@@ -596,6 +606,20 @@ export function startBackupServer(portOverride) {
     }
   }, 15 * 60 * 1000);
   interval.unref();
+
+  // Pengecekan sesi Akun Utama: saat server nyala lalu tiap 5 menit,
+  // supaya peringatan "perlu login ulang" langsung tampil di aplikasi.
+  let lastSessionHealth = "";
+  const runSessionCheck = async () => {
+    if (consoleState.busy) return;
+    const health = await checkSessionHealth(8000);
+    if (health === "expired" && lastSessionHealth !== "expired") {
+      pushLog("Sesi Akun Utama kedaluwarsa. Silakan masuk ulang di menu Pengaturan.", "error");
+    }
+    lastSessionHealth = health;
+  };
+  setTimeout(runSessionCheck, 5000).unref();
+  setInterval(runSessionCheck, 5 * 60 * 1000).unref();
 
   return server;
 }

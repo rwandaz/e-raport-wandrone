@@ -19,11 +19,69 @@ function buildTimestampTag(date = new Date()) {
   );
 }
 
+export const SESSION_EXPIRED_MESSAGE =
+  "Sesi Akun Utama sudah kedaluwarsa. Silakan masuk ulang di menu Otomatis & Pengaturan → Akun Utama, lalu jalankan backup lagi.";
+
+export class SessionExpiredError extends Error {
+  constructor(message = SESSION_EXPIRED_MESSAGE) {
+    super(message);
+    this.name = "SessionExpiredError";
+    this.code = "SESSION_EXPIRED";
+  }
+}
+
+export class NetworkError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "NetworkError";
+    this.code = "NETWORK";
+  }
+}
+
+function markSessionExpired(reason) {
+  const st = loadState();
+  if (st.session_expired) return;
+  saveState({
+    session_expired: true,
+    session_expired_at: new Date().toISOString(),
+    session_expired_reason: reason || "",
+  });
+  appendActivity(
+    "Sesi Akun Utama Kedaluwarsa",
+    "Backup otomatis & manual berhenti sampai Anda masuk ulang di menu Pengaturan.",
+    "warning"
+  );
+}
+
+function markSessionValid() {
+  const st = loadState();
+  if (!st.session_expired) return;
+  saveState({ session_expired: false, session_expired_at: null, session_expired_reason: null });
+}
+
+function decodeJwtExp(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    if (!part) return 0;
+    const json = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+    return Number(json.exp) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new NetworkError(
+        `Server Supabase tidak merespons dalam ${Math.round(timeoutMs / 1000)} detik. Periksa koneksi internet lalu coba lagi.`
+      );
+    }
+    throw new NetworkError("Tidak bisa terhubung ke internet / server Supabase. Periksa koneksi internet lalu coba lagi.");
   } finally {
     clearTimeout(timer);
   }
@@ -98,6 +156,7 @@ export async function loginSuperAdmin(identifier, password) {
   }
 
   const fullName = authData.user?.user_metadata?.full_name || email;
+  markSessionValid();
   saveConfig({
     access_token: authData.access_token,
     refresh_token: authData.refresh_token || "",
@@ -124,7 +183,19 @@ async function ensureValidAccessToken(timeoutMs = 10000) {
     throw new Error("Akun Utama belum dihubungkan di Pengaturan.");
   }
 
-  if (cfg.refresh_token) {
+  // Pakai access token yang masih berlaku (> 2 menit) agar refresh token tidak sering dirotasi.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const exp = decodeJwtExp(cfg.access_token);
+  if (cfg.access_token && exp - nowSec > 120) {
+    return cfg.access_token;
+  }
+
+  if (!cfg.refresh_token) {
+    markSessionExpired("access_token_expired");
+    throw new SessionExpiredError();
+  }
+
+  {
     const res = await fetchWithTimeout(
       `${cfg.supabase_url}/auth/v1/token?grant_type=refresh_token`,
       {
@@ -137,19 +208,37 @@ async function ensureValidAccessToken(timeoutMs = 10000) {
       },
       timeoutMs
     );
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.access_token) {
-        saveConfig({
-          access_token: data.access_token,
-          refresh_token: data.refresh_token || cfg.refresh_token,
-        });
-        return data.access_token;
-      }
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.access_token) {
+      saveConfig({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || cfg.refresh_token,
+      });
+      markSessionValid();
+      return data.access_token;
     }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      markSessionExpired(data?.error_code || data?.msg || `HTTP ${res.status}`);
+      throw new SessionExpiredError();
+    }
+    throw new NetworkError(`Server login Supabase sedang bermasalah (HTTP ${res.status}). Coba lagi beberapa saat.`);
   }
+}
 
-  return cfg.access_token;
+/**
+ * Cek kesehatan sesi tanpa menjalankan backup.
+ * @returns {Promise<"ok"|"expired"|"offline"|"no_account">}
+ */
+export async function checkSessionHealth(timeoutMs = 8000) {
+  const cfg = loadConfig();
+  if (!cfg.refresh_token && !cfg.access_token) return "no_account";
+  try {
+    await ensureValidAccessToken(timeoutMs);
+    return "ok";
+  } catch (err) {
+    if (err?.code === "SESSION_EXPIRED") return "expired";
+    return "offline";
+  }
 }
 
 export async function callAdminBackupEdge(payload, timeoutMs = 45000) {
@@ -174,9 +263,14 @@ export async function callAdminBackupEdge(payload, timeoutMs = 45000) {
     timeoutMs
   );
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    markSessionExpired(data?.error || "edge_401");
+    throw new SessionExpiredError();
+  }
   if (!res.ok || data?.error) {
     throw new Error(data?.error || `Permintaan backup gagal (HTTP ${res.status}).`);
   }
+  markSessionValid();
   return data;
 }
 
@@ -261,7 +355,7 @@ export async function runBackupFlow({
   if (triggerSource !== "emergency") {
     const retNote =
       retention.deleted.length > 0
-        ? ` (${retention.deleted.length} file > 7 hari dihapus otomatis)`
+        ? ` (${retention.deleted.length} file lama dirapikan otomatis: jatah harian 2 backup otomatis / batas 7 hari)`
         : "";
     appendActivity(
       `Backup ${triggerSource}`,

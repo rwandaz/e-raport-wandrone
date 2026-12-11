@@ -451,6 +451,9 @@
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .alert-ok { border-radius: 8px; border: 1px solid #2DD4BF; background: #CCFBF1; color: #0A0E16; padding: 10px 14px; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .alert-err { border-radius: 8px; border: 1px solid #FDA4AF; background: #FFF1F2; color: #9F1239; padding: 10px 14px; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .alert-session { border-radius: 10px; border: 2px solid #F59E0B; background: #FFFBEB; color: #78350F; padding: 12px 16px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.18); }
+    .alert-session .as-title { font-weight: 800; font-size: 14px; color: #78350F; margin-bottom: 2px; }
+    .alert-session .as-text { font-weight: 500; line-height: 1.5; }
 
     /* Konsol Proses Collapsible Dock di bawah */
     .console-dock {
@@ -655,6 +658,13 @@
 
       <!-- Konten Utama -->
       <main class="main-area main-scroll">
+        <div id="banner-session" class="alert-session hidden" role="alert">
+          <div style="min-width:0; flex:1;">
+            <div class="as-title">⚠ Anda harus login ulang — backup tidak berjalan</div>
+            <div class="as-text" id="banner-session-text">Sesi Akun Utama sudah kedaluwarsa. Backup otomatis (nyala/mati laptop) dan backup manual tidak bisa berjalan sampai Anda masuk ulang.</div>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="goRelogin()">Login Ulang Sekarang</button>
+        </div>
         <div id="banner-ok" class="alert-ok hidden"><span id="banner-ok-text"></span><button type="button" class="btn btn-white btn-sm" onclick="this.parentElement.classList.add('hidden')">Tutup</button></div>
         <div id="banner-err" class="alert-err hidden"><span id="banner-err-text"></span><button type="button" class="btn btn-white btn-sm" onclick="this.parentElement.classList.add('hidden')">Tutup</button></div>
 
@@ -1414,11 +1424,36 @@
       switchingAccount = show;
       if (!stateData) return;
       document.getElementById("cfg-acc-loading")?.classList.add("hidden");
-      const connected = Boolean(stateData.connected);
+      const connected = Boolean(stateData.connected) && !stateData.session_expired;
       document.getElementById("cfg-connected-box").classList.toggle("hidden", !connected || show);
       document.getElementById("cfg-connected-actions")?.classList.toggle("hidden", !connected || show);
       document.getElementById("cfg-login-form").classList.toggle("hidden", connected && !show);
       document.getElementById("cfg-cancel-switch").classList.toggle("hidden", !connected);
+    }
+
+    function goRelogin() {
+      nav("pengaturan");
+      toggleAccountForm(true);
+      const identEl = document.getElementById("cfg-ident");
+      if (identEl) {
+        if (!identEl.value && stateData?.user_email) identEl.value = stateData.user_email;
+        identEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        identEl.focus();
+      }
+    }
+
+    function showSessionExpiredModal() {
+      document.getElementById("m-title").textContent = "Login Ulang Diperlukan";
+      document.getElementById("m-sub").textContent = "Backup tidak bisa dijalankan";
+      document.getElementById("m-body").innerHTML = `
+        <div style="padding:12px; border:2px solid #F59E0B; background:#FFFBEB; border-radius:8px; color:#78350F; line-height:1.6;">
+          <div style="font-weight:800; margin-bottom:4px;">Sesi Akun Utama sudah kedaluwarsa.</div>
+          <div>Masuk ulang dengan akun <strong>${escHtml(stateData?.user_email || "Super Admin")}</strong>, lalu jalankan backup lagi.</div>
+        </div>`;
+      document.getElementById("m-foot").innerHTML = `
+        <button type="button" class="btn btn-white" onclick="closeModal()">Nanti</button>
+        <button type="button" class="btn btn-primary" onclick="closeModal(); goRelogin();">Login Ulang Sekarang</button>`;
+      document.getElementById("modal-bg").classList.remove("hidden");
     }
 
     let settingsLoaded = false;
@@ -1432,7 +1467,13 @@
 
         const badge = document.getElementById("top-conn-badge");
         const sbDot = document.getElementById("sb-dot");
-        if (s.connected) {
+        const expired = Boolean(s.session_expired);
+        document.getElementById("banner-session").classList.toggle("hidden", !expired);
+        if (expired) {
+          badge.className = "pill pill-err";
+          badge.textContent = "Sesi Kedaluwarsa · Perlu Login";
+          sbDot.style.background = "#F43F5E";
+        } else if (s.connected) {
           badge.className = "pill pill-ok";
           badge.textContent = `Terhubung · v${s.app_version}`;
           sbDot.style.background = "#2DD4BF";
@@ -1442,7 +1483,9 @@
           sbDot.style.background = "#F59E0B";
         }
 
-        document.getElementById("sb-user").textContent = s.connected ? (s.user_name || s.user_email) : "Belum terhubung";
+        document.getElementById("sb-user").textContent = s.connected
+          ? (s.user_name || s.user_email) + (expired ? " (perlu login ulang)" : "")
+          : "Belum terhubung";
         document.getElementById("sb-dir").textContent = s.backup_dir;
         document.querySelectorAll("#nav-count").forEach((el) => (el.textContent = String(s.backups.length)));
         const totalBytes = typeof s.total_size_bytes === "number"
@@ -1461,7 +1504,12 @@
         document.getElementById("kpi-auto-mode").textContent = autoParts.length ? autoParts.join(" & ") : "Manual Saja";
 
         const accBadge = document.getElementById("cfg-acc-badge");
-        if (s.connected) {
+        if (expired) {
+          accBadge.className = "pill pill-err";
+          accBadge.textContent = "Sesi Kedaluwarsa · Login Ulang";
+          const identEl = document.getElementById("cfg-ident");
+          if (identEl && !identEl.value && s.user_email) identEl.value = s.user_email;
+        } else if (s.connected) {
           accBadge.className = "pill pill-ok";
           accBadge.textContent = "Terhubung";
           document.getElementById("cfg-acc-name").textContent = s.user_name || "Super Admin";
@@ -2053,7 +2101,7 @@
         });
         document.getElementById("cfg-pass").value = "";
         switchingAccount = false;
-        showOk(`Akun terhubung: ${res.full_name}`);
+        showOk(`Akun terhubung: ${res.full_name}. Backup otomatis aktif kembali — Anda juga bisa langsung klik Backup Manual.`);
         refreshStatus();
       } catch (e) {
         showErr(e.message);
@@ -2143,6 +2191,15 @@
     }
 
     function openBackupModal() {
+      if (stateData?.session_expired) {
+        showSessionExpiredModal();
+        return;
+      }
+      if (stateData && !stateData.connected) {
+        showErr("Akun Utama belum dihubungkan. Buka menu Otomatis & Pengaturan lalu masuk dengan akun Super Admin.");
+        goRelogin();
+        return;
+      }
       document.getElementById("m-title").textContent = "Konfirmasi Backup Manual";
       document.getElementById("m-sub").textContent = "Konfirmasi berlapis sebelum menyalin data";
       document.getElementById("m-body").innerHTML = `
@@ -2189,7 +2246,12 @@
         showOk(`Backup selesai: ${res.summary.file_name}`);
         refreshStatus();
       } catch (e) {
-        showErr(e.message);
+        await refreshStatus();
+        if (stateData?.session_expired) {
+          showSessionExpiredModal();
+        } else {
+          showErr(e.message);
+        }
       }
     }
 

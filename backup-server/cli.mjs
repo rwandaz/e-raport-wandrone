@@ -10,13 +10,15 @@ async function waitForConnectivity(maxWaitMs = 25000) {
   while (Date.now() - started < maxWaitMs) {
     try {
       const check = await checkOnlineAndManifest(4000);
-      if (check.online) return true;
-    } catch {
+      if (check.online) return "online";
+    } catch (err) {
+      // Sesi kedaluwarsa bukan masalah internet: hentikan dan beri tahu pengguna.
+      if (err?.code === "SESSION_EXPIRED") return "expired";
       // Belum terhubung, tunggu 3 detik lalu coba lagi
     }
     await sleep(3000);
   }
-  return false;
+  return "offline";
 }
 
 async function main() {
@@ -32,8 +34,12 @@ async function main() {
       console.log("Akun Utama belum dihubungkan; lewati backup startup.");
       return;
     }
-    const online = await waitForConnectivity(25000);
-    if (!online) {
+    const conn = await waitForConnectivity(25000);
+    if (conn === "expired") {
+      console.log("Sesi Akun Utama kedaluwarsa; backup startup dilewati. Masuk ulang di Pengaturan.");
+      return;
+    }
+    if (conn !== "online") {
       appendActivity("Laptop Dinyalakan (Offline)", "Tidak ada internet; backup dilewati aman.", "info");
       console.log("Offline saat startup, dilewati.");
       return;
@@ -64,11 +70,13 @@ async function main() {
       });
       console.log("Backup shutdown selesai:", res.summary.file_name);
     } catch (err) {
-      appendActivity(
-        "Laptop Akan Dimatikan (Dilewati)",
-        "Internet tidak tersedia atau waktu habis (maks 18 detik), laptop dimatikan tanpa hambatan.",
-        "info"
-      );
+      if (err?.code !== "SESSION_EXPIRED") {
+        appendActivity(
+          "Laptop Akan Dimatikan (Dilewati)",
+          "Internet tidak tersedia atau waktu habis (maks 18 detik), laptop dimatikan tanpa hambatan.",
+          "info"
+        );
+      }
       console.log("Shutdown backup dilewati:", err instanceof Error ? err.message : String(err));
     }
     return;
