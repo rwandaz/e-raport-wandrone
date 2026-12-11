@@ -6394,6 +6394,7 @@ export function EraporLiveSyncPage({
                 </div>
 
                 {/* PANEL AKSI TUNGGAL AMBIL DATA */}
+                {pullKind === "kokurikuler" && (
                 <div className="rounded-lg bg-slate-50 border border-[#D6DCE5] px-3 py-2 text-[11px] text-wan-slate flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Data <strong>Kokurikuler SD (8 Dimensi)</strong> dapat ditarik langsung dari e-Rapor SD Dapodik atau dipindahkan melalui{" "}
@@ -6518,6 +6519,7 @@ export function EraporLiveSyncPage({
                     Tarik Kokurikuler dari e-Rapor
                   </button>
                 </div>
+                )}
                 <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                     {(pullKind === "tp" || pullKind === "nilai") && (
