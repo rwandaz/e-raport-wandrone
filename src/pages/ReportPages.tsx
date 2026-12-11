@@ -739,26 +739,25 @@ export function RaporViewPage({
       ) : batchCards && batchCards.length > 0 ? (
         <A4PreviewCanvas
           orientation="portrait"
-          portraitMargin="1cm"
+          portraitMargin="1.5cm"
           multiPage
-          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (Margin 1 cm)`}
+          label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (${batchCards.length * 2} Hal. · Margin 1,5 cm)`}
         >
           {batchCards.map((c) => (
-            <div
+            <ReportCardDocumentBody
               key={c.student_enrollment_id}
-              data-a4-sheet="true"
-              className="print-container print-a4-paper a4-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait print-page-break"
-            >
-              <ReportCardDocumentBody card={c} compact={compactLayout} />
-            </div>
+              card={c}
+              compact={compactLayout}
+            />
           ))}
         </A4PreviewCanvas>
       ) : (
         card && (
           <A4PreviewCanvas
             orientation="portrait"
-            portraitMargin="1cm"
-            label={`${card.student.full_name} · ${card.class_name} (Margin 1 cm)`}
+            portraitMargin="1.5cm"
+            multiPage
+            label={`${card.student.full_name} · ${card.class_name} (2 Hal. · Margin 1,5 cm)`}
           >
             <ReportCardDocumentBody card={card} compact={compactLayout} />
           </A4PreviewCanvas>

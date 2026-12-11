@@ -107,28 +107,27 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
       return (
         <A4PreviewCanvas
           orientation="portrait"
-          portraitMargin="1cm"
+          portraitMargin="1.5cm"
+          multiPage
           forceScaleOne={forceScaleOne}
-          label={`${job.card.student.full_name} · ${job.card.class_name}`}
+          label={`${job.card.student.full_name} · ${job.card.class_name} (2 Hal. · Margin 1,5 cm)`}
         >
           <ReportCardDocumentBody card={job.card} />
         </A4PreviewCanvas>
       );
     case "rapor_batch":
       return (
-        <div className="space-y-6 print:space-y-0">
+        <A4PreviewCanvas
+          orientation="portrait"
+          portraitMargin="1.5cm"
+          multiPage
+          forceScaleOne={forceScaleOne}
+          label={`Cetak Massal ${job.cards.length} Siswa (${job.cards.length * 2} Hal. · Margin 1,5 cm)`}
+        >
           {job.cards.map((c) => (
-            <A4PreviewCanvas
-              key={c.student_enrollment_id}
-              orientation="portrait"
-              portraitMargin="1cm"
-              forceScaleOne={forceScaleOne}
-              label={`${c.student.full_name} · ${c.class_name}`}
-            >
-              <ReportCardDocumentBody card={c} />
-            </A4PreviewCanvas>
+            <ReportCardDocumentBody key={c.student_enrollment_id} card={c} />
           ))}
-        </div>
+        </A4PreviewCanvas>
       );
     case "cover_single":
       return (
