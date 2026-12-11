@@ -551,7 +551,7 @@ export function PusatDownloadPage({
             icon={<Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />}
             onClick={() => onNavigate("erapor_export")}
           >
-            Ekspor E-Raport Dapodik
+            Export Manual E-Raport Dapodik
           </ActionButton>
         }
       />

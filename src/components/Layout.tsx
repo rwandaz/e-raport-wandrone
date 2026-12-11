@@ -149,7 +149,7 @@ const TEACHER_MENU_GROUPS: {
       },
       {
         id: "erapor_export",
-        label: "Ekspor Excel",
+        label: "Export Manual",
         icon: FileUp,
       },
     ],
@@ -172,7 +172,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   buku_induk: "Buku Induk Peserta Didik",
   pusat_download: "Pusat Download Dokumen (Excel & PDF)",
   erapor_live_sync: "Sinkronisasi Live E-Raport Dapodik (2-Tab)",
-  erapor_export: "E-Raport Dapodik (Ekspor Excel)",
+  erapor_export: "E-Raport Dapodik (Export Manual)",
   account_settings: "Pengaturan Akun",
   admin_users: "Manajemen Akun Pengguna Web",
   admin_features: "Manajemen Rilis Fitur Aplikasi",

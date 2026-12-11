@@ -146,7 +146,7 @@ export const PAGE_HELP_GUIDES: Record<
     tip: "Semua prasyarat seperti kunci semester, sesi tab, kecocokan mapel, dan kelengkapan siswa saling mengunci otomatis agar data aman dari salah kirim.",
   },
   erapor_export: {
-    title: "Panduan E-Raport Dapodik (Ekspor & Salin Terpandu)",
+    title: "Panduan E-Raport Dapodik (Export Manual & Salin Terpandu)",
     summary: "Ikuti alur terpandu 5 langkah untuk mengunduh file Excel resmi (TP, Nilai, Ekstrakurikuler) dan menyalin cepat Absensi, Catatan Wali Kelas, serta Kokurikuler ke E-Raport Dapodik.",
     steps: [
       "Langkah 1 (TP): Unduh langsung file f_tp__*.xlsx lalu unggah ke menu /tujuan_pembelajaran di E-Raport Dapodik terlebih dahulu sebelum Nilai.",
