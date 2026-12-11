@@ -711,7 +711,7 @@ export function ReportCardDocumentBody({
               }`}
               style={{ fontSize: "var(--r-header-fs, 10px)" }}
             >
-              <div className="flex justify-between items-start gap-6 pl-20 pr-2">
+              <div className="flex justify-between items-start gap-6 pl-20 pr-10">
                 <div className="w-fit max-w-[44%] min-w-0 text-left break-words">
                   <div aria-hidden="true">&nbsp;</div>
                   <div>Orang Tua Murid</div>
