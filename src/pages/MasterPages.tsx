@@ -2114,7 +2114,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "PPKN",
     dapodik_code: "200010000",
-    name: "Pendidikan Pancasila",
+    name: "Pendidikan Pancasila dan Kewarganegaraan",
     short_name: "Pancasila",
     subject_group: "UMUM",
     keywords: ["pancasila", "ppkn", "pkn"],
@@ -2130,7 +2130,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "MTK",
     dapodik_code: "401000000",
-    name: "Matematika",
+    name: "Matematika (Umum)",
     short_name: "MTK",
     subject_group: "UMUM",
     keywords: ["matematika", "mtk"],
@@ -2138,7 +2138,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "IPAS",
     dapodik_code: "401900000",
-    name: "Ilmu Pengetahuan Alam dan Sosial",
+    name: "Ilmu Pengetahuan Alam dan Sosial (IPAS)",
     short_name: "IPAS",
     subject_group: "UMUM",
     keywords: ["ipas", "pengetahuan alam dan sosial"],
@@ -2186,7 +2186,7 @@ const SD_SUBJECT_TEMPLATES: Array<{
   {
     code: "SBD",
     dapodik_code: "843020100",
-    name: "Seni dan Budaya",
+    name: "Seni Budaya",
     short_name: "Seni",
     subject_group: "UMUM",
     keywords: ["seni dan budaya", "seni budaya", "sbd", "sbdp"],
