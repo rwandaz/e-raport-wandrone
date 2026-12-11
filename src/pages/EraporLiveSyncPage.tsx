@@ -344,7 +344,7 @@ function buildParsedTemplateFromWebRows(params: {
             (t.tp_code && hdrLower.includes(t.tp_code.trim().toLowerCase())))
       );
     }
-    if (!matchedTp) {
+    if (!matchedTp && !meaningfulHeader && !rawUuid) {
       const fallbackTp = params.wandroneTps[i];
       if (fallbackTp && !usedTpIds.has(fallbackTp.id)) matchedTp = fallbackTp;
     }
@@ -354,7 +354,7 @@ function buildParsedTemplateFromWebRows(params: {
       colLetter: `TP${i + 1}`,
       tpUuid: rawUuid || matchedTp?.id || `web_tp_${i + 1}`,
       tpText: meaningfulHeader || matchedTp?.description || `TP ${i + 1} (Input Web E-Raport Dapodik)`,
-      tpCode: matchedTp?.tp_code || `TP${i + 1}`,
+      tpCode: matchedTp?.tp_code || (meaningfulHeader ? "" : `TP${i + 1}`),
     };
   });
   const students: ParsedEraporNilaiStudent[] = params.webRows.map((row, idx) => {
@@ -2991,7 +2991,7 @@ export function EraporLiveSyncPage({
             targetPullSubj.id,
             "AKHIR_SEMESTER"
           ),
-          semSubjTps.length > 0 ? semSubjTps : allSubjTps,
+          activeYear?.semester ? semSubjTps : allSubjTps,
         ];
         setProgressText(
           `Membaca nilai & T/R ${targetPullSubj.name} (Tanpa Excel / Fallback) di ${
@@ -3004,6 +3004,7 @@ export function EraporLiveSyncPage({
           wandroneTps: targetPullTps,
           customUrl: pullCustomTemplateUrl,
           allowShadow: true,
+          forceRefresh: true,
         });
         if (!loadedNilai.parsed) {
           throw new Error(
@@ -3198,7 +3199,9 @@ export function EraporLiveSyncPage({
             status: "warning",
             direction: "pull",
             title: "Kokurikuler Kosong di e-Rapor",
-            message: "Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.",
+            message: `Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ${
+              pulled.className || activeClass.name
+            }.`,
           });
           return;
         }
@@ -3800,16 +3803,14 @@ export function EraporLiveSyncPage({
     try {
       const gradeMap = new Map(pullSubjectGradeRows.map((g) => [g.student_enrollment_id, g]));
       const activeSem = activeYear?.semester;
-      const prioritizedTps = activeSem
-        ? [
-            ...pullSubjectTps.filter((t) => t.target_semester === activeSem),
-            ...pullSubjectTps.filter((t) => t.target_semester !== activeSem),
-          ]
+      // Hanya cocokkan ke TP semester aktif karena Input Nilai Akhir Semester memfilter TP per target_semester.
+      const scopedSubjTps = activeSem
+        ? pullSubjectTps.filter((t) => t.target_semester === activeSem)
         : [...pullSubjectTps];
-      const effectiveTps: TujuanPembelajaran[] = [...prioritizedTps];
+      const effectiveTps: TujuanPembelajaran[] = [...scopedSubjTps];
       let autoAddedTpCount = 0;
 
-      // Bila T/R disertakan tetapi TP dari e-Rapor belum ada di WanDrone, buat otomatis dulu agar optimal_tp_ids & improvement_tp_ids tersimpan.
+      // Bila T/R disertakan tetapi TP dari e-Rapor belum ada di semester aktif WanDrone, buat otomatis dulu agar optimal_tp_ids & improvement_tp_ids tersimpan.
       if (pullIncludeTr && (pullParsedTemplate?.tpColumns.length ?? 0) > 0) {
         const tpColumns = pullParsedTemplate!.tpColumns;
         const activeCols = tpColumns.filter((col) =>
@@ -3825,20 +3826,36 @@ export function EraporLiveSyncPage({
           return rawText.length >= 6 && !/^(?:tp[\s._-]*\d+|tujuan\s+pembelajaran\s*\d*)(?:\s*\(|$)/i.test(rawText);
         });
         if (missingCols.length > 0) {
-          const maxNum = effectiveTps.reduce((max, t) => {
-            const m = t.tp_code.match(/(\d+)\s*$/);
-            return m ? Math.max(max, Number(m[1])) : max;
-          }, 0);
-          const insertedTps = await api.batchUpsertTujuanPembelajaran(
-            missingCols.map((col, idx) => ({
+          const usedCodes = new Set(pullSubjectTps.map((t) => t.tp_code.trim().toUpperCase()));
+          let nextNum =
+            pullSubjectTps.reduce((max, t) => {
+              const m = t.tp_code.match(/(\d+)\s*$/);
+              return m ? Math.max(max, Number(m[1])) : max;
+            }, 0) + 1;
+          const newTpPayloads = missingCols.map((col) => {
+            const rawCode = (col.tpCode || "").trim();
+            let chosenCode = rawCode;
+            if (!chosenCode || usedCodes.has(chosenCode.toUpperCase())) {
+              while (
+                usedCodes.has(`TP.${nextNum}`.toUpperCase()) ||
+                usedCodes.has(`TP${nextNum}`.toUpperCase())
+              ) {
+                nextNum += 1;
+              }
+              chosenCode = `TP.${nextNum}`;
+              nextNum += 1;
+            }
+            usedCodes.add(chosenCode.toUpperCase());
+            return {
               academic_year_id: academicYearId,
               subject_id: pullSubject.id,
               grade_level_id: activeClass.grade_level_id,
-              tp_code: (col.tpCode || "").trim() || `TP.${maxNum + idx + 1}`,
+              tp_code: chosenCode,
               description: condenseForEraporTp(col.tpText),
               target_semester: activeSem ?? 1,
-            }))
-          );
+            };
+          });
+          const insertedTps = await api.batchUpsertTujuanPembelajaran(newTpPayloads);
           effectiveTps.push(...insertedTps);
           autoAddedTpCount = insertedTps.length;
         }
@@ -3888,6 +3905,9 @@ export function EraporLiveSyncPage({
               };
           totalTPulled += mappedFlags.optimalTpIds.length;
           totalRPulled += targetScore === 100 ? 0 : mappedFlags.improvementTpIds.length;
+          const hasPulledTr =
+            mappedFlags.optimalTpIds.length > 0 ||
+            (targetScore !== 100 && mappedFlags.improvementTpIds.length > 0);
           return {
             student_enrollment_id: r.studentEnrollmentId!,
             final_score: targetScore,
@@ -3898,7 +3918,7 @@ export function EraporLiveSyncPage({
             highest_description: prev?.highest_description ?? null,
             lowest_description: prev?.lowest_description ?? null,
             final_description: prev?.final_description ?? null,
-            is_manual_override: prev?.is_manual_override ?? false,
+            is_manual_override: pullIncludeTr && hasPulledTr ? false : (prev?.is_manual_override ?? false),
           };
         })
       );
@@ -3950,13 +3970,23 @@ export function EraporLiveSyncPage({
       setPullSubjectGradeRows(freshGrades);
       setPullAnalyzedKind(null);
       onRefresh?.();
+      const expectedTrRows = pullIncludeTr
+        ? rowsWithEraporScore.filter((r) => r.eraporTpSummary !== "-").length
+        : 0;
+      const trMappingIncomplete = expectedTrRows > 0 && totalTPulled === 0 && totalRPulled === 0;
       notifySyncOutcome({
-        status: "success",
+        status: trMappingIncomplete ? "warning" : "success",
         direction: "pull",
-        title: `Tarik Nilai ${pullSubject.name} Berhasil`,
+        title: trMappingIncomplete
+          ? `Nilai ${pullSubject.name} Tersimpan, T/R Belum Terpetakan`
+          : `Tarik Nilai ${pullSubject.name} Berhasil`,
         message: `${rowsWithEraporScore.length} nilai (${totalTPulled} T, ${totalRPulled} R) dari E-Raport Dapodik berhasil ditarik ke E-Raport WanDrone (${pullSubject.name}).${
           autoAddedTpCount > 0
-            ? ` ${autoAddedTpCount} TP baru yang belum ada ikut ditambahkan agar penanda T/R tersimpan lengkap.`
+            ? ` ${autoAddedTpCount} TP baru yang belum ada ikut ditambahkan ke Semester ${activeSem ?? 1} agar penanda T/R tersimpan lengkap.`
+            : ""
+        }${
+          trMappingIncomplete
+            ? ` Peringatan: ${expectedTrRows} siswa di Dapodik memiliki penanda T/R, namun belum ada TP semester aktif yang cocok. Jalankan "Tarik TP" atau pastikan redaksi TP Dapodik terbaca lalu klik Periksa & Tarik Nilai ulang.`
             : ""
         }`,
       });
@@ -9744,6 +9774,21 @@ export function EraporLiveSyncPage({
                   {pullNilaiMode === "fill_empty" ? "Isi Kosong Saja" : "Timpa Nilai Ada"}
                 </span>
               </div>
+
+              {pullNilaiMode === "fill_empty" &&
+                pullIncludeTr &&
+                pullGradeRows.some(
+                  (r) =>
+                    r.eraporTpSummary !== "-" &&
+                    r.wandroneTpSummary !== "-" &&
+                    r.eraporTpSummary !== r.wandroneTpSummary
+                ) && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                    Sebagian siswa sudah memiliki nilai &amp; centang T/R sebelumnya di WanDrone yang berbeda dari Dapodik. Dalam mode{" "}
+                    <strong>Isi Kosong Saja</strong>, siswa tersebut dilewati — pilih mode{" "}
+                    <strong>Timpa nilai E-Raport WanDrone dengan E-Raport Dapodik</strong> lalu klik Periksa bila ingin menimpa centang T/R lama agar sama persis dengan Dapodik.
+                  </div>
+                )}
 
               <div className="rounded-lg border border-[#D6DCE5] bg-[#F8FAFC] p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">

@@ -6140,215 +6140,517 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (action === "SHADOW_PULL_KOKURIKULER") {
-      const sourceTab = await assertValidTargetTab(payload.tabId, payload.targetUrl);
-      const out = await executeScriptInTab(
-        sourceTab.id,
-        async (targetClassName, targetUrlArg, deskripsiUrlArg) => {
-          const isRadmin = /^26\./.test(window.location.hostname || "");
-          const fetchTimeoutMs = isRadmin ? 18000 : 12000;
-          const fetchWithTimeout = async (url, init = {}) => {
-            const maxTry = isRadmin ? 2 : 1;
-            let lastErr = null;
-            for (let attempt = 1; attempt <= maxTry; attempt++) {
-              const ctrl = new AbortController();
-              const t = setTimeout(() => ctrl.abort(), fetchTimeoutMs);
+      const targetUrl =
+        payload.targetUrl && /input_nilkokurikuler/i.test(payload.targetUrl)
+          ? payload.targetUrl
+          : undefined;
+      const sourceTab = await assertValidTargetTab(payload.tabId, targetUrl);
+      const fastPullFunc = async (targetClassName, targetUrlArg, deskripsiUrlArg) => {
+        const isRadmin = /^26\./.test(window.location.hostname || "");
+        const fetchTimeoutMs = isRadmin ? 18000 : 12000;
+        const fetchWithTimeout = async (url, init = {}) => {
+          const maxTry = isRadmin ? 2 : 1;
+          let lastErr = null;
+          for (let attempt = 1; attempt <= maxTry; attempt++) {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), fetchTimeoutMs);
+            try {
+              const res = await fetch(url, {
+                credentials: "include",
+                redirect: "follow",
+                ...init,
+                signal: ctrl.signal,
+              });
+              return res;
+            } catch (err) {
+              lastErr = err;
+              if (attempt >= maxTry) throw err;
+            } finally {
+              clearTimeout(t);
+            }
+          }
+          throw lastErr;
+        };
+        const postForm = (url, params) =>
+          fetchWithTimeout(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+              "X-Requested-With": "XMLHttpRequest",
+            },
+            body: new URLSearchParams(params).toString(),
+          });
+        const looksLogin = (resUrl, html) => {
+          try {
+            const p = new URL(resUrl).pathname.toLowerCase();
+            if (p.includes("/login") || p.includes("/auth") || p === "/masuk") return true;
+          } catch {
+            // ignore
+          }
+          const head = String(html || "").slice(0, 12000).toLowerCase();
+          return /<input[^>]+type=["']password["']/.test(head) && !head.includes("main-sidebar") && !head.includes("logout");
+        };
+        const parseStudentCell = (td) => {
+          const tmp = document.createElement("div");
+          tmp.innerHTML = String(td?.innerHTML || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:p|div|small|span|li)>/gi, "\n");
+          const rawText = tmp.textContent || td?.textContent || "";
+          const lines = rawText.split(/\r?\n/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+          let studentName = lines[0] || "";
+          let nisn = "";
+          let nis = "";
+          const full = lines.join(" | ");
+          const mNisn = full.match(/NISN\s*[:\-]?\s*(\d+)/i);
+          if (mNisn) nisn = mNisn[1];
+          const mNis = full.match(/\bNIS\s*[:\-]?\s*(\d+)/i);
+          if (mNis) nis = mNis[1];
+          studentName = studentName.replace(/\bNISN\s*[:\-]?\s*\d+.*$/i, "").replace(/\bNIS\s*[:\-]?\s*\d+.*$/i, "").replace(/\|\s*$/, "").trim();
+          return { studentName, nisn, nis };
+        };
+        const extractTblRows = (tblDoc) => {
+          const rawLabelMap = { "1": "Berkembang", "2": "Cakap", "3": "Mahir" };
+          const wandroneCodeMap = { "1": "SB", "2": "BSH", "3": "SAB" };
+          const headerRows = tblDoc.querySelectorAll("#tbl_data thead tr");
+          let subdimension = "";
+          if (headerRows.length >= 2) {
+            const ths = headerRows[1].querySelectorAll("th");
+            if (ths.length > 0) subdimension = (ths[0].textContent || "").trim();
+          }
+          const rows = [];
+          for (const tr of tblDoc.querySelectorAll("#tbl_data tbody tr")) {
+            if (tr.id === "terapkanid") continue;
+            const tds = tr.querySelectorAll("td");
+            if (tds.length < 3) continue;
+            const { studentName, nisn, nis } = parseStudentCell(tds[1]);
+            const sel = tr.querySelector("select[name^='nilai']");
+            const rawVal = sel ? String(sel.value || "").trim() : "";
+            if (studentName) {
+              rows.push({
+                studentName,
+                nisn,
+                nis,
+                level: wandroneCodeMap[rawVal] || "",
+                rawCode: rawVal,
+                rawLabel: rawLabelMap[rawVal] || "",
+              });
+            }
+          }
+          return { subdimension, rows };
+        };
+        const fetchJsonCandidates = async (url, candidates) => {
+          for (const params of candidates) {
+            try {
+              const res = await postForm(url, params);
+              if (!res.ok) continue;
+              const txt = await res.text();
+              if (looksLogin(res.url || url, txt)) {
+                return { sessionExpired: true, list: [] };
+              }
+              let parsed = null;
               try {
-                const res = await fetch(url, {
-                  credentials: "include",
-                  redirect: "follow",
-                  ...init,
-                  signal: ctrl.signal,
-                });
-                return res;
-              } catch (err) {
-                lastErr = err;
-                if (attempt >= maxTry) throw err;
-              } finally {
-                clearTimeout(t);
+                parsed = JSON.parse(txt);
+              } catch {
+                // ignore
+              }
+              const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.data) ? parsed.data : [];
+              if (list.length > 0) return { sessionExpired: false, list, workingParams: params };
+            } catch {
+              // try next param shape
+            }
+          }
+          return { sessionExpired: false, list: [] };
+        };
+
+        try {
+          const origin = window.location.origin;
+          const entryUrl = /input_nilkokurikuler/i.test(targetUrlArg || "")
+            ? targetUrlArg
+            : `${origin}/input_nilkokurikuler`;
+          const pageRes = await fetchWithTimeout(entryUrl);
+          if (!pageRes.ok) {
+            return { ok: false, activities: [], error: `HTTP ${pageRes.status} saat membuka ${entryUrl}` };
+          }
+          const pageHtml = await pageRes.text();
+          if (looksLogin(pageRes.url || entryUrl, pageHtml)) {
+            return { ok: false, sessionExpired: true, activities: [], error: "Sesi login guru di E-Raport Dapodik habis." };
+          }
+          const doc = new DOMParser().parseFromString(pageHtml, "text/html");
+          const kelasSel = doc.querySelector("select#kelas, select[name='kelas']");
+          if (!kelasSel) {
+            return { ok: false, activities: [], error: "Dropdown kelas kokurikuler tidak ditemukan di /input_nilkokurikuler." };
+          }
+
+          const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const stripCls = (s) =>
+            String(s || "")
+              .toLowerCase()
+              .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
+              .replace(/[^a-z0-9]/g, "");
+          const targetNorm = stripCls(targetClassName) || norm(targetClassName);
+          const kelasOpts = Array.from(kelasSel.options).filter((o) => o.value && o.value.trim() !== "");
+          let chosenKelas =
+            kelasOpts.find((o) => targetNorm && stripCls(o.textContent) === targetNorm) ||
+            kelasOpts.find((o) => {
+              const ot = stripCls(o.textContent);
+              return Boolean(targetNorm && (ot.includes(targetNorm) || targetNorm.includes(ot)));
+            });
+          if (!chosenKelas) chosenKelas = kelasOpts[0];
+          if (!chosenKelas) {
+            return { ok: false, activities: [], error: "Tidak ada kelas/kelompok kokurikuler tersedia di e-Rapor." };
+          }
+
+          const idrombel = chosenKelas.value;
+          const className = (chosenKelas.textContent || "").trim();
+
+          // Catat deskripsi dari /input_deskripsikokurikuler bila tersedia
+          const descriptionsByNisn = {};
+          try {
+            const deskPageUrl = /input_deskripsikokurikuler/i.test(deskripsiUrlArg || "")
+              ? deskripsiUrlArg
+              : `${origin}/input_deskripsikokurikuler`;
+            const deskPageRes = await fetchWithTimeout(deskPageUrl);
+            if (deskPageRes.ok) {
+              const deskHtml = await deskPageRes.text();
+              if (!looksLogin(deskPageRes.url || deskPageUrl, deskHtml)) {
+                const dDoc = new DOMParser().parseFromString(deskHtml, "text/html");
+                const dKelas = dDoc.querySelector("select#kelas, select[name='kelas']");
+                const dOpts = dKelas ? Array.from(dKelas.options).filter((o) => o.value) : [];
+                const dOpt =
+                  dOpts.find((o) => {
+                    const ot = stripCls(o.textContent);
+                    return Boolean(targetNorm && (ot === targetNorm || ot.includes(targetNorm)));
+                  }) || dOpts[0];
+                if (dOpt?.value) {
+                  for (const p of [{ idkelas: dOpt.value }, { kelas: dOpt.value }]) {
+                    const bRes = await postForm(`${origin}/buka_dekripsi_dplko`, p);
+                    if (!bRes.ok) continue;
+                    const bHtml = await bRes.text();
+                    const bDoc = new DOMParser().parseFromString(bHtml, "text/html");
+                    const trs = Array.from(bDoc.querySelectorAll("#tbl_data tbody tr"));
+                    if (trs.length === 0) continue;
+                    for (const tr of trs) {
+                      const tas = Array.from(tr.querySelectorAll('textarea[name^="dimensi" i]'));
+                      const note = tas.map((ta) => (ta.value || ta.textContent || "").trim()).filter(Boolean).join(" ").trim();
+                      if (!note) continue;
+                      const rowTxt = (tr.textContent || "").replace(/\s+/g, " ");
+                      const nisnM = rowTxt.match(/\b(\d{8,12})\b/);
+                      const key = nisnM ? nisnM[1] : norm(tr.querySelectorAll("td")[1]?.textContent || "");
+                      if (key) descriptionsByNisn[key] = note;
+                    }
+                    break;
+                  }
+                }
               }
             }
-            throw lastErr;
-          };
-          const looksLogin = (resUrl, html) => {
-            try {
-              const p = new URL(resUrl).pathname.toLowerCase();
-              if (p.includes("/login") || p.includes("/auth") || p === "/masuk") return true;
-            } catch {
-              // ignore
-            }
-            const head = String(html || "").slice(0, 12000).toLowerCase();
-            return /<input[^>]+type=["']password["']/.test(head) && !head.includes("main-sidebar") && !head.includes("logout");
-          };
-          try {
-            const origin = window.location.origin;
-            const entryUrl = /kokurikuler/i.test(targetUrlArg || "")
-              ? targetUrlArg
-              : `${origin}/input_nilkokurikuler`;
-            const pageRes = await fetchWithTimeout(entryUrl);
-            if (!pageRes.ok) {
-              return { ok: false, activities: [], error: `HTTP ${pageRes.status} saat membuka ${entryUrl}` };
-            }
-            const pageHtml = await pageRes.text();
-            if (looksLogin(pageRes.url || entryUrl, pageHtml)) {
+          } catch {
+            // ignore optional deskripsi fetch
+          }
+
+          // e-Rapor SD 2025.1 memakai idkelas=...; fallback ke kelas / idrombel untuk versi lain
+          const kokResult = await fetchJsonCandidates(`${origin}/get_kokurikulernya`, [
+            { idkelas: idrombel },
+            { kelas: idrombel },
+            { idrombel },
+          ]);
+          if (kokResult.sessionExpired) {
+            return { ok: false, sessionExpired: true, activities: [], error: "Sesi login guru di E-Raport Dapodik habis." };
+          }
+          const kokList = kokResult.list;
+          if (kokList.length === 0) {
+            return {
+              ok: true,
+              entryUrl,
+              className,
+              idrombel,
+              activities: [],
+              descriptionsByNisn,
+              needsDomFallback: true,
+            };
+          }
+
+          const activities = [];
+          let workingTblKeyMode = null;
+          let needsDomFallback = false;
+
+          for (const act of kokList) {
+            const actId = String(act.idklp_kokurikuler || act.idkokurikuler || act.id || "");
+            const actName = String(
+              act.nama_kegiatan || act.nama_kokurikuler || act.judul || act.nama || actId
+            ).trim();
+            if (!actId) continue;
+
+            const dimResult = await fetchJsonCandidates(`${origin}/get_dimensi_dpl`, [
+              { idkokurikuler: actId, idkelas: idrombel },
+              { idkokurikuler: actId, kelas: idrombel },
+              { idkokurikuler: actId, idrombel },
+            ]);
+            if (dimResult.sessionExpired) {
               return { ok: false, sessionExpired: true, activities: [], error: "Sesi login guru di E-Raport Dapodik habis." };
             }
-            const doc = new DOMParser().parseFromString(pageHtml, "text/html");
-            const kelasSel = doc.querySelector("select#kelas, select[name='kelas']");
-            if (!kelasSel) {
-              return { ok: false, activities: [], error: "Dropdown kelas kokurikuler tidak ditemukan di /input_nilkokurikuler." };
-            }
+            const dimList = dimResult.list;
+            const dimensions = [];
 
-            const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-            const stripCls = (s) =>
-              String(s || "")
-                .toLowerCase()
-                .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
-                .replace(/[^a-z0-9]/g, "");
-            const targetNorm = stripCls(targetClassName) || norm(targetClassName);
-            const kelasOpts = Array.from(kelasSel.options).filter((o) => o.value && o.value.trim() !== "");
-            let chosenKelas = kelasOpts.find((o) => {
-              const ot = stripCls(o.textContent);
-              return Boolean(targetNorm && (ot === targetNorm || ot.includes(targetNorm) || targetNorm.includes(ot)));
-            });
-            if (!chosenKelas) chosenKelas = kelasOpts[0];
-            if (!chosenKelas) {
-              return { ok: false, activities: [], error: "Tidak ada kelas/kelompok kokurikuler tersedia di e-Rapor." };
-            }
+            for (const dim of dimList) {
+              const dimId = String(dim.id_dimensi || dim.iddimensi || dim.id || "");
+              const dimName = String(dim.nama_dimensi || dim.dimensi || dim.nama || dimId).trim();
+              if (!dimId) continue;
 
-            const idrombel = chosenKelas.value;
-            const className = (chosenKelas.textContent || "").trim();
+              const paramVariants = [
+                { mode: "idrombel_std", body: { idrombel, idkokurikuler: actId, iddimensi: dimId } },
+                { mode: "idkelas_std", body: { idkelas: idrombel, idkokurikuler: actId, iddimensi: dimId } },
+                { mode: "both_std", body: { idrombel, idkelas: idrombel, idkokurikuler: actId, iddimensi: dimId } },
+                { mode: "kelas_std", body: { kelas: idrombel, idkokurikuler: actId, iddimensi: dimId } },
+              ];
+              const orderedVariants = workingTblKeyMode
+                ? paramVariants.filter((v) => v.mode === workingTblKeyMode)
+                : paramVariants;
 
-            const kokRes = await fetchWithTimeout(`${origin}/get_kokurikulernya`, {
-              method: "POST",
-              headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-              body: new URLSearchParams({ kelas: idrombel }).toString(),
-            });
-            const kokJson = await kokRes.json().catch(() => []);
-            const kokList = Array.isArray(kokJson) ? kokJson : kokJson?.data || [];
-
-            const rawLabelMap = { "1": "Berkembang", "2": "Cakap", "3": "Mahir" };
-            const wandroneCodeMap = { "1": "SB", "2": "BSH", "3": "SAB" };
-            const activities = [];
-
-            for (const act of kokList) {
-              const actId = String(act.idklp_kokurikuler || act.id || "");
-              const actName = String(act.nama_kokurikuler || act.judul || act.nama || actId).trim();
-              if (!actId) continue;
-
-              const dimRes = await fetchWithTimeout(`${origin}/get_dimensi_dpl`, {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-                body: new URLSearchParams({ idkokurikuler: actId, kelas: idrombel }).toString(),
-              });
-              const dimJson = await dimRes.json().catch(() => []);
-              const dimList = Array.isArray(dimJson) ? dimJson : dimJson?.data || [];
-              const dimensions = [];
-
-              for (const dim of dimList) {
-                const dimId = String(dim.id_dimensi || dim.id || "");
-                const dimName = String(dim.dimensi || dim.nama_dimensi || dim.nama || dimId).trim();
-                if (!dimId) continue;
-
-                const tblRes = await fetchWithTimeout(`${origin}/guru_inputnilkokurikuler`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-                  body: new URLSearchParams({ idrombel, idkokurikuler: actId, iddimensi: dimId }).toString(),
-                });
+              let extracted = { subdimension: "", rows: [] };
+              for (const variant of orderedVariants) {
+                const tblRes = await postForm(`${origin}/guru_inputnilkokurikuler`, variant.body);
+                if (!tblRes.ok) continue;
                 const tblHtml = await tblRes.text();
                 if (looksLogin(tblRes.url || origin, tblHtml)) {
                   return { ok: false, sessionExpired: true, activities: [], error: "Sesi login guru di E-Raport Dapodik habis." };
                 }
                 const tblDoc = new DOMParser().parseFromString(tblHtml, "text/html");
-                const headerRows = tblDoc.querySelectorAll("#tbl_data thead tr");
-                let subdimension = "";
-                if (headerRows.length >= 2) {
-                  const ths = headerRows[1].querySelectorAll("th");
-                  if (ths.length > 0) subdimension = (ths[0].textContent || "").trim();
-                }
-
-                const rows = [];
-                const trs = tblDoc.querySelectorAll("#tbl_data tbody tr");
-                for (const tr of trs) {
-                  if (tr.id === "terapkanid") continue;
-                  const tds = tr.querySelectorAll("td");
-                  if (tds.length < 3) continue;
-                  const nameCell = (tds[1].innerText || tds[1].textContent || "").trim();
-                  const lines = nameCell.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-                  const studentName = lines[0] || "";
-                  let nisn = "";
-                  let nis = "";
-                  for (const ln of lines.slice(1)) {
-                    const mNisn = ln.match(/NISN\s*[:\-]?\s*(\d+)/i);
-                    if (mNisn) nisn = mNisn[1];
-                    const mNis = ln.match(/\bNIS\s*[:\-]?\s*(\d+)/i);
-                    if (mNis) nis = mNis[1];
-                  }
-                  const sel = tr.querySelector("select[name^='nilai']");
-                  const rawVal = sel ? String(sel.value || "").trim() : "";
-                  const level = wandroneCodeMap[rawVal] || "";
-                  const rawLabel = rawLabelMap[rawVal] || "";
-                  if (studentName) {
-                    rows.push({ studentName, nisn, nis, level, rawCode: rawVal, rawLabel });
-                  }
-                }
-                dimensions.push({ id: dimId, name: dimName, subdimension, rows });
-              }
-              activities.push({ id: actId, name: actName, dimensions });
-            }
-
-            // Opsional: ambil deskripsi per siswa dari /input_deskripsikokurikuler bila tersedia
-            const descriptionsByNisn = {};
-            try {
-              const deskPageUrl = deskripsiUrlArg || `${origin}/input_deskripsikokurikuler`;
-              const deskPageRes = await fetchWithTimeout(deskPageUrl);
-              if (deskPageRes.ok) {
-                const deskHtml = await deskPageRes.text();
-                if (!looksLogin(deskPageRes.url || deskPageUrl, deskHtml)) {
-                  const dDoc = new DOMParser().parseFromString(deskHtml, "text/html");
-                  const dKelas = dDoc.querySelector("select#kelas, select[name='kelas']");
-                  const dOpt = dKelas
-                    ? Array.from(dKelas.options).find((o) => {
-                        const ot = stripCls(o.textContent);
-                        return Boolean(targetNorm && (ot === targetNorm || ot.includes(targetNorm)));
-                      }) || Array.from(dKelas.options).find((o) => o.value)
-                    : null;
-                  if (dOpt?.value) {
-                    const bRes = await fetchWithTimeout(`${origin}/buka_dekripsi_dplko`, {
-                      method: "POST",
-                      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-                      body: new URLSearchParams({ kelas: dOpt.value }).toString(),
-                    });
-                    if (bRes.ok) {
-                      const bHtml = await bRes.text();
-                      const bDoc = new DOMParser().parseFromString(bHtml, "text/html");
-                      for (const tr of Array.from(bDoc.querySelectorAll("#tbl_data tbody tr"))) {
-                        const tas = Array.from(tr.querySelectorAll('textarea[name^="dimensi" i]'));
-                        const note = tas.map((ta) => (ta.value || ta.textContent || "").trim()).filter(Boolean).join(" ").trim();
-                        if (!note) continue;
-                        const rowTxt = (tr.textContent || "").replace(/\s+/g, " ");
-                        const nisnM = rowTxt.match(/\b(\d{8,12})\b/);
-                        const key = nisnM ? nisnM[1] : norm(tr.querySelectorAll("td")[1]?.textContent || "");
-                        if (key) descriptionsByNisn[key] = note;
-                      }
-                    }
-                  }
+                const parsed = extractTblRows(tblDoc);
+                if (parsed.rows.length > 0) {
+                  workingTblKeyMode = variant.mode;
+                  extracted = parsed;
+                  break;
                 }
               }
-            } catch {
-              // ignore optional deskripsi fetch
-            }
 
-            return { ok: true, className, idrombel, activities, descriptionsByNisn };
-          } catch (err) {
-            return {
-              ok: false,
-              activities: [],
-              error: err?.name === "AbortError" ? "Timeout membaca data Kokurikuler dari e-Rapor." : String(err?.message || err),
-            };
+              if (extracted.rows.length === 0) {
+                needsDomFallback = true;
+              }
+              dimensions.push({ id: dimId, name: dimName, subdimension: extracted.subdimension, rows: extracted.rows });
+            }
+            if (needsDomFallback) break;
+            activities.push({ id: actId, name: actName, dimensions });
           }
-        },
+
+          return {
+            ok: true,
+            entryUrl,
+            className,
+            idrombel,
+            activities,
+            descriptionsByNisn,
+            needsDomFallback,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            activities: [],
+            error: err?.name === "AbortError" ? "Timeout membaca data Kokurikuler dari e-Rapor." : String(err?.message || err),
+          };
+        }
+      };
+
+      let out = await executeScriptInTab(
+        sourceTab.id,
+        fastPullFunc,
         [payload.className || "", payload.targetUrl || "", payload.deskripsiUrl || ""]
       );
+
+      // Fallback DOM via tab bayangan bila parameter POST /guru_inputnilkokurikuler atau /get_kokurikulernya berbeda versi:
+      // memicu select#kelas -> select#idkokurikuler -> select#iddimensi langsung lewat handler JS halaman (baca-saja, tidak pernah klik Simpan).
+      const hasAnyRows = Boolean(
+        out?.ok &&
+          Array.isArray(out.activities) &&
+          out.activities.some((a) => (a.dimensions || []).some((d) => (d.rows || []).length > 0))
+      );
+      if (out?.ok && !out.sessionExpired && (out.needsDomFallback || !hasAnyRows)) {
+        const domFallbackUrl = out.entryUrl || `${new URL(sourceTab.url).origin}/input_nilkokurikuler`;
+        const cachedDescriptions = out.descriptionsByNisn || {};
+        const domPullScript = async (args) => {
+          const { targetClassName = "", descriptionsByNisn = {} } = args || {};
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const isRadmin = /^26\./.test(window.location.hostname || "");
+          const waitFactor = isRadmin ? 1.5 : 1.0;
+          const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const stripCls = (s) =>
+            String(s || "")
+              .toLowerCase()
+              .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
+              .replace(/[^a-z0-9]/g, "");
+          const waitSettle = async (maxMs = 4500) => {
+            const start = Date.now();
+            while (Date.now() - start < maxMs * waitFactor) {
+              const jqA =
+                typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
+                  ? window.jQuery.active
+                  : 0;
+              const loading = Array.from(document.querySelectorAll(".loadingoverlay, .dataTables_processing")).some(
+                (el) => window.getComputedStyle(el).display !== "none"
+              );
+              if (jqA === 0 && !loading) break;
+              await sleep(180);
+            }
+          };
+          const triggerSel = (sel, opt) => {
+            if (!sel || !opt) return;
+            Array.from(sel.options).forEach((o) => (o.selected = o === opt));
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function") jq(sel).val(opt.value).trigger("change");
+            } catch {
+              // ignore
+            }
+          };
+          const waitOptionsReady = async (selId, prevSig, maxMs = 4500) => {
+            const start = Date.now();
+            while (Date.now() - start < maxMs * waitFactor) {
+              await waitSettle(1200);
+              const sel = document.querySelector(selId);
+              if (sel) {
+                const opts = Array.from(sel.options).filter((o) => o.value && o.value.trim() !== "");
+                const sig = opts.map((o) => o.value).join("|");
+                if (opts.length > 0 && sig !== prevSig) return opts;
+              }
+              await sleep(200);
+            }
+            const sel = document.querySelector(selId);
+            return sel ? Array.from(sel.options).filter((o) => o.value && o.value.trim() !== "") : [];
+          };
+          const waitTableRendered = async (prevSig, maxMs = 5000) => {
+            const start = Date.now();
+            while (Date.now() - start < maxMs * waitFactor) {
+              await waitSettle(1200);
+              const trs = Array.from(document.querySelectorAll("#tbl_data tbody tr")).filter((tr) => tr.id !== "terapkanid");
+              const sig = `${trs.length}:${trs[0]?.querySelector("td:nth-child(2)")?.textContent?.trim() || ""}`;
+              if (trs.length > 0 && sig !== prevSig) return;
+              await sleep(200);
+            }
+          };
+          const parseStudentCell = (td) => {
+            const tmp = document.createElement("div");
+            tmp.innerHTML = String(td?.innerHTML || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:p|div|small|span|li)>/gi, "\n");
+            const lines = (tmp.textContent || "").split(/\r?\n/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+            let studentName = lines[0] || "";
+            let nisn = "";
+            let nis = "";
+            const full = lines.join(" | ");
+            const mNisn = full.match(/NISN\s*[:\-]?\s*(\d+)/i);
+            if (mNisn) nisn = mNisn[1];
+            const mNis = full.match(/\bNIS\s*[:\-]?\s*(\d+)/i);
+            if (mNis) nis = mNis[1];
+            studentName = studentName.replace(/\bNISN\s*[:\-]?\s*\d+.*$/i, "").replace(/\bNIS\s*[:\-]?\s*\d+.*$/i, "").replace(/\|\s*$/, "").trim();
+            return { studentName, nisn, nis };
+          };
+
+          const kelasSel = document.querySelector("select#kelas, select[name='kelas']");
+          if (!kelasSel) return { ok: false, activities: [], error: "Dropdown kelas kokurikuler tidak ditemukan." };
+          const targetNorm = stripCls(targetClassName) || norm(targetClassName);
+          const kelasOpts = Array.from(kelasSel.options).filter((o) => o.value && o.value.trim() !== "");
+          let chosenKelas =
+            kelasOpts.find((o) => targetNorm && stripCls(o.textContent) === targetNorm) ||
+            kelasOpts.find((o) => {
+              const ot = stripCls(o.textContent);
+              return Boolean(targetNorm && (ot.includes(targetNorm) || targetNorm.includes(ot)));
+            });
+          if (!chosenKelas) chosenKelas = kelasOpts[0];
+          if (!chosenKelas) return { ok: false, activities: [], error: "Tidak ada kelas kokurikuler tersedia." };
+
+          triggerSel(kelasSel, chosenKelas);
+          const actOpts = await waitOptionsReady("select#idkokurikuler, select[name='idkokurikuler']", "");
+          const rawLabelMap = { "1": "Berkembang", "2": "Cakap", "3": "Mahir" };
+          const wandroneCodeMap = { "1": "SB", "2": "BSH", "3": "SAB" };
+          const activities = [];
+          let lastTblSig = "";
+
+          for (const actOpt of actOpts) {
+            const kokSel = document.querySelector("select#idkokurikuler, select[name='idkokurikuler']");
+            if (!kokSel) break;
+            const prevDimSig = Array.from(
+              document.querySelectorAll("select#iddimensi option, select[name='iddimensi'] option")
+            )
+              .filter((o) => o.value)
+              .map((o) => o.value)
+              .join("|");
+            triggerSel(kokSel, actOpt);
+            const dimOpts = await waitOptionsReady("select#iddimensi, select[name='iddimensi']", prevDimSig);
+            const dimensions = [];
+
+            for (const dimOpt of dimOpts) {
+              const dimSel = document.querySelector("select#iddimensi, select[name='iddimensi']");
+              if (!dimSel) break;
+              triggerSel(dimSel, dimOpt);
+              await waitTableRendered(lastTblSig);
+              const headerRows = document.querySelectorAll("#tbl_data thead tr");
+              let subdimension = "";
+              if (headerRows.length >= 2) {
+                const ths = headerRows[1].querySelectorAll("th");
+                if (ths.length > 0) subdimension = (ths[0].textContent || "").trim();
+              }
+              const trs = Array.from(document.querySelectorAll("#tbl_data tbody tr")).filter((tr) => tr.id !== "terapkanid");
+              lastTblSig = `${trs.length}:${trs[0]?.querySelector("td:nth-child(2)")?.textContent?.trim() || ""}`;
+              const rows = [];
+              for (const tr of trs) {
+                const tds = tr.querySelectorAll("td");
+                if (tds.length < 3) continue;
+                const { studentName, nisn, nis } = parseStudentCell(tds[1]);
+                const sel = tr.querySelector("select[name^='nilai']");
+                const rawVal = sel ? String(sel.value || "").trim() : "";
+                if (studentName) {
+                  rows.push({
+                    studentName,
+                    nisn,
+                    nis,
+                    level: wandroneCodeMap[rawVal] || "",
+                    rawCode: rawVal,
+                    rawLabel: rawLabelMap[rawVal] || "",
+                  });
+                }
+              }
+              dimensions.push({
+                id: dimOpt.value,
+                name: (dimOpt.textContent || dimOpt.value).trim(),
+                subdimension,
+                rows,
+              });
+            }
+            activities.push({
+              id: actOpt.value,
+              name: (actOpt.textContent || actOpt.value).trim(),
+              dimensions,
+            });
+          }
+
+          return {
+            ok: true,
+            className: (chosenKelas.textContent || "").trim(),
+            idrombel: chosenKelas.value,
+            activities,
+            descriptionsByNisn,
+          };
+        };
+
+        try {
+          const domOut = await runInShadowTab(
+            sourceTab.id,
+            domFallbackUrl,
+            domPullScript,
+            [{ targetClassName: payload.className || "", descriptionsByNisn: cachedDescriptions }],
+            { useActiveTab: false, timeoutMs: 25000 }
+          );
+          if (domOut?.ok) {
+            out = domOut;
+          }
+        } catch (domErr) {
+          if (!out?.activities?.length) {
+            out = {
+              ok: false,
+              activities: [],
+              error: domErr instanceof Error ? domErr.message : String(domErr),
+            };
+          }
+        }
+      }
+
       return {
         ok: true,
         data: out || { ok: false, activities: [], error: "Gagal mengekstrak data kokurikuler." },

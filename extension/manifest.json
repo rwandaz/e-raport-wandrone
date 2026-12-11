@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WanDrone Bridge (E-Raport ↔ E-Raport Dapodik)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Jembatan sinkronisasi 2-tab yang aman antara E-Raport WanDrone dan E-Raport Dapodik (localhost / LAN / Radmin VPN / HTTPS).",
   "icons": {
     "16": "icon.png",
