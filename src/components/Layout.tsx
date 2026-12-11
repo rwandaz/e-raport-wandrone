@@ -131,7 +131,7 @@ const TEACHER_MENU_GROUPS: {
     ],
   },
   {
-    group: "INTEGRASI DAPODIK",
+    group: "INTEGRASI E-RAPORT DAPODIK",
     special: true,
     tone: {
       label: "text-[#2DD4BF]",
