@@ -1488,7 +1488,7 @@ export function KokurikulerPage({
       }
       const tab = tabs[0];
       const pulled = await shadowPullKokurikuler({
-        tabId: tab.id,
+        tabId: tab.tabId,
         targetUrl: tab.url,
         className: activeClass.name,
       });
