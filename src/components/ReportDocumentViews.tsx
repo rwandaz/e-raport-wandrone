@@ -703,23 +703,22 @@ export function ReportCardDocumentBody({
                 </span>
               </div>
             )}
-          </div>
 
-          <div className={compact ? "mt-auto pt-4 space-y-4" : "mt-auto pt-6 space-y-6"}>
             {/* Tanda Tangan 3 Pihak */}
             <div
-              className={`print-avoid-break leading-[1.35] ${
-                compact ? "space-y-3" : "space-y-4"
+              className={`print-avoid-break leading-[1.35] text-left ${
+                compact ? "pt-3 space-y-3" : "pt-4 space-y-4"
               }`}
               style={{ fontSize: "var(--r-header-fs, 10px)" }}
             >
-              <div className="grid grid-cols-12 gap-4">
-                <div className="col-span-6 pl-1">
-                  <div className="pt-[1.35em]">Orang Tua Murid</div>
+              <div className="flex justify-between items-start gap-8 px-4">
+                <div className="w-[43%] min-w-0 text-left break-words">
+                  <div aria-hidden="true">&nbsp;</div>
+                  <div>Orang Tua Murid</div>
                   <div className={signSpacerClass} />
                   <div>....................................</div>
                 </div>
-                <div className="col-span-6 pl-6 min-w-0 break-words">
+                <div className="w-[43%] min-w-0 text-left break-words">
                   <div>
                     {card.school.city || "Kota"},{" "}
                     {formatDateId(card.academic_year.final_report_date ?? new Date())}
@@ -733,8 +732,8 @@ export function ReportCardDocumentBody({
                 </div>
               </div>
 
-              <div className="flex justify-center text-center pt-2">
-                <div className="min-w-[230px]">
+              <div className="flex justify-center pt-2">
+                <div className="w-fit min-w-[200px] max-w-[46%] text-left break-words">
                   <div>Kepala Sekolah</div>
                   <div className={signSpacerClass} />
                   <div className="font-bold underline">
@@ -744,9 +743,9 @@ export function ReportCardDocumentBody({
                 </div>
               </div>
             </div>
-
-            {pageFooter(2)}
           </div>
+
+          <div>{pageFooter(2)}</div>
         </div>
       </div>
     </>
