@@ -68,6 +68,7 @@ import {
   shadowSubmitNilaiWeb,
   shadowSubmitSiswaKelengkapan,
   shadowSyncExtract,
+  shadowPullKokurikuler,
   shadowSyncTpWeb,
   submitAttendanceForm,
   submitFormUpload,
@@ -6294,7 +6295,7 @@ export function EraporLiveSyncPage({
                 {/* PANEL AKSI TUNGGAL AMBIL DATA */}
                 <div className="rounded-lg bg-slate-50 border border-[#D6DCE5] px-3 py-2 text-[11px] text-wan-slate flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Catatan: Data <strong>Kokurikuler SD (8 Dimensi)</strong> dipindahkan melalui menu{" "}
+                    Data <strong>Kokurikuler SD (8 Dimensi)</strong> dapat ditarik langsung dari e-Rapor SD Dapodik atau dipindahkan melalui{" "}
                     <button
                       type="button"
                       onClick={() => onNavigate("erapor_export")}
@@ -6304,6 +6305,117 @@ export function EraporLiveSyncPage({
                     </button>
                     .
                   </span>
+                  <button
+                    type="button"
+                    disabled={controlsLocked || !selectedTabId || !activeClass}
+                    onClick={async () => {
+                      if (!selectedTabId || !activeClass) return;
+                      setBusy(true);
+                      setErr(null);
+                      setMsg(null);
+                      try {
+                        const tab = tabs.find((t) => t.tabId === selectedTabId);
+                        const pulled = await shadowPullKokurikuler({
+                          tabId: selectedTabId,
+                          targetUrl: tab?.url,
+                          className: activeClass.name,
+                        });
+                        if (!pulled.ok) {
+                          throw new Error(pulled.error || "Gagal menarik data kokurikuler dari e-Rapor SD Dapodik.");
+                        }
+                        if (!pulled.activities.length) {
+                          setMsg("Tidak ada kegiatan kokurikuler yang ditemukan di e-Rapor SD Dapodik untuk kelas ini.");
+                          return;
+                        }
+                        const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+                        const [dims, existingProjects, classStudents] = await Promise.all([
+                          api.listP5Dimensions(),
+                          api.listP5Projects(academicYearId, activeClass.grade_level_id),
+                          api.listStudents(activeClass.id),
+                        ]);
+                        const byNisn = new Map<string, string>();
+                        const byNis = new Map<string, string>();
+                        const byName = new Map<string, string>();
+                        for (const st of classStudents) {
+                          if (!st.enrollment_id) continue;
+                          if (st.nisn) byNisn.set(String(st.nisn).trim(), st.enrollment_id);
+                          if (st.nis) byNis.set(String(st.nis).trim(), st.enrollment_id);
+                          byName.set(norm(st.full_name), st.enrollment_id);
+                        }
+                        const currentProjects = [...existingProjects];
+                        let syncedProjects = 0;
+                        let syncedRows = 0;
+                        for (const act of pulled.activities) {
+                          const matchedDimIds: string[] = [];
+                          for (const d of act.dimensions) {
+                            const dNorm = norm(d.name);
+                            const foundDim = dims.find(
+                              (x) => norm(x.dimension_name).includes(dNorm) || dNorm.includes(norm(x.dimension_name))
+                            );
+                            if (foundDim && !matchedDimIds.includes(foundDim.id)) matchedDimIds.push(foundDim.id);
+                          }
+                          if (matchedDimIds.length === 0 && dims.length > 0) matchedDimIds.push(dims[0].id);
+                          let proj = currentProjects.find((p) => norm(p.project_title) === norm(act.name));
+                          if (!proj) {
+                            proj = await api.createP5Project({
+                              academic_year_id: academicYearId,
+                              grade_level_id: activeClass.grade_level_id,
+                              project_title: act.name,
+                              theme_name: "Lingkungan Bersih dan Sehat",
+                              activity_form: "Pembelajaran Kolaboratif Lintas Disiplin Ilmu",
+                              description: `Ditarik dari e-Rapor SD Dapodik (${pulled.className || activeClass.name})`,
+                              target_dimension_ids: matchedDimIds,
+                            });
+                            currentProjects.push(proj);
+                          }
+                          syncedProjects++;
+                          const toSave: Array<{
+                            student_enrollment_id: string;
+                            p5_project_id: string;
+                            p5_dimension_id: string;
+                            achievement_level: "Berkembang" | "Cakap" | "Mahir";
+                            process_note?: string | null;
+                          }> = [];
+                          for (const d of act.dimensions) {
+                            const dNorm = norm(d.name);
+                            const foundDim =
+                              dims.find((x) => norm(x.dimension_name).includes(dNorm) || dNorm.includes(norm(x.dimension_name))) ||
+                              dims[0];
+                            if (!foundDim) continue;
+                            const subDimName = (d.subdimension || foundDim.sub_element_name || "capaian pembelajaran").toLowerCase();
+                            for (const r of d.rows) {
+                              if (!r.level) continue;
+                              const enrollmentId =
+                                (r.nisn && byNisn.get(r.nisn.trim())) ||
+                                (r.nis && byNis.get(r.nis.trim())) ||
+                                byName.get(norm(r.studentName));
+                              if (!enrollmentId) continue;
+                              toSave.push({
+                                student_enrollment_id: enrollmentId,
+                                p5_project_id: proj.id,
+                                p5_dimension_id: foundDim.id,
+                                achievement_level: r.level,
+                                process_note: `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${proj.project_title}. Pada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${r.level.toLowerCase()} dalam subdimensi ${subDimName}.`,
+                              });
+                            }
+                          }
+                          if (toSave.length > 0) {
+                            await api.saveP5Assessments(toSave);
+                            syncedRows += toSave.length;
+                          }
+                        }
+                        setMsg(`Berhasil menarik ${syncedProjects} kegiatan dan ${syncedRows} nilai kokurikuler dari e-Rapor SD Dapodik.`);
+                        onRefresh();
+                      } catch (e) {
+                        setErr(e instanceof Error ? e.message : String(e));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="h-8 rounded-lg bg-[#0F766E] hover:bg-[#0D5F58] text-white px-3 text-[11px] font-bold disabled:opacity-50"
+                  >
+                    Tarik Kokurikuler dari e-Rapor
+                  </button>
                 </div>
                 <div className="rounded-xl border border-[#D6DCE5] bg-[#F8FAFC] p-3.5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">

@@ -377,7 +377,7 @@ export function ReportCardDocumentBody({
                 <tr>
                   <td
                     className={`border border-slate-800 px-2.5 ${
-                      compact ? "h-[13mm]" : "h-[15mm]"
+                      compact ? "h-[20mm]" : "h-[24mm]"
                     }`}
                   />
                 </tr>
@@ -396,11 +396,13 @@ export function ReportCardDocumentBody({
                 </span>
               </div>
             )}
+          </div>
 
+          <div className={compact ? "mt-auto pt-4 space-y-4" : "mt-auto pt-6 space-y-6"}>
             {/* Tanda Tangan 3 Pihak */}
             <div
               className={`print-avoid-break ${
-                compact ? "pt-3 space-y-3" : "pt-4 space-y-4"
+                compact ? "space-y-3" : "space-y-4"
               } ${headerTextClass}`}
             >
               <div className="grid grid-cols-12 gap-4">
@@ -434,9 +436,9 @@ export function ReportCardDocumentBody({
                 </div>
               </div>
             </div>
-          </div>
 
-          {pageFooter(2)}
+            {pageFooter(2)}
+          </div>
         </div>
       </div>
     </>
