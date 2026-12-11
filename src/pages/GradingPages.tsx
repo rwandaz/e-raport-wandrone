@@ -1509,7 +1509,7 @@ export function KokurikulerPage({
   ) {
     if (isLocked) return;
     if (mode === "level") {
-      const targetLevel = bulkLevelByDim[dimensionId] ?? "BSH";
+      const targetLevel = bulkLevelByDim[dimensionId] ?? "Cakap";
       setRows((prev) =>
         prev.map((x) =>
           x.p5_dimension_id === dimensionId
@@ -1778,7 +1778,7 @@ export function KokurikulerPage({
                 ? dimensionGroups
                 : dimensionGroups.filter((g) => g.dimensionId === activeDimId)
               ).map((group) => {
-                const bulkLvl = bulkLevelByDim[group.dimensionId] ?? "BSH";
+                const bulkLvl = bulkLevelByDim[group.dimensionId] ?? "Cakap";
                 const bulkNote = bulkNoteByDim[group.dimensionId] ?? "";
                 return (
                   <div
@@ -1816,10 +1816,9 @@ export function KokurikulerPage({
                           }
                           className="h-8 rounded border border-wan-line bg-white px-2 font-semibold disabled:bg-slate-100"
                         >
-                          <option value="MB">MB · Mulai Berkembang</option>
-                          <option value="SB">SB · Sedang Berkembang</option>
-                          <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
-                          <option value="SAB">SAB · Sangat Berkembang</option>
+                          <option value="Berkembang">Berkembang</option>
+                          <option value="Cakap">Cakap</option>
+                          <option value="Mahir">Mahir</option>
                         </select>
                         <button
                           type="button"
@@ -1883,10 +1882,10 @@ export function KokurikulerPage({
                               }
                               className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                             >
-                              <option value="MB">MB · Mulai Berkembang</option>
-                              <option value="SB">SB · Sedang Berkembang</option>
-                              <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
-                              <option value="SAB">SAB · Sangat Berkembang</option>
+                              <option value="Berkembang">Berkembang</option>
+                              
+                              <option value="Cakap">Cakap</option>
+                              <option value="Mahir">Mahir</option>
                             </select>
                           </div>
                           <div>
@@ -1954,10 +1953,10 @@ export function KokurikulerPage({
                                   }
                                   className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                                 >
-                                  <option value="MB">MB · Mulai Berkembang</option>
-                                  <option value="SB">SB · Sedang Berkembang</option>
-                                  <option value="BSH">BSH · Berkembang Sesuai Harapan</option>
-                                  <option value="SAB">SAB · Sangat Berkembang</option>
+                                  <option value="Berkembang">Berkembang</option>
+                                  
+                                  <option value="Cakap">Cakap</option>
+                                  <option value="Mahir">Mahir</option>
                                 </select>
                               </td>
                               <td className="px-3 py-2.5">

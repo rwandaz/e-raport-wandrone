@@ -1,4 +1,4 @@
-export type PageId =
+﻿export type PageId =
   | "dashboard"
   | "school"
   | "academic_years"
@@ -286,7 +286,7 @@ export interface P5AssessmentRow {
   p5_project_id: string;
   p5_dimension_id: string;
   dimension_name: string;
-  achievement_level: "MB" | "SB" | "BSH" | "SAB";
+  achievement_level: "Berkembang" | "Cakap" | "Mahir" | "MB" | "SB" | "BSH" | "SAB";
   process_note?: string | null;
   has_saved_record?: boolean;
 }
