@@ -615,6 +615,7 @@ export function App() {
                   userId={session.user_id}
                   onNavigate={requestNavigate}
                   onRefresh={refresh}
+                  onDirtyChange={setHasUnsavedChanges}
                 />
               )}
             {activePage === "erapor_export" && (

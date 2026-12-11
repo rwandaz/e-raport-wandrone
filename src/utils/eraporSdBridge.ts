@@ -220,16 +220,16 @@ export function sortSubjectsDapodikOrder<
   });
 }
 
-export function condenseForEraporTp(desc: string): string {
+export function condenseForEraporTp(desc: string, maxLen = 100): string {
   // Hapus awalan "Peserta didik mampu ..." agar format TP sesuai frasa kompetensi e-Rapor SD
   const withoutAtp = stripAtpPrefix(desc);
   const clean = stripTrailingIncompleteWords(withoutAtp.trim().replace(/\s+/g, " "));
-  if (clean.length <= 100) return clean;
-  const shortened = stripTrailingIncompleteWords(condenseGrammarSafe(clean, 100));
-  if (shortened.length <= 100) return shortened;
-  const hardSlice = shortened.slice(0, 101);
+  if (clean.length <= maxLen) return clean;
+  const shortened = stripTrailingIncompleteWords(condenseGrammarSafe(clean, maxLen));
+  if (shortened.length <= maxLen) return shortened;
+  const hardSlice = shortened.slice(0, maxLen + 1);
   const spaceBreak = hardSlice.lastIndexOf(" ");
-  const trimmed = spaceBreak > 20 ? hardSlice.slice(0, spaceBreak) : shortened.slice(0, 100);
+  const trimmed = spaceBreak > 20 ? hardSlice.slice(0, spaceBreak) : shortened.slice(0, maxLen);
   return stripTrailingIncompleteWords(trimmed);
 }
 
@@ -285,13 +285,12 @@ export function normalizeEkskulPredicate(
 ): "Sangat Baik" | "Baik" | "Cukup" | "Kurang" | null {
   const s = String(raw || "").trim().toLowerCase();
   if (!s) return null;
-  if (s === "sangat baik" || s === "sb" || s === "a" || s === "4" || s === "1" && false) {
+  if (s === "4" || s === "sangat baik" || s === "sb" || s === "a" || s === "amat baik") {
     return "Sangat Baik";
   }
-  if (s === "sangat baik" || s === "sb" || s === "a" || s === "amat baik") return "Sangat Baik";
-  if (s === "baik" || s === "b") return "Baik";
-  if (s === "cukup" || s === "c") return "Cukup";
-  if (s === "kurang" || s === "k" || s === "d") return "Kurang";
+  if (s === "3" || s === "baik" || s === "b") return "Baik";
+  if (s === "2" || s === "cukup" || s === "c") return "Cukup";
+  if (s === "1" || s === "kurang" || s === "k" || s === "d") return "Kurang";
   if (s.includes("sangat baik") || s.includes("amat baik")) return "Sangat Baik";
   if (s.includes("kurang")) return "Kurang";
   if (s.includes("cukup")) return "Cukup";
@@ -324,8 +323,8 @@ export function matchEkskulName(a: string | null | undefined, b: string | null |
   if (na === nb) return true;
 
   for (const grp of EKSKUL_ALIAS_GROUPS) {
-    const hitA = grp.some((al) => na === al || na.includes(al) || (na.length >= 4 && al.includes(na)));
-    const hitB = grp.some((al) => nb === al || nb.includes(al) || (nb.length >= 4 && al.includes(nb)));
+    const hitA = grp.some((al) => na === al || na.includes(al));
+    const hitB = grp.some((al) => nb === al || nb.includes(al));
     if (hitA && hitB) return true;
   }
 
@@ -449,7 +448,10 @@ export function parseFlexibleDateToIso(raw: string | null | undefined): string |
     }
   }
 
-  const dmy = txt.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+  // Abaikan stempel waktu opsional di akhir (mis. "12/08/2015 00:00:00")
+  const datePart = txt.replace(/\s+\d{1,2}:\d{2}(?::\d{2})?$/, "").trim();
+
+  const dmy = datePart.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
   if (dmy) {
     const d = Number(dmy[1]);
     const m = Number(dmy[2]);
@@ -460,10 +462,26 @@ export function parseFlexibleDateToIso(raw: string | null | undefined): string |
     return undefined;
   }
 
-  // Mendukung "12 Agustus 2015" maupun "12-Agu-2015"
-  const idMatch = txt.match(/^(\d{1,2})[\s\-]+([A-Za-z]+)[\s\-]+(\d{4})$/);
+  const ENGLISH_MONTHS: Record<string, string> = {
+    january: "01", jan: "01",
+    february: "02", feb: "02",
+    march: "03", mar: "03",
+    april: "04", apr: "04",
+    may: "05",
+    june: "06", jun: "06",
+    july: "07", jul: "07",
+    august: "08", aug: "08",
+    september: "09", sep: "09", sept: "09",
+    october: "10", oct: "10",
+    november: "11", nov: "11",
+    december: "12", dec: "12",
+  };
+
+  // Mendukung "12 Agustus 2015", "12 Agt. 2015", "12-Agu-2015", maupun bulan Inggris
+  const idMatch = datePart.match(/^(\d{1,2})[\s\-]+([A-Za-z]+\.?)[\s\-]+(\d{4})$/);
   if (idMatch) {
-    const mm = INDONESIAN_MONTHS[idMatch[2].toLowerCase()];
+    const monthKey = idMatch[2].replace(/\.$/, "").toLowerCase();
+    const mm = INDONESIAN_MONTHS[monthKey] ?? ENGLISH_MONTHS[monthKey];
     const d = Number(idMatch[1]);
     const y = Number(idMatch[3]);
     if (mm && isValidIsoCalendarDate(y, Number(mm), d)) {
@@ -506,13 +524,15 @@ export function parseTtlField(ttlRaw: string | null | undefined): {
 }
 
 function similarityScore(a: string, b: string): number {
+  const ca = condenseForEraporTp(a, 100);
+  const cb = condenseForEraporTp(b, 100);
   const wordsA = new Set(
-    normalizeStudentName(a)
+    normalizeStudentName(ca)
       .split(" ")
       .filter((w) => w.length >= 2)
   );
   const wordsB = new Set(
-    normalizeStudentName(b)
+    normalizeStudentName(cb)
       .split(" ")
       .filter((w) => w.length >= 2)
   );
@@ -521,7 +541,12 @@ function similarityScore(a: string, b: string): number {
   wordsA.forEach((w) => {
     if (wordsB.has(w)) hits++;
   });
-  return hits / Math.max(wordsA.size, wordsB.size);
+  const jaccardLike = hits / Math.max(wordsA.size, wordsB.size);
+  const minSize = Math.min(wordsA.size, wordsB.size);
+  const containment = hits / minSize;
+  return hits >= 2 || (minSize === 1 && hits === 1)
+    ? Math.max(jaccardLike, 0.85 * containment)
+    : jaccardLike;
 }
 
 /**
@@ -552,13 +577,24 @@ export async function buildEraporTpExcel(params: {
   const droppedCount = Math.max(0, sortedTps.length - 100);
   let truncatedCount = 0;
   const prepared = sortedTps.slice(0, 100).map((tp) => {
+    const rawNoAtp = tp.description
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^(?:tujuan\s+pembelajaran|tp)\s*\d*\s*[:.\-]\s*/i, "");
     const condensed = condenseForEraporTp(tp.description);
-    if (tp.description.trim().length > 100) truncatedCount++;
+    let text = sanitizeExcelText(condensed);
+    if (text.length > 100) {
+      // Jaga total panjang <= 100 karakter setelah prefiks anti-formula "'" ditambahkan
+      text = sanitizeExcelText(condenseForEraporTp(tp.description, 99)).slice(0, 100);
+    }
+    if (rawNoAtp.length > 100 && text.replace(/^'/, "").length < rawNoAtp.length) {
+      truncatedCount++;
+    }
     return {
       tingkat: params.activeGrade.grade_number,
       fase: params.activeGrade.phase_code,
       semester: tp.target_semester,
-      text: sanitizeExcelText(condensed),
+      text,
     };
   });
 
@@ -573,8 +609,9 @@ export async function buildEraporTpExcel(params: {
     if (!ws) throw new Error("Sheet Worksheet pada template E-Raport Dapodik tidak ditemukan.");
 
     const tplCode = cellText(ws.getCell("C2").value).replace(/[^0-9]/g, "");
+    const subjCodeUpper = params.subject.code.trim().toUpperCase();
     const isCompatSbd =
-      params.subject.code.trim().toUpperCase() === "SBD" &&
+      (subjCodeUpper === "SBD" || subjCodeUpper === "SBDP") &&
       tplCode.startsWith("843020") &&
       effDigits.startsWith("843020");
     const hasConflict =
@@ -1001,6 +1038,14 @@ export function matchAndFillEraporNilai(params: {
         excludeCols: Set<number>,
         minSim = 0.25
       ): number | null => {
+        // Prioritaskan kecocokan UUID TP persis dari web e-Rapor sebelum fallback teks
+        for (const col of cols) {
+          if (excludeCols.has(col.colIndex)) continue;
+          const colUuid = (col as { tpUuid?: string }).tpUuid;
+          if (colUuid && colUuid === tpId) {
+            return col.colIndex;
+          }
+        }
         const text = tpTextById.get(tpId);
         if (!text) return null;
         let bestCol: number | null = null;
@@ -1045,15 +1090,26 @@ export function matchAndFillEraporNilai(params: {
         if (!params.preserveRawTpFlags && cols.length >= 2) {
           if (assignedRCount === 0) {
             const unused = cols.find((c) => !used.has(c.colIndex));
-            const rCol = unused ? unused.colIndex : cols[cols.length - 1].colIndex;
-            tpStatuses[rCol] = "R";
-            used.add(rCol);
+            if (unused) {
+              tpStatuses[unused.colIndex] = "R";
+              used.add(unused.colIndex);
+            } else {
+              // Hanya ubah "T" terakhir ke "R" jika minimal masih tersisa 1 "T"
+              const tCols = cols.filter((c) => tpStatuses[c.colIndex] === "T");
+              if (tCols.length >= 2) {
+                tpStatuses[tCols[tCols.length - 1].colIndex] = "R";
+              }
+            }
           }
 
           const hasT = Object.values(tpStatuses).some((v) => v === "T");
           if (!hasT) {
-            const firstNonR = cols.find((c) => tpStatuses[c.colIndex] !== "R");
-            if (firstNonR) tpStatuses[firstNonR.colIndex] = "T";
+            const unused = cols.find((c) => !used.has(c.colIndex));
+            const firstNonR = unused ?? cols.find((c) => tpStatuses[c.colIndex] !== "R");
+            if (firstNonR) {
+              tpStatuses[firstNonR.colIndex] = "T";
+              used.add(firstNonR.colIndex);
+            }
           }
         }
       }
@@ -1353,7 +1409,7 @@ export async function buildEraporNilaiExcel(params: {
         result: tCount,
       };
       ws.getCell(r, validCol).value = {
-        formula: `IF(G${r}="","",IF(G${r}=100,IF(${trLetter}${r}>0,"Tidak Valid",IF((${trLetter}${r}+${opLetter}${r})>0,"Valid","Tidak Valid")),IF(${trLetter}${r}=0,"Tidak Valid",IF((${trLetter}${r}+${opLetter}${r})>0,"Valid","Tidak Valid"))))`,
+        formula: `IF(G${r}="","",IF(G${r}=100,IF(${trLetter}${r}>0,"Tidak Valid",IF(${opLetter}${r}>0,"Valid","Tidak Valid")),IF(${trLetter}${r}=0,"Tidak Valid",IF(${opLetter}${r}>0,"Valid","Tidak Valid"))))`,
         result: row.score === null ? "" : computedStatus,
       };
     } else {
@@ -1583,10 +1639,15 @@ export async function parseStudentsExcelWithMeta(
   const fileTitle = cellText(ws.getCell("A1").value) || undefined;
 
   // Format 1: f_nilai_*.xlsx (F3 = NAMA SISWA, E3 = NISN, mulai baris 7)
+  const f3Upper = cellText(ws.getCell("F3").value).toUpperCase();
   if (
+    ws.rowCount >= 4 &&
     cellText(ws.getCell("A3").value).toUpperCase() === "NO" &&
     cellText(ws.getCell("E3").value).toUpperCase() === "NISN" &&
-    cellText(ws.getCell("F3").value).toUpperCase().includes("NAMA")
+    f3Upper.includes("NAMA") &&
+    !f3Upper.includes("AYAH") &&
+    !f3Upper.includes("IBU") &&
+    !f3Upper.includes("WALI")
   ) {
     const rawLast = Number(cellText(ws.getCell("B2").value)) || ws.rowCount;
     for (let r = 7; r <= rawLast; r++) {
@@ -1650,7 +1711,10 @@ export async function parseStudentsExcelWithMeta(
         !t.includes("ibu") &&
         !t.includes("wali") &&
         !t.includes("di kip") &&
-        !t.includes("rekening")
+        !t.includes("rekening") &&
+        !t.includes("rombel") &&
+        !t.includes("kelas") &&
+        !t.includes("sekolah")
     );
     if (
       namePos !== -1 &&
@@ -1699,9 +1763,11 @@ export async function parseStudentsExcelWithMeta(
         if (hasSubHeaderRow) {
           const startIdx = texts.findIndex(groupPred);
           if (startIdx !== -1) {
+            const groupVal = texts[startIdx];
             let endIdx = texts.length - 1;
             for (let k = startIdx + 1; k < texts.length; k++) {
-              if (texts[k]) {
+              // Sel gabungan di ExcelJS sering mengulang nilai grup pada setiap kolomnya
+              if (texts[k] && texts[k] !== groupVal) {
                 endIdx = k - 1;
                 break;
               }
@@ -1724,10 +1790,12 @@ export async function parseStudentsExcelWithMeta(
       );
       colIdx.nik = findCol(
         (t) =>
-          t === "nik" ||
-          t === "no nik" ||
-          t === "no. nik" ||
-          (t.includes("nik") && !t.includes("ayah") && !t.includes("ibu") && !t.includes("wali"))
+          (t === "nik" ||
+            t === "no nik" ||
+            t === "no. nik" ||
+            (t.includes("nik") && !t.includes("ayah") && !t.includes("ibu") && !t.includes("wali"))) &&
+          !t.includes("tanggal") &&
+          !t.includes("diterima")
       );
       colIdx.jk = findCol((t) => t === "jk" || t === "l/p" || t.includes("kelamin"));
       colIdx.birthPlace = findCol((t) => t.includes("tempat lahir") || t === "tmp lahir");
@@ -1985,7 +2053,19 @@ export async function parseTpsFromEraporExcel(
     const descIdx = texts.findIndex(
       (t) => t.includes("tujuan pembelajaran") || t.includes("deskripsi") || t === "tp"
     );
-    if (descIdx !== -1) {
+    const nonEmptyCount = texts.filter(Boolean).length;
+    const hasSiblingHeader = texts.some(
+      (t, idx) =>
+        idx !== descIdx &&
+        (t === "no" ||
+          t.includes("tingkat") ||
+          t.includes("fase") ||
+          t.includes("semester") ||
+          t.includes("kode") ||
+          t.includes("status") ||
+          t.includes("jenis"))
+    );
+    if (descIdx !== -1 && (hasSiblingHeader || (descIdx > 0 && nonEmptyCount >= 2))) {
       headerRow = r;
       colDesc = descIdx + 1;
       const tIdx = texts.findIndex((t) => t.includes("tingkat") || t.includes("kelas"));

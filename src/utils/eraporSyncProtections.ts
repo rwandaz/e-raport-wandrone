@@ -282,20 +282,31 @@ export function evaluatePreflightChecks(params: {
       hardBlock: true,
     });
     hardBlocks.push("Ekstensi WanDrone Bridge (E-Raport ↔ E-Raport Dapodik) belum terdeteksi.");
-  } else if (isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
+  } else if (isExtensionVersionOlder(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
     indicators.push({
       key: "extension",
       label: `Ekstensi Bridge v${REQUIRED_EXTENSION_VERSION}`,
       tone: "error",
-      detail: `Versi ekstensi tidak sesuai (terpasang v${extStatus.version || "?"}) — wajib samakan ke v${REQUIRED_EXTENSION_VERSION}.`,
+      detail: `Versi ekstensi lebih lama (terpasang v${extStatus.version || "?"}) — wajib perbarui minimal ke v${REQUIRED_EXTENSION_VERSION}.`,
       required: true,
       passed: false,
-      fixHint: `Samakan/perbarui ekstensi ke v${REQUIRED_EXTENSION_VERSION} (unduh ZIP atau muat ulang folder ekstensi) agar pengaman data aktif.`,
+      fixHint: `Perbarui ekstensi ke v${REQUIRED_EXTENSION_VERSION} (unduh ZIP atau muat ulang folder ekstensi) agar pengaman dan fitur terbaru aktif.`,
       hardBlock: true,
     });
     hardBlocks.push(
-      `Versi ekstensi terpasang v${extStatus.version || "?"} tidak sesuai dengan v${REQUIRED_EXTENSION_VERSION}; samakan ke v${REQUIRED_EXTENSION_VERSION} terlebih dahulu.`
+      `Versi ekstensi terpasang v${extStatus.version || "?"} lebih lama dari v${REQUIRED_EXTENSION_VERSION}; perbarui ke v${REQUIRED_EXTENSION_VERSION} terlebih dahulu.`
     );
+  } else if (isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)) {
+    indicators.push({
+      key: "extension",
+      label: `Ekstensi Bridge v${REQUIRED_EXTENSION_VERSION}`,
+      tone: "warn",
+      detail: `Terhubung (v${extStatus.version}, lebih baru dari v${REQUIRED_EXTENSION_VERSION}).`,
+      required: true,
+      passed: true,
+      fixHint: `Versi ekstensi lebih baru dari web (v${REQUIRED_EXTENSION_VERSION}); disarankan menyamakan build jika menemui kejanggalan.`,
+      hardBlock: false,
+    });
   } else {
     indicators.push({
       key: "extension",
@@ -1389,9 +1400,13 @@ export function analyzePushGrades(params: {
     const filled = filledRows[idx];
     const stNisnKey = normalizeNisn(st.nisn);
     const nameList = byNameMulti.get(normalizeText(st.studentName)) ?? [];
+    const uniqueNameMatch = nameList.length === 1 ? nameList[0] : null;
+    const uniqueNameNisn = uniqueNameMatch ? normalizeNisn(uniqueNameMatch.nisn) : "";
     const gradeMatch =
       (stNisnKey && byNisn.get(stNisnKey)) ||
-      (nameList.length === 1 ? nameList[0] : null);
+      (uniqueNameMatch && (!stNisnKey || !uniqueNameNisn || stNisnKey === uniqueNameNisn)
+        ? uniqueNameMatch
+        : null);
     if (filled.matchedBy !== "TIDAK_COCOK") matchedCount++;
 
     const eraporScore = st.existingScore;
@@ -1739,7 +1754,7 @@ export function analyzePushTps(
 // ============================================================================
 
 const CORE_SUBJECT_KEYWORDS: { key: string; label: string; regex: RegExp }[] = [
-  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /\bkristen\b|\bprotestan\b|\bpak\b|\b100021070\b/i },
+  { key: "PAK", label: "Pendidikan Agama Kristen", regex: /\bkristen\b|\bprotestan\b|\b100021070\b/i },
   { key: "PAKAT", label: "Pendidikan Agama Katolik", regex: /\bkatolik\b|\bpakat\b|\b100031070\b/i },
   { key: "PAH", label: "Pendidikan Agama Hindu", regex: /\bhindu\b|\bpah\b|\b100041070\b/i },
   { key: "PAB", label: "Pendidikan Agama Buddha", regex: /\bbuddha?\b|\bpab\b|\b100051070\b/i },
@@ -2373,12 +2388,23 @@ export interface SyncAuditDiffItem {
   wandroneValue: string;
   eraporValue: string;
   note: string;
-  fixKind?: "pull_siswa" | "push_tp" | "push_nilai" | "pull_nilai" | "push_ekskul" | "pull_ekskul" | "push_absensi" | "pull_absensi";
+  fixKind?:
+    | "pull_siswa"
+    | "push_tp"
+    | "push_nilai"
+    | "pull_nilai"
+    | "push_ekskul"
+    | "pull_ekskul"
+    | "push_kokurikuler"
+    | "pull_kokurikuler"
+    | "push_absensi"
+    | "pull_absensi"
+    | "pull_kelengkapan";
   subjectId?: string;
 }
 
 export interface SyncAuditSection {
-  key: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
+  key: "siswa" | "tp" | "nilai" | "ekskul" | "kokurikuler" | "absensi" | "kelengkapan";
   title: string;
   status: "synced" | "diff" | "unscanned";
   matchedCount: number;
@@ -2392,4 +2418,82 @@ export interface SyncAuditReport {
   overallSynced: boolean;
   totalDiffs: number;
   sections: SyncAuditSection[];
+}
+
+export interface PostWriteExpectedItem {
+  key: string;
+  studentName: string;
+  nisn?: string | null;
+  expectedValue: string;
+}
+
+export interface PostWriteDiffEntry {
+  studentName: string;
+  nisn: string;
+  expected: string;
+  actual: string;
+}
+
+export interface PostWriteVerificationResult {
+  checkedCount: number;
+  verifiedCount: number;
+  mismatchCount: number;
+  missingCount: number;
+  diffs: PostWriteDiffEntry[];
+  passed: boolean;
+}
+
+/**
+ * Verifikasi read-back pasca-push: membandingkan nilai yang seharusnya terkirim
+ * terhadap baris tabel aktual yang dibaca ulang dari e-Rapor Dapodik.
+ */
+export function verifyPostWriteDiff(
+  expectedItems: PostWriteExpectedItem[],
+  actualByNisn: Map<string, string>,
+  actualByName: Map<string, string>
+): PostWriteVerificationResult {
+  const diffs: PostWriteDiffEntry[] = [];
+  let verifiedCount = 0;
+  let mismatchCount = 0;
+  let missingCount = 0;
+
+  for (const item of expectedItems) {
+    const nNisn = normalizeNisn(item.nisn);
+    const nName = normalizeText(item.studentName);
+    const actualRaw =
+      (nNisn && actualByNisn.has(nNisn) ? actualByNisn.get(nNisn) : undefined) ??
+      (nName && actualByName.has(nName) ? actualByName.get(nName) : undefined);
+
+    if (actualRaw === undefined) {
+      missingCount++;
+      diffs.push({
+        studentName: item.studentName,
+        nisn: item.nisn || "",
+        expected: item.expectedValue,
+        actual: "(tidak ditemukan saat baca ulang)",
+      });
+      continue;
+    }
+
+    if (normalizeText(actualRaw) === normalizeText(item.expectedValue)) {
+      verifiedCount++;
+    } else {
+      mismatchCount++;
+      diffs.push({
+        studentName: item.studentName,
+        nisn: item.nisn || "",
+        expected: item.expectedValue,
+        actual: actualRaw,
+      });
+    }
+  }
+
+  return {
+    checkedCount: expectedItems.length,
+    verifiedCount,
+    mismatchCount,
+    missingCount,
+    diffs,
+    passed: mismatchCount === 0 && missingCount === 0,
+  };
 }

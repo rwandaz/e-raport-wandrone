@@ -46,7 +46,9 @@ type LiveSyncViewMode = "pull" | "push" | "audit" | "history";
 import {
   arrayBufferToBase64,
   base64ToArrayBuffer,
+  checkEraporHealth,
   collectCandidateRouteUrls,
+  diagnoseEraporStructure,
   discoverEraporSiteMap,
   EXTENSION_DOWNLOAD_URL,
   fetchEraporTpForSubject,
@@ -62,22 +64,29 @@ import {
   reloadReturningToPage,
   REQUIRED_EXTENSION_VERSION,
   scanEraporTabs,
+  shadowBatchExtractNilai,
   shadowExtractSiswaKelengkapan,
+  shadowPullKokurikuler,
   shadowSubmitAttendance,
+  shadowSubmitEkskulWeb,
   shadowSubmitFileUpload,
+  shadowSubmitKenaikan,
+  shadowSubmitKokurikuler,
   shadowSubmitNilaiWeb,
   shadowSubmitSiswaKelengkapan,
   shadowSyncExtract,
-  shadowPullKokurikuler,
   shadowSyncTpWeb,
   submitAttendanceForm,
   submitFormUpload,
   type EraporFormInfo,
+  type EraporHealthStatus,
   type EraporSiteMap,
+  type EraporStructureDiagnostics,
   type EraporTabInfo,
   type ExtensionStatus,
   type FormUploadResult,
   type ShadowNilaiWebRow,
+  type ShadowPullKokurikulerResult,
   type ShadowSiswaKelengkapanRow,
   type ShadowTpAddItem,
   type ShadowTpDeleteItem,
@@ -90,6 +99,7 @@ import {
   formatPromotionLabel,
   inferDapodikSubjectCode,
   injectEraporNilaiExcel,
+  matchEkskulName,
   matchRombelToClassName,
   normalizeEkskulPredicate,
   normalizeNisn,
@@ -153,12 +163,48 @@ import {
   type SyncAuditDiffItem,
   type SyncAuditReport,
   type SyncAuditSection,
+  verifyPostWriteDiff,
+  type PostWriteVerificationResult,
 } from "../utils/eraporSyncProtections";
 
 type SyncDirection = "pull" | "push";
 type PullDataKind = "siswa" | "tp" | "nilai" | "ekskul" | "absensi" | "kokurikuler";
-type PushDataKind = "nilai" | "tp" | "ekskul" | "absensi" | "siswa";
+type PushDataKind = "nilai" | "tp" | "ekskul" | "kokurikuler" | "absensi" | "siswa";
 type SubjectSyncState = "idle" | "conflict" | "blocked" | "synced";
+
+interface PullKokurikulerPreviewRow {
+  rowKey: string;
+  activityId: string;
+  activityName: string;
+  dimensionId: string;
+  dimensionName: string;
+  subdimensionName: string;
+  studentName: string;
+  nisn: string;
+  nis: string;
+  studentEnrollmentId: string | null;
+  level: "SB" | "BSH" | "SAB";
+  rawLabel: string;
+  processNote: string;
+  existingLevel: string | null;
+  selected: boolean;
+}
+
+interface PushKokurikulerPreviewRow {
+  rowKey: string;
+  projectId: string;
+  projectTitle: string;
+  dimensionId: string;
+  dimensionName: string;
+  studentEnrollmentId: string;
+  studentName: string;
+  nisn: string;
+  wandroneLevel: string;
+  eraporCode: "1" | "2" | "3";
+  eraporLabel: "Berkembang" | "Cakap" | "Mahir";
+  processNote?: string | null;
+  selected: boolean;
+}
 
 interface PushSiswaKelengkapanRow {
   pesertaDidikId: string;
@@ -245,6 +291,7 @@ function pickShadowEkskulExcelUrl(
 function buildParsedTemplateFromWebRows(params: {
   webRows: ShadowNilaiWebRow[];
   tpHeaders?: string[];
+  tpUuids?: string[];
   subject: Subject;
   wandroneTps: TujuanPembelajaran[];
   activeClass: ClassGroup;
@@ -255,16 +302,21 @@ function buildParsedTemplateFromWebRows(params: {
   );
   const usedTpIds = new Set<string>();
   const tpColumns: ParsedEraporTpCol[] = Array.from({ length: maxTpCount }, (_, i) => {
+    const rawUuid = (params.tpUuids?.[i] || "").trim();
     const rawHeader = (params.tpHeaders?.[i] || "").replace(/\s+/g, " ").trim();
     const meaningfulHeader =
       rawHeader.length >= 6 && !/^(?:tp\s*\d+|\d+|t|r)$/i.test(rawHeader) ? rawHeader : "";
     let matchedTp: TujuanPembelajaran | undefined;
-    if (meaningfulHeader) {
+    if (rawUuid) {
+      matchedTp = params.wandroneTps.find((t) => !usedTpIds.has(t.id) && t.id === rawUuid);
+    }
+    if (!matchedTp && meaningfulHeader) {
       const hdrLower = meaningfulHeader.toLowerCase();
       matchedTp = params.wandroneTps.find(
         (t) =>
           !usedTpIds.has(t.id) &&
           (t.description.trim().toLowerCase() === hdrLower ||
+            condenseForEraporTp(t.description).toLowerCase() === hdrLower ||
             (t.tp_code && hdrLower.includes(t.tp_code.trim().toLowerCase())))
       );
     }
@@ -276,7 +328,7 @@ function buildParsedTemplateFromWebRows(params: {
     return {
       colIndex: 8 + i,
       colLetter: `TP${i + 1}`,
-      tpUuid: matchedTp?.id || `web_tp_${i + 1}`,
+      tpUuid: rawUuid || matchedTp?.id || `web_tp_${i + 1}`,
       tpText: meaningfulHeader || matchedTp?.description || `TP ${i + 1} (Input Web E-Raport Dapodik)`,
       tpCode: matchedTp?.tp_code || `TP${i + 1}`,
     };
@@ -337,10 +389,7 @@ function buildMatchedEkskulFromWebTable(params: {
 
       const eksMatches = params.ekskulRows.filter((w) => {
         if (!normEks) return true;
-        return (
-          w.extracurricular_name.toLowerCase().includes(normEks) ||
-          normEks.includes(w.extracurricular_name.toLowerCase())
-        );
+        return matchEkskulName(w.extracurricular_name, eksName);
       });
       // 2-pass matching: NISN terlebih dahulu; nama hanya jika unik & tidak bentrok NISN
       let wanHit = normStuNisn
@@ -386,7 +435,7 @@ function mergeAttendanceWithCatatan(
     return { headers: absHeaders, rows: absRows };
   }
   const lowerCat = catHeaders.map((h) => h.toLowerCase());
-  const catNoteCol = lowerCat.findIndex((h) => h.includes("catatan"));
+  const catNoteCol = lowerCat.findIndex((h) => /catatan|deskripsi|keterangan/i.test(h));
   if (catNoteCol < 0 || catRows.length === 0) {
     return { headers: absHeaders, rows: absRows };
   }
@@ -693,6 +742,7 @@ export function EraporLiveSyncPage({
   userId,
   onNavigate,
   onRefresh,
+  onDirtyChange,
 }: {
   academicYearId: string;
   activeClass: ClassGroup | null;
@@ -702,6 +752,7 @@ export function EraporLiveSyncPage({
   userId?: string;
   onNavigate: (page: PageId) => void;
   onRefresh?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [activeMode, setActiveMode] = useState<LiveSyncViewMode>("pull");
   const direction: SyncDirection = activeMode === "pull" ? "pull" : "push";
@@ -788,6 +839,28 @@ export function EraporLiveSyncPage({
   >("all");
   const [pullSelectedAbsensiKeys, setPullSelectedAbsensiKeys] = useState<Set<string>>(new Set());
 
+  // Diagnostik kesehatan & verifikasi pasca-kirim & batch multi-mapel
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthResult, setHealthResult] = useState<EraporHealthStatus | null>(null);
+  const [structureDiag, setStructureDiag] = useState<EraporStructureDiagnostics | null>(null);
+  const [postPushVerify, setPostPushVerify] = useState<{
+    subjectName: string;
+    result: PostWriteVerificationResult;
+  } | null>(null);
+  const [batchPushReport, setBatchPushReport] = useState<{
+    running: boolean;
+    kind: "nilai";
+    done: number;
+    total: number;
+    items: { subjectName: string; status: "synced" | "skipped" | "error"; note: string }[];
+  } | null>(null);
+
+  // State Kokurikuler (Pratinjau Pull & Push 8 Dimensi)
+  const [pullKokurikulerRows, setPullKokurikulerRows] = useState<PullKokurikulerPreviewRow[]>([]);
+  const [pullKokurikulerMeta, setPullKokurikulerMeta] = useState<ShadowPullKokurikulerResult | null>(null);
+  const [pushKokurikulerRows, setPushKokurikulerRows] = useState<PushKokurikulerPreviewRow[]>([]);
+  const [pushKokurikulerProjectTitle, setPushKokurikulerProjectTitle] = useState<string>("");
+
   // Cek Kesesuaian Data (Audit menyeluruh)
   const [auditReport, setAuditReport] = useState<SyncAuditReport | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
@@ -824,8 +897,9 @@ export function EraporLiveSyncPage({
     detail?: string;
   } | null>(null);
 
-  // Overwrite double-confirm, TP review gatekeeper, fallback dialog & progress
+  // Overwrite double-confirm, TP review gatekeeper, Ekskul Web confirm, fallback dialog & progress
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
+  const [confirmEkskulWebOpen, setConfirmEkskulWebOpen] = useState(false);
   const [confirmPullTpReplaceOpen, setConfirmPullTpReplaceOpen] = useState(false);
   const [confirmPushTpReviewOpen, setConfirmPushTpReviewOpen] = useState(false);
   const [confirmPushTpDangerAck, setConfirmPushTpDangerAck] = useState(false);
@@ -865,10 +939,13 @@ export function EraporLiveSyncPage({
   const [subjectTpStatuses, setSubjectTpStatuses] = useState<Record<string, SubjectSyncState>>({});
   const [subjectNilaiStatuses, setSubjectNilaiStatuses] = useState<Record<string, SubjectSyncState>>({});
 
-  // Refs untuk mencegah stale closure, request race, dan re-scan saat sedang sibuk
+  // Refs untuk mencegah stale closure, request race, double-submit, dan re-scan saat sedang sibuk
   const selectedTabIdRef = useRef<number | null>(null);
   const controlsLockedRef = useRef(false);
+  const busyActionRef = useRef(false);
   const extStatusRef = useRef<ExtensionStatus>(extStatus);
+  const loadWorkspaceSeqRef = useRef(0);
+  const siteMapReqSeqRef = useRef(0);
   const gradeReqSeqRef = useRef(0);
   const pullGradeReqSeqRef = useRef(0);
   const focusScanTimerRef = useRef<number | null>(null);
@@ -876,6 +953,34 @@ export function EraporLiveSyncPage({
   const verifiedIdentityByOriginRef = useRef<
     Map<string, { npsn?: string; schoolName?: string; teacherName?: string }>
   >(new Map());
+  const eraporTemplateCacheRef = useRef<
+    Map<
+      string,
+      {
+        cachedAt: number;
+        parsed: ParsedEraporNilaiTemplate;
+        buffer: ArrayBuffer | null;
+        webPageUrl: string | null;
+        uploadForm: EraporFormInfo | null;
+      }
+    >
+  >(new Map());
+
+  const beginBusyAction = useCallback((btnKey: string, text: string | null): boolean => {
+    if (busyActionRef.current) return false;
+    busyActionRef.current = true;
+    setBusyAction(true);
+    setActiveBtnKey(btnKey);
+    if (text !== null) setProgressText(text);
+    return true;
+  }, []);
+
+  const finishBusyAction = useCallback(() => {
+    busyActionRef.current = false;
+    setBusyAction(false);
+    setActiveBtnKey(null);
+    setProgressText(null);
+  }, []);
 
   useEffect(() => {
     selectedTabIdRef.current = selectedTabId;
@@ -1030,6 +1135,7 @@ export function EraporLiveSyncPage({
 
   const loadWorkspaceData = useCallback(async () => {
     if (!academicYearId || !activeClass) return;
+    const seq = ++loadWorkspaceSeqRef.current;
     try {
       const [sch, subjList, gradeList, stuList, tpList, eksList, attList] = await Promise.all([
         api.getSchoolProfile(),
@@ -1040,6 +1146,7 @@ export function EraporLiveSyncPage({
         api.listStudentExtracurriculars(activeClass.id),
         api.listAttendanceAndNotes(activeClass.id, "AKHIR_SEMESTER"),
       ]);
+      if (seq !== loadWorkspaceSeqRef.current) return;
       const sortedSubj = sortSubjectsDapodikOrder(subjList);
       setSchool(sch);
       setSubjects(sortedSubj);
@@ -1055,7 +1162,9 @@ export function EraporLiveSyncPage({
         prev && sortedSubj.some((s) => s.id === prev) ? prev : sortedSubj[0]?.id ?? ""
       );
     } catch (e) {
-      setBannerErr(e instanceof Error ? e.message : String(e));
+      if (seq === loadWorkspaceSeqRef.current) {
+        setBannerErr(e instanceof Error ? e.message : String(e));
+      }
     }
   }, [academicYearId, activeClass]);
 
@@ -1129,8 +1238,10 @@ export function EraporLiveSyncPage({
   }, []);
 
   const runSiteMapDiscovery = useCallback(async (tabId: number) => {
+    const seq = ++siteMapReqSeqRef.current;
     try {
       const map = await discoverEraporSiteMap(tabId);
+      if (seq !== siteMapReqSeqRef.current) return;
       if (map?.ok && !map.sessionExpired && map.origin) {
         const cache = verifiedIdentityByOriginRef.current;
         const prev = cache.get(map.origin);
@@ -1167,8 +1278,10 @@ export function EraporLiveSyncPage({
         setSiteMap(map);
       }
     } catch {
-      // Fallback safely when older extension version or page doesn't support site map
-      setSiteMap(null);
+      if (seq === siteMapReqSeqRef.current) {
+        // Fallback safely when older extension version or page doesn't support site map
+        setSiteMap(null);
+      }
     }
   }, []);
 
@@ -1291,10 +1404,21 @@ export function EraporLiveSyncPage({
 
   useEffect(() => {
     controlsLockedRef.current = controlsLocked;
-  }, [controlsLocked]);
+    onDirtyChange?.(controlsLocked);
+  }, [controlsLocked, onDirtyChange]);
 
-  // Anti-stale preview interlocks: reset seluruh pratinjau/audit jika kelas atau tahun ajaran berubah
+  // Anti-stale preview interlocks: reset seluruh pratinjau/audit/cache jika kelas atau tahun ajaran berubah
   useEffect(() => {
+    eraporTemplateCacheRef.current.clear();
+    setSubjectTpStatuses({});
+    setSubjectNilaiStatuses({});
+    setHealthResult(null);
+    setStructureDiag(null);
+    setPostPushVerify(null);
+    setBatchPushReport(null);
+    setPullKokurikulerRows([]);
+    setPullKokurikulerMeta(null);
+    setPushKokurikulerRows([]);
     setPullAnalyzedKind(null);
     setPushAnalyzedKind(null);
     setAuditReport(null);
@@ -1670,6 +1794,8 @@ export function EraporLiveSyncPage({
     } else if (kind === "absensi") {
       if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
       if (attRows.length === 0) return "Belum ada data kehadiran & catatan wali kelas di E-Raport WanDrone.";
+    } else if (kind === "kokurikuler") {
+      if (students.length === 0) return "Daftar siswa di kelas aktif masih kosong.";
     } else if (kind === "siswa") {
       return null;
     }
@@ -1855,9 +1981,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -2202,6 +2326,7 @@ export function EraporLiveSyncPage({
     wandroneTps: TujuanPembelajaran[];
     customUrl?: string;
     allowShadow?: boolean;
+    forceRefresh?: boolean;
   }): Promise<{
     parsed: ParsedEraporNilaiTemplate | null;
     buffer: ArrayBuffer | null;
@@ -2209,7 +2334,27 @@ export function EraporLiveSyncPage({
     uploadForm: EraporFormInfo | null;
     visitedCount: number;
   }> {
-    const { tab, subject, wandroneTps, customUrl = "", allowShadow = true } = params;
+    const {
+      tab,
+      subject,
+      wandroneTps,
+      customUrl = "",
+      allowShadow = true,
+      forceRefresh = false,
+    } = params;
+    const cacheKey = `${tab.origin || ""}::${activeClass?.id || ""}::${subject.id}`;
+    if (!forceRefresh && !customUrl.trim()) {
+      const hit = eraporTemplateCacheRef.current.get(cacheKey);
+      if (hit && Date.now() - hit.cachedAt < 90000) {
+        return {
+          parsed: hit.parsed,
+          buffer: hit.buffer,
+          webPageUrl: hit.webPageUrl,
+          uploadForm: hit.uploadForm,
+          visitedCount: 0,
+        };
+      }
+    }
     const bgNilai = resolveSubjectArtifactsFromSiteMap({
       siteMap,
       subject,
@@ -2249,6 +2394,7 @@ export function EraporLiveSyncPage({
           parsed = buildParsedTemplateFromWebRows({
             webRows: shadowRes.nilaiWebRows!,
             tpHeaders: shadowRes.nilaiWebTpHeaders,
+            tpUuids: shadowRes.nilaiWebTpUuids,
             subject,
             wandroneTps,
             activeClass,
@@ -2303,6 +2449,16 @@ export function EraporLiveSyncPage({
         kind: "nilai",
         subject,
       }).catch(() => null);
+    }
+
+    if (parsed && !customUrl.trim()) {
+      eraporTemplateCacheRef.current.set(cacheKey, {
+        cachedAt: Date.now(),
+        parsed,
+        buffer: buf,
+        webPageUrl,
+        uploadForm: resolvedForm,
+      });
     }
 
     return { parsed, buffer: buf, webPageUrl, uploadForm: resolvedForm, visitedCount };
@@ -2504,9 +2660,9 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("inspect_pull");
-    setProgressText("Membaca data dari Tab E-Raport Dapodik (mode baca aman)...");
+    if (!beginBusyAction("inspect_pull", "Membaca data dari Tab E-Raport Dapodik (mode baca aman)...")) {
+      return;
+    }
     try {
       const freshTab = await assertTabSessionFresh();
 
@@ -2785,13 +2941,44 @@ export function EraporLiveSyncPage({
         const withEraporValue = eksData.previewRows.filter(
           (r) => (r.eraporPredicate || "").trim() || (r.eraporDescription || "").trim()
         );
+        const stuByNisn = new Map<string, Student>();
+        const nameCountsEks = new Map<string, number>();
+        for (const s of students) {
+          const nn = normalizeNisn(s.nisn);
+          if (nn) stuByNisn.set(nn, s);
+          const nm = normalizeStudentName(s.full_name);
+          if (nm) nameCountsEks.set(nm, (nameCountsEks.get(nm) ?? 0) + 1);
+        }
+        const stuByUniqueNameEks = new Map<string, Student>();
+        for (const s of students) {
+          const nm = normalizeStudentName(s.full_name);
+          if (nm && nameCountsEks.get(nm) === 1) stuByUniqueNameEks.set(nm, s);
+        }
+        const selectedIdxs = new Set<number>();
+        for (const r of withEraporValue) {
+          if (pullEkskulMode === "fill_empty") {
+            const nn = normalizeNisn(r.nisn);
+            const nm = normalizeStudentName(r.studentName);
+            const stu = (nn ? stuByNisn.get(nn) : undefined) || (nm ? stuByUniqueNameEks.get(nm) : undefined);
+            const hasExisting =
+              Boolean(stu?.enrollment_id) &&
+              ekskulRows.some(
+                (er) =>
+                  er.student_enrollment_id === stu!.enrollment_id &&
+                  matchEkskulName(er.extracurricular_name, r.ekskulName)
+              );
+            if (!hasExisting) selectedIdxs.add(r.rowIndex);
+          } else {
+            selectedIdxs.add(r.rowIndex);
+          }
+        }
         setPullEkskulSearch("");
         setPullEkskulNameFilter("all");
-        setPullSelectedEkskulRowIdxs(new Set(withEraporValue.map((r) => r.rowIndex)));
+        setPullSelectedEkskulRowIdxs(selectedIdxs);
         setPullEkskulItems(withEraporValue);
         setPullAnalyzedKind("ekskul");
         setBannerMsg(
-          `Pratinjau siap: Ditemukan ${withEraporValue.length} baris ekstrakurikuler terisi di E-Raport Dapodik.`
+          `Pratinjau siap: Ditemukan ${withEraporValue.length} baris ekstrakurikuler terisi di E-Raport Dapodik (${selectedIdxs.size} dipilih sesuai mode).`
         );
       } else if (kind === "absensi") {
         setProgressText(
@@ -2850,10 +3037,15 @@ export function EraporLiveSyncPage({
         );
       } else if (kind === "kokurikuler") {
         if (!activeClass) throw new Error("Kelas aktif belum dipilih.");
-        setProgressText("Menarik data kokurikuler (8 Dimensi) dari Tab E-Raport Dapodik...");
+        setProgressText("Membaca data kokurikuler (8 Dimensi) dari Tab E-Raport Dapodik...");
+        const deskripsiUrl =
+          siteMap?.routeUrls?.deskripsi ||
+          siteMap?.routeUrls?.kokurikuler ||
+          undefined;
         const pulled = await shadowPullKokurikuler({
           tabId: freshTab.tabId,
-          targetUrl: freshTab.url,
+          targetUrl: siteMap?.routeUrls?.kokurikuler || freshTab.url,
+          deskripsiUrl,
           className: activeClass.name,
         });
         if (!pulled.ok) {
@@ -2867,91 +3059,227 @@ export function EraporLiveSyncPage({
         const [dims, existingProjects, classStudents] = await Promise.all([
           api.listP5Dimensions(),
           api.listP5Projects(academicYearId, activeClass.grade_level_id),
-          api.listStudents(activeClass.id),
+          api.listStudents(academicYearId, activeClass.id),
         ]);
+        const existingAssessmentsByProject = new Map<string, Map<string, string>>();
+        for (const p of existingProjects) {
+          const rows = await api.listP5Assessments(activeClass.id, p.id).catch(() => []);
+          const map = new Map<string, string>();
+          for (const item of rows) {
+            if (item.has_saved_record) {
+              map.set(`${item.student_enrollment_id}:${item.p5_dimension_id}`, item.achievement_level);
+            }
+          }
+          existingAssessmentsByProject.set(p.id, map);
+        }
+
         const byNisn = new Map<string, string>();
         const byNis = new Map<string, string>();
         const byName = new Map<string, string>();
         for (const st of classStudents) {
           if (!st.enrollment_id) continue;
-          if (st.nisn) byNisn.set(String(st.nisn).trim(), st.enrollment_id);
+          const nn = normalizeNisn(st.nisn);
+          if (nn) byNisn.set(nn, st.enrollment_id);
           if (st.nis) byNis.set(String(st.nis).trim(), st.enrollment_id);
           byName.set(norm(st.full_name), st.enrollment_id);
         }
-        const currentProjects = [...existingProjects];
-        let syncedProjects = 0;
-        let syncedRows = 0;
+
+        const normalizePulledScale = (
+          rawLevel: string,
+          rawCode?: string
+        ): { level: "SB" | "BSH" | "SAB"; label: string } | null => {
+          const code = String(rawCode || "").trim();
+          const up = String(rawLevel || "").trim().toUpperCase();
+          if (code === "1" || up === "1" || up === "SB" || up === "BERKEMBANG") {
+            return { level: "SB", label: "1 (Berkembang)" };
+          }
+          if (code === "2" || up === "2" || up === "BSH" || up === "CAKAP") {
+            return { level: "BSH", label: "2 (Cakap)" };
+          }
+          if (code === "3" || up === "3" || up === "SAB" || up === "MAHIR") {
+            return { level: "SAB", label: "3 (Mahir)" };
+          }
+          return null;
+        };
+
+        const previewRows: PullKokurikulerPreviewRow[] = [];
         for (const act of pulled.activities) {
-          const matchedDimIds: string[] = [];
-          for (const d of act.dimensions) {
-            const dNorm = norm(d.name);
-            const foundDim = dims.find(
-              (x) => norm(x.dimension_name).includes(dNorm) || dNorm.includes(norm(x.dimension_name))
-            );
-            if (foundDim && !matchedDimIds.includes(foundDim.id)) matchedDimIds.push(foundDim.id);
-          }
-          if (matchedDimIds.length === 0 && dims.length > 0) matchedDimIds.push(dims[0].id);
-          let proj = currentProjects.find((p) => norm(p.project_title) === norm(act.name));
-          if (!proj) {
-            proj = await api.createP5Project({
-              academic_year_id: academicYearId,
-              grade_level_id: activeClass.grade_level_id,
-              project_title: act.name,
-              theme_name: "Lingkungan Bersih dan Sehat",
-              activity_form: "Pembelajaran Kolaboratif Lintas Disiplin Ilmu",
-              description: `Ditarik dari e-Rapor SD Dapodik (${pulled.className || activeClass.name})`,
-              target_dimension_ids: matchedDimIds,
-            });
-            currentProjects.push(proj);
-          }
-          syncedProjects++;
-          const toSave: Array<{
-            student_enrollment_id: string;
-            p5_project_id: string;
-            p5_dimension_id: string;
-            achievement_level: "Berkembang" | "Cakap" | "Mahir";
-            process_note?: string | null;
-          }> = [];
+          const matchedProject = existingProjects.find((p) => norm(p.project_title) === norm(act.name));
+          const existingMap = matchedProject ? existingAssessmentsByProject.get(matchedProject.id) : undefined;
           for (const d of act.dimensions) {
             const dNorm = norm(d.name);
             const foundDim =
               dims.find((x) => norm(x.dimension_name).includes(dNorm) || dNorm.includes(norm(x.dimension_name))) ||
               dims[0];
             if (!foundDim) continue;
-            const subDimName = (d.subdimension || foundDim.sub_element_name || "capaian pembelajaran").toLowerCase();
+            const subDimName = d.subdimension || foundDim.sub_element_name || "capaian pembelajaran";
             for (const r of d.rows) {
-              if (!r.level) continue;
+              const mapped = normalizePulledScale(r.level, r.rawCode);
+              if (!mapped) continue;
+              const nn = normalizeNisn(r.nisn);
               const enrollmentId =
-                (r.nisn && byNisn.get(r.nisn.trim())) ||
+                (nn && byNisn.get(nn)) ||
                 (r.nis && byNis.get(r.nis.trim())) ||
-                byName.get(norm(r.studentName));
-              if (!enrollmentId) continue;
-              toSave.push({
-                student_enrollment_id: enrollmentId,
-                p5_project_id: proj.id,
-                p5_dimension_id: foundDim.id,
-                achievement_level: r.level,
-                process_note: `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${proj.project_title}. Pada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${r.level.toLowerCase()} dalam subdimensi ${subDimName}.`,
+                byName.get(norm(r.studentName)) ||
+                null;
+              const existingLevel =
+                enrollmentId && existingMap ? existingMap.get(`${enrollmentId}:${foundDim.id}`) ?? null : null;
+              const pulledDesc =
+                (nn && pulled.descriptionsByNisn?.[nn]) ||
+                (r.nisn && pulled.descriptionsByNisn?.[r.nisn.trim()]) ||
+                "";
+              const rawPhrase =
+                mapped.level === "SB" ? "berkembang" : mapped.level === "SAB" ? "mahir" : "cakap";
+              const processNote =
+                pulledDesc.trim() ||
+                `Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ${act.name}. Pada dimensi ${foundDim.dimension_name.toLowerCase()}, ananda ${rawPhrase} dalam subdimensi ${subDimName.toLowerCase()}.`;
+              previewRows.push({
+                rowKey: `kok_${act.id}_${foundDim.id}_${previewRows.length}`,
+                activityId: act.id,
+                activityName: act.name,
+                dimensionId: foundDim.id,
+                dimensionName: foundDim.dimension_name,
+                subdimensionName: subDimName,
+                studentName: r.studentName,
+                nisn: nn || r.nisn || "",
+                nis: r.nis || "",
+                studentEnrollmentId: enrollmentId,
+                level: mapped.level,
+                rawLabel: mapped.label,
+                processNote,
+                existingLevel,
+                selected: Boolean(enrollmentId) && (!existingLevel || existingLevel !== mapped.level),
               });
             }
           }
-          if (toSave.length > 0) {
-            await api.saveP5Assessments(toSave);
-            syncedRows += toSave.length;
-          }
         }
-        setPullAnalyzedKind(null);
+        setPullKokurikulerMeta(pulled);
+        setPullKokurikulerRows(previewRows);
+        setPullAnalyzedKind("kokurikuler");
         setBannerMsg(
-          `Berhasil menarik ${syncedProjects} kegiatan dan ${syncedRows} nilai kokurikuler dari Tab E-Raport Dapodik.`
+          `Pratinjau siap: Terbaca ${previewRows.length} nilai kokurikuler dari ${pulled.activities.length} kegiatan (1 Berkembang → SB, 2 Cakap → BSH, 3 Mahir → SAB; MB hanya diisi manual jika belum tercapai). Silakan tinjau lalu klik Simpan.`
         );
-        onRefresh?.();
       }
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
+    }
+  }
+
+  async function handleApplyPullKokurikuler() {
+    if (!activeClass || !academicYearId || !activeYear) return;
+    const picked = pullKokurikulerRows.filter((r) => r.selected && r.studentEnrollmentId);
+    if (picked.length === 0) {
+      setBannerErr("Pilih minimal 1 nilai kokurikuler siswa yang cocok untuk disimpan ke E-Raport WanDrone.");
+      return;
+    }
+    if (!beginBusyAction("apply_pull", `Menyimpan ${picked.length} nilai kokurikuler ke E-Raport WanDrone...`)) {
+      return;
+    }
+    try {
+      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const [dims, existingProjects] = await Promise.all([
+        api.listP5Dimensions(),
+        api.listP5Projects(academicYearId, activeClass.grade_level_id),
+      ]);
+      const currentProjects = [...existingProjects];
+      const byActivityName = new Map<string, PullKokurikulerPreviewRow[]>();
+      for (const r of picked) {
+        const list = byActivityName.get(r.activityName) ?? [];
+        list.push(r);
+        byActivityName.set(r.activityName, list);
+      }
+
+      const previousKokurikuler: NonNullable<RestorePointRecord["wandroneRollback"]>["previousKokurikuler"] = [];
+      const diffItems: RestorePointRecord["diffItems"] = [];
+      let totalSaved = 0;
+
+      for (const [actName, rows] of byActivityName.entries()) {
+        const targetDimIds = Array.from(new Set(rows.map((r) => r.dimensionId))).filter(Boolean);
+        if (targetDimIds.length === 0 && dims.length > 0) targetDimIds.push(dims[0].id);
+        let proj = currentProjects.find((p) => norm(p.project_title) === norm(actName));
+        if (!proj) {
+          proj = await api.createP5Project({
+            academic_year_id: academicYearId,
+            grade_level_id: activeClass.grade_level_id,
+            project_title: actName,
+            theme_name: "Lingkungan Bersih dan Sehat",
+            activity_form: "Pembelajaran Kolaboratif Lintas Disiplin Ilmu",
+            description: `Ditarik dari e-Rapor SD Dapodik (${pullKokurikulerMeta?.className || activeClass.name})`,
+            target_dimension_ids: targetDimIds,
+          });
+          currentProjects.push(proj);
+        }
+
+        const existingRows = await api.listP5Assessments(activeClass.id, proj.id).catch(() => []);
+        const existingMap = new Map(
+          existingRows.map((e) => [`${e.student_enrollment_id}:${e.p5_dimension_id}`, e])
+        );
+
+        for (const r of rows) {
+          const old = existingMap.get(`${r.studentEnrollmentId!}:${r.dimensionId}`);
+          if (old?.has_saved_record) {
+            previousKokurikuler.push({
+              student_enrollment_id: r.studentEnrollmentId!,
+              p5_project_id: proj.id,
+              p5_dimension_id: r.dimensionId,
+              achievement_level: old.achievement_level,
+              process_note: old.process_note ?? null,
+            });
+          }
+          diffItems.push({
+            label: `${r.studentName} · ${r.dimensionName}`,
+            sublabel: `${actName} · NISN ${r.nisn || "-"}`,
+            beforeText: old?.has_saved_record ? old.achievement_level : "(Belum ada)",
+            afterText: `${r.level} (${r.rawLabel})`,
+          });
+        }
+
+        await api.saveP5Assessments(
+          rows.map((r) => ({
+            student_enrollment_id: r.studentEnrollmentId!,
+            p5_project_id: proj!.id,
+            p5_dimension_id: r.dimensionId,
+            achievement_level: r.level,
+            process_note: r.processNote,
+          }))
+        );
+        totalSaved += rows.length;
+      }
+
+      if (totalSaved > 0) {
+        const pts = await appendRestorePoint({
+          direction: "pull",
+          dataType: "kokurikuler",
+          title: `Tarik Kokurikuler (${totalSaved} capaian)`,
+          summary: `Menyimpan ${totalSaved} nilai kokurikuler (SB/BSH/SAB) dari E-Raport Dapodik ke E-Raport WanDrone.`,
+          classId: activeClass.id,
+          className: activeClass.name,
+          academicYearId,
+          academicYearLabel: `${activeYear.year_label} Sem ${activeYear.semester}`,
+          eraporOrigin: selectedTab?.origin || "-",
+          canAutoRollback: previousKokurikuler.length > 0,
+          rollbackLimitNote:
+            previousKokurikuler.length > 0
+              ? undefined
+              : "Data kokurikuler baru ditambahkan ke E-Raport WanDrone.",
+          diffItems,
+          wandroneRollback: previousKokurikuler.length > 0 ? { previousKokurikuler } : undefined,
+        });
+        setRestorePoints(pts);
+      }
+
+      await loadWorkspaceData();
+      onRefresh?.();
+      setPullAnalyzedKind(null);
+      setBannerMsg(
+        `${totalSaved} nilai kokurikuler berhasil disimpan ke E-Raport WanDrone (${byActivityName.size} kegiatan).`
+      );
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      finishBusyAction();
     }
   }
 
@@ -2985,8 +3313,7 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("apply_pull");
+    if (!beginBusyAction("apply_pull", `Menyimpan ${actionable.length} siswa...`)) return;
     setBannerErr(null);
     const addedStudentIds: string[] = [];
     const updatedStudents: ReturnType<typeof snapshotStudentForRestore>[] = [];
@@ -3003,10 +3330,6 @@ export function EraporLiveSyncPage({
           targetStudent = row.matchedStudent;
         } else if (row.decision === "pair_manual" && row.manualPairStudentId) {
           targetStudent = students.find((s) => s.id === row.manualPairStudentId);
-        }
-
-        if (targetStudent) {
-          updatedStudents.push(snapshotStudentForRestore(targetStudent));
         }
 
         try {
@@ -3042,7 +3365,10 @@ export function EraporLiveSyncPage({
             mother_name: pickField(row.incoming.mother_name, targetStudent?.mother_name),
             guardian_phone: pickField(row.incoming.guardian_phone, targetStudent?.guardian_phone),
           });
-          if (!targetStudent) {
+          if (targetStudent) {
+            // Hanya catat rollback snapshot setelah upsert benar-benar sukses
+            updatedStudents.push(snapshotStudentForRestore(targetStudent));
+          } else {
             addedStudentIds.push(saved.id);
           }
           diffItems.push({
@@ -3080,18 +3406,21 @@ export function EraporLiveSyncPage({
         setRestorePoints(nextPoints);
       }
 
+      eraporTemplateCacheRef.current.clear();
       await loadWorkspaceData();
       onRefresh?.();
-      setPullAnalyzedKind(null);
-      setBannerMsg(
-        `Selesai menarik data siswa: ${savedCount} tersimpan (titik pemulihan tercatat di Konsol Riwayat)${
-          errors.length > 0 ? `, ${errors.length} gagal (${errors[0]})` : "."
-        }`
-      );
+      if (savedCount === 0 && errors.length > 0) {
+        setBannerErr(`Gagal menyimpan seluruh data siswa (${errors.length} gagal): ${errors[0]}`);
+      } else {
+        setPullAnalyzedKind(null);
+        setBannerMsg(
+          `Selesai menarik data siswa: ${savedCount} tersimpan (titik pemulihan tercatat di Konsol Riwayat)${
+            errors.length > 0 ? `, ${errors.length} gagal (${errors[0]})` : "."
+          }`
+        );
+      }
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -3121,9 +3450,9 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${picked.length} TP ke E-Raport WanDrone...`);
+    if (!beginBusyAction("apply_pull", `Menyimpan ${picked.length} TP ke E-Raport WanDrone...`)) {
+      return;
+    }
     try {
       const existingList = pullSubjectTps;
       const scopedToReplace =
@@ -3137,12 +3466,7 @@ export function EraporLiveSyncPage({
         (t) => !scopedToReplace.some((d) => d.id === t.id)
       );
 
-      if (scopedToReplace.length > 0) {
-        for (const oldTp of scopedToReplace) {
-          await api.deleteTujuanPembelajaran(oldTp.id);
-        }
-      }
-
+      // Validasi & saring kandidat sebelum menghapus TP lama agar tidak kehilangan data bila tidak ada item baru
       const existingNorms = new Set(
         remainingAfterDelete.map(
           (t) => `${t.target_semester}::${condenseForEraporTp(t.description).trim().toLowerCase()}`
@@ -3168,16 +3492,44 @@ export function EraporLiveSyncPage({
         return m ? Math.max(max, Number(m[1])) : max;
       }, 0);
       const startIdx = maxExistingNum;
-      const inserted = await api.batchUpsertTujuanPembelajaran(
-        filteredPicked.map((t, idx) => ({
-          academic_year_id: academicYearId,
-          subject_id: pullSubject.id,
-          grade_level_id: activeClass.grade_level_id,
-          tp_code: `TP.${startIdx + idx + 1}`,
-          description: condenseForEraporTp(t.text),
-          target_semester: t.semester || activeYear.semester,
-        }))
-      );
+      const newTpPayloads = filteredPicked.map((t, idx) => ({
+        academic_year_id: academicYearId,
+        subject_id: pullSubject.id,
+        grade_level_id: activeClass.grade_level_id,
+        tp_code: `TP.${startIdx + idx + 1}`,
+        description: condenseForEraporTp(t.text),
+        target_semester: t.semester || activeYear.semester,
+      }));
+
+      // Mode add_new: cukup upsert langsung tanpa delete; mode replace: siapkan kompensasi bila insert gagal
+      if (scopedToReplace.length > 0) {
+        for (const oldTp of scopedToReplace) {
+          await api.deleteTujuanPembelajaran(oldTp.id);
+        }
+      }
+
+      let inserted: TujuanPembelajaran[] = [];
+      try {
+        inserted = await api.batchUpsertTujuanPembelajaran(newTpPayloads);
+      } catch (insertErr) {
+        if (deletedTps.length > 0) {
+          // Pulihkan TP lama secara darurat agar tidak hilang permanen bila penulisan TP baru gagal
+          await api
+            .batchUpsertTujuanPembelajaran(
+              deletedTps.map((tp) => ({
+                academic_year_id: tp.academic_year_id || academicYearId,
+                subject_id: tp.subject_id || pullSubject.id,
+                grade_level_id: tp.grade_level_id,
+                cp_id: tp.cp_id ?? undefined,
+                tp_code: tp.tp_code,
+                description: tp.description,
+                target_semester: tp.target_semester,
+              }))
+            )
+            .catch(() => null);
+        }
+        throw insertErr;
+      }
 
       const nextPoints = await appendRestorePoint({
         direction: "pull",
@@ -3216,9 +3568,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -3233,9 +3583,14 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${rowsWithEraporScore.length} nilai dari E-Raport Dapodik ke E-Raport WanDrone...`);
+    if (
+      !beginBusyAction(
+        "apply_pull",
+        `Menyimpan ${rowsWithEraporScore.length} nilai dari E-Raport Dapodik ke E-Raport WanDrone...`
+      )
+    ) {
+      return;
+    }
     try {
       const gradeMap = new Map(pullSubjectGradeRows.map((g) => [g.student_enrollment_id, g]));
       const previousGrades = rowsWithEraporScore.map((r) => {
@@ -3280,7 +3635,10 @@ export function EraporLiveSyncPage({
             lowest_tp_id: mappedFlags.improvementTpIds[0] ?? null,
             optimal_tp_ids: mappedFlags.optimalTpIds,
             improvement_tp_ids: mappedFlags.improvementTpIds,
-            is_manual_override: false,
+            highest_description: prev?.highest_description ?? null,
+            lowest_description: prev?.lowest_description ?? null,
+            final_description: prev?.final_description ?? null,
+            is_manual_override: prev?.is_manual_override ?? false,
           };
         })
       );
@@ -3331,9 +3689,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -3349,12 +3705,12 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${candidates.length} data ekstrakurikuler ke E-Raport WanDrone...`);
+    if (!beginBusyAction("apply_pull", `Menyimpan ${candidates.length} data ekstrakurikuler ke E-Raport WanDrone...`)) {
+      return;
+    }
     try {
       const existingEks = await api.listExtracurriculars();
-      const eksByName = new Map(existingEks.map((e) => [e.name.trim().toLowerCase(), e]));
+      const eksByNormalized = [...existingEks];
       const stuByNisn = new Map<string, Student>();
       const nameCounts = new Map<string, number>();
       for (const s of students) {
@@ -3370,6 +3726,7 @@ export function EraporLiveSyncPage({
       }
 
       const diffItems: RestorePointRecord["diffItems"] = [];
+      const previousEkskuls: NonNullable<RestorePointRecord["wandroneRollback"]>["previousEkskuls"] = [];
       let saved = 0;
       for (const row of candidates) {
         const nNisn = normalizeNisn(row.nisn);
@@ -3379,19 +3736,30 @@ export function EraporLiveSyncPage({
           (nName ? stuByUniqueName.get(nName) : undefined);
         if (!stu?.enrollment_id) continue;
 
-        let eksRec = eksByName.get(row.ekskulName.trim().toLowerCase());
+        let eksRec = eksByNormalized.find((e) => matchEkskulName(e.name, row.ekskulName));
         if (!eksRec && row.ekskulName && row.ekskulName !== "-") {
           eksRec = await api.createExtracurricular(row.ekskulName.trim());
-          eksByName.set(eksRec.name.trim().toLowerCase(), eksRec);
+          eksByNormalized.push(eksRec);
         }
         if (!eksRec) continue;
 
         const existingRow = ekskulRows.find(
-          (e) => e.student_enrollment_id === stu.enrollment_id && e.extracurricular_id === eksRec!.id
+          (e) =>
+            e.student_enrollment_id === stu.enrollment_id &&
+            (e.extracurricular_id === eksRec!.id || matchEkskulName(e.extracurricular_name, eksRec!.name))
         );
         if (pullEkskulMode === "fill_empty" && existingRow) continue;
 
         const normalizedPredicate = normalizeEkskulPredicate(row.eraporPredicate) || "Baik";
+        if (existingRow) {
+          previousEkskuls.push({
+            id: existingRow.id || undefined,
+            student_enrollment_id: existingRow.student_enrollment_id,
+            extracurricular_id: existingRow.extracurricular_id,
+            predicate: existingRow.predicate,
+            description: existingRow.description ?? null,
+          });
+        }
         await api.saveStudentExtracurricular({
           student_enrollment_id: stu.enrollment_id,
           extracurricular_id: eksRec.id,
@@ -3420,10 +3788,13 @@ export function EraporLiveSyncPage({
           academicYearId,
           academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
           eraporOrigin: selectedTab?.origin || "-",
-          canAutoRollback: false,
+          canAutoRollback: previousEkskuls.length > 0,
           rollbackLimitNote:
-            "Perubahan ekstrakurikuler dapat disesuaikan kembali melalui menu Ekstrakurikuler berdasarkan rincian di Detail.",
+            previousEkskuls.length > 0
+              ? undefined
+              : "Data ekstrakurikuler baru ditambahkan dan dapat dikelola kembali lewat menu Ekstrakurikuler.",
           diffItems,
+          wandroneRollback: previousEkskuls.length > 0 ? { previousEkskuls } : undefined,
         });
         setRestorePoints(pts);
       }
@@ -3435,9 +3806,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -3451,11 +3820,12 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("apply_pull");
-    setProgressText(`Menyimpan ${candidates.length} baris kehadiran/catatan ke E-Raport WanDrone...`);
+    if (!beginBusyAction("apply_pull", `Menyimpan ${candidates.length} baris kehadiran/catatan ke E-Raport WanDrone...`)) {
+      return;
+    }
     try {
-      const prevMap = new Map(attRows.map((a) => [a.student_enrollment_id, a]));
+      const freshAttRows = await api.listAttendanceAndNotes(activeClass.id, "AKHIR_SEMESTER").catch(() => attRows);
+      const prevMap = new Map(freshAttRows.map((a) => [a.student_enrollment_id, a]));
       const previousAttendance = candidates.map((r) => {
         const old = prevMap.get(r.studentEnrollmentId);
         return {
@@ -3517,9 +3887,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -3627,70 +3995,151 @@ export function EraporLiveSyncPage({
         });
       }
 
-      // 2. Tujuan Pembelajaran (TP) dari E-Raport Dapodik untuk mapel terpilih
-      const auditSubj = selectedSubject || pullSubject || subjects[0] || null;
-      const auditTpRes = auditSubj
-        ? await loadEraporTpsForSubject({
-            tab: freshTab,
-            targetSubj: auditSubj,
-            strictMismatchError: false,
-          })
-        : { tps: [], uploadForm: null, mismatchReason: undefined };
-      const tpListErapor = auditTpRes.tps.map((t) => t.text);
-      if (auditSubj && auditTpRes.mismatchReason) {
-        sections.push({
-          key: "tp",
-          title: `Tujuan Pembelajaran (${auditSubj.name})`,
-          status: "unscanned",
-          matchedCount: 0,
-          diffCount: 0,
-          note: auditTpRes.mismatchReason,
-          diffs: [],
-        });
-      } else if (auditSubj && tpListErapor.length > 0) {
-        const wTps = allTps.filter(
-          (t) => t.subject_id === auditSubj.id && t.grade_level_id === activeClass.grade_level_id
-        );
-        const tpAna = analyzePushTps(tpListErapor, wTps);
-        const diffs: SyncAuditDiffItem[] = tpAna
-          .filter((d) => d.category !== "SAME")
-          .map((d) => ({
-            id: `aud-tp-${d.tpId}`,
-            label: `${auditSubj.code} · ${d.tpCode}`,
-            wandroneValue: d.condensedText,
-            eraporValue: d.existingEraporMatch || "(Belum ada di E-Raport Dapodik)",
-            note: d.category === "READY_NEW" ? "TP belum dikirim ke E-Raport Dapodik." : "Rumusan TP mirip namun sedikit berbeda.",
-            fixKind: "push_tp",
-            subjectId: auditSubj.id,
-          }));
-        sections.push({
-          key: "tp",
-          title: `Tujuan Pembelajaran (${auditSubj.name})`,
-          status: diffs.length === 0 ? "synced" : "diff",
-          matchedCount: tpAna.filter((d) => d.category === "SAME").length,
-          diffCount: diffs.length,
-          note:
-            diffs.length === 0
-              ? `Semua ${wTps.length} TP sudah sama dengan E-Raport Dapodik.`
-              : `${diffs.length} TP belum sama dengan E-Raport Dapodik.`,
-          diffs,
-        });
-      } else {
-        sections.push({
-          key: "tp",
-          title: "Tujuan Pembelajaran (TP)",
-          status: "unscanned",
-          matchedCount: 0,
-          diffCount: 0,
-          note: "Tabel TP belum terbaca di halaman aktif Tab E-Raport Dapodik.",
-          diffs: [],
-        });
+      // 2. Tujuan Pembelajaran (TP) seluruh mapel (batch 1 tab bayangan, filter semester aktif)
+      const tpDiffs: SyncAuditDiffItem[] = [];
+      let tpMatchedTotal = 0;
+      let tpScannedSubjects = 0;
+      const tpBatchUrl =
+        siteMap?.routeUrls?.tp ||
+        freshTab.detectedRoutes.tp?.url ||
+        collectCandidateRouteUrls("tp", freshTab, siteMap)[0] ||
+        "";
+      const tpBatchBySubject = new Map<string, { text: string; semester?: number }[]>();
+      if (tpBatchUrl && subjects.length > 0) {
+        setProgressText(`Memindai TP seluruh ${subjects.length} mapel lewat 1 Tab Bayangan...`);
+        const batchTpRes = await shadowBatchExtractNilai({
+          tabId: freshTab.tabId,
+          pageUrl: tpBatchUrl,
+          preferredKind: "tp",
+          stopCriteria: "rows",
+          className: activeClass.name,
+          subjects: subjects.map((s) => ({
+            id: s.id,
+            name: s.name,
+            code: s.code || "",
+            dapodikCode: inferDapodikSubjectCode(s) || "",
+          })),
+          useActiveTab: !useShadowTab,
+        }).catch(() => null);
+        if (batchTpRes?.sessionExpired) {
+          throw new Error(batchTpRes.error || "Sesi login guru di E-Raport Dapodik habis.");
+        }
+        if (batchTpRes?.ok && Array.isArray(batchTpRes.items)) {
+          const subjById = new Map(subjects.map((s) => [s.id, s]));
+          for (const item of batchTpRes.items) {
+            const subjObj = subjById.get(item.subjectId);
+            if (!subjObj || !item.result?.ok) continue;
+            if ((item.result.tpWebRows?.length || 0) > 0) {
+              tpBatchBySubject.set(
+                subjObj.id,
+                item.result.tpWebRows!.map((r) => ({ text: r.text, semester: r.semester }))
+              );
+            } else if ((item.result.rows?.length || 0) > 0) {
+              tpBatchBySubject.set(
+                subjObj.id,
+                parseTpsFromHtmlTable(item.result.headers, item.result.rows, subjObj)
+              );
+            }
+          }
+        }
       }
 
-      // 3. Nilai & T/R per Mapel (Web-First /input_nil_rapor tanpa Excel + fallback Excel)
+      for (let i = 0; i < subjects.length; i++) {
+        const s = subjects[i];
+        const wTps = allTps.filter(
+          (t) =>
+            t.subject_id === s.id &&
+            t.grade_level_id === activeClass.grade_level_id &&
+            (!activeYear || t.target_semester === activeYear.semester)
+        );
+        let eraporTpsForSubj = tpBatchBySubject.get(s.id);
+        if (!eraporTpsForSubj && (s.id === (selectedSubject?.id || pullSubject?.id) || !tpBatchUrl)) {
+          const singleRes = await loadEraporTpsForSubject({
+            tab: freshTab,
+            targetSubj: s,
+            strictMismatchError: false,
+          }).catch(() => ({ tps: [] }));
+          if (singleRes.tps.length > 0) eraporTpsForSubj = singleRes.tps;
+        }
+        if (!eraporTpsForSubj || eraporTpsForSubj.length === 0) continue;
+        tpScannedSubjects++;
+        const tpAna = analyzePushTps(
+          eraporTpsForSubj.map((t) => t.text),
+          wTps
+        );
+        for (const d of tpAna) {
+          if (d.category === "SAME") {
+            tpMatchedTotal++;
+          } else {
+            tpDiffs.push({
+              id: `aud-tp-${s.id}-${d.tpId}`,
+              label: `${s.short_name || s.code} · ${d.tpCode}`,
+              wandroneValue: d.condensedText,
+              eraporValue: d.existingEraporMatch || "(Belum ada di E-Raport Dapodik)",
+              note:
+                d.category === "READY_NEW"
+                  ? "TP belum dikirim ke E-Raport Dapodik."
+                  : "Rumusan TP mirip namun sedikit berbeda.",
+              fixKind: "push_tp",
+              subjectId: s.id,
+            });
+          }
+        }
+      }
+
+      sections.push({
+        key: "tp",
+        title: `Tujuan Pembelajaran (${tpScannedSubjects}/${subjects.length} Mapel Terpindai)`,
+        status: tpScannedSubjects === 0 ? "unscanned" : tpDiffs.length === 0 ? "synced" : "diff",
+        matchedCount: tpMatchedTotal,
+        diffCount: tpDiffs.length,
+        note:
+          tpScannedSubjects === 0
+            ? "Tabel TP belum terbaca di Tab E-Raport Dapodik."
+            : tpDiffs.length === 0
+            ? `Semua TP semester aktif pada ${tpScannedSubjects} mapel sudah sama.`
+            : `Ditemukan ${tpDiffs.length} TP berbeda di ${tpScannedSubjects} mapel.`,
+        diffs: tpDiffs,
+      });
+
+      // 3. Nilai & T/R seluruh Mapel via 1 Tab Bayangan yang dipakai ulang (+ fallback per mapel)
       const nilaiDiffs: SyncAuditDiffItem[] = [];
       let nilaiMatchedTotal = 0;
       let nilaiScannedSubjects = 0;
+      const nilaiBatchUrl =
+        siteMap?.routeUrls?.nilai ||
+        freshTab.detectedRoutes.nilai?.url ||
+        collectCandidateRouteUrls("nilai", freshTab, siteMap)[0] ||
+        "";
+      const batchNilaiMap = new Map<string, NonNullable<Awaited<ReturnType<typeof shadowBatchExtractNilai>>["items"]>[number]["result"]>();
+      if (nilaiBatchUrl && subjects.length > 0) {
+        setProgressText(`Memindai Nilai & T/R seluruh ${subjects.length} mapel lewat 1 Tab Bayangan...`);
+        const batchNilaiRes = await shadowBatchExtractNilai({
+          tabId: freshTab.tabId,
+          pageUrl: nilaiBatchUrl,
+          preferredKind: "nilai",
+          stopCriteria: "web_or_excel",
+          className: activeClass.name,
+          subjects: subjects.map((s) => ({
+            id: s.id,
+            name: s.name,
+            code: s.code || "",
+            dapodikCode: inferDapodikSubjectCode(s) || "",
+          })),
+          useActiveTab: !useShadowTab,
+        }).catch(() => null);
+        if (batchNilaiRes?.sessionExpired) {
+          throw new Error(batchNilaiRes.error || "Sesi login guru di E-Raport Dapodik habis.");
+        }
+        if (batchNilaiRes?.ok && Array.isArray(batchNilaiRes.items)) {
+          for (const item of batchNilaiRes.items) {
+            if (item.result?.ok) {
+              batchNilaiMap.set(item.subjectId, item.result);
+            }
+          }
+        }
+      }
+
       for (let i = 0; i < subjects.length; i++) {
         const s = subjects[i];
         setProgressText(`Memeriksa Nilai & T/R ${s.name} (${i + 1}/${subjects.length})...`);
@@ -3706,16 +4155,37 @@ export function EraporLiveSyncPage({
               )
             ),
           ]);
-          const loadedNilai = await loadEraporNilaiForSubject({
-            tab: freshTab,
-            subject: s,
-            wandroneTps: sTps,
-            allowShadow: true,
-          });
-          if (!loadedNilai.parsed) continue;
+          const batchRes = batchNilaiMap.get(s.id);
+          let parsedForSubj: ParsedEraporNilaiTemplate | null = null;
+          if (batchRes && (batchRes.nilaiWebRows?.length || 0) > 0) {
+            parsedForSubj = buildParsedTemplateFromWebRows({
+              webRows: batchRes.nilaiWebRows!,
+              tpHeaders: batchRes.nilaiWebTpHeaders,
+              tpUuids: batchRes.nilaiWebTpUuids,
+              subject: s,
+              wandroneTps: sTps,
+              activeClass,
+            });
+            eraporTemplateCacheRef.current.set(`${freshTab.origin || ""}::${activeClass.id}::${s.id}`, {
+              cachedAt: Date.now(),
+              parsed: parsedForSubj,
+              buffer: null,
+              webPageUrl: batchRes.pageUrl || nilaiBatchUrl,
+              uploadForm: null,
+            });
+          } else {
+            const loadedNilai = await loadEraporNilaiForSubject({
+              tab: freshTab,
+              subject: s,
+              wandroneTps: sTps,
+              allowShadow: batchNilaiMap.size === 0,
+            });
+            parsedForSubj = loadedNilai.parsed;
+          }
+          if (!parsedForSubj) continue;
           nilaiScannedSubjects++;
           const ana = analyzePushGrades({
-            parsed: loadedNilai.parsed,
+            parsed: parsedForSubj,
             gradeRows: gRows,
             tps: sTps,
             mode: "audit",
@@ -3851,6 +4321,135 @@ export function EraporLiveSyncPage({
         });
       }
 
+      // 6. Kokurikuler (8 Dimensi)
+      setProgressText("Memeriksa kesesuaian Kokurikuler (8 Dimensi)...");
+      const kokUrl = siteMap?.routeUrls?.kokurikuler || freshTab.url;
+      const kokPulled = await shadowPullKokurikuler({
+        tabId: freshTab.tabId,
+        targetUrl: kokUrl,
+        deskripsiUrl: siteMap?.routeUrls?.deskripsi ?? undefined,
+        className: activeClass.name,
+      }).catch(() => null);
+      if (kokPulled?.ok && kokPulled.activities.length > 0) {
+        const normK = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const [dims, existingProjects] = await Promise.all([
+          api.listP5Dimensions(),
+          api.listP5Projects(academicYearId, activeClass.grade_level_id),
+        ]);
+        const stuEnrByNisn = new Map<string, string>();
+        const stuEnrByName = new Map<string, string>();
+        for (const s of students) {
+          if (!s.enrollment_id) continue;
+          const nn = normalizeNisn(s.nisn);
+          if (nn) stuEnrByNisn.set(nn, s.enrollment_id);
+          stuEnrByName.set(normK(s.full_name), s.enrollment_id);
+        }
+        const kokDiffs: SyncAuditDiffItem[] = [];
+        let kokMatched = 0;
+        for (const act of kokPulled.activities) {
+          const proj = existingProjects.find((p) => normK(p.project_title) === normK(act.name));
+          const existingRows = proj ? await api.listP5Assessments(activeClass.id, proj.id).catch(() => []) : [];
+          const exMap = new Map(
+            existingRows.filter((r) => r.has_saved_record).map((r) => [`${r.student_enrollment_id}:${r.p5_dimension_id}`, r.achievement_level])
+          );
+          for (const d of act.dimensions) {
+            const foundDim =
+              dims.find((x) => normK(x.dimension_name).includes(normK(d.name)) || normK(d.name).includes(normK(x.dimension_name))) ||
+              dims[0];
+            for (const r of d.rows) {
+              const eLevel = r.level || "";
+              if (!eLevel) continue;
+              const nn = normalizeNisn(r.nisn);
+              const enrId = (nn && stuEnrByNisn.get(nn)) || stuEnrByName.get(normK(r.studentName));
+              const wLevel = enrId && foundDim ? exMap.get(`${enrId}:${foundDim.id}`) || "" : "";
+              const normWLevel = wLevel === "MB" ? "SB" : wLevel;
+              if (normWLevel === eLevel) {
+                kokMatched++;
+              } else {
+                kokDiffs.push({
+                  id: `aud-kok-${kokDiffs.length}`,
+                  label: `${r.studentName} · ${d.name}`,
+                  wandroneValue: wLevel || "(Belum dinilai)",
+                  eraporValue: `${eLevel}${r.rawLabel ? ` (${r.rawLabel})` : ""}`,
+                  note: wLevel ? "Capaian kokurikuler berbeda." : "Sudah terisi di E-Raport Dapodik, belum di E-Raport WanDrone.",
+                  fixKind: wLevel ? "push_kokurikuler" : "pull_kokurikuler",
+                });
+              }
+            }
+          }
+        }
+        sections.push({
+          key: "kokurikuler",
+          title: `Kokurikuler (${kokPulled.activities.length} Kegiatan)`,
+          status: kokDiffs.length === 0 ? "synced" : "diff",
+          matchedCount: kokMatched,
+          diffCount: kokDiffs.length,
+          note:
+            kokDiffs.length === 0
+              ? `Semua ${kokMatched} nilai kokurikuler sudah cocok.`
+              : `Ditemukan ${kokDiffs.length} perbedaan capaian kokurikuler.`,
+          diffs: kokDiffs,
+        });
+      } else {
+        sections.push({
+          key: "kokurikuler",
+          title: "Kokurikuler (8 Dimensi)",
+          status: "unscanned",
+          matchedCount: 0,
+          diffCount: 0,
+          note: "Halaman kokurikuler belum memiliki kegiatan aktif atau belum terbaca.",
+          diffs: [],
+        });
+      }
+
+      // 7. Kelengkapan Biodata Siswa (/data_siswa_walas)
+      const kelUrl = siteMap?.routeUrls?.siswa || freshTab.detectedRoutes.siswa?.url || "";
+      if (kelUrl) {
+        setProgressText("Memeriksa Kelengkapan Biodata Siswa (/data_siswa_walas)...");
+        const kelRes = await shadowExtractSiswaKelengkapan({
+          tabId: freshTab.tabId,
+          pageUrl: kelUrl,
+          className: activeClass.name,
+          useActiveTab: !useShadowTab,
+        }).catch(() => null);
+        if (kelRes?.ok && kelRes.rows.length > 0) {
+          const kelDiffs: SyncAuditDiffItem[] = [];
+          let kelComplete = 0;
+          for (const row of kelRes.rows) {
+            const missingLabels: string[] = [];
+            if (!row.current?.status_dalam_kel?.trim()) missingLabels.push("Status Keluarga");
+            if (!row.current?.anak_ke?.trim()) missingLabels.push("Anak Ke");
+            if (!row.current?.sekolah_asal?.trim()) missingLabels.push("Sekolah Asal");
+            if (!row.current?.diterima_kelas?.trim()) missingLabels.push("Diterima Kelas");
+            if (!row.current?.alamat_ortu?.trim()) missingLabels.push("Alamat Ortu");
+            if (missingLabels.length === 0) {
+              kelComplete++;
+            } else {
+              kelDiffs.push({
+                id: `aud-kel-${row.pesertaDidikId}`,
+                label: row.name,
+                wandroneValue: "Siap dilengkapi via Update Kelengkapan",
+                eraporValue: `Kosong: ${missingLabels.join(", ")}`,
+                note: "Kolom wajib kelengkapan biodata rapor belum terisi di E-Raport Dapodik.",
+                fixKind: "pull_kelengkapan",
+              });
+            }
+          }
+          sections.push({
+            key: "kelengkapan",
+            title: "Kelengkapan Biodata Rapor Siswa",
+            status: kelDiffs.length === 0 ? "synced" : "diff",
+            matchedCount: kelComplete,
+            diffCount: kelDiffs.length,
+            note:
+              kelDiffs.length === 0
+                ? `Seluruh ${kelRes.rows.length} siswa sudah lengkap kolom rapornya.`
+                : `${kelDiffs.length} siswa masih memiliki kolom biodata rapor kosong di E-Raport Dapodik.`,
+            diffs: kelDiffs,
+          });
+        }
+      }
+
       const totalDiffs = sections.reduce((acc, s) => acc + s.diffCount, 0);
       const anyScanned = sections.some((s) => s.status !== "unscanned");
       setAuditReport({
@@ -3908,19 +4507,26 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey(subjectIdOverride ? "inspect_push_next" : "inspect_push");
-    setProgressText(
-      `Memeriksa ${
-        targetKind === "tp"
-          ? `TP ${targetSubj?.name || ""}`
-          : targetKind === "nilai"
-          ? `nilai ${targetSubj?.name || ""}`
-          : targetKind === "ekskul"
-          ? "Ekstrakurikuler"
-          : "Kehadiran & Catatan"
-      } dengan Tab E-Raport Dapodik...`
-    );
+    if (
+      !beginBusyAction(
+        subjectIdOverride ? "inspect_push_next" : "inspect_push",
+        `Memeriksa ${
+          targetKind === "tp"
+            ? `TP ${targetSubj?.name || ""}`
+            : targetKind === "nilai"
+            ? `nilai ${targetSubj?.name || ""}`
+            : targetKind === "ekskul"
+            ? "Ekstrakurikuler"
+            : targetKind === "kokurikuler"
+            ? "Kokurikuler (8 Dimensi)"
+            : targetKind === "siswa"
+            ? "Kelengkapan Siswa"
+            : "Kehadiran & Catatan"
+        } dengan Tab E-Raport Dapodik...`
+      )
+    ) {
+      return;
+    }
     try {
       const freshTab = await assertTabSessionFresh();
 
@@ -4227,13 +4833,72 @@ export function EraporLiveSyncPage({
         setBannerMsg(
           `Langkah 3 siap (Kelengkapan Siswa): ${mergedRows.length} siswa terbaca dari /data_siswa_walas (${readyCnt} siswa memiliki perubahan siap kirim). Anda dapat mengedit kolom langsung atau mengisi massal sebelum mengirim.`
         );
+      } else if (targetKind === "kokurikuler") {
+        setProgressText("Menyiapkan data Kokurikuler (8 Dimensi) dari E-Raport WanDrone...");
+        const [dims, projects, classStudents] = await Promise.all([
+          api.listP5Dimensions(),
+          api.listP5Projects(academicYearId, activeClass.grade_level_id),
+          api.listStudents(academicYearId, activeClass.id),
+        ]);
+        if (projects.length === 0) {
+          throw new Error(
+            "Belum ada kegiatan/proyek kokurikuler pada semester & kelas ini di E-Raport WanDrone."
+          );
+        }
+        const stuByEnr = new Map<string, Student>();
+        for (const st of classStudents) {
+          if (st.enrollment_id) stuByEnr.set(st.enrollment_id, st);
+        }
+        const levelToErapor = (
+          lvl: string
+        ): { code: "1" | "2" | "3"; label: "Berkembang" | "Cakap" | "Mahir" } => {
+          const u = String(lvl || "").trim().toUpperCase();
+          if (u === "SAB" || u === "MAHIR" || u === "3") return { code: "3", label: "Mahir" };
+          if (u === "BSH" || u === "CAKAP" || u === "2") return { code: "2", label: "Cakap" };
+          return { code: "1", label: "Berkembang" };
+        };
+
+        const preview: PushKokurikulerPreviewRow[] = [];
+        for (const proj of projects) {
+          const rows = await api.listP5Assessments(activeClass.id, proj.id).catch(() => []);
+          for (const r of rows) {
+            if (!r.has_saved_record) continue;
+            const stu = stuByEnr.get(r.student_enrollment_id);
+            const dimObj = dims.find((d) => d.id === r.p5_dimension_id);
+            const mapped = levelToErapor(r.achievement_level);
+            preview.push({
+              rowKey: `pkok_${proj.id}_${r.p5_dimension_id}_${r.student_enrollment_id}`,
+              projectId: proj.id,
+              projectTitle: proj.project_title,
+              dimensionId: r.p5_dimension_id,
+              dimensionName: dimObj?.dimension_name || r.dimension_name || "-",
+              studentEnrollmentId: r.student_enrollment_id,
+              studentName: stu?.full_name || r.student_name,
+              nisn: normalizeNisn(stu?.nisn) || stu?.nisn || "",
+              wandroneLevel: r.achievement_level,
+              eraporCode: mapped.code,
+              eraporLabel: mapped.label,
+              processNote: r.process_note ?? null,
+              selected: true,
+            });
+          }
+        }
+        if (preview.length === 0) {
+          throw new Error(
+            "Belum ada nilai asesmen kokurikuler yang tersimpan di E-Raport WanDrone untuk kelas ini."
+          );
+        }
+        setPushKokurikulerProjectTitle(projects.map((p) => p.project_title).join(", "));
+        setPushKokurikulerRows(preview);
+        setPushAnalyzedKind("kokurikuler");
+        setBannerMsg(
+          `Langkah 3 siap (Kokurikuler): ${preview.length} nilai capaian siap dikirim ke e-Rapor SD Dapodik (MB / SB → 1 (Berkembang), BSH → 2 (Cakap), SAB → 3 (Mahir)).`
+        );
       }
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -4316,11 +4981,353 @@ export function EraporLiveSyncPage({
       setConfirmPushTpDangerAck(false);
       setConfirmPushTpReviewOpen(true);
     } else if (pushKind === "ekskul") {
+      if (!ekskulTemplateBuffer) {
+        setConfirmEkskulWebOpen(true);
+        return;
+      }
       executePushEkskul();
+    } else if (pushKind === "kokurikuler") {
+      executePushKokurikuler();
     } else if (pushKind === "siswa") {
       executePushSiswa();
     } else {
       executePushAbsensi();
+    }
+  }
+
+  async function executePushKokurikuler() {
+    if (!selectedTab || !activeClass) return;
+    const picked = pushKokurikulerRows.filter((r) => r.selected);
+    if (picked.length === 0) {
+      setBannerErr("Pilih minimal 1 nilai kokurikuler untuk dikirim.");
+      return;
+    }
+    if (
+      !beginBusyAction(
+        "exec_push",
+        `Mengirim ${picked.length} nilai Kokurikuler (8 Dimensi) ke Tab E-Raport Dapodik...`
+      )
+    ) {
+      return;
+    }
+    setBannerErr(null);
+    setBannerMsg(null);
+    try {
+      const freshTab = await assertTabSessionFresh();
+      const actMap = new Map<
+        string,
+        {
+          id: string;
+          name: string;
+          dimMap: Map<string, { id: string; name: string; rows: { studentName: string; nisn?: string; level: string }[] }>;
+        }
+      >();
+      const descByStudent = new Map<string, { studentName: string; nisn?: string; parts: string[]; customNotes: string[] }>();
+
+      for (const r of picked) {
+        let act = actMap.get(r.projectId);
+        if (!act) {
+          act = { id: r.projectId, name: r.projectTitle, dimMap: new Map() };
+          actMap.set(r.projectId, act);
+        }
+        let dim = act.dimMap.get(r.dimensionId);
+        if (!dim) {
+          dim = { id: r.dimensionId, name: r.dimensionName, rows: [] };
+          act.dimMap.set(r.dimensionId, dim);
+        }
+        dim.rows.push({
+          studentName: r.studentName,
+          nisn: r.nisn || undefined,
+          level: r.eraporCode,
+        });
+
+        const stuKey = r.nisn || r.studentName;
+        let descEntry = descByStudent.get(stuKey);
+        if (!descEntry) {
+          descEntry = { studentName: r.studentName, nisn: r.nisn || undefined, parts: [], customNotes: [] };
+          descByStudent.set(stuKey, descEntry);
+        }
+        descEntry.parts.push(
+          `${r.dimensionName} (${r.eraporCode} ${r.eraporLabel})`
+        );
+        if (r.processNote?.trim()) {
+          descEntry.customNotes.push(r.processNote.trim());
+        }
+      }
+
+      const activitiesPayload = Array.from(actMap.values()).map((a) => ({
+        id: a.id,
+        name: a.name,
+        dimensions: Array.from(a.dimMap.values()),
+      }));
+      const descriptionsPayload = Array.from(descByStudent.values()).map((d) => ({
+        studentName: d.studentName,
+        nisn: d.nisn,
+        description:
+          d.customNotes.length > 0
+            ? d.customNotes.join(" ")
+            : `Pada semester ini, peserta didik menunjukkan capaian penguatan profil lulusan pada dimensi: ${d.parts.join(", ")}.`,
+      }));
+
+      const kokPageUrl = siteMap?.routeUrls?.kokurikuler || freshTab.url;
+      const deskripsiUrl = siteMap?.routeUrls?.deskripsi || undefined;
+      const res = await shadowSubmitKokurikuler({
+        tabId: freshTab.tabId,
+        pageUrl: kokPageUrl,
+        deskripsiUrl,
+        className: activeClass.name,
+        activities: activitiesPayload,
+        descriptions: descriptionsPayload,
+        useActiveTab: !useShadowTab,
+      });
+      if (res.sessionExpired) {
+        throw new Error(res.error || "Sesi login guru di E-Raport Dapodik habis.");
+      }
+      if (!res.ok) {
+        throw new Error(res.error || "Gagal mengirim data kokurikuler ke E-Raport Dapodik.");
+      }
+
+      const pts = await appendRestorePoint({
+        direction: "push",
+        dataType: "kokurikuler",
+        title: `Kirim Kokurikuler (${res.savedCount ?? picked.length} capaian)`,
+        summary: `Mengirim ${res.savedCount ?? picked.length} nilai kokurikuler ke /input_nilkokurikuler${
+          res.descriptionCount ? ` & ${res.descriptionCount} deskripsi` : ""
+        }.`,
+        classId: activeClass.id,
+        className: activeClass.name,
+        academicYearId,
+        academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+        eraporOrigin: freshTab.origin,
+        canAutoRollback: false,
+        rollbackLimitNote:
+          res.failedDims?.length
+            ? `Catatan dimensi: ${res.failedDims.join(", ")}`
+            : "Perubahan kokurikuler dikirim langsung melalui form web E-Raport Dapodik.",
+        diffItems: picked.map((r) => ({
+          label: `${r.studentName} · ${r.dimensionName}`,
+          sublabel: `${r.projectTitle} · NISN ${r.nisn || "-"}`,
+          beforeText: "(Nilai web E-Raport Dapodik)",
+          afterText: `${r.wandroneLevel} → ${r.eraporCode} (${r.eraporLabel})`,
+        })),
+      });
+      setRestorePoints(pts);
+      setPushAnalyzedKind(null);
+      setBannerMsg(
+        `Berhasil mengirim ${res.savedCount ?? picked.length} nilai kokurikuler ke E-Raport Dapodik${
+          res.failedDims?.length ? ` (Peringatan dimensi: ${res.failedDims.join(", ")})` : "!"
+        }`
+      );
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      finishBusyAction();
+    }
+  }
+
+  async function executeBatchPushAllSubjectsNilai() {
+    if (!selectedTab || !activeClass || subjects.length === 0) return;
+    if (!preflight.canOperate) {
+      setBannerErr(preflight.hardBlocks[0] || "Prasyarat koneksi Tab E-Raport Dapodik belum terpenuhi.");
+      return;
+    }
+    if (!beginBusyAction("batch_push_nilai", `Memulai kirim batch Nilai untuk ${subjects.length} mapel...`)) {
+      return;
+    }
+    setBannerErr(null);
+    setBannerMsg(null);
+    const items: { subjectName: string; status: "synced" | "skipped" | "error"; note: string }[] = [];
+    setBatchPushReport({ running: true, kind: "nilai", done: 0, total: subjects.length, items: [] });
+
+    try {
+      const freshTab = await assertTabSessionFresh();
+      const batchUrl =
+        siteMap?.routeUrls?.nilai ||
+        freshTab.detectedRoutes.nilai?.url ||
+        collectCandidateRouteUrls("nilai", freshTab, siteMap)[0] ||
+        "";
+
+      const batchExtract = batchUrl
+        ? await shadowBatchExtractNilai({
+            tabId: freshTab.tabId,
+            pageUrl: batchUrl,
+            preferredKind: "nilai",
+            stopCriteria: "web_or_excel",
+            className: activeClass.name,
+            subjects: subjects.map((s) => ({
+              id: s.id,
+              name: s.name,
+              code: s.code || "",
+              dapodikCode: inferDapodikSubjectCode(s) || "",
+            })),
+            useActiveTab: !useShadowTab,
+          }).catch(() => null)
+        : null;
+
+      if (batchExtract?.sessionExpired) {
+        throw new Error(batchExtract.error || "Sesi login guru di E-Raport Dapodik habis.");
+      }
+      const extractedMap = new Map(
+        (batchExtract?.items || []).map((it) => [it.subjectId, it.result])
+      );
+
+      for (let i = 0; i < subjects.length; i++) {
+        const subj = subjects[i];
+        setProgressText(`Batch Kirim Nilai (${i + 1}/${subjects.length}): ${subj.name}...`);
+        try {
+          const [gRows, sTps] = await Promise.all([
+            api.listSubjectGrades(academicYearId, activeClass.id, subj.id, "AKHIR_SEMESTER"),
+            Promise.resolve(
+              allTps.filter(
+                (t) =>
+                  t.subject_id === subj.id &&
+                  t.grade_level_id === activeClass.grade_level_id &&
+                  (!activeYear || t.target_semester === activeYear.semester)
+              )
+            ),
+          ]);
+          if (gRows.every((g) => g.final_score === null)) {
+            items.push({ subjectName: subj.name, status: "skipped", note: "Belum ada nilai di WanDrone." });
+            setBatchPushReport({ running: true, kind: "nilai", done: i + 1, total: subjects.length, items: [...items] });
+            continue;
+          }
+
+          const extRes = extractedMap.get(subj.id);
+          let parsedSubj: ParsedEraporNilaiTemplate | null = null;
+          let targetPageUrl: string | null = null;
+          if (extRes?.ok && (extRes.nilaiWebRows?.length || 0) > 0) {
+            targetPageUrl = extRes.pageUrl || batchUrl;
+            parsedSubj = buildParsedTemplateFromWebRows({
+              webRows: extRes.nilaiWebRows!,
+              tpHeaders: extRes.nilaiWebTpHeaders,
+              tpUuids: extRes.nilaiWebTpUuids,
+              subject: subj,
+              wandroneTps: sTps,
+              activeClass,
+            });
+          } else {
+            const loaded = await loadEraporNilaiForSubject({
+              tab: freshTab,
+              subject: subj,
+              wandroneTps: sTps,
+              allowShadow: true,
+            });
+            parsedSubj = loaded.parsed;
+            targetPageUrl = loaded.webPageUrl;
+          }
+
+          if (!parsedSubj || !targetPageUrl) {
+            items.push({ subjectName: subj.name, status: "skipped", note: "Form Input Nilai Web mapel ini belum ditemukan." });
+            setBatchPushReport({ running: true, kind: "nilai", done: i + 1, total: subjects.length, items: [...items] });
+            continue;
+          }
+
+          const analysis = analyzePushGrades({
+            parsed: parsedSubj,
+            gradeRows: gRows,
+            tps: sTps,
+            mode: "push_web",
+          });
+          if (analysis.rombelMismatchBlock) {
+            items.push({ subjectName: subj.name, status: "error", note: "Kecocokan rombel < 50%, dilewati demi keamanan." });
+            setBatchPushReport({ running: true, kind: "nilai", done: i + 1, total: subjects.length, items: [...items] });
+            continue;
+          }
+
+          const toSend = analysis.rows.filter(
+            (r) =>
+              r.category === "READY_NEW" ||
+              (pushNilaiDefaultChoice === "overwrite_all_diff" && r.category === "CONFLICT")
+          );
+          if (toSend.length === 0) {
+            setSubjectNilaiStatuses((prev) => ({ ...prev, [subj.id]: "synced" }));
+            items.push({ subjectName: subj.name, status: "synced", note: "Sudah sama / tidak ada yang perlu dikirim." });
+            setBatchPushReport({ running: true, kind: "nilai", done: i + 1, total: subjects.length, items: [...items] });
+            continue;
+          }
+
+          const tpUuids = parsedSubj.tpColumns.map((c) => c.tpUuid);
+          const submitRes = await shadowSubmitNilaiWeb({
+            tabId: freshTab.tabId,
+            pageUrl: targetPageUrl,
+            className: activeClass.name,
+            subjectName: subj.name,
+            subjectCode: subj.code || "",
+            dapodikCode: inferDapodikSubjectCode(subj) || "",
+            includeDescription: pushIncludeDescription,
+            deskripsiCandidateUrls: collectCandidateRouteUrls("deskripsi", freshTab, siteMap),
+            useActiveTab: !useShadowTab,
+            rows: toSend.map((row) => {
+              const flagsObj = pushIncludeTr ? row.wandroneTpStatuses : row.eraporTpStatuses ?? {};
+              return {
+                nisn: row.nisn,
+                name: row.studentName,
+                score: row.wandroneScore ?? 0,
+                predicate: row.wandronePredicate,
+                predicateLabel: row.wandronePredicateLabel,
+                tpOptimalFlags: parsedSubj!.tpColumns.map((col) => flagsObj[col.colIndex] === "T"),
+                tpNeedsHelpFlags: parsedSubj!.tpColumns.map((col) => flagsObj[col.colIndex] === "R"),
+                tpUuids,
+                highestDescription: pushIncludeDescription ? row.wandroneHighestDescription : undefined,
+                lowestDescription: pushIncludeDescription ? row.wandroneLowestDescription : undefined,
+                finalDescription: pushIncludeDescription ? row.wandroneDescription : undefined,
+                isManualDescription: row.isManualDescription,
+              };
+            }),
+          });
+          if (submitRes.sessionExpired) {
+            throw new Error(submitRes.error || "Sesi login guru habis di tengah batch.");
+          }
+          if (!submitRes.ok) {
+            items.push({ subjectName: subj.name, status: "error", note: submitRes.error || "Gagal kirim web." });
+          } else {
+            setSubjectNilaiStatuses((prev) => ({ ...prev, [subj.id]: "synced" }));
+            const pts = await appendRestorePoint({
+              direction: "push",
+              dataType: "nilai",
+              title: `Batch Nilai Web ${subj.name} (${submitRes.filledCount || toSend.length} siswa)`,
+              summary: `${submitRes.filledCount || toSend.length} nilai dikirim melalui batch semua mapel.`,
+              classId: activeClass.id,
+              className: activeClass.name,
+              academicYearId,
+              academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+              subjectId: subj.id,
+              subjectName: subj.name,
+              eraporOrigin: freshTab.origin,
+              canAutoRollback: false,
+              diffItems: toSend.map((r) => ({
+                label: r.studentName,
+                sublabel: `NISN ${r.nisn || "-"}`,
+                beforeText: r.eraporScore !== null ? String(r.eraporScore) : "(Kosong)",
+                afterText: String(r.wandroneScore ?? "-"),
+              })),
+            });
+            setRestorePoints(pts);
+            items.push({
+              subjectName: subj.name,
+              status: "synced",
+              note: `${submitRes.filledCount || toSend.length} nilai terkirim${
+                submitRes.unmatchedStudents?.length ? ` (${submitRes.unmatchedStudents.length} tidak cocok)` : ""
+              }.`,
+            });
+          }
+        } catch (subjErr) {
+          const msg = subjErr instanceof Error ? subjErr.message : String(subjErr);
+          if (/sesi login|session/i.test(msg)) throw subjErr;
+          items.push({ subjectName: subj.name, status: "error", note: msg });
+        }
+        setBatchPushReport({ running: true, kind: "nilai", done: i + 1, total: subjects.length, items: [...items] });
+      }
+
+      const okCnt = items.filter((x) => x.status === "synced").length;
+      const errCnt = items.filter((x) => x.status === "error").length;
+      setBatchPushReport({ running: false, kind: "nilai", done: subjects.length, total: subjects.length, items });
+      setBannerMsg(`Batch Kirim Semua Mapel selesai: ${okCnt} mapel sukses/sesuai, ${errCnt} gagal.`);
+    } catch (e) {
+      setBatchPushReport((prev) => (prev ? { ...prev, running: false } : null));
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      finishBusyAction();
     }
   }
 
@@ -4406,15 +5413,18 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("exec_push");
+    if (
+      !beginBusyAction(
+        "exec_push",
+        `Mengirim pembaruan kelengkapan ${rowsToSubmit.length} siswa ke /data_siswa_walas (${
+          useShadowTab ? "Tab Bayangan" : "Tab Utama"
+        })...`
+      )
+    ) {
+      return;
+    }
     setBannerErr(null);
     setBannerMsg(null);
-    setProgressText(
-      `Mengirim pembaruan kelengkapan ${rowsToSubmit.length} siswa ke /data_siswa_walas (${
-        useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"
-      })...`
-    );
 
     try {
       const freshTab = await assertTabSessionFresh();
@@ -4511,9 +5521,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -4523,10 +5531,51 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("exec_push");
+    if (!beginBusyAction("exec_push", `Memproses pengiriman nilai ${selectedSubject.name}...`)) {
+      return;
+    }
     setBannerErr(null);
     setBannerMsg(null);
+    let pullBackApplied = false;
+
+    const runPostPushVerification = async (
+      tabInfo: EraporTabInfo,
+      sentRows: PushGradeDiffRow[]
+    ): Promise<PostWriteVerificationResult | null> => {
+      try {
+        setProgressText(`Memverifikasi read-back nilai ${selectedSubject.name} pasca-kirim...`);
+        eraporTemplateCacheRef.current.delete(`${tabInfo.origin || ""}::${activeClass.id}::${selectedSubject.id}`);
+        const readBack = await loadEraporNilaiForSubject({
+          tab: tabInfo,
+          subject: selectedSubject,
+          wandroneTps: subjectTps,
+          customUrl: customTemplateUrl,
+          allowShadow: true,
+          forceRefresh: true,
+        });
+        if (!readBack.parsed) return null;
+        const actualByNisn = new Map<string, string>();
+        const actualByName = new Map<string, string>();
+        for (const st of readBack.parsed.students) {
+          const scoreStr = st.existingScore !== null && st.existingScore !== undefined ? String(st.existingScore) : "";
+          const nn = normalizeNisn(st.nisn);
+          if (nn) actualByNisn.set(nn, scoreStr);
+          const nm = normalizeStudentName(st.studentName);
+          if (nm) actualByName.set(nm, scoreStr);
+        }
+        const expected = sentRows.map((r) => ({
+          key: r.studentEnrollmentId || r.studentName,
+          studentName: r.studentName,
+          nisn: r.nisn,
+          expectedValue: String(r.wandroneScore ?? ""),
+        }));
+        const res = verifyPostWriteDiff(expected, actualByNisn, actualByName);
+        setPostPushVerify({ subjectName: selectedSubject.name, result: res });
+        return res;
+      } catch {
+        return null;
+      }
+    };
 
     try {
       const freshTab = await assertTabSessionFresh();
@@ -4559,6 +5608,7 @@ export function EraporLiveSyncPage({
           selectedSubject.id,
           "AKHIR_SEMESTER",
           pullBackConflictRows.map((r) => {
+            const prev = gradeMap.get(r.studentEnrollmentId!);
             const mappedFlags = mapEraporTpFlagsToWandroneIds(
               r.eraporTpStatuses,
               parsedTemplate.tpColumns,
@@ -4571,10 +5621,14 @@ export function EraporLiveSyncPage({
               lowest_tp_id: mappedFlags.improvementTpIds[0] ?? null,
               optimal_tp_ids: mappedFlags.optimalTpIds,
               improvement_tp_ids: mappedFlags.improvementTpIds,
-              is_manual_override: false,
+              highest_description: prev?.highest_description ?? null,
+              lowest_description: prev?.lowest_description ?? null,
+              final_description: prev?.final_description ?? null,
+              is_manual_override: prev?.is_manual_override ?? false,
             };
           })
         );
+        pullBackApplied = true;
 
         const pullPoints = await appendRestorePoint({
           direction: "pull",
@@ -4619,6 +5673,7 @@ export function EraporLiveSyncPage({
         setProgressText(
           `Mengisi & menyimpan Nilai, T/R${pushIncludeDescription ? " & Deskripsi" : ""} (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik...`
         );
+        const webTpUuids = parsedTemplate.tpColumns.map((col) => col.tpUuid);
         const webRowsPayload = actionablePushRows.map((row) => {
           const flagsObj = pushIncludeTr ? row.wandroneTpStatuses : row.eraporTpStatuses ?? {};
           const tpOptimalFlags = parsedTemplate.tpColumns.map((col) => flagsObj[col.colIndex] === "T");
@@ -4631,12 +5686,24 @@ export function EraporLiveSyncPage({
             predicateLabel: row.wandronePredicateLabel,
             tpOptimalFlags,
             tpNeedsHelpFlags,
+            tpUuids: webTpUuids,
             highestDescription: pushIncludeDescription ? row.wandroneHighestDescription : undefined,
             lowestDescription: pushIncludeDescription ? row.wandroneLowestDescription : undefined,
             finalDescription: pushIncludeDescription ? row.wandroneDescription : undefined,
             isManualDescription: row.isManualDescription,
           };
         });
+        const previousWebRows = actionablePushRows.map((r) => ({
+          nisn: r.nisn,
+          name: r.studentName,
+          score: r.eraporScore,
+          tpOptimalFlags: parsedTemplate.tpColumns.map((col) => r.eraporTpStatuses?.[col.colIndex] === "T"),
+          tpNeedsHelpFlags: parsedTemplate.tpColumns.map((col) => r.eraporTpStatuses?.[col.colIndex] === "R"),
+          tpUuids: webTpUuids,
+          highestDescription: r.eraporHighestDescription ?? undefined,
+          lowestDescription: r.eraporLowestDescription ?? undefined,
+          finalDescription: r.eraporDescription ?? undefined,
+        }));
         const webSubmitRes = await shadowSubmitNilaiWeb({
           tabId: freshTab.tabId,
           pageUrl: pushNilaiWebPageUrl,
@@ -4658,6 +5725,7 @@ export function EraporLiveSyncPage({
 
         const sentCount = webSubmitRes.filledCount || actionablePushRows.length;
         const sentDescCount = webSubmitRes.descriptionFilledCount || 0;
+        const unmatchedList = webSubmitRes.unmatchedStudents || [];
         const descSummaryNote =
           sentDescCount > 0
             ? ` + ${sentDescCount} deskripsi capaian (${webSubmitRes.descriptionMode === "edit_page" ? "editor deskripsi" : "form inline"})`
@@ -4677,9 +5745,7 @@ export function EraporLiveSyncPage({
           subjectId: selectedSubject.id,
           subjectName: selectedSubject.name,
           eraporOrigin: freshTab.origin,
-          canAutoRollback: false,
-          rollbackLimitNote:
-            "Perubahan dikirim langsung ke form Input Nilai Web. Periksa ulang di menu Input Nilai E-Raport Dapodik bila ingin mengubahnya lagi.",
+          canAutoRollback: true,
           diffItems: actionablePushRows.map((r) => ({
             label: r.studentName,
             sublabel: `NISN: ${r.nisn || "-"} · ${r.wandronePredicateLabel}`,
@@ -4693,22 +5759,43 @@ export function EraporLiveSyncPage({
               pushIncludeDescription && r.wandroneDescription ? ` · ${r.wandroneDescription}` : ""
             }`,
           })),
+          eraporWebRollback: {
+            kind: "nilai",
+            subjectName: selectedSubject.name,
+            previousRows: previousWebRows as Record<string, unknown>[],
+          },
         });
         setRestorePoints(nextPoints);
-        setSubjectNilaiStatuses((prev) => ({ ...prev, [selectedSubject.id]: "synced" }));
+        setSubjectNilaiStatuses((prev) => ({
+          ...prev,
+          [selectedSubject.id]: unmatchedList.length > 0 ? "conflict" : "synced",
+        }));
         setLastCompletedStage({
           subjectId: selectedSubject.id,
           subjectName: selectedSubject.name,
           kind: "nilai",
         });
         setPushAnalyzedKind(null);
-        setBannerMsg(
-          sentDescCount > 0
-            ? `Berhasil mengirim ${sentCount} nilai, T/R & ${sentDescCount} deskripsi capaian (${selectedSubject.name}) langsung ke E-Raport Dapodik!`
-            : `Berhasil mengirim ${sentCount} nilai & T/R (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik tanpa Excel${
-                pushIncludeDescription ? " (deskripsi otomatis terbentuk dari T/R di E-Raport Dapodik)" : ""
-              }!`
-        );
+        const verifyRes = await runPostPushVerification(freshTab, actionablePushRows);
+        const verifyNote = verifyRes
+          ? verifyRes.passed
+            ? ` · Verifikasi baca-ulang 100% cocok (${verifyRes.verifiedCount}/${verifyRes.checkedCount}).`
+            : ` · Verifikasi baca-ulang: ${verifyRes.verifiedCount}/${verifyRes.checkedCount} cocok, ${verifyRes.mismatchCount} selisih.`
+          : "";
+        if (unmatchedList.length > 0) {
+          setBannerErr(
+            `${sentCount} nilai terkirim, namun ${unmatchedList.length} siswa tidak ditemukan di form web: ${unmatchedList
+              .slice(0, 5)
+              .join(", ")}.`
+          );
+        } else {
+          setBannerMsg(
+            (sentDescCount > 0
+              ? `Berhasil mengirim ${sentCount} nilai, T/R & ${sentDescCount} deskripsi capaian (${selectedSubject.name}) langsung ke E-Raport Dapodik!`
+              : `Berhasil mengirim ${sentCount} nilai & T/R (${selectedSubject.name}) langsung ke Input Nilai E-Raport Dapodik!`) +
+              verifyNote
+          );
+        }
         return;
       }
 
@@ -4832,7 +5919,9 @@ export function EraporLiveSyncPage({
         }
 
         await finalizeNilaiUploadSuccess(uploadForm);
+        await runPostPushVerification(freshTab, actionablePushRows);
       } else {
+        const fillTpUuids = parsedTemplate.tpColumns.map((col) => col.tpUuid);
         const fillRes = await fillActivePageInputs(
           freshTab.tabId,
           actionablePushRows.map((r) => {
@@ -4843,6 +5932,7 @@ export function EraporLiveSyncPage({
               score: r.wandroneScore,
               tpOptimalFlags: parsedTemplate.tpColumns.map((col) => flagsObj[col.colIndex] === "T"),
               tpNeedsHelpFlags: parsedTemplate.tpColumns.map((col) => flagsObj[col.colIndex] === "R"),
+              tpUuids: fillTpUuids,
               highestDescription: pushIncludeDescription ? r.wandroneHighestDescription : undefined,
               lowestDescription: pushIncludeDescription ? r.wandroneLowestDescription : undefined,
               finalDescription: pushIncludeDescription ? r.wandroneDescription : undefined,
@@ -4905,11 +5995,15 @@ export function EraporLiveSyncPage({
         }
       }
     } catch (e) {
+      if (pullBackApplied) {
+        api
+          .listSubjectGrades(academicYearId, activeClass.id, selectedSubject.id, "AKHIR_SEMESTER")
+          .then(setGradeRows)
+          .catch(() => null);
+      }
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -5055,10 +6149,15 @@ export function EraporLiveSyncPage({
       .filter((t): t is TujuanPembelajaran => Boolean(t));
 
     setConfirmPushTpReviewOpen(false);
-    setBusyAction(true);
-    setActiveBtnKey("exec_push");
+    if (
+      !beginBusyAction(
+        "exec_push",
+        `Menyiapkan sinkronisasi TP (${selectedSubject.name}) ke Tab E-Raport Dapodik...`
+      )
+    ) {
+      return;
+    }
     setBannerErr(null);
-    setProgressText(`Menyiapkan sinkronisasi TP (${selectedSubject.name}) ke Tab E-Raport Dapodik...`);
     try {
       const freshTab = await assertTabSessionFresh();
       const targetPageUrl =
@@ -5138,6 +6237,41 @@ export function EraporLiveSyncPage({
           const remainingCount = webRes.remainingAdds?.length || 0;
           leftoverAddTps = remainingCount > 0 ? pickedAddTps.slice(pickedAddTps.length - remainingCount) : [];
         } else if (webEdits.length > 0 || webDeletes.length > 0) {
+          if ((webRes.deletedIds?.length || 0) > 0 || (webRes.editedIds?.length || 0) > 0) {
+            const partialPts = await appendRestorePoint({
+              direction: "push",
+              dataType: "tp",
+              title: `Sinkron Parsial TP ${selectedSubject.name}`,
+              summary: `Sebagian TP sudah terhapus (${webRes.deletedIds?.length || 0}) atau terubah (${webRes.editedIds?.length || 0}) sebelum proses berhenti.`,
+              classId: activeClass.id,
+              className: activeClass.name,
+              academicYearId,
+              academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+              subjectId: selectedSubject.id,
+              subjectName: selectedSubject.name,
+              eraporOrigin: freshTab.origin,
+              canAutoRollback: false,
+              rollbackLimitNote:
+                "Gunakan log Sebelum → Sesudah di Detail untuk meninjau TP yang sudah sempat terubah.",
+              diffItems: [
+                ...editRows
+                  .filter((r) => webRes.editedIds?.includes(r.targetEraporIdKomp!))
+                  .map((r) => ({
+                    label: `${r.tpCode} (Edit)`,
+                    beforeText: r.existingEraporMatch || "(TP lama)",
+                    afterText: r.condensedText,
+                  })),
+                ...orphanDelete
+                  .filter((o) => webRes.deletedIds?.includes(o.idKomp))
+                  .map((o) => ({
+                    label: `Hapus (${o.idKomp.slice(0, 8)})`,
+                    beforeText: o.text,
+                    afterText: "(Terhapus)",
+                  })),
+              ],
+            }).catch(() => null);
+            if (partialPts) setRestorePoints(partialPts);
+          }
           throw new Error(webRes.error || "Gagal menyimpan perubahan TP melalui form Tambah/Edit TP.");
         }
       }
@@ -5286,31 +6420,120 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
 
   async function executePushEkskul() {
+    setConfirmEkskulWebOpen(false);
     if (!selectedTab || !activeClass) return;
-    if (!ekskulTemplateBuffer) {
-      setBannerErr(
-        "Pengiriman langsung tabel Ekstrakurikuler Web belum tersedia — unduh format Excel Ekskul (/formatekskulwalas) lalu Pindai & Kirim Ulang."
-      );
-      return;
-    }
-    const matchedCount = matchedEkskulRows.filter((r) => r.matched).length;
+    const matchedList = matchedEkskulRows.filter((r) => r.matched);
+    const matchedCount = matchedList.length;
     if (matchedCount === 0) {
       setBannerErr("Tidak ada baris ekstrakurikuler yang cocok untuk dikirim ke E-Raport Dapodik.");
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("exec_push");
+    if (!ekskulTemplateBuffer) {
+      if (
+        !beginBusyAction(
+          "exec_push",
+          `Mengirim ${matchedCount} data ekstrakurikuler langsung via Form Web E-Raport Dapodik...`
+        )
+      ) {
+        return;
+      }
+      setBannerErr(null);
+      setBannerMsg(null);
+      try {
+        const freshTab = await assertTabSessionFresh();
+        const eksWebUrl =
+          siteMap?.routeUrls?.ekskul ||
+          freshTab.detectedRoutes.ekskul?.url ||
+          collectCandidateRouteUrls("ekskul", freshTab, siteMap)[0] ||
+          freshTab.url;
+        const previousWebRows = matchedList.map((r) => ({
+          studentName: r.studentName,
+          nisn: r.nisn || undefined,
+          ekskulName: r.ekskulName,
+          predicate: r.eraporPredicate || "",
+          description: r.eraporDescription || "",
+        }));
+        const webRes = await shadowSubmitEkskulWeb({
+          tabId: freshTab.tabId,
+          pageUrl: eksWebUrl,
+          className: activeClass.name,
+          rows: matchedList.map((r) => ({
+            studentName: r.studentName,
+            nisn: r.nisn || undefined,
+            ekskulName: r.ekskulName,
+            predicate: r.predicate,
+            description: r.description,
+          })),
+          useActiveTab: !useShadowTab,
+        });
+        if (webRes.sessionExpired) {
+          throw new Error(webRes.error || "Sesi login guru di E-Raport Dapodik habis.");
+        }
+        if (!webRes.ok) {
+          throw new Error(webRes.error || "Gagal menyimpan ekstrakurikuler via form web E-Raport Dapodik.");
+        }
+        const sent = webRes.filledCount || matchedCount;
+        const nextPoints = await appendRestorePoint({
+          direction: "push",
+          dataType: "ekskul",
+          title: `Kirim Ekstrakurikuler Web (${sent} baris)`,
+          summary: `Mengirim ${sent} baris ekstrakurikuler langsung melalui /input_nilai_ekskulwalas.`,
+          classId: activeClass.id,
+          className: activeClass.name,
+          academicYearId,
+          academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+          eraporOrigin: freshTab.origin,
+          canAutoRollback: true,
+          diffItems: matchedList.map((r) => ({
+            label: `${r.studentName} · ${r.ekskulName}`,
+            sublabel: `NISN: ${r.nisn || "-"}`,
+            beforeText: r.eraporPredicate
+              ? `${r.eraporPredicate}${r.eraporDescription ? ` — ${r.eraporDescription}` : ""}`
+              : "(Kosong)",
+            afterText: `${r.predicate}${r.description ? ` — ${r.description}` : ""}`,
+          })),
+          eraporWebRollback: {
+            kind: "ekskul",
+            previousRows: previousWebRows as Record<string, unknown>[],
+          },
+        });
+        setRestorePoints(nextPoints);
+        setPushAnalyzedKind(null);
+        if (webRes.unmatchedStudents?.length) {
+          setBannerErr(
+            `${sent} baris ekstrakurikuler terkirim, namun ${webRes.unmatchedStudents.length} siswa tidak ditemukan di form web: ${webRes.unmatchedStudents
+              .slice(0, 5)
+              .join(", ")}.`
+          );
+        } else {
+          setBannerMsg(
+            `${sent} data ekstrakurikuler berhasil dikirim ke Tab E-Raport Dapodik via Form Web!`
+          );
+        }
+      } catch (e) {
+        setBannerErr(e instanceof Error ? e.message : String(e));
+      } finally {
+        finishBusyAction();
+      }
+      return;
+    }
+
+    if (
+      !beginBusyAction(
+        "exec_push",
+        `Menyiapkan ${matchedCount} data ekstrakurikuler untuk Tab E-Raport Dapodik...`
+      )
+    ) {
+      return;
+    }
     setBannerErr(null);
-    setProgressText(`Menyiapkan ${matchedCount} data ekstrakurikuler untuk Tab E-Raport Dapodik...`);
     try {
       const freshTab = await assertTabSessionFresh();
       const injected = await previewAndInjectEraporEkskul({
@@ -5402,9 +6625,7 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -5423,15 +6644,21 @@ export function EraporLiveSyncPage({
       return;
     }
 
-    setBusyAction(true);
-    setActiveBtnKey("exec_push");
+    if (
+      !beginBusyAction(
+        "exec_push",
+        "Memproses pengiriman Absensi & Catatan Wali Kelas ke Tab E-Raport Dapodik..."
+      )
+    ) {
+      return;
+    }
     setBannerErr(null);
-    setProgressText("Memproses pengiriman Absensi & Catatan Wali Kelas ke Tab E-Raport Dapodik...");
     try {
       const freshTab = await assertTabSessionFresh();
 
       if (toPull.length > 0) {
-        const prevMap = new Map(attRows.map((a) => [a.student_enrollment_id, a]));
+        const freshAttList = await api.listAttendanceAndNotes(activeClass.id, "AKHIR_SEMESTER").catch(() => attRows);
+        const prevMap = new Map(freshAttList.map((a) => [a.student_enrollment_id, a]));
         const previousAttendance = toPull.map((r) => {
           const old = prevMap.get(r.studentEnrollmentId);
           return {
@@ -5453,9 +6680,9 @@ export function EraporLiveSyncPage({
             const old = prevMap.get(r.studentEnrollmentId);
             return {
               student_enrollment_id: r.studentEnrollmentId,
-              sick_days: r.eraporSick ?? 0,
-              permission_days: r.eraporPermission ?? 0,
-              absent_days: r.eraporAbsent ?? 0,
+              sick_days: r.eraporSick ?? undefined,
+              permission_days: r.eraporPermission ?? undefined,
+              absent_days: r.eraporAbsent ?? undefined,
               teacher_note: r.eraporNote,
               promotion_status: old?.promotion_status ?? null,
               next_grade_label: old?.next_grade_label ?? null,
@@ -5488,14 +6715,23 @@ export function EraporLiveSyncPage({
       }
 
       if (toPush.length > 0) {
+        const isNoteOnlyScope = pushAbsensiScope === "note_only";
         const payload = toPush.map((r) => ({
           nisn: r.nisn,
           name: r.studentName,
-          sick: pushAbsensiScope === "note_only" ? r.eraporSick ?? 0 : r.wandroneSick,
-          permission: pushAbsensiScope === "note_only" ? r.eraporPermission ?? 0 : r.wandronePermission,
-          absent: pushAbsensiScope === "note_only" ? r.eraporAbsent ?? 0 : r.wandroneAbsent,
-          note: pushAbsensiScope === "attendance_only" ? r.eraporNote ?? "" : r.wandroneNote,
+          sick: isNoteOnlyScope ? undefined : r.wandroneSick,
+          permission: isNoteOnlyScope ? undefined : r.wandronePermission,
+          absent: isNoteOnlyScope ? undefined : r.wandroneAbsent,
+          note: pushAbsensiScope === "attendance_only" ? undefined : r.wandroneNote,
           promotion: pushAbsensiScope === "attendance_only" ? undefined : r.wandronePromotion,
+        }));
+        const previousWebRows = toPush.map((r) => ({
+          nisn: r.nisn,
+          name: r.studentName,
+          sick: isNoteOnlyScope ? undefined : r.eraporSick ?? 0,
+          permission: isNoteOnlyScope ? undefined : r.eraporPermission ?? 0,
+          absent: isNoteOnlyScope ? undefined : r.eraporAbsent ?? 0,
+          note: pushAbsensiScope === "attendance_only" ? undefined : r.eraporNote ?? "",
         }));
 
         const absUrl =
@@ -5504,47 +6740,49 @@ export function EraporLiveSyncPage({
           freshTab.detectedRoutes.absensi?.url;
         let doneCount = 0;
 
-        if (absUrl) {
-          const submitRes = await submitAttendanceForm(freshTab.tabId, absUrl, payload);
-          if (submitRes.sessionExpired) throw new Error(submitRes.error);
-          if (submitRes.ok) {
-            doneCount = submitRes.filledCount || payload.length;
-          } else if (submitRes.needsActiveTabFill) {
-            setProgressText(
-              `Mengisi & menyimpan absensi melalui ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
-            );
-            const shadowSub = await shadowSubmitAttendance({
-              tabId: freshTab.tabId,
-              pageUrl: absUrl,
-              rows: payload,
-              className: activeClass.name,
-              useActiveTab: !useShadowTab,
-            });
-            if (shadowSub.sessionExpired) throw new Error(shadowSub.error);
-            if (shadowSub.ok) {
-              doneCount = shadowSub.filledCount || payload.length;
-            } else {
-              const fillRes = await fillAttendancePage(freshTab.tabId, payload);
-              if (!fillRes.ok) {
-                throw new Error(shadowSub.error || fillRes.error);
+        if (!isNoteOnlyScope) {
+          if (absUrl) {
+            const submitRes = await submitAttendanceForm(freshTab.tabId, absUrl, payload);
+            if (submitRes.sessionExpired) throw new Error(submitRes.error);
+            if (submitRes.ok) {
+              doneCount = submitRes.filledCount || payload.length;
+            } else if (submitRes.needsActiveTabFill) {
+              setProgressText(
+                `Mengisi & menyimpan absensi melalui ${useShadowTab ? "Tab Bayangan" : "Tab E-Raport Dapodik"}...`
+              );
+              const shadowSub = await shadowSubmitAttendance({
+                tabId: freshTab.tabId,
+                pageUrl: absUrl,
+                rows: payload,
+                className: activeClass.name,
+                useActiveTab: !useShadowTab,
+              });
+              if (shadowSub.sessionExpired) throw new Error(shadowSub.error);
+              if (shadowSub.ok) {
+                doneCount = shadowSub.filledCount || payload.length;
+              } else {
+                const fillRes = await fillAttendancePage(freshTab.tabId, payload);
+                if (!fillRes.ok) {
+                  throw new Error(shadowSub.error || fillRes.error);
+                }
+                doneCount = fillRes.filledCount;
               }
-              doneCount = fillRes.filledCount;
+            } else {
+              throw new Error(submitRes.error || "Gagal mengirim absensi ke Tab E-Raport Dapodik.");
             }
           } else {
-            throw new Error(submitRes.error || "Gagal mengirim absensi ke Tab E-Raport Dapodik.");
+            const fillRes = await fillAttendancePage(freshTab.tabId, payload);
+            if (!fillRes.ok) {
+              throw new Error(
+                fillRes.error ||
+                  "Buka halaman Kehadiran/Absensi di Tab E-Raport Dapodik lalu klik Kirim Absensi lagi."
+              );
+            }
+            doneCount = fillRes.filledCount;
           }
-        } else {
-          const fillRes = await fillAttendancePage(freshTab.tabId, payload);
-          if (!fillRes.ok) {
-            throw new Error(
-              fillRes.error ||
-                "Buka halaman Kehadiran/Absensi di Tab E-Raport Dapodik lalu klik Kirim Absensi lagi."
-            );
-          }
-          doneCount = fillRes.filledCount;
         }
 
-        // Jika menu Catatan Wali Kelas terpisah (/input_catatan_wali), kirim juga catatan siswa ke halaman tersebut!
+        // Kirim Catatan Wali Kelas ke halaman /input_catatan_wali terpisah (termasuk menghapus catatan menjadi "")
         const catUrl =
           siteMap?.routeUrls.catatan ||
           siteMap?.pages.catatan?.url ||
@@ -5552,30 +6790,78 @@ export function EraporLiveSyncPage({
         let catPushError: string | null = null;
         if (
           catUrl &&
-          catUrl !== absUrl &&
-          pushAbsensiScope !== "attendance_only" &&
-          payload.some((p) => (p.note || "").trim().length > 0)
+          (isNoteOnlyScope || catUrl !== absUrl) &&
+          pushAbsensiScope !== "attendance_only"
         ) {
           setProgressText("Mengirim Catatan Wali Kelas ke halaman /input_catatan_wali...");
           try {
             const catRes = await shadowSubmitAttendance({
               tabId: freshTab.tabId,
               pageUrl: catUrl,
-              rows: payload,
+              rows: payload.map((p) => ({
+                nisn: p.nisn,
+                name: p.name,
+                note: p.note ?? "",
+                promotion: p.promotion,
+              })),
               className: activeClass.name,
               useActiveTab: !useShadowTab,
             });
             if (!catRes?.ok) {
               catPushError = catRes?.error || "Catatan wali kelas gagal tersimpan di halaman terpisah.";
+            } else if (isNoteOnlyScope) {
+              doneCount = catRes.filledCount || payload.length;
             }
           } catch (catErr) {
             catPushError = catErr instanceof Error ? catErr.message : String(catErr);
           }
+        } else if (isNoteOnlyScope && absUrl) {
+          const shadowNote = await shadowSubmitAttendance({
+            tabId: freshTab.tabId,
+            pageUrl: absUrl,
+            rows: payload,
+            className: activeClass.name,
+            useActiveTab: !useShadowTab,
+          });
+          if (!shadowNote.ok) {
+            catPushError = shadowNote.error || "Catatan gagal dikirim ke halaman terpadu.";
+          } else {
+            doneCount = shadowNote.filledCount || payload.length;
+          }
         }
-        if (catPushError) {
-          setBannerErr(
-            `Absensi tersimpan, namun pengiriman Catatan Wali Kelas gagal: ${catPushError}`
-          );
+
+        // Kenaikan Kelas (Semester Genap)
+        let kenaikanError: string | null = null;
+        const promotionRows = toPush.filter((r) => r.wandronePromotion);
+        const kenaikanUrl =
+          siteMap?.routeUrls?.kenaikan ||
+          collectCandidateRouteUrls("kenaikan", freshTab, siteMap)[0] ||
+          "";
+        if (
+          activeYear?.semester === 2 &&
+          pushAbsensiScope !== "attendance_only" &&
+          promotionRows.length > 0 &&
+          kenaikanUrl
+        ) {
+          setProgressText("Mengirim Status Kenaikan Kelas (Semester Genap)...");
+          try {
+            const kenRes = await shadowSubmitKenaikan({
+              tabId: freshTab.tabId,
+              pageUrl: kenaikanUrl,
+              rows: promotionRows.map((r) => ({
+                nisn: r.nisn,
+                name: r.studentName,
+                promotion: r.wandronePromotion,
+              })),
+              className: activeClass.name,
+              useActiveTab: !useShadowTab,
+            });
+            if (!kenRes.ok) {
+              kenaikanError = kenRes.error || "Status kenaikan kelas gagal tersimpan.";
+            }
+          } catch (kenErr) {
+            kenaikanError = kenErr instanceof Error ? kenErr.message : String(kenErr);
+          }
         }
 
         const pts = await appendRestorePoint({
@@ -5588,28 +6874,35 @@ export function EraporLiveSyncPage({
           academicYearId,
           academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
           eraporOrigin: freshTab.origin,
-          canAutoRollback: false,
-          rollbackLimitNote:
-            "Periksa rincian di Detail jika ingin menyesuaikan ulang angka Sakit/Izin/Alpa secara langsung di E-Raport Dapodik.",
+          canAutoRollback: true,
           diffItems: toPush.map((r) => ({
             label: r.studentName,
             sublabel: `NISN: ${r.nisn || "-"}`,
             beforeText: `S/I/A ${r.eraporSick ?? "-"}/${r.eraporPermission ?? "-"}/${r.eraporAbsent ?? "-"}`,
             afterText: `S/I/A ${r.wandroneSick}/${r.wandronePermission}/${r.wandroneAbsent}`,
           })),
+          eraporWebRollback: {
+            kind: isNoteOnlyScope ? "catatan" : "absensi",
+            previousRows: previousWebRows as Record<string, unknown>[],
+          },
         });
         setRestorePoints(pts);
         setPushAnalyzedKind(null);
-        setBannerMsg(
-          `Berhasil memproses ${doneCount} data Absensi & Catatan Wali Kelas ke Tab E-Raport Dapodik!`
-        );
+        const partialWarnings = [catPushError, kenaikanError].filter(Boolean);
+        if (partialWarnings.length > 0) {
+          setBannerErr(
+            `Absensi (${doneCount} siswa) diproses, namun ada kendala: ${partialWarnings.join(" | ")}`
+          );
+        } else {
+          setBannerMsg(
+            `Berhasil memproses ${doneCount} data Absensi & Catatan Wali Kelas ke Tab E-Raport Dapodik!`
+          );
+        }
       }
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
@@ -5624,15 +6917,20 @@ export function EraporLiveSyncPage({
       setBannerErr("Semester berstatus terkunci — rollback ke data E-Raport WanDrone dinonaktifkan.");
       return;
     }
-    setBusyAction(true);
-    setActiveBtnKey("rollback");
-    setProgressText(`Memulihkan data sebelum Langkah #${record.stepNumber}...`);
+    if (!beginBusyAction("rollback", `Memulihkan data sebelum Langkah #${record.stepNumber}...`)) {
+      return;
+    }
 
     try {
       if (record.direction === "pull" && record.wandroneRollback) {
         const rb = record.wandroneRollback;
 
         if (record.dataType === "siswa") {
+          if (activeClass && record.classId !== activeClass.id) {
+            throw new Error(
+              `Titik pemulihan ini milik kelas ${record.className}, bukan kelas aktif (${activeClass.name}).`
+            );
+          }
           for (const addedId of rb.addedStudentIds || []) {
             await api.deleteStudent(addedId);
           }
@@ -5694,6 +6992,25 @@ export function EraporLiveSyncPage({
               is_manual_override: g.is_manual_override,
             }))
           );
+        } else if (record.dataType === "ekskul" && rb.previousEkskuls?.length) {
+          for (const ex of rb.previousEkskuls) {
+            await api.saveStudentExtracurricular({
+              student_enrollment_id: ex.student_enrollment_id,
+              extracurricular_id: ex.extracurricular_id,
+              predicate: ex.predicate,
+              description: ex.description ?? undefined,
+            });
+          }
+        } else if (record.dataType === "kokurikuler" && rb.previousKokurikuler?.length) {
+          await api.saveP5Assessments(
+            rb.previousKokurikuler.map((k) => ({
+              student_enrollment_id: k.student_enrollment_id,
+              p5_project_id: k.p5_project_id,
+              p5_dimension_id: k.p5_dimension_id,
+              achievement_level: k.achievement_level,
+              process_note: k.process_note ?? null,
+            }))
+          );
         } else if (record.dataType === "absensi" && rb.previousAttendance) {
           await api.saveAttendanceAndNotes(
             record.academicYearId,
@@ -5741,11 +7058,98 @@ export function EraporLiveSyncPage({
         setBannerMsg(
           `Berhasil Rollback Langkah #${record.stepNumber}! Data E-Raport WanDrone sudah dikembalikan ke kondisi sebelumnya.`
         );
+      } else if (record.direction === "push" && record.eraporWebRollback?.previousRows?.length) {
+        const wrb = record.eraporWebRollback;
+        const freshTab = await assertTabSessionFresh();
+        if (wrb.kind === "nilai") {
+          const targetSubj = subjects.find((s) => s.id === record.subjectId || s.name === wrb.subjectName);
+          const pageUrl =
+            siteMap?.routeUrls?.nilai ||
+            freshTab.detectedRoutes.nilai?.url ||
+            collectCandidateRouteUrls("nilai", freshTab, siteMap)[0] ||
+            freshTab.url;
+          const res = await shadowSubmitNilaiWeb({
+            tabId: freshTab.tabId,
+            pageUrl,
+            rows: wrb.previousRows as unknown as Parameters<typeof shadowSubmitNilaiWeb>[0]["rows"],
+            className: record.className,
+            subjectName: wrb.subjectName || record.subjectName || "",
+            subjectCode: targetSubj?.code || "",
+            dapodikCode: targetSubj ? inferDapodikSubjectCode(targetSubj) || "" : "",
+            includeDescription: true,
+            useActiveTab: !useShadowTab,
+          });
+          if (!res.ok) throw new Error(res.error || "Gagal memulihkan nilai web E-Raport Dapodik.");
+        } else if (wrb.kind === "ekskul") {
+          const pageUrl =
+            siteMap?.routeUrls?.ekskul ||
+            freshTab.detectedRoutes.ekskul?.url ||
+            collectCandidateRouteUrls("ekskul", freshTab, siteMap)[0] ||
+            freshTab.url;
+          const res = await shadowSubmitEkskulWeb({
+            tabId: freshTab.tabId,
+            pageUrl,
+            className: record.className,
+            rows: wrb.previousRows as unknown as Parameters<typeof shadowSubmitEkskulWeb>[0]["rows"],
+            useActiveTab: !useShadowTab,
+          });
+          if (!res.ok) throw new Error(res.error || "Gagal memulihkan ekstrakurikuler web E-Raport Dapodik.");
+        } else if (wrb.kind === "absensi" || wrb.kind === "catatan") {
+          const pageUrl =
+            (wrb.kind === "catatan"
+              ? siteMap?.routeUrls?.catatan || freshTab.detectedRoutes.catatan?.url
+              : siteMap?.routeUrls?.absensi || freshTab.detectedRoutes.absensi?.url) || freshTab.url;
+          const res = await shadowSubmitAttendance({
+            tabId: freshTab.tabId,
+            pageUrl,
+            rows: wrb.previousRows as unknown as Parameters<typeof shadowSubmitAttendance>[0]["rows"],
+            className: record.className,
+            useActiveTab: !useShadowTab,
+          });
+          if (!res.ok) throw new Error(res.error || "Gagal memulihkan data absensi/catatan web E-Raport Dapodik.");
+        } else {
+          throw new Error("Rollback otomatis web untuk tipe data ini belum didukung.");
+        }
+
+        await markRestorePointRolledBack(record.id, historyScopeKey);
+        const nextPoints = await appendRestorePoint(
+          {
+            direction: "rollback",
+            dataType: record.dataType,
+            title: `Restore Web E-Raport Dapodik dari Langkah #${record.stepNumber}`,
+            summary: `Mengembalikan data web ${record.dataType} lama ke E-Raport Dapodik.`,
+            classId: record.classId,
+            className: record.className,
+            academicYearId: record.academicYearId,
+            academicYearLabel: record.academicYearLabel,
+            subjectId: record.subjectId,
+            subjectName: record.subjectName,
+            eraporOrigin: freshTab.origin,
+            canAutoRollback: false,
+            rollbackLimitNote: "Titik ini adalah hasil restore web ke E-Raport Dapodik.",
+            diffItems: record.diffItems.map((d) => ({
+              label: d.label,
+              sublabel: d.sublabel,
+              beforeText: d.afterText,
+              afterText: d.beforeText,
+            })),
+          },
+          historyScopeKey
+        );
+        setRestorePoints(nextPoints);
+        eraporTemplateCacheRef.current.clear();
+        setBannerMsg(`Berhasil memulihkan data web E-Raport Dapodik dari Langkah #${record.stepNumber}!`);
       } else if (record.direction === "push" && record.eraporRollback?.originalTemplateBase64) {
         const erb = record.eraporRollback;
         const freshTab = await assertTabSessionFresh();
+        const isSafeSameOriginAction = Boolean(
+          erb.formAction &&
+            (/^https?:\/\//i.test(erb.formAction)
+              ? erb.formAction.startsWith(freshTab.origin)
+              : erb.formAction.startsWith("/"))
+        );
         const uploadForm =
-          (erb.formAction
+          (erb.formAction && isSafeSameOriginAction
             ? {
                 action: erb.formAction,
                 method: erb.formMethod || "POST",
@@ -5816,12 +7220,48 @@ export function EraporLiveSyncPage({
     } catch (e) {
       setBannerErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusyAction(false);
-      setActiveBtnKey(null);
-      setProgressText(null);
+      finishBusyAction();
     }
   }
 
+
+  async function handleRunHealthAndDiagnostics() {
+    if (!selectedTab || !extStatus.installed) {
+      setBannerErr("Ekstensi dan Tab E-Raport Dapodik harus terhubung terlebih dahulu.");
+      return;
+    }
+    setHealthLoading(true);
+    setBannerErr(null);
+    try {
+      const [h, diag] = await Promise.all([
+        checkEraporHealth(selectedTab.tabId),
+        diagnoseEraporStructure(selectedTab.tabId, {
+          className: activeClass?.name,
+          subjectName: selectedSubject?.name,
+        }).catch(() => null),
+      ]);
+      setHealthResult(h);
+      if (diag?.ok) setStructureDiag(diag);
+      if (h.ok && h.loggedIn) {
+        setBannerMsg(
+          `Koneksi E-Raport Dapodik sehat (${h.latencyMs} ms · ${h.origin || selectedTab.origin}${
+            diag?.ok ? ` · ${diag.totalMenuLinks} menu · ${diag.pages.length} halaman diperiksa` : ""
+          }).`
+        );
+      } else {
+        setBannerErr(
+          h.error ||
+            (!h.loggedIn
+              ? "Sesi login guru di Tab E-Raport Dapodik belum aktif / sudah habis."
+              : "Gagal menjangkau server E-Raport Dapodik.")
+        );
+      }
+    } catch (e) {
+      setBannerErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setHealthLoading(false);
+    }
+  }
 
   async function handleClearHistory() {
     const empty = await clearRestoreHistory(historyScopeKey);
@@ -5950,6 +7390,33 @@ export function EraporLiveSyncPage({
 
       {bannerMsg && <AlertBanner tone="success" message={bannerMsg} onClose={() => setBannerMsg(null)} />}
       {bannerErr && <AlertBanner tone="error" message={bannerErr} onClose={() => setBannerErr(null)} />}
+      {postPushVerify && (
+        <div
+          className={`rounded-lg border px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+            postPushVerify.result.passed
+              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+              : "border-amber-300 bg-amber-50 text-amber-900"
+          }`}
+        >
+          <span>
+            <strong>Verifikasi Baca-Ulang ({postPushVerify.subjectName}):</strong>{" "}
+            {postPushVerify.result.verifiedCount}/{postPushVerify.result.checkedCount} siswa terkonfirmasi cocok di E-Raport Dapodik
+            {postPushVerify.result.mismatchCount > 0
+              ? ` (${postPushVerify.result.mismatchCount} selisih)`
+              : ""}
+            {postPushVerify.result.missingCount > 0
+              ? ` (${postPushVerify.result.missingCount} belum terbaca ulang)`
+              : ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPostPushVerify(null)}
+            className="text-[11px] font-bold underline"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
       <ActionLoadingBar
         active={Boolean(progressText || controlsLocked || checkingExt || scanningTabs)}
         label={
@@ -6161,6 +7628,16 @@ export function EraporLiveSyncPage({
                     className={`w-3.5 h-3.5 ${checkingExt || scanningTabs ? "animate-spin" : ""}`}
                   />
                   Pindai Ulang
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRunHealthAndDiagnostics}
+                  disabled={healthLoading || controlsLocked || !selectedTab || !extStatus.installed}
+                  className="inline-flex items-center gap-1 h-8 rounded-lg border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 text-xs font-bold text-wan-ink disabled:opacity-60"
+                  title="Cek latensi koneksi, status sesi, dan struktur halaman E-Raport Dapodik"
+                >
+                  <Wifi className={`w-3.5 h-3.5 ${healthLoading ? "animate-pulse text-[#0F766E]" : ""}`} />
+                  {healthLoading ? "Mengecek..." : "Cek Kesehatan"}
                 </button>
                 {(!extStatus.installed ||
                   isExtensionVersionMismatch(extStatus.version, REQUIRED_EXTENSION_VERSION)) && (
@@ -6376,17 +7853,21 @@ export function EraporLiveSyncPage({
                                     {d.fixKind && (
                                       <button
                                         type="button"
+                                        disabled={controlsLocked}
                                         onClick={() => {
                                           if (d.fixKind === "pull_siswa") handleInspectForPull("siswa");
                                           else if (d.fixKind === "pull_nilai") handleInspectForPull("nilai", d.subjectId);
                                           else if (d.fixKind === "pull_ekskul") handleInspectForPull("ekskul");
+                                          else if (d.fixKind === "pull_kokurikuler") handleInspectForPull("kokurikuler");
                                           else if (d.fixKind === "pull_absensi") handleInspectForPull("absensi");
                                           else if (d.fixKind === "push_tp") handleInspectForPush(d.subjectId, "tp");
                                           else if (d.fixKind === "push_nilai") handleInspectForPush(d.subjectId, "nilai");
                                           else if (d.fixKind === "push_ekskul") handleInspectForPush(undefined, "ekskul");
+                                          else if (d.fixKind === "push_kokurikuler") handleInspectForPush(undefined, "kokurikuler");
                                           else if (d.fixKind === "push_absensi") handleInspectForPush(undefined, "absensi");
+                                          else if (d.fixKind === "pull_kelengkapan") handleInspectForPush(undefined, "siswa");
                                         }}
-                                        className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0F766E] px-2.5 py-1 text-[11px] font-bold"
+                                        className="rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0F766E] px-2.5 py-1 text-[11px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                                       >
                                         Perbaiki
                                       </button>
@@ -6681,7 +8162,7 @@ export function EraporLiveSyncPage({
             ) : (
               /* TAB KIRIM DATA (PUSH) — 1 BARIS PEMILIH + 1 PANEL AKSI AKTIF */
               <div className="space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                   {(
                     [
                       {
@@ -6698,6 +8179,11 @@ export function EraporLiveSyncPage({
                         key: "ekskul" as const,
                         label: "Kirim Ekskul",
                         sub: `Per Kelas · ${ekskulRows.length} data`,
+                      },
+                      {
+                        key: "kokurikuler" as const,
+                        label: "Kirim Kokurikuler",
+                        sub: "Per Kelas · 8 Dimensi",
                       },
                       {
                         key: "absensi" as const,
@@ -6792,13 +8278,90 @@ export function EraporLiveSyncPage({
                                 ? `Kirim Nilai (${selectedSubject?.name || "Pilih Mapel"})`
                                 : pushKind === "ekskul"
                                 ? `Kirim Ekskul (${activeClass.name})`
+                                : pushKind === "kokurikuler"
+                                ? `Kirim Kokurikuler (${activeClass.name})`
                                 : pushKind === "siswa"
                                 ? `Update Kelengkapan Siswa (${activeClass.name})`
                                 : `Kirim Kehadiran & Catatan (${activeClass.name})`
                             }`}
                       </span>
                     </button>
+                    {pushKind === "nilai" && subjects.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={controlsLocked || !preflight.canOperate || students.length === 0}
+                        onClick={executeBatchPushAllSubjectsNilai}
+                        title="Kirim otomatis Nilai & T/R seluruh mata pelajaran lewat 1 Tab Bayangan"
+                        className="h-10 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#0F766E] px-3.5 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {activeBtnKey === "batch_push_nilai" ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ArrowUpFromLine className="w-3.5 h-3.5" />
+                        )}
+                        <span>Kirim Semua Mapel</span>
+                      </button>
+                    )}
                   </div>
+
+                  {(healthResult || structureDiag) && (
+                    <div className="rounded-lg border border-[#D6DCE5] bg-white px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 text-wan-slate">
+                      <span>
+                        <strong>Diagnostik Koneksi:</strong>{" "}
+                        {healthResult
+                          ? `${healthResult.ok && healthResult.loggedIn ? "Sesi Aktif" : "Perlu Login"} · ${healthResult.latencyMs} ms · ${healthResult.origin || selectedTab?.origin}`
+                          : ""}
+                        {structureDiag?.ok
+                          ? ` · ${structureDiag.totalMenuLinks} menu (${structureDiag.pages.length} halaman diinspeksi)`
+                          : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHealthResult(null);
+                          setStructureDiag(null);
+                        }}
+                        className="text-[11px] font-semibold underline"
+                      >
+                        Tutup
+                      </button>
+                    </div>
+                  )}
+
+                  {batchPushReport && (
+                    <div className="rounded-lg border border-[#0F766E]/30 bg-white p-3 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-wan-ink">
+                          Ringkasan Kirim Semua Mapel ({batchPushReport.done}/{batchPushReport.total})
+                        </strong>
+                        {!batchPushReport.running && (
+                          <button
+                            type="button"
+                            onClick={() => setBatchPushReport(null)}
+                            className="text-[11px] text-wan-slate underline"
+                          >
+                            Tutup
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                        {batchPushReport.items.map((it, idx) => (
+                          <div
+                            key={idx}
+                            className={`rounded border px-2 py-1 text-[11px] ${
+                              it.status === "synced"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                                : it.status === "error"
+                                ? "border-rose-200 bg-rose-50 text-rose-900"
+                                : "border-slate-200 bg-slate-50 text-slate-700"
+                            }`}
+                          >
+                            <span className="font-bold">{it.subjectName}:</span> {it.note}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {getPushLockReason(pushKind) && (
                     <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 flex items-center gap-1.5 font-medium">
@@ -8003,6 +9566,130 @@ export function EraporLiveSyncPage({
             </div>
           )}
 
+          {direction === "pull" && pullAnalyzedKind === "kokurikuler" && pullKokurikulerRows.length > 0 && (
+            <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display font-bold text-sm text-wan-ink">
+                    Langkah 3 · Review &amp; Pilih Nilai Kokurikuler dari E-Raport Dapodik
+                  </h3>
+                  <div className="text-[11px] text-wan-slate">
+                    Pemetaan Tarik ke WanDrone: <strong>1 (Berkembang) → SB</strong> ·{" "}
+                    <strong>2 (Cakap) → BSH</strong> · <strong>3 (Mahir) → SAB</strong> (MB hanya diisi manual jika belum tercapai)
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPullKokurikulerRows((prev) =>
+                        prev.map((r) => (r.studentEnrollmentId ? { ...r, selected: true } : r))
+                      )
+                    }
+                    className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0F766E]"
+                  >
+                    Pilih Semua Cocok
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPullKokurikulerRows((prev) => prev.map((r) => ({ ...r, selected: false })))
+                    }
+                    className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 text-[11px] font-semibold text-wan-slate"
+                  >
+                    Kosongkan Pilihan
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                    <tr>
+                      <th className="px-3 py-2 w-10 text-center">Pilih</th>
+                      <th className="px-3 py-2">Siswa</th>
+                      <th className="px-3 py-2">Kegiatan &amp; Dimensi</th>
+                      <th className="px-3 py-2">Skala e-Rapor SD Dapodik</th>
+                      <th className="px-3 py-2">Target / Saat Ini di WanDrone</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D6DCE5]">
+                    {pullKokurikulerRows.map((row) => (
+                      <tr key={row.rowKey} className="hover:bg-[#F3F5F8]">
+                        <td className="px-3 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            disabled={!row.studentEnrollmentId}
+                            checked={row.selected}
+                            onChange={(e) =>
+                              setPullKokurikulerRows((prev) =>
+                                prev.map((r) =>
+                                  r.rowKey === row.rowKey ? { ...r, selected: e.target.checked } : r
+                                )
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-semibold text-wan-ink">
+                          {row.studentName}
+                          <div className="text-[11px] text-wan-slate font-mono">
+                            NISN: {row.nisn || "-"}
+                            {!row.studentEnrollmentId && (
+                              <span className="ml-1.5 text-rose-600 font-sans">(Belum cocok siswa kelas)</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-wan-ink">{row.activityName}</div>
+                          <div className="text-[11px] text-wan-slate">{row.dimensionName}</div>
+                        </td>
+                        <td className="px-3 py-2 font-bold text-[#0F766E]">
+                          {row.rawLabel} → {row.level}
+                        </td>
+                        <td className="px-3 py-2 text-wan-slate">
+                          {row.existingLevel
+                            ? `${row.existingLevel}${
+                                row.existingLevel === "MB"
+                                  ? " (Berkembang · Manual)"
+                                  : row.existingLevel === "SB"
+                                  ? " · 1 (Berkembang)"
+                                  : row.existingLevel === "BSH"
+                                  ? " · 2 (Cakap)"
+                                  : row.existingLevel === "SAB"
+                                  ? " · 3 (Mahir)"
+                                  : ""
+                              }`
+                            : "(Belum ada)"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleApplyPullKokurikuler}
+                  disabled={
+                    controlsLocked ||
+                    isWandroneLocked ||
+                    !preflight.canOperate ||
+                    pullKokurikulerRows.filter((r) => r.selected && r.studentEnrollmentId).length === 0
+                  }
+                  className="inline-flex items-center justify-center gap-2 h-10 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                >
+                  {activeBtnKey === "apply_pull" && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {activeBtnKey === "apply_pull"
+                      ? "Menyimpan Kokurikuler..."
+                      : `Langkah 4 · Simpan ${
+                          pullKokurikulerRows.filter((r) => r.selected && r.studentEnrollmentId).length
+                        } Capaian Kokurikuler ke E-Raport WanDrone`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {direction === "push" && pushAnalyzedKind === "nilai" && pushGradeRows.length > 0 && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -8775,6 +10462,115 @@ export function EraporLiveSyncPage({
             </div>
           )}
 
+          {direction === "push" && pushAnalyzedKind === "kokurikuler" && pushKokurikulerRows.length > 0 && (
+            <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display font-bold text-sm text-wan-ink">
+                    Langkah 3 · Pratinjau Kirim Kokurikuler ({activeClass.name})
+                  </h3>
+                  <div className="text-[11px] text-wan-slate">
+                    {pushKokurikulerProjectTitle} ·{" "}
+                    <strong>Kirim ke e-Rapor SD:</strong> MB / SB → 1 (Berkembang) · BSH → 2 (Cakap) · SAB → 3 (Mahir)
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPushKokurikulerRows((prev) => prev.map((r) => ({ ...r, selected: true })))}
+                    className="h-7 rounded border border-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] px-2.5 text-[11px] font-bold text-[#0F766E]"
+                  >
+                    Pilih Semua
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPushKokurikulerRows((prev) => prev.map((r) => ({ ...r, selected: false })))}
+                    className="h-7 rounded border border-[#D6DCE5] bg-white hover:bg-slate-100 px-2.5 text-[11px] font-semibold text-wan-slate"
+                  >
+                    Kosongkan
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-[#D6DCE5]">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#0A0E16] text-[#E8EEF4]">
+                    <tr>
+                      <th className="px-3 py-2 w-10 text-center">Pilih</th>
+                      <th className="px-3 py-2">Siswa</th>
+                      <th className="px-3 py-2">Proyek &amp; Dimensi</th>
+                      <th className="px-3 py-2">Skala WanDrone</th>
+                      <th className="px-3 py-2">Kode Kirim Dapodik</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#D6DCE5]">
+                    {pushKokurikulerRows.map((row) => (
+                      <tr key={row.rowKey} className="hover:bg-[#F3F5F8]">
+                        <td className="px-3 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={row.selected}
+                            onChange={(e) =>
+                              setPushKokurikulerRows((prev) =>
+                                prev.map((r) =>
+                                  r.rowKey === row.rowKey ? { ...r, selected: e.target.checked } : r
+                                )
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="px-3 py-2 font-semibold text-wan-ink">
+                          {row.studentName}
+                          <div className="text-[11px] text-wan-slate font-mono">NISN: {row.nisn || "-"}</div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold">{row.projectTitle}</div>
+                          <div className="text-[11px] text-wan-slate">{row.dimensionName}</div>
+                        </td>
+                        <td className="px-3 py-2 font-bold">
+                          {row.wandroneLevel === "MB"
+                            ? "MB (Berkembang · Manual)"
+                            : row.wandroneLevel === "SB"
+                            ? "SB (Berkembang)"
+                            : row.wandroneLevel === "BSH"
+                            ? "BSH (Cakap)"
+                            : row.wandroneLevel === "SAB"
+                            ? "SAB (Mahir)"
+                            : row.wandroneLevel}
+                        </td>
+                        <td className="px-3 py-2 font-bold text-[#0F766E]">
+                          {row.eraporCode} ({row.eraporLabel})
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={requestExecutePush}
+                  disabled={
+                    controlsLocked ||
+                    !preflight.canOperate ||
+                    pushKokurikulerRows.filter((r) => r.selected).length === 0
+                  }
+                  className="inline-flex items-center gap-2 h-10 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-[#2DD4BF] px-5 text-xs font-bold disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed"
+                >
+                  {activeBtnKey === "exec_push" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ArrowUpFromLine className="w-4 h-4" />
+                  )}
+                  <span>
+                    {activeBtnKey === "exec_push"
+                      ? "Mengirim Kokurikuler..."
+                      : `Langkah 4 · Kirim ${pushKokurikulerRows.filter((r) => r.selected).length} Capaian Kokurikuler`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {direction === "push" && pushAnalyzedKind === "siswa" && (
             <div className="rounded-xl bg-white border border-[#D6DCE5] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -9282,6 +11078,22 @@ export function EraporLiveSyncPage({
         busy={busyAction}
         onConfirm={executePushNilai}
         onCancel={() => setConfirmOverwriteOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmEkskulWebOpen}
+        title="Konfirmasi Kirim Ekstrakurikuler via Form Web"
+        message={`Template Excel Ekstrakurikuler tidak digunakan — ${matchedEkskulRows.filter((r) => r.matched).length} baris ekstrakurikuler akan dikirim langsung melalui form web E-Raport Dapodik.`}
+        details={[
+          "Data lama pada form web akan dicatat ke Konsol Riwayat (20 Langkah) sebelum disimpan.",
+          "Predikat otomatis dipetakan ke skala web E-Raport (Sangat Baik=4, Baik=3, Cukup=2, Kurang=1).",
+        ]}
+        confirmLabel="Kirim Langsung via Web"
+        cancelLabel="Batal"
+        tone="warning"
+        busy={busyAction}
+        onConfirm={executePushEkskul}
+        onCancel={() => setConfirmEkskulWebOpen(false)}
       />
 
       <ModalDialog

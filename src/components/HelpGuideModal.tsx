@@ -80,7 +80,7 @@ export const PAGE_HELP_GUIDES: Record<
     summary: "Catat kegiatan kokurikuler berdasarkan 8 Dimensi Profil Lulusan Panduan Kemendikdasmen 2025/2026.",
     steps: [
       "Buat kegiatan kokurikuler baru dengan memilih Bentuk Kegiatan, Tema, Nama Kegiatan, serta Dimensi fokusnya.",
-      "Isi capaian rubrik setiap siswa (MB / SB / BSH / SAB) dan deskripsi perkembangan yang terlihat.",
+      "Isi capaian rubrik setiap siswa sesuai skala e-Rapor SD Dapodik: SB = 1 (Berkembang), BSH = 2 (Cakap), SAB = 3 (Mahir), dan MB diisi manual jika belum tercapai.",
       "Jangan lupa klik Simpan Asesmen Kokurikuler setelah mengisi tabel.",
     ],
   },

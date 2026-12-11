@@ -1696,7 +1696,7 @@ export function EraporExportPage({
               <div className="rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col justify-between space-y-1.5">
                 <div className="font-bold text-slate-900 text-[11px]">② Input Predikat &amp; Simpan di E-Raport Dapodik</div>
                 <ol className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
-                  <li>2. Samakan predikat <strong>MB / SB / BSH / SAB</strong> di menu <strong>Nilai Kokurikuler → Input Nilai Kokurikuler</strong>.</li>
+                  <li>2. Samakan predikat sesuai e-Rapor SD Dapodik (<strong>MB / SB → 1 Berkembang</strong>, <strong>BSH → 2 Cakap</strong>, <strong>SAB → 3 Mahir</strong>) di menu <strong>Nilai Kokurikuler → Input Nilai Kokurikuler</strong>.</li>
                   <li>3. Tempel deskripsi di menu <strong>Nilai Kokurikuler → Input Deskripsi Kokurikuler</strong> lalu klik <strong>Simpan</strong>.</li>
                 </ol>
                 {renderStepCompletionFooter("kokurikuler")}
@@ -3152,10 +3152,13 @@ export function EraporExportPage({
                   {p5Projects.map((proj) => {
                     const pRows = p5AssessmentsByProject[proj.id] ?? [];
                     const rubricDesc: Record<string, string> = {
-                      MB: "Mulai Berkembang",
-                      SB: "Sedang Berkembang",
-                      BSH: "Berkembang Sesuai Harapan",
-                      SAB: "Sangat Berkembang",
+                      MB: "Berkembang (Manual · MB)",
+                      SB: "1 (Berkembang)",
+                      BSH: "2 (Cakap)",
+                      SAB: "3 (Mahir)",
+                      Berkembang: "1 (Berkembang)",
+                      Cakap: "2 (Cakap)",
+                      Mahir: "3 (Mahir)",
                     };
                     return (
                       <div

@@ -1,4 +1,4 @@
-export const REQUIRED_EXTENSION_VERSION = "0.1.8";
+export const REQUIRED_EXTENSION_VERSION = "0.1.9";
 export const EXTENSION_DOWNLOAD_URL = `${import.meta.env.BASE_URL}extensions/wandrone-erapor-bridge.zip?v=${REQUIRED_EXTENSION_VERSION}`;
 const RETURN_PAGE_STORAGE_KEY = "wandrone_return_page";
 
@@ -354,6 +354,7 @@ export function fillActivePageInputs(
     score: number | null;
     tpOptimalFlags?: boolean[];
     tpNeedsHelpFlags?: boolean[];
+    tpUuids?: string[];
     highestDescription?: string;
     lowestDescription?: string;
     finalDescription?: string;
@@ -362,7 +363,7 @@ export function fillActivePageInputs(
   return sendBridgeRequest<FillInputsResult>(
     "FILL_ACTIVE_PAGE_INPUTS",
     { tabId, rows },
-    20000
+    25000
   );
 }
 
@@ -390,9 +391,9 @@ export function fetchEraporTpForSubject(
 export interface AttendanceSyncRowPayload {
   nisn?: string;
   name: string;
-  sick: number;
-  permission: number;
-  absent: number;
+  sick?: number;
+  permission?: number;
+  absent?: number;
   note?: string;
   promotion?: string;
 }
@@ -453,6 +454,7 @@ export interface ShadowExtractResult {
   rows: string[][];
   nilaiWebRows?: ShadowNilaiWebRow[];
   nilaiWebTpHeaders?: string[];
+  nilaiWebTpUuids?: string[];
   tpWebRows?: ShadowTpWebRow[];
   excelLinks: (EraporExcelLink & { contextText?: string })[];
   forms: (EraporFormInfo & { contextText?: string })[];
@@ -460,7 +462,7 @@ export interface ShadowExtractResult {
 }
 
 export function collectCandidateRouteUrls(
-  kind: "siswa" | "tp" | "nilai" | "deskripsi" | "ekskul" | "absensi" | "kokurikuler",
+  kind: "siswa" | "tp" | "nilai" | "deskripsi" | "ekskul" | "absensi" | "kenaikan" | "kokurikuler",
   tabInfo?: EraporTabInfo | null,
   siteMap?: EraporSiteMap | null
 ): string[] {
@@ -505,7 +507,9 @@ export interface KokurikulerPulledRow {
   studentName: string;
   nisn: string;
   nis: string;
-  level: "Berkembang" | "Cakap" | "Mahir" | "";
+  level: "SB" | "BSH" | "SAB" | "";
+  rawCode?: string;
+  rawLabel?: string;
 }
 
 export interface KokurikulerPulledDimension {
@@ -523,17 +527,121 @@ export interface KokurikulerPulledActivity {
 
 export interface ShadowPullKokurikulerResult {
   ok: boolean;
+  sessionExpired?: boolean;
   className?: string;
+  idrombel?: string;
   activities: KokurikulerPulledActivity[];
+  descriptionsByNisn?: Record<string, string>;
   error?: string;
 }
 
 export function shadowPullKokurikuler(params: {
   tabId: number;
   targetUrl?: string;
+  deskripsiUrl?: string;
   className?: string;
 }): Promise<ShadowPullKokurikulerResult> {
-  return sendBridgeRequest<ShadowPullKokurikulerResult>("SHADOW_PULL_KOKURIKULER", params, 75000);
+  return sendBridgeRequest<ShadowPullKokurikulerResult>("SHADOW_PULL_KOKURIKULER", params, 110000);
+}
+
+export function shadowSubmitKokurikuler(params: {
+  tabId: number;
+  pageUrl: string;
+  className?: string;
+  deskripsiUrl?: string;
+  activities: {
+    id: string;
+    name: string;
+    dimensions: {
+      id: string;
+      name: string;
+      rows: { studentName: string; nisn?: string; level: string }[];
+    }[];
+  }[];
+  descriptions?: { studentName: string; nisn?: string; description: string }[];
+  useActiveTab?: boolean;
+}): Promise<{
+  ok: boolean;
+  savedCount?: number;
+  descriptionCount?: number;
+  failedDims?: string[];
+  sessionExpired?: boolean;
+  error?: string;
+}> {
+  return sendBridgeRequest("SHADOW_SUBMIT_KOKURIKULER", params, 120000);
+}
+
+export function shadowSubmitEkskulWeb(params: {
+  tabId: number;
+  pageUrl: string;
+  className?: string;
+  rows: {
+    studentName: string;
+    nisn?: string;
+    ekskulName: string;
+    predicate: string;
+    description?: string;
+  }[];
+  useActiveTab?: boolean;
+}): Promise<{
+  ok: boolean;
+  filledCount?: number;
+  unmatchedStudents?: string[];
+  submitted?: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+}> {
+  return sendBridgeRequest("SHADOW_SUBMIT_EKSKUL_WEB", params, 90000);
+}
+
+export function shadowSubmitKenaikan(params: {
+  tabId: number;
+  pageUrl: string;
+  rows: AttendanceSyncRowPayload[];
+  className?: string;
+  useActiveTab?: boolean;
+}): Promise<{
+  ok: boolean;
+  filledCount?: number;
+  unmatchedStudents?: string[];
+  submitted?: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+}> {
+  return sendBridgeRequest("SHADOW_SUBMIT_KENAIKAN", params, 60000);
+}
+
+export function shadowBatchExtractNilai(params: {
+  tabId: number;
+  pageUrl: string;
+  preferredKind?: "nilai" | "tp";
+  stopCriteria?: "web_or_excel" | "rows" | "any";
+  className?: string;
+  subjects: { id: string; name: string; code?: string; dapodikCode?: string }[];
+  useActiveTab?: boolean;
+}): Promise<{
+  ok: boolean;
+  sessionExpired?: boolean;
+  error?: string;
+  items: { subjectId: string; result: ShadowExtractResult }[];
+}> {
+  return sendBridgeRequest("SHADOW_BATCH_EXTRACT_NILAI", params, 180000);
+}
+
+export interface EraporHealthStatus {
+  ok: boolean;
+  online: boolean;
+  httpStatus?: number;
+  loggedIn: boolean;
+  latencyMs: number;
+  version?: string;
+  origin?: string;
+  hostType?: HostType;
+  error?: string;
+}
+
+export function checkEraporHealth(tabId: number): Promise<EraporHealthStatus> {
+  return sendBridgeRequest<EraporHealthStatus>("CHECK_ERAPOR_HEALTH", { tabId }, 15000);
 }
 
 export interface ShadowNilaiWebSubmitRow {
@@ -544,6 +652,7 @@ export interface ShadowNilaiWebSubmitRow {
   predicateLabel?: string;
   tpOptimalFlags: boolean[];
   tpNeedsHelpFlags: boolean[];
+  tpUuids?: string[];
   highestDescription?: string;
   lowestDescription?: string;
   finalDescription?: string;
@@ -564,6 +673,7 @@ export function shadowSubmitNilaiWeb(params: {
 }): Promise<{
   ok: boolean;
   filledCount?: number;
+  unmatchedStudents?: string[];
   descriptionFilledCount?: number;
   descriptionMode?: "inline" | "edit_page" | "auto_via_tr";
   submitted?: boolean;
@@ -571,7 +681,7 @@ export function shadowSubmitNilaiWeb(params: {
   pageUrl?: string;
   error?: string;
 }> {
-  return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 60000);
+  return sendBridgeRequest("SHADOW_SUBMIT_NILAI_WEB", params, 95000);
 }
 
 export interface ShadowTpEditItem {
@@ -733,12 +843,13 @@ export function shadowSubmitAttendance(params: {
 }): Promise<{
   ok: boolean;
   filledCount?: number;
+  unmatchedStudents?: string[];
   submitted?: boolean;
   needsActiveTabFill?: boolean;
   sessionExpired?: boolean;
   error?: string;
 }> {
-  return sendBridgeRequest("SHADOW_SUBMIT_ATTENDANCE", params, 38000);
+  return sendBridgeRequest("SHADOW_SUBMIT_ATTENDANCE", params, 65000);
 }
 
 export interface SiswaKelengkapanFields {
@@ -770,6 +881,7 @@ export interface ShadowSiswaKelengkapanExtractResult {
   error?: string;
   pageUrl?: string;
   rows: ShadowSiswaKelengkapanRow[];
+  failedItems?: { pesertaDidikId?: string; name: string; reason: string }[];
 }
 
 export interface ShadowSiswaKelengkapanSubmitRow {

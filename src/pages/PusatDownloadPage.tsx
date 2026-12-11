@@ -387,7 +387,7 @@ export function PusatDownloadPage({
         group: "kelas",
         title: "Rekap Kokurikuler SD (8 Dimensi Profil Lulusan)",
         description:
-          "Rekap rubrik MB/SB/BSH/SAB serta catatan perkembangan proyek kokurikuler kelas.",
+          "Rekap rubrik kokurikuler sesuai skala e-Rapor SD Dapodik (MB/SB = 1 Berkembang, BSH = 2 Cakap, SAB = 3 Mahir) serta catatan perkembangan kelas.",
         format: "XLSX",
         fileName: buildRekapKokurikulerExcelFileName({
           className,

@@ -1332,7 +1332,17 @@ export function KokurikulerPage({
         .listP5Assessments(classId, selectedProj)
         .then((list) => {
           if (seq !== loadAssessSeqRef.current) return;
-          setRows(list);
+          const legacyToCode: Record<string, P5AssessmentRow["achievement_level"]> = {
+            Berkembang: "SB",
+            Cakap: "BSH",
+            Mahir: "SAB",
+          };
+          setRows(
+            list.map((r) => ({
+              ...r,
+              achievement_level: legacyToCode[r.achievement_level] ?? r.achievement_level,
+            }))
+          );
           setIsDirty(false);
         })
         .catch((e) => {
@@ -1532,7 +1542,7 @@ export function KokurikulerPage({
   ) {
     if (isLocked) return;
     if (mode === "level") {
-      const targetLevel = bulkLevelByDim[dimensionId] ?? "Cakap";
+      const targetLevel = bulkLevelByDim[dimensionId] ?? "BSH";
       setRows((prev) =>
         prev.map((x) =>
           x.p5_dimension_id === dimensionId
@@ -1751,9 +1761,9 @@ export function KokurikulerPage({
                 Tema: <strong>{activeProject.theme_name}</strong>
               </span>
               <span className="text-slate-600">
-                Rubrik: <strong>MB</strong> (Mulai Berkembang) · <strong>SB</strong> (Sedang
-                Berkembang) · <strong>BSH</strong> (Berkembang Sesuai Harapan) ·{" "}
-                <strong>SAB</strong> (Sangat Berkembang)
+                Rubrik (sesuai e-Rapor SD Dapodik): <strong>SB</strong> = 1 (Berkembang) ·{" "}
+                <strong>BSH</strong> = 2 (Cakap) · <strong>SAB</strong> = 3 (Mahir) ·{" "}
+                <strong>MB</strong> = Berkembang (diisi manual jika belum tercapai)
               </span>
             </div>
           )}
@@ -1763,7 +1773,7 @@ export function KokurikulerPage({
               <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
               <span>
                 {rows.filter((r) => r.has_saved_record === false).length} penilaian masih berstatus{" "}
-                <strong>Belum Disimpan</strong> (menampilkan bawaan BSH). Klik tombol{" "}
+                <strong>Belum Disimpan</strong> (menampilkan bawaan BSH · 2 Cakap). Klik tombol{" "}
                 <strong>Simpan</strong> di atas agar asesmen masuk ke rapor siswa.
               </span>
             </div>
@@ -1828,7 +1838,7 @@ export function KokurikulerPage({
                 ? dimensionGroups
                 : dimensionGroups.filter((g) => g.dimensionId === activeDimId)
               ).map((group) => {
-                const bulkLvl = bulkLevelByDim[group.dimensionId] ?? "Cakap";
+                const bulkLvl = bulkLevelByDim[group.dimensionId] ?? "BSH";
                 const bulkNote = bulkNoteByDim[group.dimensionId] ?? "";
                 return (
                   <div
@@ -1866,9 +1876,10 @@ export function KokurikulerPage({
                           }
                           className="h-8 rounded border border-wan-line bg-white px-2 font-semibold disabled:bg-slate-100"
                         >
-                          <option value="Berkembang">Berkembang</option>
-                          <option value="Cakap">Cakap</option>
-                          <option value="Mahir">Mahir</option>
+                          <option value="SB">SB — 1 (Berkembang)</option>
+                          <option value="BSH">BSH — 2 (Cakap)</option>
+                          <option value="SAB">SAB — 3 (Mahir)</option>
+                          <option value="MB">MB — Berkembang (Manual · Belum Tercapai)</option>
                         </select>
                         <button
                           type="button"
@@ -1941,10 +1952,10 @@ export function KokurikulerPage({
                               }
                               className="w-full h-10 rounded-lg border border-wan-line px-2.5 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                             >
-                              <option value="Berkembang">Berkembang</option>
-                              
-                              <option value="Cakap">Cakap</option>
-                              <option value="Mahir">Mahir</option>
+                              <option value="SB">SB — 1 (Berkembang)</option>
+                              <option value="BSH">BSH — 2 (Cakap)</option>
+                              <option value="SAB">SAB — 3 (Mahir)</option>
+                              <option value="MB">MB — Berkembang (Manual · Belum Tercapai)</option>
                             </select>
                           </div>
                           <div>
@@ -2012,10 +2023,10 @@ export function KokurikulerPage({
                                   }
                                   className="w-full h-9 rounded border border-wan-line px-2 bg-white font-medium disabled:bg-slate-100 disabled:text-slate-500"
                                 >
-                                  <option value="Berkembang">Berkembang</option>
-                                  
-                                  <option value="Cakap">Cakap</option>
-                                  <option value="Mahir">Mahir</option>
+                                  <option value="SB">SB — 1 (Berkembang)</option>
+                                  <option value="BSH">BSH — 2 (Cakap)</option>
+                                  <option value="SAB">SAB — 3 (Mahir)</option>
+                                  <option value="MB">MB — Berkembang (Manual · Belum Tercapai)</option>
                                 </select>
                               </td>
                               <td className="px-3 py-2.5">

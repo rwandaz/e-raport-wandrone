@@ -18,10 +18,13 @@ import {
 } from "../utils/textFormat";
 
 const KOKURIKULER_LABEL: Record<string, string> = {
-  MB: "Mulai Berkembang",
-  SB: "Sedang Berkembang",
-  BSH: "Berkembang Sesuai Harapan",
-  SAB: "Sangat Berkembang",
+  MB: "Berkembang",
+  SB: "Berkembang",
+  BSH: "Cakap",
+  SAB: "Mahir",
+  Berkembang: "Berkembang",
+  Cakap: "Cakap",
+  Mahir: "Mahir",
 };
 
 interface ReportPageMetrics {

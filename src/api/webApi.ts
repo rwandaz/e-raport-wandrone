@@ -366,6 +366,29 @@ async function assertEnrollmentUnlocked(enrollmentId: string): Promise<void> {
   await assertAcademicYearUnlocked(data.academic_year_id);
 }
 
+async function assertNoFinalizedSnapshots(
+  schoolId: string,
+  enrollmentIds: string[]
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(enrollmentIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+  const sb = getSupabase();
+  const { count, error } = await sb
+    .from("report_card_snapshots")
+    .select("id", { count: "exact", head: true })
+    .eq("school_id", schoolId)
+    .eq("is_finalized", true)
+    .in("student_enrollment_id", uniqueIds);
+  if (error) {
+    throw new Error(`Gagal memeriksa arsip finalisasi rapor: ${error.message}`);
+  }
+  if ((count ?? 0) > 0) {
+    throw new Error(
+      "Siswa memiliki arsip rapor yang sudah difinalisasi. Batalkan finalisasi rapor terkait terlebih dahulu sebelum menghapus siswa atau keanggotaan kelas."
+    );
+  }
+}
+
 async function syncStudentsFromSiblingSemester(
   schoolId: string,
   targetYearId: string,
@@ -2076,6 +2099,48 @@ export const webApi = {
     if (row?.academic_year_id) {
       await assertAcademicYearUnlocked(row.academic_year_id);
     }
+    // Cek terlebih dahulu apakah ada nilai asesmen terkait TP ini pada semester lain yang terkunci
+    const { data: linkedAsms, error: linkErr } = await sb
+      .from("assessments")
+      .select("id")
+      .eq("school_id", session.school_id)
+      .eq("tp_id", tpId);
+    if (
+      linkErr &&
+      !linkErr.message.toLowerCase().includes("does not exist") &&
+      !linkErr.message.toLowerCase().includes("schema cache")
+    ) {
+      throw new Error(linkErr.message);
+    }
+    const linkedAsmIds = (linkedAsms ?? []).map((a) => a.id).filter(Boolean);
+    if (linkedAsmIds.length > 0) {
+      const { data: scoreEnrs } = await sb
+        .from("student_scores")
+        .select("student_enrollment_id")
+        .eq("school_id", session.school_id)
+        .in("assessment_id", linkedAsmIds);
+      const enrIds = Array.from(
+        new Set((scoreEnrs ?? []).map((s) => s.student_enrollment_id).filter(Boolean))
+      );
+      if (enrIds.length > 0) {
+        const { data: enrYears, error: eyErr } = await sb
+          .from("student_enrollments")
+          .select("academic_year_id")
+          .eq("school_id", session.school_id)
+          .in("id", enrIds);
+        if (eyErr) throw new Error(eyErr.message);
+        const siblingYearIds = Array.from(
+          new Set(
+            (enrYears ?? [])
+              .map((e) => e.academic_year_id)
+              .filter((yid) => yid && yid !== row?.academic_year_id)
+          )
+        );
+        for (const yid of siblingYearIds) {
+          await assertAcademicYearUnlocked(yid);
+        }
+      }
+    }
     // Mirroring TP -> SLM: hapus kolom SUMATIF_TP terkait secara eksplisit (defense-in-depth bersama FK ON DELETE CASCADE migrasi 017)
     const { error: asmErr } = await sb
       .from("assessments")
@@ -2098,18 +2163,19 @@ export const webApi = {
 
     // Pertahanan berlapis (selain trigger DB migrasi 010): bersihkan UUID TP terhapus dari array optimal_tp_ids/improvement_tp_ids
     if (row?.subject_id) {
-      const { data: affected } = await sb
+      const { data: affected, error: affErr } = await sb
         .from("student_subject_summaries")
         .select("id, optimal_tp_ids, improvement_tp_ids")
         .eq("school_id", session.school_id)
         .eq("subject_id", row.subject_id);
+      if (affErr) throw new Error(affErr.message);
       for (const s of affected ?? []) {
         const opt: string[] = Array.isArray(s.optimal_tp_ids) ? s.optimal_tp_ids : [];
         const imp: string[] = Array.isArray(s.improvement_tp_ids) ? s.improvement_tp_ids : [];
         if (opt.includes(tpId) || imp.includes(tpId)) {
           const nextOpt = opt.filter((id) => id !== tpId);
           const nextImp = imp.filter((id) => id !== tpId);
-          await sb
+          const { error: updErr } = await sb
             .from("student_subject_summaries")
             .update({
               optimal_tp_ids: nextOpt,
@@ -2119,6 +2185,7 @@ export const webApi = {
             })
             .eq("id", s.id)
             .eq("school_id", session.school_id);
+          if (updErr) throw new Error(updErr.message);
         }
       }
     }
@@ -2930,6 +2997,7 @@ export const webApi = {
     }
     const cleanName = input.full_name.trim();
     if (!cleanName) throw new Error("Nama lengkap siswa wajib diisi.");
+    const isNewStudent = !input.id;
     const sb = getSupabase();
     const { data: student, error } = await sb
       .from("students")
@@ -2971,7 +3039,17 @@ export const webApi = {
       const { error: enrErr } = await sb
         .from("student_enrollments")
         .upsert(enrPayload, { onConflict: "academic_year_id,student_id" });
-      if (enrErr) throw new Error(enrErr.message);
+      if (enrErr) {
+        // Kompensasi atomik: cegah data siswa yatim bila pendaftaran kelas gagal
+        if (isNewStudent && student?.id) {
+          await sb
+            .from("students")
+            .delete()
+            .eq("id", student.id)
+            .eq("school_id", session.school_id);
+        }
+        throw new Error(enrErr.message);
+      }
     }
 
     return student;
@@ -2980,6 +3058,7 @@ export const webApi = {
   async removeStudentFromClass(enrollmentId: string): Promise<void> {
     const session = await requireWebSession();
     await assertEnrollmentUnlocked(enrollmentId);
+    await assertNoFinalizedSnapshots(session.school_id, [enrollmentId]);
     const sb = getSupabase();
     const { error: snapErr } = await sb
       .from("report_card_snapshots")
@@ -3012,6 +3091,7 @@ export const webApi = {
     }
     const enrIds = (enrs ?? []).map((e) => e.id);
     if (enrIds.length > 0) {
+      await assertNoFinalizedSnapshots(session.school_id, enrIds);
       const { error: snapErr } = await sb
         .from("report_card_snapshots")
         .delete()
@@ -3569,7 +3649,23 @@ export const webApi = {
       await assertAcademicYearUnlocked(yid);
     }
 
-    const VALID_LEVELS = new Set(["MB", "SB", "BSH", "SAB"]);
+    const normalizeAchievementLevel = (raw: string): "MB" | "SB" | "BSH" | "SAB" => {
+      const key = String(raw || "").trim().toUpperCase();
+      if (key === "1" || key === "BERKEMBANG" || key === "SB" || key === "SEDANG BERKEMBANG") {
+        return "SB";
+      }
+      if (key === "2" || key === "CAKAP" || key === "BSH" || key === "BERKEMBANG SESUAI HARAPAN") {
+        return "BSH";
+      }
+      if (key === "3" || key === "MAHIR" || key === "SAB" || key === "SANGAT BERKEMBANG") {
+        return "SAB";
+      }
+      if (key === "MB" || key === "MULAI BERKEMBANG") {
+        return "MB";
+      }
+      throw new Error(`Predikat capaian kokurikuler tidak valid: "${raw}".`);
+    };
+
     const dedup = new Map<string, (typeof rows)[number]>();
     for (const r of rows) {
       dedup.set(`${r.student_enrollment_id}:${r.p5_project_id}:${r.p5_dimension_id}`, r);
@@ -3580,7 +3676,7 @@ export const webApi = {
       student_enrollment_id: r.student_enrollment_id,
       p5_project_id: r.p5_project_id,
       p5_dimension_id: r.p5_dimension_id,
-      achievement_level: VALID_LEVELS.has(r.achievement_level) ? r.achievement_level : "BSH",
+      achievement_level: normalizeAchievementLevel(r.achievement_level),
       process_note: r.process_note?.trim() || null,
       updated_by_user_id: session.user_id,
       updated_at: new Date().toISOString(),
@@ -3720,6 +3816,10 @@ export const webApi = {
   }): Promise<void> {
     const session = await requireWebSession();
     await assertEnrollmentUnlocked(input.student_enrollment_id);
+    const VALID_PREDICATES = new Set(["Sangat Baik", "Baik", "Cukup", "Kurang"]);
+    if (!VALID_PREDICATES.has(input.predicate)) {
+      throw new Error(`Predikat ekstrakurikuler tidak valid: "${input.predicate}".`);
+    }
     const sb = getSupabase();
     const { error } = await sb.from("student_extracurriculars").upsert(
       {
@@ -3914,9 +4014,9 @@ export const webApi = {
     periodType: PeriodType,
     rows: {
       student_enrollment_id: string;
-      sick_days: number;
-      permission_days: number;
-      absent_days: number;
+      sick_days?: number;
+      permission_days?: number;
+      absent_days?: number;
       teacher_note?: string | null;
       promotion_status?: string | null;
       next_grade_label?: string | null;
@@ -3954,39 +4054,72 @@ export const webApi = {
 
     const sanitizeInt = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
 
-    const attPayload = uniqueRows.map((r) => ({
-      school_id: session.school_id,
-      student_enrollment_id: r.student_enrollment_id,
-      period_type: periodType,
-      sick_days: sanitizeInt(r.sick_days),
-      permission_days: sanitizeInt(r.permission_days),
-      absent_days: sanitizeInt(r.absent_days),
-      updated_at: now,
-    }));
-    const notePayload = uniqueRows.map((r) => ({
-      school_id: session.school_id,
-      student_enrollment_id: r.student_enrollment_id,
-      period_type: periodType,
-      teacher_note: r.teacher_note?.trim() || null,
-      promotion_status:
-        r.promotion_status && VALID_PROMOTION.has(r.promotion_status)
-          ? r.promotion_status
-          : null,
-      next_grade_label: r.next_grade_label?.trim() || null,
-      updated_by_user_id: session.user_id,
-      updated_at: now,
-    }));
+    const attPayload = uniqueRows
+      .filter(
+        (r) =>
+          r.sick_days !== undefined ||
+          r.permission_days !== undefined ||
+          r.absent_days !== undefined
+      )
+      .map((r) => ({
+        school_id: session.school_id,
+        student_enrollment_id: r.student_enrollment_id,
+        period_type: periodType,
+        sick_days: sanitizeInt(r.sick_days),
+        permission_days: sanitizeInt(r.permission_days),
+        absent_days: sanitizeInt(r.absent_days),
+        updated_at: now,
+      }));
+    const notePayload = uniqueRows
+      .filter(
+        (r) =>
+          r.teacher_note !== undefined ||
+          r.promotion_status !== undefined ||
+          r.next_grade_label !== undefined
+      )
+      .map((r) => ({
+        school_id: session.school_id,
+        student_enrollment_id: r.student_enrollment_id,
+        period_type: periodType,
+        teacher_note: r.teacher_note?.trim() || null,
+        promotion_status:
+          r.promotion_status && VALID_PROMOTION.has(r.promotion_status)
+            ? r.promotion_status
+            : null,
+        next_grade_label: r.next_grade_label?.trim() || null,
+        updated_by_user_id: session.user_id,
+        updated_at: now,
+      }));
 
-    const [aRes, nRes] = await Promise.all([
-      sb
+    if (attPayload.length > 0 && notePayload.length > 0) {
+      const [aRes, nRes] = await Promise.all([
+        sb
+          .from("student_attendance")
+          .upsert(attPayload, { onConflict: "student_enrollment_id,period_type" }),
+        sb
+          .from("homeroom_notes")
+          .upsert(notePayload, { onConflict: "student_enrollment_id,period_type" }),
+      ]);
+      if (aRes.error && nRes.error) {
+        throw new Error(`Kehadiran: ${aRes.error.message} | Catatan: ${nRes.error.message}`);
+      }
+      if (aRes.error) {
+        throw new Error(`Catatan tersimpan, namun kehadiran gagal disimpan: ${aRes.error.message}`);
+      }
+      if (nRes.error) {
+        throw new Error(`Kehadiran tersimpan, namun catatan gagal disimpan: ${nRes.error.message}`);
+      }
+    } else if (attPayload.length > 0) {
+      const { error } = await sb
         .from("student_attendance")
-        .upsert(attPayload, { onConflict: "student_enrollment_id,period_type" }),
-      sb
+        .upsert(attPayload, { onConflict: "student_enrollment_id,period_type" });
+      if (error) throw new Error(error.message);
+    } else if (notePayload.length > 0) {
+      const { error } = await sb
         .from("homeroom_notes")
-        .upsert(notePayload, { onConflict: "student_enrollment_id,period_type" }),
-    ]);
-    if (aRes.error) throw new Error(aRes.error.message);
-    if (nRes.error) throw new Error(nRes.error.message);
+        .upsert(notePayload, { onConflict: "student_enrollment_id,period_type" });
+      if (error) throw new Error(error.message);
+    }
     return uniqueRows.length;
   },
 

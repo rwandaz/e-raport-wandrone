@@ -109,12 +109,28 @@ export interface RestoreDiffItem {
   afterText: string;
 }
 
+export interface EkskulRestoreSnapshot {
+  id?: string;
+  student_enrollment_id: string;
+  extracurricular_id: string;
+  predicate: string;
+  description: string | null;
+}
+
+export interface KokurikulerRestoreSnapshot {
+  student_enrollment_id: string;
+  p5_project_id: string;
+  p5_dimension_id: string;
+  achievement_level: string;
+  process_note: string | null;
+}
+
 export interface RestorePointRecord {
   id: string;
   stepNumber: number;
   createdAt: string;
   direction: "pull" | "push" | "rollback";
-  dataType: "siswa" | "tp" | "nilai" | "ekskul" | "absensi";
+  dataType: "siswa" | "tp" | "nilai" | "ekskul" | "kokurikuler" | "absensi";
   title: string;
   summary: string;
   classId: string;
@@ -135,6 +151,8 @@ export interface RestorePointRecord {
     deletedTps?: DeletedTpRestoreSnapshot[];
     previousGrades?: GradeRestoreSnapshot[];
     previousAttendance?: AttendanceRestoreSnapshot[];
+    previousEkskuls?: EkskulRestoreSnapshot[];
+    previousKokurikuler?: KokurikulerRestoreSnapshot[];
   };
   eraporRollback?: {
     originalTemplateBase64: string;
@@ -143,6 +161,13 @@ export interface RestorePointRecord {
     formMethod?: string;
     fileFieldName?: string;
     hiddenFields?: Record<string, string>;
+  };
+  eraporWebRollback?: {
+    kind: "nilai" | "absensi" | "catatan" | "kokurikuler" | "ekskul";
+    subjectName?: string;
+    projectName?: string;
+    dimensionName?: string;
+    previousRows?: Record<string, unknown>[];
   };
 }
 
@@ -176,18 +201,23 @@ function readFromLocalStorage(key: string): RestorePointRecord[] {
 }
 
 function writeToLocalStorage(records: RestorePointRecord[], key: string): void {
-  // Strip binary buffer saat fallback ke localStorage 5MB dan nonaktifkan auto-rollback push agar tidak no-op
-  const slim = records.map((r) => ({
-    ...r,
-    canAutoRollback: r.direction === "push" ? false : r.canAutoRollback,
-    rollbackLimitNote:
-      r.direction === "push"
+  // Strip binary buffer saat fallback ke localStorage 5MB, tetapi pertahankan web/wandrone rollback metadata
+  const slim = records.map((r) => {
+    const reliesOnlyOnExcelBuffer =
+      r.direction === "push" &&
+      !r.eraporWebRollback &&
+      Boolean(r.eraporRollback?.originalTemplateBase64);
+    return {
+      ...r,
+      canAutoRollback: reliesOnlyOnExcelBuffer ? false : r.canAutoRollback,
+      rollbackLimitNote: reliesOnlyOnExcelBuffer
         ? "Cadangan Excel biner dipangkas karena keterbatasan penyimpanan lokal browser."
         : r.rollbackLimitNote,
-    eraporRollback: r.eraporRollback
-      ? { ...r.eraporRollback, originalTemplateBase64: "" }
-      : undefined,
-  }));
+      eraporRollback: r.eraporRollback
+        ? { ...r.eraporRollback, originalTemplateBase64: "" }
+        : undefined,
+    };
+  });
 
   const candidates: RestorePointRecord[][] = [
     slim,

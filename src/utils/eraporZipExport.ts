@@ -260,13 +260,13 @@ export async function buildEkskulRecapExcel(params: {
 }
 
 const KOKURIKULER_RUBRIC_LABEL: Record<string, string> = {
-  Berkembang: "Berkembang",
-  Cakap: "Cakap",
-  Mahir: "Mahir",
-  MB: "Berkembang (MB)",
-  SB: "Berkembang (SB)",
-  BSH: "Cakap (BSH)",
-  SAB: "Mahir (SAB)",
+  Berkembang: "1 (Berkembang)",
+  Cakap: "2 (Cakap)",
+  Mahir: "3 (Mahir)",
+  MB: "MB — Berkembang (Manual jika belum tercapai)",
+  SB: "SB — 1 (Berkembang)",
+  BSH: "BSH — 2 (Cakap)",
+  SAB: "SAB — 3 (Mahir)",
 };
 
 export async function buildKokurikulerRecapExcel(params: {
