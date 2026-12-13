@@ -1,5 +1,6 @@
 import type {
   AcademicYear,
+  AdminUsageStats,
   AdminUserRecord,
   AssessmentCategory,
   AssessmentColumn,
@@ -871,6 +872,195 @@ export const webApi = {
 
   async adminDeleteUser(userId: string): Promise<void> {
     await invokeAdminUsers({ action: "delete", user_id: userId });
+  },
+
+  async adminGetUsageStats(days = 30): Promise<AdminUsageStats> {
+    const clampedDays = Math.max(1, Math.min(90, Math.round(days || 30)));
+    try {
+      return await invokeAdminUsers<AdminUsageStats>({
+        action: "stats",
+        days: clampedDays,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/aksi tidak dikenal/i.test(msg)) {
+        throw err;
+      }
+      // Fallback aman bila Edge Function admin-users di server belum di-redeploy
+      const users = await webApi.adminListUsers();
+      const jakartaOffsetMs = 7 * 60 * 60 * 1000;
+      const toJakartaKey = (iso: string) => {
+        const ms = Date.parse(iso);
+        return Number.isFinite(ms)
+          ? new Date(ms + jakartaOffsetMs).toISOString().slice(0, 10)
+          : "";
+      };
+      const nowMs = Date.now();
+      const todayKey = toJakartaKey(new Date(nowMs).toISOString());
+      const ms7dAgo = nowMs - 7 * 86400000;
+      const ms30dAgo = nowMs - 30 * 86400000;
+      const signupsByDate = new Map<string, number>();
+
+      let activeAccounts = 0;
+      let inactiveAccounts = 0;
+      let guruCount = 0;
+      let adminCount = 0;
+      let superAdminCount = 0;
+      let newToday = 0;
+      let new7d = 0;
+      let new30d = 0;
+      let loggedInToday = 0;
+      let loggedIn7d = 0;
+      let loggedIn30d = 0;
+      let neverLoggedIn = 0;
+      let liveSyncEnabledCount = 0;
+
+      for (const u of users) {
+        if (u.is_active) activeAccounts += 1;
+        else inactiveAccounts += 1;
+        if (u.role === "super_admin") superAdminCount += 1;
+        else if (u.role === "admin") adminCount += 1;
+        else guruCount += 1;
+        if (u.enabled_features?.erapor_live_sync) liveSyncEnabledCount += 1;
+
+        const cKey = toJakartaKey(u.created_at);
+        if (cKey) {
+          signupsByDate.set(cKey, (signupsByDate.get(cKey) ?? 0) + 1);
+          if (cKey === todayKey) newToday += 1;
+        }
+        const cMs = Date.parse(u.created_at);
+        if (Number.isFinite(cMs)) {
+          if (cMs >= ms7dAgo) new7d += 1;
+          if (cMs >= ms30dAgo) new30d += 1;
+        }
+        if (!u.last_login_at) {
+          neverLoggedIn += 1;
+        } else {
+          if (toJakartaKey(u.last_login_at) === todayKey) loggedInToday += 1;
+          const lMs = Date.parse(u.last_login_at);
+          if (Number.isFinite(lMs)) {
+            if (lMs >= ms7dAgo) loggedIn7d += 1;
+            if (lMs >= ms30dAgo) loggedIn30d += 1;
+          }
+        }
+      }
+
+      const dailyTraffic = Array.from({ length: clampedDays }, (_, idx) => {
+        const d = new Date(
+          nowMs + jakartaOffsetMs - (clampedDays - 1 - idx) * 86400000
+        )
+          .toISOString()
+          .slice(0, 10);
+        return {
+          date: d,
+          visits: 0,
+          unique_visitors: 0,
+          page_views: 0,
+          active_users: 0,
+          auth_visits: 0,
+          guest_visits: 0,
+          new_signups: signupsByDate.get(d) ?? 0,
+        };
+      });
+
+      const recentActiveUsers = users
+        .filter((u) => Boolean(u.last_login_at))
+        .sort(
+          (a, b) =>
+            (Date.parse(b.last_login_at ?? "") || 0) -
+            (Date.parse(a.last_login_at ?? "") || 0)
+        )
+        .slice(0, 12)
+        .map((u) => ({
+          id: u.id,
+          full_name: u.full_name,
+          username: u.username,
+          email: u.email,
+          role: u.role,
+          is_active: u.is_active,
+          school_name: u.school_name,
+          last_login_at: u.last_login_at,
+          last_seen_at: null,
+          last_activity_at: u.last_login_at ?? null,
+          period_visits: 0,
+          period_page_views: 0,
+        }));
+
+      const recentSignups = [...users]
+        .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0))
+        .slice(0, 10)
+        .map((u) => ({
+          id: u.id,
+          full_name: u.full_name,
+          username: u.username,
+          email: u.email,
+          role: u.role,
+          is_active: u.is_active,
+          school_name: u.school_name,
+          created_at: u.created_at,
+        }));
+
+      const uniqueSchools = new Set(
+        users.map((u) => u.school_name).filter((s) => s && s !== "-")
+      ).size;
+
+      return {
+        generated_at: new Date().toISOString(),
+        visitor_tracking_ready: false,
+        edge_function_outdated: true,
+        period_days: clampedDays,
+        visitors: {
+          online_visitors_15m: 0,
+          online_users_15m: 0,
+          today_visits: 0,
+          today_unique_visitors: 0,
+          today_page_views: 0,
+          period_visits: 0,
+          period_unique_visitors: 0,
+          period_new_visitors: 0,
+          period_returning_visitors: 0,
+          period_page_views: 0,
+          period_auth_sessions: 0,
+          period_guest_sessions: 0,
+          total_visits_all_time: 0,
+          total_unique_visitors_all_time: 0,
+          total_page_views_all_time: 0,
+          daily_traffic: dailyTraffic,
+          device_breakdown: [],
+          browser_breakdown: [],
+          os_breakdown: [],
+          referrer_breakdown: [],
+          top_pages: [],
+        },
+        users_summary: {
+          total_accounts: users.length,
+          active_accounts: activeAccounts,
+          inactive_accounts: inactiveAccounts,
+          guru_count: guruCount,
+          admin_count: adminCount,
+          super_admin_count: superAdminCount,
+          new_today: newToday,
+          new_7d: new7d,
+          new_30d: new30d,
+          logged_in_today: loggedInToday,
+          logged_in_7d: loggedIn7d,
+          logged_in_30d: loggedIn30d,
+          never_logged_in: neverLoggedIn,
+          live_sync_enabled_count: liveSyncEnabledCount,
+        },
+        platform_usage: {
+          total_schools: uniqueSchools,
+          total_students: 0,
+          total_enrollments: 0,
+          total_assessments: 0,
+          total_summaries: 0,
+          total_snapshots: 0,
+          finalized_snapshots: 0,
+        },
+        recent_active_users: recentActiveUsers,
+        recent_signups: recentSignups,
+      };
+    }
   },
 
   async adminBackupManifest(): Promise<{

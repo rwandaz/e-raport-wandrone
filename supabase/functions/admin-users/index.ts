@@ -87,6 +87,23 @@ async function findDuplicateUserFieldError(
   return null;
 }
 
+const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function toJakartaDateKey(isoOrDate: string | Date): string {
+  const ms = typeof isoOrDate === "string" ? Date.parse(isoOrDate) : isoOrDate.getTime();
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms + JAKARTA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function buildJakartaDateRange(days: number): string[] {
+  const nowJakartaMs = Date.now() + JAKARTA_OFFSET_MS;
+  const out: string[] = [];
+  for (let i = days - 1; i >= 0; i -= 1) {
+    out.push(new Date(nowJakartaMs - i * 86400000).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -667,6 +684,327 @@ Deno.serve(async (req) => {
       const { error: delErr } = await admin.auth.admin.deleteUser(targetId);
       if (delErr) return jsonResponse({ error: delErr.message }, 400);
       return jsonResponse({ ok: true });
+    }
+
+    if (action === "stats") {
+      const rawDays = Number(body?.days ?? 30);
+      const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(90, Math.round(rawDays))) : 30;
+      const pageSize = 1000;
+
+      const allUsers: {
+        id: string;
+        email: string;
+        username: string | null;
+        full_name: string;
+        role: string;
+        is_active: boolean;
+        enabled_features: Record<string, boolean> | null;
+        last_login_at: string | null;
+        created_at: string;
+      }[] = [];
+
+      for (let from = 0; ; from += pageSize) {
+        let query = admin
+          .from("users")
+          .select("id, email, username, full_name, role, is_active, enabled_features, last_login_at, created_at")
+          .order("created_at", { ascending: false })
+          .range(from, from + pageSize - 1);
+        if (!isSuperAdmin) {
+          query = query.eq("role", "user");
+        }
+        const { data: chunk, error } = await query;
+        if (error) return jsonResponse({ error: error.message }, 400);
+        if (!chunk || chunk.length === 0) break;
+        allUsers.push(...chunk);
+        if (chunk.length < pageSize) break;
+      }
+
+      const schoolByOwner = new Map<string, { id: string; name: string; education_level_code: string }>();
+      let totalSchoolsCount = 0;
+      for (let from = 0; ; from += pageSize) {
+        const { data: schChunk, error: schErr } = await admin
+          .from("schools")
+          .select("id, owner_user_id, name, education_level_code")
+          .range(from, from + pageSize - 1);
+        if (schErr) return jsonResponse({ error: schErr.message }, 400);
+        if (!schChunk || schChunk.length === 0) break;
+        totalSchoolsCount += schChunk.length;
+        for (const s of schChunk) {
+          schoolByOwner.set(s.owner_user_id, {
+            id: s.id,
+            name: s.name,
+            education_level_code: s.education_level_code,
+          });
+        }
+        if (schChunk.length < pageSize) break;
+      }
+
+      const [
+        studentsCntRes,
+        enrollmentsCntRes,
+        assessmentsCntRes,
+        summariesCntRes,
+        snapshotsCntRes,
+        finalizedSnapshotsCntRes,
+        visitorRpcRes,
+      ] = await Promise.all([
+        admin.from("students").select("id", { count: "exact", head: true }),
+        admin.from("student_enrollments").select("id", { count: "exact", head: true }),
+        admin.from("assessments").select("id", { count: "exact", head: true }),
+        admin.from("student_subject_summaries").select("id", { count: "exact", head: true }),
+        admin.from("report_card_snapshots").select("id", { count: "exact", head: true }),
+        admin
+          .from("report_card_snapshots")
+          .select("id", { count: "exact", head: true })
+          .eq("is_finalized", true),
+        admin.rpc("admin_get_visitor_stats", { p_days: days }),
+      ]);
+
+      const nowMs = Date.now();
+      const todayKey = toJakartaDateKey(new Date(nowMs));
+      const ms7dAgo = nowMs - 7 * 86400000;
+      const ms30dAgo = nowMs - 30 * 86400000;
+
+      let activeAccounts = 0;
+      let inactiveAccounts = 0;
+      let guruCount = 0;
+      let adminCount = 0;
+      let superAdminCount = 0;
+      let newToday = 0;
+      let new7d = 0;
+      let new30d = 0;
+      let loggedInToday = 0;
+      let loggedIn7d = 0;
+      let loggedIn30d = 0;
+      let neverLoggedIn = 0;
+      let liveSyncEnabledCount = 0;
+
+      const signupsByDate = new Map<string, number>();
+      const userById = new Map<string, (typeof allUsers)[number]>();
+
+      for (const u of allUsers) {
+        userById.set(u.id, u);
+        if (u.is_active) activeAccounts += 1;
+        else inactiveAccounts += 1;
+
+        if (u.role === "super_admin") superAdminCount += 1;
+        else if (u.role === "admin") adminCount += 1;
+        else guruCount += 1;
+
+        const features = normalizeEnabledFeatures(u.enabled_features);
+        if (features.erapor_live_sync) liveSyncEnabledCount += 1;
+
+        const createdDateKey = toJakartaDateKey(u.created_at);
+        if (createdDateKey) {
+          signupsByDate.set(createdDateKey, (signupsByDate.get(createdDateKey) ?? 0) + 1);
+          if (createdDateKey === todayKey) newToday += 1;
+        }
+        const createdMs = Date.parse(u.created_at);
+        if (Number.isFinite(createdMs)) {
+          if (createdMs >= ms7dAgo) new7d += 1;
+          if (createdMs >= ms30dAgo) new30d += 1;
+        }
+
+        if (!u.last_login_at) {
+          neverLoggedIn += 1;
+        } else {
+          const loginKey = toJakartaDateKey(u.last_login_at);
+          if (loginKey === todayKey) loggedInToday += 1;
+          const loginMs = Date.parse(u.last_login_at);
+          if (Number.isFinite(loginMs)) {
+            if (loginMs >= ms7dAgo) loggedIn7d += 1;
+            if (loginMs >= ms30dAgo) loggedIn30d += 1;
+          }
+        }
+      }
+
+      const visitorReady = !visitorRpcRes.error && Boolean(visitorRpcRes.data);
+      const rawVisitor = (visitorReady ? visitorRpcRes.data : null) as
+        | {
+            today_date?: string;
+            start_date?: string;
+            period_days?: number;
+            online_visitors_15m?: number;
+            online_users_15m?: number;
+            today_visits?: number;
+            today_unique_visitors?: number;
+            today_page_views?: number;
+            period_visits?: number;
+            period_unique_visitors?: number;
+            period_new_visitors?: number;
+            period_page_views?: number;
+            period_auth_sessions?: number;
+            period_guest_sessions?: number;
+            total_visits_all_time?: number;
+            total_unique_visitors_all_time?: number;
+            total_page_views_all_time?: number;
+            daily_traffic?: {
+              date: string;
+              visits: number;
+              unique_visitors: number;
+              page_views: number;
+              active_users: number;
+              auth_visits: number;
+              guest_visits: number;
+            }[];
+            device_breakdown?: { label: string; count: number }[];
+            browser_breakdown?: { label: string; count: number }[];
+            os_breakdown?: { label: string; count: number }[];
+            referrer_breakdown?: { label: string; count: number }[];
+            top_pages?: {
+              page_id: string;
+              views: number;
+              auth_views: number;
+              anon_views: number;
+            }[];
+            user_period_visits?: {
+              user_id: string;
+              visit_count: number;
+              page_views: number;
+              last_seen_at: string | null;
+            }[];
+          }
+        | null;
+
+      const dateRange = buildJakartaDateRange(days);
+      const dailyByDate = new Map(
+        (rawVisitor?.daily_traffic ?? []).map((row) => [row.date, row])
+      );
+      const dailyTraffic = dateRange.map((d) => {
+        const v = dailyByDate.get(d);
+        return {
+          date: d,
+          visits: Number(v?.visits ?? 0),
+          unique_visitors: Number(v?.unique_visitors ?? 0),
+          page_views: Number(v?.page_views ?? 0),
+          active_users: Number(v?.active_users ?? 0),
+          auth_visits: Number(v?.auth_visits ?? 0),
+          guest_visits: Number(v?.guest_visits ?? 0),
+          new_signups: signupsByDate.get(d) ?? 0,
+        };
+      });
+
+      const visitMetaByUserId = new Map<
+        string,
+        { visit_count: number; page_views: number; last_seen_at: string | null }
+      >();
+      for (const row of rawVisitor?.user_period_visits ?? []) {
+        if (row.user_id) {
+          visitMetaByUserId.set(row.user_id, {
+            visit_count: Number(row.visit_count ?? 0),
+            page_views: Number(row.page_views ?? 0),
+            last_seen_at: row.last_seen_at ?? null,
+          });
+        }
+      }
+
+      const recentActiveUsers = allUsers
+        .map((u) => {
+          const vm = visitMetaByUserId.get(u.id);
+          const lastActivityAt =
+            vm?.last_seen_at && u.last_login_at
+              ? Date.parse(vm.last_seen_at) >= Date.parse(u.last_login_at)
+                ? vm.last_seen_at
+                : u.last_login_at
+              : vm?.last_seen_at || u.last_login_at || null;
+          const sch = schoolByOwner.get(u.id);
+          return {
+            id: u.id,
+            full_name: u.full_name,
+            username: u.username,
+            email: u.email,
+            role: u.role,
+            is_active: u.is_active,
+            school_name: sch?.name ?? "-",
+            last_login_at: u.last_login_at,
+            last_seen_at: vm?.last_seen_at ?? null,
+            last_activity_at: lastActivityAt,
+            period_visits: vm?.visit_count ?? 0,
+            period_page_views: vm?.page_views ?? 0,
+          };
+        })
+        .filter((u) => Boolean(u.last_activity_at))
+        .sort(
+          (a, b) =>
+            (Date.parse(b.last_activity_at ?? "") || 0) -
+            (Date.parse(a.last_activity_at ?? "") || 0)
+        )
+        .slice(0, 12);
+
+      const recentSignups = allUsers.slice(0, 10).map((u) => {
+        const sch = schoolByOwner.get(u.id);
+        return {
+          id: u.id,
+          full_name: u.full_name,
+          username: u.username,
+          email: u.email,
+          role: u.role,
+          is_active: u.is_active,
+          school_name: sch?.name ?? "-",
+          created_at: u.created_at,
+        };
+      });
+
+      const periodUnique = Number(rawVisitor?.period_unique_visitors ?? 0);
+      const periodNew = Number(rawVisitor?.period_new_visitors ?? 0);
+
+      return jsonResponse({
+        ok: true,
+        generated_at: new Date().toISOString(),
+        visitor_tracking_ready: visitorReady,
+        visitor_tracking_error: visitorRpcRes.error ? visitorRpcRes.error.message : null,
+        period_days: days,
+        visitors: {
+          online_visitors_15m: Number(rawVisitor?.online_visitors_15m ?? 0),
+          online_users_15m: Number(rawVisitor?.online_users_15m ?? 0),
+          today_visits: Number(rawVisitor?.today_visits ?? 0),
+          today_unique_visitors: Number(rawVisitor?.today_unique_visitors ?? 0),
+          today_page_views: Number(rawVisitor?.today_page_views ?? 0),
+          period_visits: Number(rawVisitor?.period_visits ?? 0),
+          period_unique_visitors: periodUnique,
+          period_new_visitors: periodNew,
+          period_returning_visitors: Math.max(0, periodUnique - periodNew),
+          period_page_views: Number(rawVisitor?.period_page_views ?? 0),
+          period_auth_sessions: Number(rawVisitor?.period_auth_sessions ?? 0),
+          period_guest_sessions: Number(rawVisitor?.period_guest_sessions ?? 0),
+          total_visits_all_time: Number(rawVisitor?.total_visits_all_time ?? 0),
+          total_unique_visitors_all_time: Number(rawVisitor?.total_unique_visitors_all_time ?? 0),
+          total_page_views_all_time: Number(rawVisitor?.total_page_views_all_time ?? 0),
+          daily_traffic: dailyTraffic,
+          device_breakdown: rawVisitor?.device_breakdown ?? [],
+          browser_breakdown: rawVisitor?.browser_breakdown ?? [],
+          os_breakdown: rawVisitor?.os_breakdown ?? [],
+          referrer_breakdown: rawVisitor?.referrer_breakdown ?? [],
+          top_pages: rawVisitor?.top_pages ?? [],
+        },
+        users_summary: {
+          total_accounts: allUsers.length,
+          active_accounts: activeAccounts,
+          inactive_accounts: inactiveAccounts,
+          guru_count: guruCount,
+          admin_count: adminCount,
+          super_admin_count: superAdminCount,
+          new_today: newToday,
+          new_7d: new7d,
+          new_30d: new30d,
+          logged_in_today: loggedInToday,
+          logged_in_7d: loggedIn7d,
+          logged_in_30d: loggedIn30d,
+          never_logged_in: neverLoggedIn,
+          live_sync_enabled_count: liveSyncEnabledCount,
+        },
+        platform_usage: {
+          total_schools: totalSchoolsCount,
+          total_students: studentsCntRes.count ?? 0,
+          total_enrollments: enrollmentsCntRes.count ?? 0,
+          total_assessments: assessmentsCntRes.count ?? 0,
+          total_summaries: summariesCntRes.count ?? 0,
+          total_snapshots: snapshotsCntRes.count ?? 0,
+          finalized_snapshots: finalizedSnapshotsCntRes.count ?? 0,
+        },
+        recent_active_users: recentActiveUsers,
+        recent_signups: recentSignups,
+      });
     }
 
     return jsonResponse({ error: "Aksi tidak dikenal" }, 400);

@@ -6,6 +6,7 @@ import { AlertBanner } from "./components/AlertBanner";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { consumeReturnPageAfterRefresh } from "./utils/eraporExtensionBridge";
 import { hasFeatureAccess, isAdminPanelRole, isSuperAdminRole } from "./utils/featureFlags";
+import { trackAppVisit } from "./utils/visitorTracker";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -26,6 +27,9 @@ const AdminBackupPage = lazy(() =>
 );
 const AdminUsersPage = lazy(() =>
   import("./pages/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage }))
+);
+const AdminStatsPage = lazy(() =>
+  import("./pages/AdminStatsPage").then((m) => ({ default: m.AdminStatsPage }))
 );
 const EraporExportPage = lazy(() =>
   import("./pages/EraporExportPage").then((m) => ({ default: m.EraporExportPage }))
@@ -112,6 +116,34 @@ export function App() {
   useEffect(() => {
     sessionUserIdRef.current = session?.user_id ?? null;
   }, [session?.user_id]);
+
+  useEffect(() => {
+    if (checkingSession) return;
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview_doc")) {
+      return;
+    }
+    const trackedPage = !session
+      ? "login"
+      : isAdminPanelRole(session.role) && adminMode === null
+      ? "admin_mode_select"
+      : activePage;
+    void trackAppVisit({
+      pageId: trackedPage,
+      userId: session?.user_id ?? null,
+      isPageChange: true,
+    });
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void trackAppVisit({
+          pageId: trackedPage,
+          userId: session?.user_id ?? null,
+          isPageChange: false,
+          force: true,
+        });
+      }
+    }, 240_000);
+    return () => window.clearInterval(timer);
+  }, [checkingSession, session?.user_id, session?.role, adminMode, activePage]);
 
   const clearLocalSessionState = useCallback(() => {
     sessionStorage.removeItem(ADMIN_MODE_STORAGE_KEY);
@@ -304,7 +336,7 @@ export function App() {
     ) {
       return;
     }
-    if (nextPage === "admin_users" && !isAdminPanelRole(session?.role)) {
+    if ((nextPage === "admin_users" || nextPage === "admin_stats") && !isAdminPanelRole(session?.role)) {
       return;
     }
     if (
@@ -536,7 +568,9 @@ export function App() {
             onDirtyChange={setHasUnsavedChanges}
           />
         ) : currentMode === "admin" && isAdminPanelRole(session.role) ? (
-          activePage === "admin_features" && isSuperAdminRole(session.role) ? (
+          activePage === "admin_stats" ? (
+            <AdminStatsPage session={session} />
+          ) : activePage === "admin_features" && isSuperAdminRole(session.role) ? (
             <AdminFeaturesPage session={session} onSessionRefresh={refreshSession} />
           ) : activePage === "admin_maintenance" && isSuperAdminRole(session.role) ? (
             <AdminMaintenancePage />

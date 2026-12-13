@@ -164,6 +164,14 @@ export const PAGE_HELP_GUIDES: Record<
       "Pada tab Status & Hapus Akun, Anda dapat mengunduh cadangan data sekolah (.json), menonaktifkan akun sementara, atau menghapus akun secara permanen.",
     ],
   },
+  admin_stats: {
+    title: "Panduan Statistik Pengunjung & Pengguna Aplikasi",
+    summary: "Pantau trafik pengunjung web (halaman login hingga menu aktif), pengguna online, pertumbuhan pendaftaran, serta adopsi data sekolah khusus Admin.",
+    steps: [
+      "Pilih rentang waktu (7H, 14H, 30H, atau 90H) di kanan atas untuk melihat tren harian pengunjung, sesi login vs tamu, dan pendaftaran akun baru.",
+      "Periksa daftar Menu Paling Sering Dikunjungi, perangkat/browser pengunjung, serta tabel Aktivitas Pengguna Terbaru dan Pendaftaran Akun Terbaru.",
+    ],
+  },
   admin_users: {
     title: "Panduan Manajemen Akun Pengguna",
     summary: "Kelola akun pengguna web E-Raport WanDrone (Admin mengelola akun Guru; Super Admin mengelola Guru, Admin, dan Super Admin).",

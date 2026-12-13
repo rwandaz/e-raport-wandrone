@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   Award,
+  BarChart3,
   BookOpen,
   Calendar,
   ChevronRight,
@@ -174,6 +175,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   erapor_live_sync: "Sinkronisasi Live E-Raport Dapodik (2-Tab)",
   erapor_export: "E-Raport Dapodik (Export Manual)",
   account_settings: "Pengaturan Akun",
+  admin_stats: "Statistik Pengunjung & Pengguna Aplikasi",
   admin_users: "Manajemen Akun Pengguna Web",
   admin_features: "Manajemen Rilis Fitur Aplikasi",
   admin_maintenance: "Pemeliharaan & Diagnostik Sistem",
@@ -270,6 +272,7 @@ export function Layout({
             {(
               [
                 { id: "admin_users" as const, label: "Manajemen Akun", icon: ShieldCheck, superOnly: false },
+                { id: "admin_stats" as const, label: "Statistik & Pengunjung", icon: BarChart3, superOnly: false },
                 { id: "admin_features" as const, label: "Manajemen Fitur", icon: SlidersHorizontal, superOnly: true },
                 { id: "admin_maintenance" as const, label: "Pemeliharaan", icon: Wrench, superOnly: true },
                 { id: "admin_backup" as const, label: "Backup & Restore", icon: DatabaseBackup, superOnly: true },
@@ -281,6 +284,7 @@ export function Layout({
               const active =
                 activePage === item.id ||
                 (activePage !== "account_settings" &&
+                  activePage !== "admin_stats" &&
                   (!isSuperAdmin ||
                     (activePage !== "admin_features" &&
                       activePage !== "admin_maintenance" &&

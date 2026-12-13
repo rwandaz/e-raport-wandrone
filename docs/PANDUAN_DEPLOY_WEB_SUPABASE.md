@@ -18,6 +18,7 @@
    - `supabase/migrations/013_grade_processing_assessments.sql`
    - `supabase/migrations/014_bkpdm_020_2026_agama_cp.sql`
    - `supabase/migrations/015_integrity_triggers_and_snapshot_fixes.sql`
+   - *(Lanjutkan menjalankan migrasi terbaru `016` s.d. `025_app_visitor_and_usage_stats.sql` secara berurutan; migrasi `025` mengaktifkan statistik pengunjung & penggunaan aplikasi khusus Admin).*
 3. Buka **Authentication → Providers → Email** dan matikan **Confirm email** agar pengguna yang mendaftar sendiri langsung aktif dan langsung login.
 4. Deploy (atau redeploy setelah update) Edge Function `supabase/functions/admin-users/index.ts` (Supabase otomatis menyuntikkan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` di lingkungan server Edge Functions).
 5. Daftarkan akun admin pertama via halaman Daftar, lalu jadikan `super_admin` sekali melalui SQL Editor:

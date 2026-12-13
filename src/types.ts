@@ -16,6 +16,7 @@
   | "erapor_live_sync"
   | "erapor_export"
   | "account_settings"
+  | "admin_stats"
   | "admin_users"
   | "admin_features"
   | "admin_maintenance"
@@ -446,6 +447,113 @@ export interface AdminUserRecord {
   enabled_features: Record<string, boolean>;
   last_login_at?: string | null;
   created_at: string;
+}
+
+export interface AdminTrafficDay {
+  date: string;
+  visits: number;
+  unique_visitors: number;
+  page_views: number;
+  active_users: number;
+  auth_visits: number;
+  guest_visits: number;
+  new_signups: number;
+}
+
+export interface AdminBreakdownItem {
+  label: string;
+  count: number;
+}
+
+export interface AdminTopPageItem {
+  page_id: string;
+  views: number;
+  auth_views: number;
+  anon_views: number;
+}
+
+export interface AdminActiveUserItem {
+  id: string;
+  full_name: string;
+  username?: string | null;
+  email: string;
+  role: AccountRole | string;
+  is_active: boolean;
+  school_name: string;
+  last_login_at?: string | null;
+  last_seen_at?: string | null;
+  last_activity_at?: string | null;
+  period_visits: number;
+  period_page_views: number;
+}
+
+export interface AdminRecentSignupItem {
+  id: string;
+  full_name: string;
+  username?: string | null;
+  email: string;
+  role: AccountRole | string;
+  is_active: boolean;
+  school_name: string;
+  created_at: string;
+}
+
+export interface AdminUsageStats {
+  generated_at: string;
+  visitor_tracking_ready: boolean;
+  visitor_tracking_error?: string | null;
+  edge_function_outdated?: boolean;
+  period_days: number;
+  visitors: {
+    online_visitors_15m: number;
+    online_users_15m: number;
+    today_visits: number;
+    today_unique_visitors: number;
+    today_page_views: number;
+    period_visits: number;
+    period_unique_visitors: number;
+    period_new_visitors: number;
+    period_returning_visitors: number;
+    period_page_views: number;
+    period_auth_sessions: number;
+    period_guest_sessions: number;
+    total_visits_all_time: number;
+    total_unique_visitors_all_time: number;
+    total_page_views_all_time: number;
+    daily_traffic: AdminTrafficDay[];
+    device_breakdown: AdminBreakdownItem[];
+    browser_breakdown: AdminBreakdownItem[];
+    os_breakdown: AdminBreakdownItem[];
+    referrer_breakdown: AdminBreakdownItem[];
+    top_pages: AdminTopPageItem[];
+  };
+  users_summary: {
+    total_accounts: number;
+    active_accounts: number;
+    inactive_accounts: number;
+    guru_count: number;
+    admin_count: number;
+    super_admin_count: number;
+    new_today: number;
+    new_7d: number;
+    new_30d: number;
+    logged_in_today: number;
+    logged_in_7d: number;
+    logged_in_30d: number;
+    never_logged_in: number;
+    live_sync_enabled_count: number;
+  };
+  platform_usage: {
+    total_schools: number;
+    total_students: number;
+    total_enrollments: number;
+    total_assessments: number;
+    total_summaries: number;
+    total_snapshots: number;
+    finalized_snapshots: number;
+  };
+  recent_active_users: AdminActiveUserItem[];
+  recent_signups: AdminRecentSignupItem[];
 }
 
 export type CalculationMode = "AVERAGE_SUMATIF" | "WEIGHTED_COMPONENTS";
