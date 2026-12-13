@@ -1,0 +1,44 @@
+name: Keep Alive Supabase
+
+on:
+  schedule:
+    # Jalan otomatis tiap 3 hari pukul 02:17 UTC (09:17 WIB) agar tidak kena auto-pause 7 hari
+    - cron: "17 2 */3 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Postgres via Supabase REST API
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${VITE_SUPABASE_URL}" ] || [ -z "${VITE_SUPABASE_ANON_KEY}" ]; then
+            echo "::error::VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY belum diset di GitHub Actions Variables/Secrets."
+            exit 1
+          fi
+
+          ENDPOINT="${VITE_SUPABASE_URL%/}/rest/v1/education_levels?select=code&limit=1"
+
+          RESPONSE="$(curl -sS --retry 3 --retry-delay 5 --max-time 30 \
+            -w "\n%{http_code}" \
+            "${ENDPOINT}" \
+            -H "apikey: ${VITE_SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${VITE_SUPABASE_ANON_KEY}")"
+
+          HTTP_CODE="$(printf '%s\n' "${RESPONSE}" | tail -n 1)"
+          BODY="$(printf '%s\n' "${RESPONSE}" | sed '$d')"
+
+          echo "HTTP status: ${HTTP_CODE}"
+          if [ "${HTTP_CODE}" -ne 200 ]; then
+            echo "::error::Supabase keep-alive gagal dengan HTTP ${HTTP_CODE}: ${BODY}"
+            exit 1
+          fi
+
+          echo "Supabase aktif (query Postgres berhasil): ${BODY}"
