@@ -776,12 +776,12 @@ export function ReportCardDocumentBody({
                 </span>
               </div>
             )}
-          </div>
 
-          <div className={compact ? "mt-auto pt-4 space-y-4" : "mt-auto pt-6 space-y-6"}>
             {/* Tanda Tangan 3 Pihak */}
             <div
-              className="print-avoid-break leading-[1.35] text-left space-y-4 pb-2"
+              className={`print-avoid-break leading-[1.35] text-left ${
+                compact ? "pt-3 space-y-3" : "pt-4 space-y-4"
+              }`}
               style={{ fontSize: "var(--r-header-fs, 11px)" }}
             >
               <div className="flex justify-between items-start gap-6 pr-10">
@@ -816,9 +816,9 @@ export function ReportCardDocumentBody({
                 </div>
               </div>
             </div>
-
-            <div>{pageFooter(2)}</div>
           </div>
+
+          <div>{pageFooter(2)}</div>
         </div>
       </div>
     </>
