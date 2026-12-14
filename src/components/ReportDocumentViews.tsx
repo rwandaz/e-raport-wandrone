@@ -784,7 +784,7 @@ export function ReportCardDocumentBody({
               }`}
               style={{ fontSize: "var(--r-header-fs, 11px)" }}
             >
-              <div className="flex justify-between items-start gap-6 pr-10">
+              <div className="flex justify-between items-start gap-6 pl-20 pr-10">
                 <div className="w-fit max-w-[44%] min-w-0 text-left break-words">
                   <div aria-hidden="true">&nbsp;</div>
                   <div>Orang Tua Murid</div>
@@ -806,7 +806,7 @@ export function ReportCardDocumentBody({
               </div>
 
               <div className="flex justify-center pt-2">
-                <div className="w-fit max-w-[46%] text-center break-words">
+                <div className="w-fit max-w-[46%] text-left break-words">
                   <div>Kepala Sekolah</div>
                   <div className={signSpacerClass} />
                   <div className="font-bold">
