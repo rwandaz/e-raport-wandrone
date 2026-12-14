@@ -1,9 +1,68 @@
 import { ensureFileExtension } from "./downloadFilename";
 import { triggerBlobDownload } from "./eraporZipExport";
+import arimo400Url from "@fontsource/arimo/files/arimo-latin-400-normal.woff2?url";
+import arimo400ItalicUrl from "@fontsource/arimo/files/arimo-latin-400-italic.woff2?url";
+import arimo700Url from "@fontsource/arimo/files/arimo-latin-700-normal.woff2?url";
+import arimo700ItalicUrl from "@fontsource/arimo/files/arimo-latin-700-italic.woff2?url";
+
+let cachedRaporFontCssPromise: Promise<string> | null = null;
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () =>
+      typeof reader.result === "string"
+        ? resolve(reader.result)
+        : reject(new Error("Gagal membaca font PDF."));
+    reader.onerror = () => reject(reader.error ?? new Error("Gagal membaca font PDF."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function getRaporFontEmbedCss(): Promise<string> {
+  if (!cachedRaporFontCssPromise) {
+    cachedRaporFontCssPromise = (async () => {
+      const specs = [
+        { url: arimo400Url, weight: 400, style: "normal" },
+        { url: arimo400ItalicUrl, weight: 400, style: "italic" },
+        { url: arimo700Url, weight: 700, style: "normal" },
+        { url: arimo700ItalicUrl, weight: 700, style: "italic" },
+      ];
+      try {
+        const rules = await Promise.all(
+          specs.map(async ({ url, weight, style }) => {
+            const res = await fetch(url);
+            if (!res.ok) return "";
+            const dataUrl = await blobToDataUrl(await res.blob());
+            return `@font-face{font-family:'Arimo';font-style:${style};font-weight:${weight};src:url('${dataUrl}') format('woff2');}`;
+          })
+        );
+        return rules.filter(Boolean).join("\n");
+      } catch {
+        return "";
+      }
+    })();
+  }
+  return cachedRaporFontCssPromise;
+}
+
+export type PaperSize = "A4" | "F4";
+
+export function getPaperDimensionsMm(
+  paperSize: PaperSize,
+  orientation: "portrait" | "landscape"
+): { widthMm: number; heightMm: number } {
+  const shortMm = paperSize === "F4" ? 215 : 210;
+  const longMm = paperSize === "F4" ? 330 : 297;
+  return orientation === "landscape"
+    ? { widthMm: longMm, heightMm: shortMm }
+    : { widthMm: shortMm, heightMm: longMm };
+}
 
 export interface ExportA4PdfOptions {
   fileName: string;
   orientation: "portrait" | "landscape";
+  paperSize?: PaperSize;
   onProgress?: (currentPage: number, totalPages: number) => void;
 }
 
@@ -60,14 +119,19 @@ async function renderSheetToPngDataUrl(
   // border-collapse, rowSpan, vertical-align, dan table-fixed dirender presisi asli)
   try {
     const { toPng } = await import("html-to-image");
+    const fontEmbedCSS =
+      sheet.classList.contains("rapor-doc-font") ||
+      sheet.classList.contains("a4-doc-font")
+        ? await getRaporFontEmbedCss()
+        : "";
     const imgData = await Promise.race([
       toPng(sheet, {
         pixelRatio: captureScale,
         backgroundColor: "#ffffff",
         width: captureW,
         height: captureH,
-        skipFonts: true,
-        fontEmbedCSS: "",
+        skipFonts: !fontEmbedCSS,
+        fontEmbedCSS,
         style: {
           boxShadow: "none",
           outline: "none",
@@ -155,14 +219,18 @@ export async function generateA4SheetsPdfBlob(
 
   const { jsPDF } = await import("jspdf");
 
-  const pageWidthMm = options.orientation === "landscape" ? 297 : 210;
-  const pageHeightMm = options.orientation === "landscape" ? 210 : 297;
+  const paperSize: PaperSize = options.paperSize ?? "A4";
+  const { widthMm: pageWidthMm, heightMm: pageHeightMm } = getPaperDimensionsMm(
+    paperSize,
+    options.orientation
+  );
+  const jsPdfFormat: string | number[] = paperSize === "F4" ? [215, 330] : "a4";
   const captureScale = sheets.length <= 12 ? 2.5 : 2;
 
   const pdf = new jsPDF({
     orientation: options.orientation,
     unit: "mm",
-    format: "a4",
+    format: jsPdfFormat,
     compress: true,
   });
 
@@ -173,7 +241,7 @@ export async function generateA4SheetsPdfBlob(
     const rendered = await renderSheetToPngDataUrl(sheet, captureScale);
 
     if (i > 0) {
-      pdf.addPage("a4", options.orientation);
+      pdf.addPage(jsPdfFormat, options.orientation);
     }
 
     const naturalHeightMm = (rendered.height / rendered.width) * pageWidthMm;

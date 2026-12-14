@@ -42,7 +42,7 @@ import {
   buildTemplateSiswaExcelFileName,
 } from "../utils/downloadFilename";
 import { EXTENSION_DOWNLOAD_URL } from "../utils/eraporExtensionBridge";
-import { downloadStaticPublicFile } from "../utils/pdfExport";
+import { downloadStaticPublicFile, type PaperSize } from "../utils/pdfExport";
 
 type FormatFilter = "ALL" | "PDF" | "XLSX" | "ARCHIVE";
 
@@ -122,6 +122,7 @@ export function PusatDownloadPage({
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [search, setSearch] = useState("");
   const [formatFilter, setFormatFilter] = useState<FormatFilter>("ALL");
+  const [paperSize, setPaperSize] = useState<PaperSize>("A4");
 
   const [loadingInit, setLoadingInit] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -183,6 +184,7 @@ export function PusatDownloadPage({
       classId: activeClass?.id || "",
       studentId: selectedStudent?.id || "",
       subjectId: selectedSubject?.id || "",
+      paperSize,
     });
     const url = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
     const win = window.open(url, "_blank");
@@ -256,7 +258,7 @@ export function PusatDownloadPage({
           ? `Sampul & Biodata Rapor — ${selectedStudent.full_name}`
           : "Sampul & Biodata Rapor (Per Siswa)",
         description:
-          "3 halaman A4 (Sampul Depan, Identitas Sekolah, dan Biodata Peserta Didik) margin 2,5 cm.",
+          "5 halaman (Sampul Depan, Data Sekolah, Identitas Peserta Didik, Keterangan Pindah Keluar & Masuk) margin 2,5 cm.",
         format: "PDF",
         fileName: buildSampulBiodataPdfFileName({
           studentName: selectedStudent?.full_name ?? "Siswa",
@@ -592,6 +594,25 @@ export function PusatDownloadPage({
               placeholder="Cari nama dokumen, format (.xlsx / .pdf), atau nama file..."
               className="w-full h-9 rounded-lg border border-wan-line bg-white pl-9 pr-3 text-xs focus:outline-none focus:border-teal-600"
             />
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-lg bg-wan-mist p-1 border border-wan-line shrink-0">
+            <span className="px-2 text-[11px] font-semibold text-wan-slate">Kertas PDF:</span>
+            {(["A4", "F4"] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setPaperSize(sz)}
+                title={sz === "F4" ? "Ukuran F4 / Folio (215 × 330 mm)" : "Ukuran A4 (210 × 297 mm)"}
+                className={`h-7 px-2.5 rounded-md text-[11px] font-bold transition-colors ${
+                  paperSize === sz
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
+                    : "text-wan-slate hover:text-wan-ink"
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
           </div>
 
           <div className="inline-flex items-center gap-1 rounded-lg bg-wan-mist p-1 border border-wan-line shrink-0 flex-wrap">

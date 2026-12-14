@@ -1,26 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Maximize2, ZoomIn } from "lucide-react";
 import type { School } from "../types";
 import { stripFileExtension } from "../utils/downloadFilename";
+import { getPaperDimensionsMm, type PaperSize } from "../utils/pdfExport";
 
 type ZoomMode = "fit" | "75" | "100";
 
 const MM_TO_PX = 96 / 25.4;
-
-const PAPER_MM_WIDTH = {
-  portrait: 210,
-  landscape: 297,
-} as const;
-
-const PAPER_PX_WIDTH = {
-  portrait: 794, // 210mm @ 96dpi
-  landscape: 1123, // 297mm @ 96dpi
-} as const;
-
-const PAPER_MM_HEIGHT = {
-  portrait: 297,
-  landscape: 210,
-} as const;
 
 interface PageSlice {
   start: number;
@@ -244,10 +230,10 @@ export function formatSchoolAddressLine(school?: Partial<School> | null): string
 }
 
 /**
- * Wrapper pratinjau kertas A4 WYSIWYG.
- * Di layar: menampilkan lembar kertas putih berskala A4 (210mm / 297mm) di atas kanvas abu-abu,
+ * Wrapper pratinjau kertas A4 / F4 WYSIWYG.
+ * Di layar: menampilkan lembar kertas putih berskala A4 (210 × 297 mm) atau F4 (215 × 330 mm),
  * dengan auto-fit untuk layar sempit agar preview tetap utuh dan proporsional.
- * Saat dicetak (@media print): seluruh skala & padding layar di-reset sehingga @page A4 mengambil alih penuh.
+ * Saat dicetak (@media print): seluruh skala & padding layar di-reset sehingga @page mengambil alih penuh.
  */
 export function A4PreviewCanvas({
   orientation,
@@ -256,6 +242,8 @@ export function A4PreviewCanvas({
   multiPage = false,
   portraitMargin = "1cm",
   forceScaleOne = false,
+  paperSize,
+  onPaperSizeChange,
 }: {
   orientation: "portrait" | "landscape";
   label?: string;
@@ -263,13 +251,28 @@ export function A4PreviewCanvas({
   multiPage?: boolean;
   portraitMargin?: "1cm" | "1.5cm" | "2cm" | "2.5cm";
   forceScaleOne?: boolean;
+  paperSize?: PaperSize;
+  onPaperSizeChange?: (size: PaperSize) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const measureRef = useRef<HTMLDivElement | null>(null);
   const budgetProbeRef = useRef<HTMLDivElement | null>(null);
+  const [internalPaperSize, setInternalPaperSize] = useState<PaperSize>("A4");
+  const effectivePaperSize = paperSize ?? internalPaperSize;
+  const handleSelectPaperSize = (next: PaperSize) => {
+    setInternalPaperSize(next);
+    onPaperSizeChange?.(next);
+  };
+
+  const { widthMm: paperMmW, heightMm: paperMmH } = getPaperDimensionsMm(
+    effectivePaperSize,
+    orientation
+  );
+  const paperPx = Math.round(paperMmW * MM_TO_PX);
+
   const [zoomMode, setZoomMode] = useState<ZoomMode>("fit");
-  const [availWidth, setAvailWidth] = useState<number>(PAPER_PX_WIDTH[orientation]);
+  const [availWidth, setAvailWidth] = useState<number>(paperPx);
   const [contentHeight, setContentHeight] = useState<number>(0);
   const [slices, setSlices] = useState<PageSlice[]>([{ start: 0, end: 0 }]);
   const [totalContentHeight, setTotalContentHeight] = useState<number>(0);
@@ -279,10 +282,7 @@ export function A4PreviewCanvas({
     overflow: 0,
   });
 
-  const paperPx = PAPER_PX_WIDTH[orientation];
-  const paperMmW = PAPER_MM_WIDTH[orientation];
   const marginMm = parseMarginMm(orientation, portraitMargin);
-  const paperMmH = PAPER_MM_HEIGHT[orientation];
   const printableMmW = paperMmW - marginMm * 2;
   const printableMmH = paperMmH - marginMm * 2;
   const pageHeightPx = paperMmH * MM_TO_PX;
@@ -320,7 +320,7 @@ export function A4PreviewCanvas({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [children, orientation, multiPage, pageHeightPx, slices.length]);
+  }, [children, orientation, effectivePaperSize, multiPage, pageHeightPx, slices.length]);
 
   useEffect(() => {
     if (multiPage) {
@@ -353,22 +353,31 @@ export function A4PreviewCanvas({
       cancelled = true;
       ro.disconnect();
     };
-  }, [children, orientation, portraitMargin, multiPage, printableMmH]);
+  }, [children, orientation, portraitMargin, effectivePaperSize, multiPage, printableMmH]);
 
   useEffect(() => {
-    if (orientation !== "landscape" && portraitMargin === "1cm") return;
+    if (effectivePaperSize === "A4" && orientation !== "landscape" && portraitMargin === "1cm") {
+      return;
+    }
     const styleEl = document.createElement("style");
-    styleEl.setAttribute("data-a4-orientation", orientation);
+    styleEl.setAttribute("data-a4-orientation", `${effectivePaperSize}-${orientation}`);
     styleEl.media = "print";
-    styleEl.textContent =
-      orientation === "landscape"
-        ? "@page { size: A4 landscape; margin: 1cm; }"
-        : `@page { size: A4 portrait; margin: ${portraitMargin}; }`;
+    if (effectivePaperSize === "F4") {
+      styleEl.textContent =
+        orientation === "landscape"
+          ? "@page { size: 330mm 215mm; margin: 1cm; }"
+          : `@page { size: 215mm 330mm; margin: ${portraitMargin}; }`;
+    } else {
+      styleEl.textContent =
+        orientation === "landscape"
+          ? "@page { size: A4 landscape; margin: 1cm; }"
+          : `@page { size: A4 portrait; margin: ${portraitMargin}; }`;
+    }
     document.head.appendChild(styleEl);
     return () => {
       styleEl.remove();
     };
-  }, [orientation, portraitMargin]);
+  }, [effectivePaperSize, orientation, portraitMargin]);
 
   const portraitPaperClass =
     portraitMargin === "2.5cm"
@@ -398,21 +407,30 @@ export function A4PreviewCanvas({
   const isNearFull = !multiPage && pageCount === 1 && fillRatio >= 0.94;
   const fillPct = Math.min(999, Math.round(fillRatio * 100));
 
+  const paperDimLabel =
+    effectivePaperSize === "F4"
+      ? orientation === "portrait"
+        ? "F4 Portrait (215 × 330 mm)"
+        : "F4 Landscape (330 × 215 mm)"
+      : orientation === "portrait"
+      ? "A4 Portrait (210 × 297 mm)"
+      : "A4 Landscape (297 × 210 mm)";
+
   return (
     <div className="space-y-2 print:space-y-0">
       <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-wan-line bg-white px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-wan-slate font-medium">
           <span className="h-8 inline-flex items-center rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-2.5 text-[11px] font-bold text-[#0F766E]">
-            {orientation === "portrait" ? "A4 Portrait (210 × 297 mm)" : "A4 Landscape (297 × 210 mm)"}
+            {paperDimLabel}
           </span>
           {!multiPage && totalContentHeight > 0 && (
             <span
               title={
                 pageCount > 1
-                  ? `Pratinjau dibagi ${pageCount} lembar A4 sama persis dengan hasil cetak.`
+                  ? `Pratinjau dibagi ${pageCount} lembar ${effectivePaperSize} sama persis dengan hasil cetak.`
                   : isNearFull
                   ? `Pengisian area cetak mencapai ${fillPct}%. Mendekati batas bawah halaman 1.`
-                  : `Isi dokumen muat dalam 1 lembar A4 (${fillPct}% area cetak terpakai).`
+                  : `Isi dokumen muat dalam 1 lembar ${effectivePaperSize} (${fillPct}% area cetak terpakai).`
               }
               className={`h-8 inline-flex items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold ${
                 pageCount > 1
@@ -425,17 +443,17 @@ export function A4PreviewCanvas({
               {pageCount > 1 ? (
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{pageCount} Halaman A4 ({fillPct}%)</span>
+                  <span>{pageCount} Halaman {effectivePaperSize} ({fillPct}%)</span>
                 </>
               ) : isNearFull ? (
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>1 Halaman A4 ({fillPct}% · Hampir Penuh)</span>
+                  <span>1 Halaman {effectivePaperSize} ({fillPct}% · Hampir Penuh)</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>1 Halaman A4 ({fillPct}%)</span>
+                  <span>1 Halaman {effectivePaperSize} ({fillPct}%)</span>
                 </>
               )}
             </span>
@@ -452,53 +470,76 @@ export function A4PreviewCanvas({
                 <>
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    {multiStats.overflow}/{multiStats.total} Lembar Melebihi 1 A4
+                    {multiStats.overflow}/{multiStats.total} Lembar Melebihi 1 {effectivePaperSize}
                   </span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{multiStats.total} Lembar A4</span>
+                  <span>{multiStats.total} Lembar {effectivePaperSize}</span>
                 </>
               )}
             </span>
           )}
           {label && <span className="hidden sm:inline text-[11px]">{label}</span>}
         </div>
-        <div className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist p-0.5 border border-wan-line">
-          <button
-            type="button"
-            onClick={() => setZoomMode("fit")}
-            className={`h-full inline-flex items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
-              zoomMode === "fit"
-                ? "bg-[#0A0E16] text-[#2DD4BF]"
-                : "text-wan-slate hover:text-wan-ink"
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Pilih ukuran kertas"
+            className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist p-0.5 border border-wan-line"
           >
-            <Maximize2 className="w-3 h-3" /> Pas Layar
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoomMode("75")}
-            className={`h-full inline-flex items-center rounded-md px-2 text-[11px] font-semibold transition-colors ${
-              zoomMode === "75"
-                ? "bg-[#0A0E16] text-[#2DD4BF]"
-                : "text-wan-slate hover:text-wan-ink"
-            }`}
-          >
-            75%
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoomMode("100")}
-            className={`h-full inline-flex items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors ${
-              zoomMode === "100"
-                ? "bg-[#0A0E16] text-[#2DD4BF]"
-                : "text-wan-slate hover:text-wan-ink"
-            }`}
-          >
-            <ZoomIn className="w-3 h-3" /> 100% (Ukuran Asli)
-          </button>
+            {(["A4", "F4"] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => handleSelectPaperSize(sz)}
+                title={sz === "F4" ? "Kertas F4 / Folio (215 × 330 mm)" : "Kertas A4 (210 × 297 mm)"}
+                className={`h-full inline-flex items-center rounded-md px-2.5 text-[11px] font-bold transition-colors ${
+                  effectivePaperSize === sz
+                    ? "bg-[#0A0E16] text-[#2DD4BF]"
+                    : "text-wan-slate hover:text-wan-ink"
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
+          <div className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist p-0.5 border border-wan-line">
+            <button
+              type="button"
+              onClick={() => setZoomMode("fit")}
+              className={`h-full inline-flex items-center gap-1 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                zoomMode === "fit"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "text-wan-slate hover:text-wan-ink"
+              }`}
+            >
+              <Maximize2 className="w-3 h-3" /> Pas Layar
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomMode("75")}
+              className={`h-full inline-flex items-center rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                zoomMode === "75"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "text-wan-slate hover:text-wan-ink"
+              }`}
+            >
+              75%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomMode("100")}
+              className={`h-full inline-flex items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-colors ${
+                zoomMode === "100"
+                  ? "bg-[#0A0E16] text-[#2DD4BF]"
+                  : "text-wan-slate hover:text-wan-ink"
+              }`}
+            >
+              <ZoomIn className="w-3 h-3" /> 100% (Ukuran Asli)
+            </button>
+          </div>
         </div>
       </div>
 
@@ -515,11 +556,16 @@ export function A4PreviewCanvas({
         >
           <div
             ref={contentRef}
+            data-paper-size={effectivePaperSize}
             className="print-sheet-scaler origin-top-left"
-            style={{
-              width: `${paperMmW}mm`,
-              transform: scale !== 1 ? `scale(${scale})` : undefined,
-            }}
+            style={
+              {
+                width: `${paperMmW}mm`,
+                transform: scale !== 1 ? `scale(${scale})` : undefined,
+                "--paper-w": `${paperMmW}mm`,
+                "--paper-h": `${paperMmH}mm`,
+              } as CSSProperties
+            }
           >
             {multiPage ? (
               <div className="space-y-6 print:space-y-0">{children}</div>
@@ -558,7 +604,7 @@ export function A4PreviewCanvas({
                               Halaman {idx + 1} dari {slices.length}
                             </span>
                             <span className="text-[10px] font-medium text-slate-500">
-                              {orientation === "portrait" ? "A4 Portrait" : "A4 Landscape"} · Margin{" "}
+                              {effectivePaperSize} {orientation === "portrait" ? "Portrait" : "Landscape"} · Margin{" "}
                               {orientation === "landscape" ? "1 cm" : portraitMargin}
                             </span>
                           </div>

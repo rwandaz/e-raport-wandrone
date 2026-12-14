@@ -33,7 +33,7 @@ import {
   buildSampulBiodataPdfFileName,
 } from "../utils/downloadFilename";
 import { triggerBlobDownload } from "../utils/eraporZipExport";
-import { downloadStaticPublicFile, generateA4SheetsPdfBlob } from "../utils/pdfExport";
+import { downloadStaticPublicFile, generateA4SheetsPdfBlob, type PaperSize } from "../utils/pdfExport";
 
 export type PdfRenderJob =
   | {
@@ -101,7 +101,12 @@ export type PdfRenderJob =
       gradebook: GradebookData;
     };
 
-export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): ReactNode {
+export function renderPdfJobCanvas(
+  job: PdfRenderJob,
+  forceScaleOne: boolean,
+  paperSize: PaperSize = "A4",
+  onPaperSizeChange?: (size: PaperSize) => void
+): ReactNode {
   switch (job.kind) {
     case "rapor_single":
       return (
@@ -110,6 +115,8 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
           portraitMargin="1.5cm"
           multiPage
           forceScaleOne={forceScaleOne}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
           label={`${job.card.student.full_name} · ${job.card.class_name} (2 Hal. · Margin 1,5 cm)`}
         >
           <ReportCardDocumentBody card={job.card} />
@@ -122,6 +129,8 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
           portraitMargin="1.5cm"
           multiPage
           forceScaleOne={forceScaleOne}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
           label={`Cetak Massal ${job.cards.length} Siswa (${job.cards.length * 2} Hal. · Margin 1,5 cm)`}
         >
           {job.cards.map((c) => (
@@ -136,7 +145,9 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
           portraitMargin="2.5cm"
           multiPage
           forceScaleOne={forceScaleOne}
-          label={`Sampul & Biodata · ${job.student.full_name} (Margin 2,5 cm)`}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
+          label={`Sampul, Data Sekolah & Biodata · ${job.student.full_name} (5 Hal. · Margin 2,5 cm)`}
         >
           <RaporCoverBiodataPages
             school={job.school}
@@ -153,7 +164,9 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
           portraitMargin="2.5cm"
           multiPage
           forceScaleOne={forceScaleOne}
-          label={`Sampul & Biodata Massal · ${job.students.length} Siswa`}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
+          label={`Sampul, Data Sekolah & Biodata Massal · ${job.students.length} Siswa (${job.students.length * 5} Hal.)`}
         >
           {job.students.map((stu) => (
             <RaporCoverBiodataPages
@@ -171,6 +184,8 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
         <A4PreviewCanvas
           orientation="landscape"
           forceScaleOne={forceScaleOne}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
           label={`${job.activeClass.name} · ${job.subjects.length} Mapel · ${job.rows.length} Siswa`}
         >
           <LegerDocumentBody
@@ -189,6 +204,8 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
           orientation="portrait"
           portraitMargin="1.5cm"
           forceScaleOne={forceScaleOne}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
           label={`${job.record.student.full_name} · ${job.record.history.length} Semester`}
         >
           <BukuIndukDocumentBody record={job.record} />
@@ -199,6 +216,8 @@ export function renderPdfJobCanvas(job: PdfRenderJob, forceScaleOne: boolean): R
         <A4PreviewCanvas
           orientation="landscape"
           forceScaleOne={forceScaleOne}
+          paperSize={paperSize}
+          onPaperSizeChange={onPaperSizeChange}
           label={`${job.subject?.name ?? "Mapel"} · ${job.activeClass.name} · ${job.gradebook.rows.length} Siswa`}
         >
           <GradebookDocumentBody
@@ -255,6 +274,7 @@ export function StandalonePreviewPage({
   initialClassId,
   initialStudentId,
   initialSubjectId,
+  initialPaperSize = "A4",
 }: {
   session: UserSession;
   initialDocId: string;
@@ -262,6 +282,7 @@ export function StandalonePreviewPage({
   initialClassId?: string;
   initialStudentId?: string;
   initialSubjectId?: string;
+  initialPaperSize?: PaperSize;
 }) {
   const [docId] = useState(initialDocId);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
@@ -275,6 +296,7 @@ export function StandalonePreviewPage({
 
   const [studentId, setStudentId] = useState(initialStudentId || "");
   const [subjectId, setSubjectId] = useState(initialSubjectId || "");
+  const [paperSize, setPaperSize] = useState<PaperSize>(initialPaperSize);
 
   const [contextReady, setContextReady] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(true);
@@ -362,9 +384,10 @@ export function StandalonePreviewPage({
       classId: activeClass?.id || "",
       studentId: studentId || "",
       subjectId: subjectId || "",
+      paperSize,
     });
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
-  }, [contextReady, docId, yearId, activeClass?.id, studentId, subjectId]);
+  }, [contextReady, docId, yearId, activeClass?.id, studentId, subjectId, paperSize]);
 
   useEffect(() => {
     if (!pdfJob || !pdfRenderRef.current) return;
@@ -375,6 +398,7 @@ export function StandalonePreviewPage({
     generateA4SheetsPdfBlob(container, {
       fileName: currentJob.fileName,
       orientation: currentJob.orientation,
+      paperSize,
       onProgress: (cur, total) => {
         if (!cancelled) {
           setLoadingLabel(
@@ -436,7 +460,7 @@ export function StandalonePreviewPage({
           fileName,
           blob,
           pageCount,
-          fallbackA4Content: renderPdfJobCanvas(job, false),
+          fallbackA4Content: renderPdfJobCanvas(job, false, paperSize, setPaperSize),
           onDownloadPdf: async () => {
             setDownloading(true);
             try {
@@ -805,6 +829,7 @@ export function StandalonePreviewPage({
     gradeLevels,
     schoolProfile,
     session,
+    paperSize,
   ]);
 
   const studentPool = students.length > 0 ? students : allStudents;
@@ -895,6 +920,8 @@ export function StandalonePreviewPage({
           loadingPreview={loadingPreview}
           loadingLabel={loadingLabel}
           contextControl={contextControl}
+          paperSize={paperSize}
+          onPaperSizeChange={setPaperSize}
           closeLabel="Tutup"
           onClose={handleCloseTab}
         />
@@ -905,9 +932,9 @@ export function StandalonePreviewPage({
           ref={pdfRenderRef}
           data-pdf-root="true"
           aria-hidden="true"
-          className="no-print fixed -left-[16000px] top-0 w-[1300px] pointer-events-none select-none bg-white z-[-1]"
+          className="no-print fixed -left-[16000px] top-0 w-[1350px] pointer-events-none select-none bg-white z-[-1]"
         >
-          {renderPdfJobCanvas(pdfJob, true)}
+          {renderPdfJobCanvas(pdfJob, true, paperSize)}
         </div>
       )}
     </div>

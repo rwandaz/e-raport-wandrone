@@ -431,6 +431,7 @@ export function App() {
           initialClassId={previewSearchParams.get("classId") ?? undefined}
           initialStudentId={previewSearchParams.get("studentId") ?? undefined}
           initialSubjectId={previewSearchParams.get("subjectId") ?? undefined}
+          initialPaperSize={previewSearchParams.get("paperSize") === "F4" ? "F4" : "A4"}
         />
       </Suspense>
     );

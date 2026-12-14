@@ -15,6 +15,7 @@
     "backup:shutdown": "node backup-server/cli.mjs --shutdown"
   },
   "dependencies": {
+    "@fontsource/arimo": "^5.3.1",
     "@supabase/supabase-js": "^2.86.2",
     "exceljs": "^4.4.0",
     "html-to-image": "^1.11.13",

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Download, Eye, FileSpreadsheet, FileText, Loader2, Printer, X } from "lucide-react";
 import { triggerA4Print } from "./A4DocumentShell";
 import { ActionButton } from "./LoadingButton";
+import type { PaperSize } from "../utils/pdfExport";
 
 interface ParsedCellPreview {
   col: number;
@@ -316,6 +317,8 @@ export function DocumentPreviewModal({
   loadingPreview = false,
   loadingLabel,
   contextControl,
+  paperSize,
+  onPaperSizeChange,
   closeLabel = "Tutup",
   onClose,
 }: {
@@ -324,6 +327,8 @@ export function DocumentPreviewModal({
   loadingPreview?: boolean;
   loadingLabel?: string;
   contextControl?: ReactNode;
+  paperSize?: PaperSize;
+  onPaperSizeChange?: (size: PaperSize) => void;
   closeLabel?: string;
   onClose: () => void;
 }) {
@@ -462,19 +467,43 @@ export function DocumentPreviewModal({
             </div>
           )}
 
+          {preview?.kind === "generated_pdf" && onPaperSizeChange && (
+            <div
+              role="group"
+              aria-label="Pilih ukuran kertas PDF"
+              className="inline-flex items-center gap-0.5 rounded-lg bg-[#161F2E] p-0.5 border border-[#232B38]"
+            >
+              {(["A4", "F4"] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => onPaperSizeChange(sz)}
+                  title={sz === "F4" ? "Ukuran F4 / Folio (215 × 330 mm)" : "Ukuran A4 (210 × 297 mm)"}
+                  className={`h-7 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
+                    (paperSize ?? "A4") === sz
+                      ? "bg-[#2DD4BF] text-[#0A0E16]"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {sz}
+                </button>
+              ))}
+            </div>
+          )}
+
           {preview?.kind === "generated_pdf" && (
             <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#161F2E] p-0.5 border border-[#232B38]">
               <button
                 type="button"
                 onClick={() => setPdfTab("a4_layout")}
-                title="Tampilkan pratinjau lembar A4 (default, siap cetak)"
+                title="Tampilkan pratinjau lembar siap cetak"
                 className={`h-7 inline-flex items-center gap-1 px-2 rounded-md text-[10.5px] font-bold transition-colors ${
                   pdfTab === "a4_layout"
                     ? "bg-[#2DD4BF] text-[#0A0E16]"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
-                <Eye className="w-3 h-3" /> A4
+                <Eye className="w-3 h-3" /> {paperSize ?? "A4"}
               </button>
               <button
                 type="button"

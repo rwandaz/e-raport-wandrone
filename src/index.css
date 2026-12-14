@@ -213,50 +213,71 @@ select[data-empty="true"]:not(:focus):not(:disabled) {
   pointer-events: none;
 }
 
-/* Tipografi & kontainer khusus dokumen A4 (layar & cetak) */
+/* Tipografi & kontainer khusus dokumen cetak/PDF (seragam untuk seluruh dokumen) */
 .a4-doc-font,
 .a4-doc-font h1,
 .a4-doc-font h2,
 .a4-doc-font h3,
-.a4-doc-font h4 {
-  font-family: "IBM Plex Sans", Arial, Helvetica, sans-serif;
+.a4-doc-font h4,
+.rapor-doc-font,
+.rapor-doc-font h1,
+.rapor-doc-font h2,
+.rapor-doc-font h3,
+.rapor-doc-font h4 {
+  font-family: Arial, "Arimo", Helvetica, sans-serif;
   letter-spacing: 0;
-  color: #0f172a;
+  color: #000000;
+}
+
+.a4-doc-font .font-mono,
+.rapor-doc-font .font-mono {
+  font-family: Arial, "Arimo", Helvetica, sans-serif;
+}
+
+.rapor-doc-font table,
+.rapor-doc-font th,
+.rapor-doc-font td {
+  border-color: #000000;
 }
 
 .a4-paper-portrait {
-  width: 210mm;
-  min-height: 297mm;
+  width: var(--paper-w, 210mm);
+  min-height: var(--paper-h, 297mm);
   padding: 1cm;
   box-sizing: border-box;
+  --paper-printable-h: calc(var(--paper-h, 297mm) - 23mm);
 }
 
 .a4-paper-portrait-15mm {
-  width: 210mm;
-  min-height: 297mm;
+  width: var(--paper-w, 210mm);
+  min-height: var(--paper-h, 297mm);
   padding: 1.5cm;
   box-sizing: border-box;
+  --paper-printable-h: calc(var(--paper-h, 297mm) - 33mm);
 }
 
 .a4-paper-portrait-20mm {
-  width: 210mm;
-  min-height: 297mm;
+  width: var(--paper-w, 210mm);
+  min-height: var(--paper-h, 297mm);
   padding: 2cm;
   box-sizing: border-box;
+  --paper-printable-h: calc(var(--paper-h, 297mm) - 43mm);
 }
 
 .a4-paper-portrait-25mm {
-  width: 210mm;
-  min-height: 297mm;
+  width: var(--paper-w, 210mm);
+  min-height: var(--paper-h, 297mm);
   padding: 2.5cm;
   box-sizing: border-box;
+  --paper-printable-h: calc(var(--paper-h, 297mm) - 53mm);
 }
 
 .a4-paper-landscape {
-  width: 297mm;
-  min-height: 210mm;
+  width: var(--paper-w, 297mm);
+  min-height: var(--paper-h, 210mm);
   padding: 1cm;
   box-sizing: border-box;
+  --paper-printable-h: calc(var(--paper-h, 210mm) - 23mm);
 }
 
 /* Dual-handle range slider (1 track, 2 bulatan kiri/kanan) */

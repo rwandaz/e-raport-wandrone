@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
+import type { PaperSize } from "../utils/pdfExport";
 import type {
   AcademicYear,
   AssessmentColumn,
@@ -370,6 +372,7 @@ export function GradebookPrintView({
   onToggleIncludeFormatif: (checked: boolean) => void;
   onBack: () => void;
 }) {
+  const [paperSize, setPaperSize] = useState<PaperSize>("A4");
   const printFileName = buildDaftarNilaiPdfFileName({
     subjectName: subject?.name ?? "Mata_Pelajaran",
     className: activeClass.name,
@@ -403,12 +406,14 @@ export function GradebookPrintView({
           onClick={() => void triggerA4Print(printFileName)}
           className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0E16] hover:bg-[#1E293B] text-white px-4 text-xs font-bold shadow-sm"
         >
-          <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak / Simpan PDF A4
+          <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" /> Cetak / Simpan PDF {paperSize}
         </button>
       </div>
 
       <A4PreviewCanvas
         orientation="landscape"
+        paperSize={paperSize}
+        onPaperSizeChange={setPaperSize}
         label={`${subject?.name ?? "Mata Pelajaran"} · ${activeClass.name} · ${rows.length} Siswa`}
       >
         <GradebookDocumentBody

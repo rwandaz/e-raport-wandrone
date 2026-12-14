@@ -45,6 +45,7 @@ import {
   buildRaporPdfFileName,
   buildSampulBiodataPdfFileName,
 } from "../utils/downloadFilename";
+import type { PaperSize } from "../utils/pdfExport";
 
 export function RaporViewPage({
   academicYearId,
@@ -65,6 +66,7 @@ export function RaporViewPage({
   const [selectedEnr, setSelectedEnr] = useState("");
   const [docMode, setDocMode] = useState<"rapor" | "cover">("rapor");
   const [compactLayout, setCompactLayout] = useState(false);
+  const [paperSize, setPaperSize] = useState<PaperSize>("A4");
   const [finalizedIds, setFinalizedIds] = useState<Set<string>>(new Set());
   const [card, setCard] = useState<StudentReportCard | null>(null);
   const [batchCards, setBatchCards] = useState<StudentReportCard[] | null>(null);
@@ -594,7 +596,7 @@ export function RaporViewPage({
           <span>
             Mode Cetak Massal Sampul &amp; Biodata aktif: menampilkan{" "}
             <strong>
-              {batchCoverStudents.length} siswa ({batchCoverStudents.length * 3} halaman A4)
+              {batchCoverStudents.length} siswa ({batchCoverStudents.length * 5} halaman {paperSize})
             </strong>{" "}
             kelas {activeClass.name} siap cetak.
           </span>
@@ -627,7 +629,7 @@ export function RaporViewPage({
       {batchCards && (
         <div className="no-print rounded-lg bg-[#CCFBF1] border border-[#2DD4BF] px-4 py-2.5 text-xs text-[#0A0E16] flex flex-wrap items-center justify-between gap-2 font-medium">
           <span>
-            Mode Cetak Massal aktif: menampilkan seluruh <strong>{batchCards.length} rapor siswa</strong> kelas {activeClass.name} siap cetak A4.
+            Mode Cetak Massal aktif: menampilkan seluruh <strong>{batchCards.length} rapor siswa</strong> kelas {activeClass.name} siap cetak {paperSize}.
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -699,14 +701,16 @@ export function RaporViewPage({
         </div>
       )}
 
-      {/* Kertas Rapor A4 */}
+      {/* Kertas Rapor A4 / F4 */}
       {docMode === "cover" ? (
         batchCoverStudents && batchCoverStudents.length > 0 && resolvedSchool ? (
           <A4PreviewCanvas
             orientation="portrait"
             portraitMargin="2.5cm"
             multiPage
-            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 3} Hal. · Margin 2,5 cm)`}
+            paperSize={paperSize}
+            onPaperSizeChange={setPaperSize}
+            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 5} Hal. · Margin 2,5 cm)`}
           >
             {batchCoverStudents.map((stu) => (
               <RaporCoverBiodataPages
@@ -725,7 +729,9 @@ export function RaporViewPage({
               orientation="portrait"
               portraitMargin="2.5cm"
               multiPage
-              label={`Sampul, Identitas Sekolah & Biodata · ${currentStudent.full_name} (Margin 2,5 cm)`}
+              paperSize={paperSize}
+              onPaperSizeChange={setPaperSize}
+              label={`Sampul, Data Sekolah & Biodata · ${currentStudent.full_name} (5 Hal. · Margin 2,5 cm)`}
             >
               <RaporCoverBiodataPages
                 school={resolvedSchool}
@@ -741,6 +747,8 @@ export function RaporViewPage({
           orientation="portrait"
           portraitMargin="1.5cm"
           multiPage
+          paperSize={paperSize}
+          onPaperSizeChange={setPaperSize}
           label={`Cetak Massal ${batchCards.length} Siswa · ${activeClass.name} (${batchCards.length * 2} Hal. · Margin 1,5 cm)`}
         >
           {batchCards.map((c) => (
@@ -757,6 +765,8 @@ export function RaporViewPage({
             orientation="portrait"
             portraitMargin="1.5cm"
             multiPage
+            paperSize={paperSize}
+            onPaperSizeChange={setPaperSize}
             label={`${card.student.full_name} · ${card.class_name} (2 Hal. · Margin 1,5 cm)`}
           >
             <ReportCardDocumentBody card={card} compact={compactLayout} />
@@ -852,6 +862,7 @@ export function RekapNilaiPage({
   const [rows, setRows] = useState<ClassRecapRow[]>([]);
   const [loadingRecap, setLoadingRecap] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [paperSize, setPaperSize] = useState<PaperSize>("A4");
   const [err, setErr] = useState<string | null>(null);
   const classId = activeClass?.id ?? "";
   const recapSeqRef = useRef(0);
@@ -954,7 +965,7 @@ export function RekapNilaiPage({
               }
               className="flex-1 sm:flex-none"
             >
-              Cetak A4
+              Cetak {paperSize}
             </ActionButton>
           </div>
         }
@@ -988,6 +999,8 @@ export function RekapNilaiPage({
       ) : rows.length > 0 ? (
         <A4PreviewCanvas
           orientation="landscape"
+          paperSize={paperSize}
+          onPaperSizeChange={setPaperSize}
           label={`${activeClass.name} · ${subjects.length} Mata Pelajaran · ${rows.length} Siswa`}
         >
           <LegerDocumentBody
@@ -1018,6 +1031,7 @@ export function BukuIndukPage({
   const [record, setRecord] = useState<BukuIndukRecord | null>(null);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(false);
+  const [paperSize, setPaperSize] = useState<PaperSize>("A4");
   const [err, setErr] = useState<string | null>(null);
   const listSeqRef = useRef(0);
   const recSeqRef = useRef(0);
@@ -1121,7 +1135,7 @@ export function BukuIndukPage({
           }
           className="w-full sm:w-auto"
         >
-          Cetak A4
+          Cetak {paperSize}
         </ActionButton>
       </div>
 
@@ -1152,6 +1166,8 @@ export function BukuIndukPage({
         <A4PreviewCanvas
           orientation="portrait"
           portraitMargin="1.5cm"
+          paperSize={paperSize}
+          onPaperSizeChange={setPaperSize}
           label={`${record.student.full_name} · ${record.history.length} Semester (Margin 1,5 cm)`}
         >
           <BukuIndukDocumentBody record={record} />

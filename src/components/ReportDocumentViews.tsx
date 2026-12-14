@@ -47,54 +47,54 @@ const METRICS_RANGE: Record<
 > = {
   normal: {
     min: {
-      bodyFontPx: 8.2,
-      headerFontPx: 8.8,
-      titleFontPx: 11,
-      footerFontPx: 7.5,
+      bodyFontPx: 8.4,
+      headerFontPx: 9,
+      titleFontPx: 11.2,
+      footerFontPx: 7.8,
       bodyLineHeight: 1.22,
-      cellPadYPx: 2,
+      cellPadYPx: 2.2,
       thPadYPx: 3,
       kokuPadYPx: 4,
-      sectionGapPx: 6,
+      sectionGapPx: 7,
       headerPadYPx: 1,
     },
     max: {
-      bodyFontPx: 12,
-      headerFontPx: 11.5,
-      titleFontPx: 14.5,
-      footerFontPx: 9,
-      bodyLineHeight: 1.5,
-      cellPadYPx: 8,
-      thPadYPx: 6.5,
-      kokuPadYPx: 12,
-      sectionGapPx: 18,
-      headerPadYPx: 2.5,
+      bodyFontPx: 10.8,
+      headerFontPx: 11,
+      titleFontPx: 13.5,
+      footerFontPx: 8.8,
+      bodyLineHeight: 1.32,
+      cellPadYPx: 4.5,
+      thPadYPx: 5,
+      kokuPadYPx: 7,
+      sectionGapPx: 14,
+      headerPadYPx: 1.5,
     },
   },
   compact: {
     min: {
-      bodyFontPx: 7.6,
+      bodyFontPx: 7.8,
       headerFontPx: 8.4,
-      titleFontPx: 10.5,
-      footerFontPx: 7.2,
+      titleFontPx: 10.6,
+      footerFontPx: 7.4,
       bodyLineHeight: 1.18,
-      cellPadYPx: 1.5,
+      cellPadYPx: 1.8,
       thPadYPx: 2.5,
       kokuPadYPx: 3,
       sectionGapPx: 5,
       headerPadYPx: 0.75,
     },
     max: {
-      bodyFontPx: 10.2,
-      headerFontPx: 10.2,
-      titleFontPx: 12.5,
+      bodyFontPx: 9.8,
+      headerFontPx: 10,
+      titleFontPx: 12.2,
       footerFontPx: 8.2,
-      bodyLineHeight: 1.38,
-      cellPadYPx: 6,
-      thPadYPx: 5,
-      kokuPadYPx: 9,
-      sectionGapPx: 14,
-      headerPadYPx: 2,
+      bodyLineHeight: 1.26,
+      cellPadYPx: 3.5,
+      thPadYPx: 4,
+      kokuPadYPx: 5.5,
+      sectionGapPx: 10,
+      headerPadYPx: 1.2,
     },
   },
 };
@@ -144,13 +144,13 @@ function applyMetricsToElement(el: HTMLElement, m: ReportPageMetrics): void {
 function clampPage2Metrics(m: ReportPageMetrics): ReportPageMetrics {
   return {
     ...m,
-    bodyFontPx: Math.min(11, Math.max(9.2, m.bodyFontPx)),
-    headerFontPx: Math.min(11, Math.max(9.5, m.headerFontPx)),
-    footerFontPx: Math.min(8.8, Math.max(7.8, m.footerFontPx)),
-    bodyLineHeight: Math.min(1.42, Math.max(1.3, m.bodyLineHeight)),
-    cellPadYPx: Math.min(7, Math.max(4, m.cellPadYPx)),
-    thPadYPx: Math.min(5.5, Math.max(4, m.thPadYPx)),
-    headerPadYPx: Math.min(2.2, Math.max(1.2, m.headerPadYPx)),
+    bodyFontPx: Math.min(10.8, Math.max(9.8, m.bodyFontPx)),
+    headerFontPx: Math.min(11, Math.max(10, m.headerFontPx)),
+    footerFontPx: Math.min(8.8, Math.max(8, m.footerFontPx)),
+    bodyLineHeight: Math.min(1.34, Math.max(1.28, m.bodyLineHeight)),
+    cellPadYPx: Math.min(5, Math.max(4, m.cellPadYPx)),
+    thPadYPx: Math.min(5.2, Math.max(4.5, m.thPadYPx)),
+    headerPadYPx: Math.min(1.8, Math.max(1.2, m.headerPadYPx)),
   };
 }
 
@@ -176,7 +176,7 @@ export function ReportCardDocumentBody({
     card.academic_year.semester === 2 && card.promotion_status
       ? formatPromotionLabel(card.promotion_status, card.next_grade_label)
       : "";
-  const signSpacerClass = compact ? "h-[12mm]" : "h-[14mm]";
+  const signSpacerClass = compact ? "h-[14mm]" : "h-[17mm]";
 
   const page1InnerRef = useRef<HTMLDivElement>(null);
   const page1ProbeRef = useRef<HTMLDivElement>(null);
@@ -187,7 +187,7 @@ export function ReportCardDocumentBody({
     page1: ReportPageMetrics;
     page2: ReportPageMetrics;
   }>(() => {
-    const initial = interpolateReportMetrics(0.65, compact);
+    const initial = interpolateReportMetrics(1, compact);
     return {
       page1: initial,
       page2: clampPage2Metrics(initial),
@@ -212,7 +212,7 @@ export function ReportCardDocumentBody({
       const minFooterGapPx = 10;
       const maxContentPx = Math.max(120, targetPx - footerPx - minFooterGapPx);
 
-      // 1. Cari skala font & spasi terbesar yang muat di Halaman 1
+      // Cari skala font & spasi paling mendekati standar yang tetap muat di Halaman 1
       let lo = 0;
       let hi = 1;
       applyMetricsToElement(pageEl, interpolateReportMetrics(1, compact));
@@ -233,32 +233,6 @@ export function ReportCardDocumentBody({
       const fitted = interpolateReportMetrics(lo, compact);
       applyMetricsToElement(pageEl, fitted);
 
-      // 2. Serap sisa ruang kosong di Halaman 1 ke padding baris & jarak antar bagian
-      const slack = maxContentPx - contentEl.offsetHeight;
-      if (slack > 2) {
-        const bodyRowCount = Math.max(
-          1,
-          card.subjects.length + Math.max(1, card.extracurriculars.length) + 1,
-        );
-        const padBudget = slack * 0.65;
-        const extraCellPad = Math.min(14, padBudget / (bodyRowCount * 2));
-        fitted.cellPadYPx += extraCellPad;
-        fitted.kokuPadYPx += extraCellPad;
-        fitted.thPadYPx += Math.min(4.5, extraCellPad * 0.45);
-        fitted.sectionGapPx += Math.min(20, (slack * 0.35) / 3);
-        applyMetricsToElement(pageEl, fitted);
-
-        const remaining = maxContentPx - contentEl.offsetHeight;
-        if (remaining > 2) {
-          fitted.sectionGapPx += remaining / 3;
-          applyMetricsToElement(pageEl, fitted);
-        } else if (remaining < 0) {
-          const minGap = (compact ? METRICS_RANGE.compact : METRICS_RANGE.normal).min.sectionGapPx;
-          fitted.sectionGapPx = Math.max(minGap, fitted.sectionGapPx + remaining / 3 - 0.5);
-          applyMetricsToElement(pageEl, fitted);
-        }
-      }
-
       const nextP2 = clampPage2Metrics(fitted);
       setLayoutMetrics((prev) =>
         isSameMetrics(prev.page1, fitted) && isSameMetrics(prev.page2, nextP2)
@@ -268,6 +242,15 @@ export function ReportCardDocumentBody({
     };
 
     fitPage1();
+    const ro =
+      typeof ResizeObserver !== "undefined" && page1ProbeRef.current
+        ? new ResizeObserver(() => {
+            if (!cancelled) fitPage1();
+          })
+        : null;
+    if (ro && page1ProbeRef.current) {
+      ro.observe(page1ProbeRef.current);
+    }
     if (document.fonts?.ready) {
       void document.fonts.ready.then(() => {
         if (!cancelled) fitPage1();
@@ -276,6 +259,7 @@ export function ReportCardDocumentBody({
 
     return () => {
       cancelled = true;
+      ro?.disconnect();
     };
   }, [card, compact]);
 
@@ -301,58 +285,58 @@ export function ReportCardDocumentBody({
   };
 
   const pageClass =
-    "print-container print-a4-paper a4-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait-15mm print-page-break text-slate-900";
+    "print-container print-a4-paper rapor-doc-font bg-white ring-1 ring-slate-300 shadow-md a4-paper-portrait-15mm print-page-break text-black";
 
   const identityHeader = (
-    <div className="pb-2 border-b border-slate-700">
+    <div>
       <table
         className="w-full table-fixed border-collapse leading-[1.35]"
-        style={{ fontSize: "var(--r-header-fs, 10px)" }}
+        style={{ fontSize: "var(--r-header-fs, 11px)" }}
       >
         <colgroup>
-          <col className="w-[15%]" />
+          <col className="w-[16%]" />
           <col className="w-[2%]" />
-          <col className="w-[41%]" />
-          <col className="w-[15%]" />
+          <col className="w-[46%]" />
+          <col className="w-[14%]" />
           <col className="w-[2%]" />
-          <col className="w-[25%]" />
+          <col className="w-[20%]" />
         </colgroup>
         <tbody>
           <tr>
             <td style={headerCellStyle} className="align-top">Nama Murid</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.student.full_name}</td>
+            <td style={headerCellStyle} className="pl-1.5 pr-3 uppercase align-top">{card.student.full_name}</td>
             <td style={headerCellStyle} className="align-top">Kelas</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="align-top">
+            <td style={headerCellStyle} className="pl-1.5 align-top">
               {card.class_name || `Kelas ${card.grade_label}`}
             </td>
           </tr>
           <tr>
             <td style={headerCellStyle} className="align-top">NIS/NISN</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="pr-3 align-top">
+            <td style={headerCellStyle} className="pl-1.5 pr-3 align-top">
               {card.student.nis || "-"} / {card.student.nisn || "-"}
             </td>
             <td style={headerCellStyle} className="align-top">Fase</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="align-top">{card.phase_code || "-"}</td>
+            <td style={headerCellStyle} className="pl-1.5 align-top">{card.phase_code || "-"}</td>
           </tr>
           <tr>
             <td style={headerCellStyle} className="align-top">Sekolah</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="pr-3 uppercase align-top">{card.school.name}</td>
+            <td style={headerCellStyle} className="pl-1.5 pr-3 uppercase align-top">{card.school.name}</td>
             <td style={headerCellStyle} className="align-top">Semester</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="align-top">{card.academic_year.semester}</td>
+            <td style={headerCellStyle} className="pl-1.5 align-top">{card.academic_year.semester}</td>
           </tr>
           <tr>
             <td style={headerCellStyle} className="align-top">Alamat</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="pr-3 align-top">{card.school.address || "-"}</td>
+            <td style={headerCellStyle} className="pl-1.5 pr-3 align-top">{card.school.address || "-"}</td>
             <td style={headerCellStyle} className="align-top">Tahun Ajaran</td>
             <td style={headerCellStyle} className="text-center align-top">:</td>
-            <td style={headerCellStyle} className="align-top">{card.academic_year.year_label}</td>
+            <td style={headerCellStyle} className="pl-1.5 align-top">{card.academic_year.year_label}</td>
           </tr>
         </tbody>
       </table>
@@ -361,8 +345,8 @@ export function ReportCardDocumentBody({
 
   const pageFooter = (pageNumber: number) => (
     <div
-      className="pt-1 border-t border-slate-700 flex items-center justify-between italic text-slate-800"
-      style={{ fontSize: "var(--r-footer-fs, 8px)" }}
+      className="pt-1 border-t border-black flex items-center justify-between italic text-black"
+      style={{ fontSize: "var(--r-footer-fs, 8.8px)" }}
     >
       <span>
         {card.class_name || `Kelas ${card.grade_label}`} | {card.student.full_name.toUpperCase()} |{" "}
@@ -382,26 +366,30 @@ export function ReportCardDocumentBody({
       <div data-a4-sheet="true" className={pageClass}>
         <div
           ref={page1InnerRef}
-          className="relative min-h-[264mm] flex flex-col justify-between"
-          style={toMetricsCssVars(layoutMetrics.page1) as CSSProperties}
+          className="relative flex flex-col justify-between"
+          style={{
+            ...(toMetricsCssVars(layoutMetrics.page1) as CSSProperties),
+            minHeight: "var(--paper-printable-h, 264mm)",
+          }}
         >
           <div
             ref={page1ProbeRef}
             aria-hidden="true"
-            className="absolute top-0 left-0 w-0 h-[264mm] pointer-events-none"
+            className="absolute top-0 left-0 w-0 pointer-events-none"
+            style={{ height: "var(--paper-printable-h, 264mm)" }}
           />
           <div
             ref={page1ContentRef}
             className="flex flex-col"
-            style={{ gap: "var(--r-gap, 11px)" }}
+            style={{ gap: "var(--r-gap, 14px)" }}
           >
-            <div className="space-y-1.5">
+            <div className="space-y-3">
               {identityHeader}
 
-              <div className="text-center pt-0.5">
+              <div className="text-center pt-1">
                 <h2
-                  className="font-bold uppercase tracking-wide text-slate-950"
-                  style={{ fontSize: "var(--r-title-fs, 12.5px)" }}
+                  className="font-bold uppercase tracking-normal text-black"
+                  style={{ fontSize: "var(--r-title-fs, 13.5px)" }}
                 >
                   LAPORAN HASIL BELAJAR
                 </h2>
@@ -410,27 +398,27 @@ export function ReportCardDocumentBody({
 
             {/* Tabel Mata Pelajaran Wajib */}
             <table
-              className="w-full table-fixed border-collapse border border-slate-800"
+              className="w-full table-fixed border-collapse border border-black"
               style={bodyTableStyle}
             >
               <colgroup>
                 <col className="w-[5%]" />
-                <col className="w-[24%]" />
-                <col className="w-[11%]" />
+                <col className="w-[23%]" />
+                <col className="w-[12%]" />
                 <col className="w-[60%]" />
               </colgroup>
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th style={thCellStyle} className="border border-slate-800 px-1.5 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-1.5 text-center font-bold">
                     No
                   </th>
-                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-2 text-center font-bold">
                     Mata Pelajaran
                   </th>
-                  <th style={thCellStyle} className="border border-slate-800 px-1.5 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-1.5 text-center font-bold">
                     Nilai Akhir
                   </th>
-                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-2 text-center font-bold">
                     Capaian Kompetensi
                   </th>
                 </tr>
@@ -438,7 +426,7 @@ export function ReportCardDocumentBody({
                   <th
                     colSpan={4}
                     style={bodyCellStyle}
-                    className="border border-slate-800 px-2 text-left font-bold bg-white"
+                    className="border border-black px-1.5 text-left font-bold bg-white"
                   >
                     Mata Pelajaran Wajib
                   </th>
@@ -449,25 +437,25 @@ export function ReportCardDocumentBody({
                   <tr key={sub.subject_code}>
                     <td
                       style={bodyCellStyle}
-                      className="border border-slate-800 px-1.5 text-center align-middle"
+                      className="border border-black px-1.5 text-center align-middle"
                     >
                       {idx + 1}
                     </td>
                     <td
                       style={bodyCellStyle}
-                      className="border border-slate-800 px-2 align-middle break-words [overflow-wrap:anywhere]"
+                      className="border border-black px-2 align-middle break-words [overflow-wrap:anywhere]"
                     >
                       {toTitleCase(sub.subject_name)}
                     </td>
                     <td
                       style={bodyCellStyle}
-                      className="border border-slate-800 px-1.5 text-center align-middle"
+                      className="border border-black px-1.5 text-center align-middle"
                     >
                       {sub.final_score ?? "-"}
                     </td>
                     <td
                       style={bodyCellStyle}
-                      className="border border-slate-800 px-2 align-middle whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                      className="border border-black px-2 align-middle whitespace-pre-line break-words [overflow-wrap:anywhere]"
                     >
                       {sub.final_description || "-"}
                     </td>
@@ -478,21 +466,21 @@ export function ReportCardDocumentBody({
 
             {/* Kokurikuler */}
             <table
-              className="w-full table-fixed border-collapse border border-slate-800"
+              className="w-full table-fixed border-collapse border border-black"
               style={bodyTableStyle}
             >
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-2 text-center font-bold">
                     Kokurikuler
                   </th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td style={kokuCellStyle} className="border border-slate-800 px-2.5 align-top">
+                  <td style={kokuCellStyle} className="border border-black px-2.5 align-top">
                     {card.p5_assessments.length === 0 ? (
-                      <span className="text-slate-600">
+                      <span className="text-neutral-700">
                         Belum ada asesmen kegiatan kokurikuler pada semester ini.
                       </span>
                     ) : (() => {
@@ -539,23 +527,23 @@ export function ReportCardDocumentBody({
 
             {/* Ekstrakurikuler */}
             <table
-              className="w-full table-fixed border-collapse border border-slate-800"
+              className="w-full table-fixed border-collapse border border-black"
               style={bodyTableStyle}
             >
               <colgroup>
                 <col className="w-[5%]" />
-                <col className="w-[33%]" />
-                <col className="w-[62%]" />
+                <col className="w-[32%]" />
+                <col className="w-[63%]" />
               </colgroup>
               <thead>
                 <tr className="bg-[#f2f2f2]">
-                  <th style={thCellStyle} className="border border-slate-800 px-1.5 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-1.5 text-center font-bold">
                     No
                   </th>
-                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-2 text-center font-bold">
                     Ekstrakurikuler
                   </th>
-                  <th style={thCellStyle} className="border border-slate-800 px-2 text-center font-bold">
+                  <th style={thCellStyle} className="border border-black px-2 text-center font-bold">
                     Keterangan
                   </th>
                 </tr>
@@ -566,7 +554,7 @@ export function ReportCardDocumentBody({
                     <td
                       colSpan={3}
                       style={bodyCellStyle}
-                      className="border border-slate-800 px-2 text-center text-slate-500"
+                      className="border border-black px-2 text-center text-neutral-600"
                     >
                       Tidak mengikuti kegiatan ekstrakurikuler tercatat
                     </td>
@@ -576,19 +564,19 @@ export function ReportCardDocumentBody({
                     <tr key={i}>
                       <td
                         style={bodyCellStyle}
-                        className="border border-slate-800 px-1.5 text-center align-middle"
+                        className="border border-black px-1.5 text-center align-middle"
                       >
                         {i + 1}
                       </td>
                       <td
                         style={bodyCellStyle}
-                        className="border border-slate-800 px-2 align-middle break-words [overflow-wrap:anywhere]"
+                        className="border border-black px-2 align-middle break-words [overflow-wrap:anywhere]"
                       >
                         {toTitleCase(e.name)}
                       </td>
                       <td
                         style={bodyCellStyle}
-                        className="border border-slate-800 px-2 align-middle break-words [overflow-wrap:anywhere]"
+                        className="border border-black px-2 align-middle break-words [overflow-wrap:anywhere]"
                       >
                         {e.description || (e.predicate ? toTitleCase(e.predicate) : "-")}
                       </td>
@@ -606,8 +594,11 @@ export function ReportCardDocumentBody({
       {/* HALAMAN 2 */}
       <div data-a4-sheet="true" className={pageClass}>
         <div
-          className="min-h-[264mm] flex flex-col justify-between"
-          style={toMetricsCssVars(layoutMetrics.page2) as CSSProperties}
+          className="flex flex-col justify-between"
+          style={{
+            ...(toMetricsCssVars(layoutMetrics.page2) as CSSProperties),
+            minHeight: "var(--paper-printable-h, 264mm)",
+          }}
         >
           <div className={compact ? "space-y-3" : "space-y-4"}>
             {identityHeader}
@@ -618,13 +609,13 @@ export function ReportCardDocumentBody({
               style={bodyTableStyle}
             >
               <div className="col-span-4 flex flex-col">
-                <table className="w-full flex-1 border-collapse border border-slate-800">
+                <table className="w-full flex-1 border-collapse border border-black">
                   <thead>
                     <tr className="bg-[#f2f2f2]">
                       <th
                         colSpan={2}
                         style={thCellStyle}
-                        className="border border-slate-800 px-2 text-center font-bold"
+                        className="border border-black px-2 text-center font-bold"
                       >
                         Ketidakhadiran
                       </th>
@@ -632,34 +623,34 @@ export function ReportCardDocumentBody({
                   </thead>
                   <tbody>
                     <tr>
-                      <td style={bodyCellStyle} className="border border-slate-800 px-2 align-middle">
+                      <td style={bodyCellStyle} className="border border-black px-2 align-middle">
                         Sakit
                       </td>
                       <td
                         style={bodyCellStyle}
-                        className="border border-slate-800 px-2 w-[24mm] whitespace-nowrap text-left align-middle"
+                        className="border border-black px-2 w-[22mm] whitespace-nowrap text-left align-middle"
                       >
                         : {card.sick_days} hari
                       </td>
                     </tr>
                     <tr>
-                      <td style={bodyCellStyle} className="border border-slate-800 px-2 align-middle">
+                      <td style={bodyCellStyle} className="border border-black px-2 align-middle">
                         Izin
                       </td>
                       <td
                         style={bodyCellStyle}
-                        className="border border-slate-800 px-2 w-[24mm] whitespace-nowrap text-left align-middle"
+                        className="border border-black px-2 w-[22mm] whitespace-nowrap text-left align-middle"
                       >
                         : {card.permission_days} hari
                       </td>
                     </tr>
                     <tr>
-                      <td style={bodyCellStyle} className="border border-slate-800 px-2 align-middle">
+                      <td style={bodyCellStyle} className="border border-black px-2 align-middle">
                         Tanpa Keterangan
                       </td>
                       <td
                         style={bodyCellStyle}
-                        className="border border-slate-800 px-2 w-[24mm] whitespace-nowrap text-left align-middle"
+                        className="border border-black px-2 w-[22mm] whitespace-nowrap text-left align-middle"
                       >
                         : {card.absent_days} hari
                       </td>
@@ -669,12 +660,12 @@ export function ReportCardDocumentBody({
               </div>
 
               <div className="col-span-8 flex flex-col">
-                <table className="w-full flex-1 border-collapse border border-slate-800">
+                <table className="w-full flex-1 border-collapse border border-black">
                   <thead>
                     <tr className="bg-[#f2f2f2]">
                       <th
                         style={thCellStyle}
-                        className="border border-slate-800 px-2 text-center font-bold"
+                        className="border border-black px-2 text-center font-bold"
                       >
                         Catatan Wali Kelas
                       </th>
@@ -682,7 +673,7 @@ export function ReportCardDocumentBody({
                   </thead>
                   <tbody>
                     <tr>
-                      <td className="border border-slate-800 px-2.5 py-2.5 align-middle whitespace-pre-line break-words [overflow-wrap:anywhere]">
+                      <td className="border border-black px-2.5 py-2.5 align-middle whitespace-pre-line break-words [overflow-wrap:anywhere]">
                         {card.teacher_note?.trim() || "-"}
                       </td>
                     </tr>
@@ -693,14 +684,14 @@ export function ReportCardDocumentBody({
 
             {/* Tanggapan Orang Tua/Wali Murid */}
             <table
-              className="print-avoid-break w-full table-fixed border-collapse border border-slate-800"
+              className="print-avoid-break w-full table-fixed border-collapse border border-black"
               style={bodyTableStyle}
             >
               <thead>
                 <tr className="bg-[#f2f2f2]">
                   <th
                     style={thCellStyle}
-                    className="border border-slate-800 px-2 text-center font-bold"
+                    className="border border-black px-2 text-center font-bold"
                   >
                     Tanggapan Orang Tua/Wali Murid
                   </th>
@@ -709,8 +700,8 @@ export function ReportCardDocumentBody({
               <tbody>
                 <tr>
                   <td
-                    className={`border border-slate-800 px-2.5 ${
-                      compact ? "h-[20mm]" : "h-[24mm]"
+                    className={`border border-black px-2.5 ${
+                      compact ? "h-[18mm]" : "h-[20mm]"
                     }`}
                   />
                 </tr>
@@ -720,7 +711,7 @@ export function ReportCardDocumentBody({
             {/* Keputusan Kenaikan Kelas / Kelulusan (Semester Genap) */}
             {promotionText && (
               <div
-                className="print-avoid-break border border-slate-800 px-2.5 py-1.5 bg-slate-50"
+                className="print-avoid-break border border-black px-2.5 py-1.5 bg-neutral-50 text-black"
                 style={bodyTableStyle}
               >
                 <span className="font-bold uppercase">Keputusan: </span>
@@ -736,14 +727,14 @@ export function ReportCardDocumentBody({
               className={`print-avoid-break leading-[1.35] text-left ${
                 compact ? "pt-3 space-y-3" : "pt-4 space-y-4"
               }`}
-              style={{ fontSize: "var(--r-header-fs, 10px)" }}
+              style={{ fontSize: "var(--r-header-fs, 11px)" }}
             >
-              <div className="flex justify-between items-start gap-6 pl-20 pr-10">
+              <div className="flex justify-between items-start gap-6 pr-10">
                 <div className="w-fit max-w-[44%] min-w-0 text-left break-words">
                   <div aria-hidden="true">&nbsp;</div>
                   <div>Orang Tua Murid</div>
                   <div className={signSpacerClass} />
-                  <div>....................................</div>
+                  <div className="font-bold">....................................</div>
                 </div>
                 <div className="w-fit max-w-[44%] min-w-0 text-left break-words">
                   <div>
@@ -752,7 +743,7 @@ export function ReportCardDocumentBody({
                   </div>
                   <div>Wali Kelas</div>
                   <div className={signSpacerClass} />
-                  <div className="font-bold underline">
+                  <div className="font-bold">
                     {card.homeroom_teacher_name || "Guru Kelas"}
                   </div>
                   <div>NIP. {card.homeroom_teacher_nip || "-"}</div>
@@ -760,10 +751,10 @@ export function ReportCardDocumentBody({
               </div>
 
               <div className="flex justify-center pt-2">
-                <div className="w-fit max-w-[46%] text-left break-words">
+                <div className="w-fit max-w-[46%] text-center break-words">
                   <div>Kepala Sekolah</div>
                   <div className={signSpacerClass} />
-                  <div className="font-bold underline">
+                  <div className="font-bold">
                     {card.school.principal_name || "Kepala Sekolah"}
                   </div>
                   <div>NIP. {card.school.principal_nip || "-"}</div>
