@@ -240,9 +240,13 @@ interface SyncOutcomePopupState {
 interface BatchNilaiReviewItem {
   subject: Subject;
   ready: boolean;
+  canSend: boolean;
   selected: boolean;
+  includeConflicts: boolean;
   parsed: ParsedEraporNilaiTemplate | null;
   targetPageUrl: string | null;
+  readyNewRows: PushGradeDiffRow[];
+  conflictRows: PushGradeDiffRow[];
   toSend: PushGradeDiffRow[];
   readyNewCount: number;
   conflictCount: number;
@@ -250,6 +254,27 @@ interface BatchNilaiReviewItem {
   blockedCount: number;
   rombelMismatch: boolean;
   note: string;
+}
+
+function withBatchItemSelection(
+  row: BatchNilaiReviewItem,
+  opts: { selected?: boolean; includeConflicts?: boolean }
+): BatchNilaiReviewItem {
+  if (!row.canSend) return row;
+  const includeConflicts = opts.includeConflicts ?? row.includeConflicts;
+  const toSend = [...row.readyNewRows, ...(includeConflicts ? row.conflictRows : [])];
+  const ready = toSend.length > 0;
+  const selected = opts.selected !== undefined ? opts.selected && ready : row.selected && ready;
+  return {
+    ...row,
+    includeConflicts,
+    toSend,
+    ready,
+    selected,
+    note: ready
+      ? `${toSend.length} nilai siap dikirim (${row.readyNewCount} baru, ${row.conflictCount} konflik, ${row.sameCount} sama).`
+      : `${row.conflictCount} nilai berbeda — centang mapel atau pilih mode "Timpa semua perbedaan" untuk mengirim.`,
+  };
 }
 
 interface PushSiswaKelengkapanRow {
@@ -1371,8 +1396,8 @@ export function EraporLiveSyncPage({
       }
     } catch {
       if (seq === siteMapReqSeqRef.current) {
-        // Fallback safely when older extension version or page doesn't support site map
-        setSiteMap(null);
+        // Pertahankan siteMap sebelumnya bila terjadi timeout transien agar analisis tidak ter-reset
+        setSiteMap((prev) => prev ?? null);
       }
     }
   }, []);
@@ -1380,7 +1405,10 @@ export function EraporLiveSyncPage({
   const refreshExtensionAndTabs = useCallback(async () => {
     setCheckingExt(true);
     try {
-      const status = await pingExtension(1400);
+      let status = await pingExtension(1400);
+      if (!status.installed && extStatusRef.current.installed) {
+        status = await pingExtension(2200);
+      }
       setExtStatus(status);
       if (status.installed) {
         setScanningTabs(true);
@@ -2070,7 +2098,10 @@ export function EraporLiveSyncPage({
       fileFieldName: uploadForm.fileFieldName,
       fileName,
       fileBase64,
-      extraFields: uploadForm.hiddenFields,
+      extraFields: {
+        ...uploadForm.hiddenFields,
+        ...(uploadForm.pageUrl ? { _sourcePageUrl: uploadForm.pageUrl } : {}),
+      },
     });
     if (
       !res.ok &&
@@ -5930,6 +5961,30 @@ export function EraporLiveSyncPage({
         (batchExtract?.items || []).map((it) => [it.subjectId, it.result])
       );
 
+      const buildNonSendableReviewItem = (
+        subj: Subject,
+        note: string,
+        extra?: Partial<BatchNilaiReviewItem>
+      ): BatchNilaiReviewItem => ({
+        subject: subj,
+        ready: false,
+        canSend: false,
+        selected: false,
+        includeConflicts: false,
+        parsed: null,
+        targetPageUrl: null,
+        readyNewRows: [],
+        conflictRows: [],
+        toSend: [],
+        readyNewCount: 0,
+        conflictCount: 0,
+        sameCount: 0,
+        blockedCount: 0,
+        rombelMismatch: false,
+        note,
+        ...extra,
+      });
+
       const reviewed: BatchNilaiReviewItem[] = [];
       for (let i = 0; i < subjects.length; i++) {
         const subj = subjects[i];
@@ -5947,20 +6002,7 @@ export function EraporLiveSyncPage({
             ),
           ]);
           if (gRows.every((g) => g.final_score === null)) {
-            reviewed.push({
-              subject: subj,
-              ready: false,
-              selected: false,
-              parsed: null,
-              targetPageUrl: null,
-              toSend: [],
-              readyNewCount: 0,
-              conflictCount: 0,
-              sameCount: 0,
-              blockedCount: 0,
-              rombelMismatch: false,
-              note: "Belum ada nilai di E-Raport WanDrone.",
-            });
+            reviewed.push(buildNonSendableReviewItem(subj, "Belum ada nilai di E-Raport WanDrone."));
             continue;
           }
 
@@ -5989,20 +6031,9 @@ export function EraporLiveSyncPage({
           }
 
           if (!parsedSubj || !targetPageUrl) {
-            reviewed.push({
-              subject: subj,
-              ready: false,
-              selected: false,
-              parsed: null,
-              targetPageUrl: null,
-              toSend: [],
-              readyNewCount: 0,
-              conflictCount: 0,
-              sameCount: 0,
-              blockedCount: 0,
-              rombelMismatch: false,
-              note: "Form Input Nilai Web mapel ini belum ditemukan di E-Raport Dapodik.",
-            });
+            reviewed.push(
+              buildNonSendableReviewItem(subj, "Form Input Nilai Web mapel ini belum ditemukan di E-Raport Dapodik.")
+            );
             continue;
           }
 
@@ -6013,79 +6044,73 @@ export function EraporLiveSyncPage({
             mode: "push_web",
           });
           if (analysis.rombelMismatchBlock) {
-            reviewed.push({
-              subject: subj,
-              ready: false,
-              selected: false,
-              parsed: parsedSubj,
-              targetPageUrl,
-              toSend: [],
-              readyNewCount: analysis.summary.readyNew,
-              conflictCount: analysis.summary.conflict,
-              sameCount: analysis.summary.same,
-              blockedCount: analysis.summary.blocked,
-              rombelMismatch: true,
-              note: `Kecocokan rombel rendah (${Math.round(analysis.matchedRatio * 100)}%), dilewati demi keamanan.`,
-            });
+            reviewed.push(
+              buildNonSendableReviewItem(
+                subj,
+                `Kecocokan rombel rendah (${Math.round(analysis.matchedRatio * 100)}%), dilewati demi keamanan.`,
+                {
+                  parsed: parsedSubj,
+                  targetPageUrl,
+                  readyNewCount: analysis.summary.readyNew,
+                  conflictCount: analysis.summary.conflict,
+                  sameCount: analysis.summary.same,
+                  blockedCount: analysis.summary.blocked,
+                  rombelMismatch: true,
+                }
+              )
+            );
             continue;
           }
 
-          const toSend = analysis.rows.filter(
-            (r) =>
-              r.category === "READY_NEW" ||
-              (pushNilaiDefaultChoice === "overwrite_all_diff" && r.category === "CONFLICT")
-          );
-          if (toSend.length === 0) {
+          const readyNewRows = analysis.rows.filter((r) => r.category === "READY_NEW");
+          const conflictRows = analysis.rows.filter((r) => r.category === "CONFLICT");
+          const canSend = readyNewRows.length > 0 || conflictRows.length > 0;
+          const includeConflicts = pushNilaiDefaultChoice === "overwrite_all_diff" && conflictRows.length > 0;
+          const toSend = [...readyNewRows, ...(includeConflicts ? conflictRows : [])];
+
+          if (!canSend) {
             setSubjectNilaiStatuses((prev) => ({ ...prev, [subj.id]: "synced" }));
-            reviewed.push({
-              subject: subj,
-              ready: false,
-              selected: false,
-              parsed: parsedSubj,
-              targetPageUrl,
-              toSend: [],
-              readyNewCount: analysis.summary.readyNew,
-              conflictCount: analysis.summary.conflict,
-              sameCount: analysis.summary.same,
-              blockedCount: analysis.summary.blocked,
-              rombelMismatch: false,
-              note:
-                analysis.summary.conflict > 0
-                  ? `${analysis.summary.conflict} nilai berbeda (tidak ditimpa sesuai mode "Isi yang Kosong").`
-                  : "Sudah sama semua.",
-            });
+            reviewed.push(
+              buildNonSendableReviewItem(subj, "Sudah sama semua.", {
+                parsed: parsedSubj,
+                targetPageUrl,
+                readyNewCount: analysis.summary.readyNew,
+                conflictCount: analysis.summary.conflict,
+                sameCount: analysis.summary.same,
+                blockedCount: analysis.summary.blocked,
+              })
+            );
             continue;
           }
 
+          const ready = toSend.length > 0;
+          if (!ready && conflictRows.length > 0) {
+            setSubjectNilaiStatuses((prev) => ({ ...prev, [subj.id]: "conflict" }));
+          }
           reviewed.push({
             subject: subj,
-            ready: true,
-            selected: true,
+            ready,
+            canSend,
+            selected: ready,
+            includeConflicts,
             parsed: parsedSubj,
             targetPageUrl,
+            readyNewRows,
+            conflictRows,
             toSend,
             readyNewCount: analysis.summary.readyNew,
             conflictCount: analysis.summary.conflict,
             sameCount: analysis.summary.same,
             blockedCount: analysis.summary.blocked,
             rombelMismatch: false,
-            note: `${toSend.length} nilai siap dikirim (${analysis.summary.readyNew} baru, ${analysis.summary.conflict} konflik, ${analysis.summary.same} sama).`,
+            note: ready
+              ? `${toSend.length} nilai siap dikirim (${analysis.summary.readyNew} baru, ${analysis.summary.conflict} konflik, ${analysis.summary.same} sama).`
+              : `${analysis.summary.conflict} nilai berbeda — centang mapel atau pilih mode "Timpa semua perbedaan" untuk mengirim.`,
           });
         } catch (subjErr) {
-          reviewed.push({
-            subject: subj,
-            ready: false,
-            selected: false,
-            parsed: null,
-            targetPageUrl: null,
-            toSend: [],
-            readyNewCount: 0,
-            conflictCount: 0,
-            sameCount: 0,
-            blockedCount: 0,
-            rombelMismatch: false,
-            note: subjErr instanceof Error ? subjErr.message : String(subjErr),
-          });
+          reviewed.push(
+            buildNonSendableReviewItem(subj, subjErr instanceof Error ? subjErr.message : String(subjErr))
+          );
         }
       }
 
@@ -12629,7 +12654,7 @@ export function EraporLiveSyncPage({
           <div className="rounded-lg border border-[#0F766E]/30 bg-[#F0FDFA] p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
               <div className="font-bold text-[#0F766E]">
-                {batchNilaiReviewItems.filter((i) => i.selected && i.ready).length} dari{" "}
+                {batchNilaiReviewItems.filter((i) => i.selected && i.ready && i.toSend.length > 0).length} dari{" "}
                 {batchNilaiReviewItems.length} mapel akan dikirim (total{" "}
                 {batchNilaiReviewItems
                   .filter((i) => i.selected && i.ready)
@@ -12640,13 +12665,41 @@ export function EraporLiveSyncPage({
                 Centang atau hapus centang mata pelajaran yang ingin dikirim ke Tab E-Raport Dapodik.
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={pushNilaiDefaultChoice}
+                disabled={busyAction}
+                onChange={(e) => {
+                  const nextMode = e.target.value as "only_empty" | "overwrite_all_diff";
+                  setPushNilaiDefaultChoice(nextMode);
+                  const wantOverwrite = nextMode === "overwrite_all_diff";
+                  setBatchNilaiReviewItems((prev) =>
+                    prev.map((row) =>
+                      withBatchItemSelection(row, {
+                        includeConflicts: wantOverwrite && row.conflictRows.length > 0,
+                        selected: true,
+                      })
+                    )
+                  );
+                }}
+                aria-label="Mode konflik pengiriman batch"
+                className="h-7 rounded border border-[#D6DCE5] bg-white px-2 text-[11px] font-semibold text-wan-ink"
+              >
+                <option value="only_empty">Mode: Isi Kosong Saja</option>
+                <option value="overwrite_all_diff">Mode: Timpa Semua Perbedaan</option>
+              </select>
               <button
                 type="button"
                 disabled={busyAction}
                 onClick={() =>
                   setBatchNilaiReviewItems((prev) =>
-                    prev.map((it) => (it.ready ? { ...it, selected: true } : it))
+                    prev.map((it) =>
+                      withBatchItemSelection(it, {
+                        includeConflicts:
+                          it.includeConflicts || (it.readyNewRows.length === 0 && it.conflictRows.length > 0),
+                        selected: true,
+                      })
+                    )
                   )
                 }
                 className="h-7 rounded border border-[#0F766E] bg-white hover:bg-[#CCFBF1] px-2.5 text-[11px] font-bold text-[#0F766E]"
@@ -12680,42 +12733,76 @@ export function EraporLiveSyncPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#D6DCE5]">
-                {batchNilaiReviewItems.map((it) => (
-                  <tr key={it.subject.id} className="bg-white hover:bg-slate-50">
-                    <td className="px-3 py-2 text-center">
-                      <input
-                        type="checkbox"
-                        checked={it.selected && it.ready}
-                        disabled={!it.ready || busyAction}
-                        onChange={(e) =>
-                          setBatchNilaiReviewItems((prev) =>
-                            prev.map((row) =>
-                              row.subject.id === it.subject.id
-                                ? { ...row, selected: e.target.checked }
-                                : row
-                            )
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-semibold text-wan-ink">
-                      {it.subject.name}
-                    </td>
-                    <td className="px-3 py-2 text-center font-mono text-emerald-700 font-bold">
-                      {it.readyNewCount}
-                    </td>
-                    <td className="px-3 py-2 text-center font-mono text-amber-700 font-bold">
-                      {it.conflictCount}
-                    </td>
-                    <td className="px-3 py-2 text-center font-mono text-slate-500">
-                      {it.sameCount}
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono font-bold text-[#0F766E]">
-                      {it.ready ? `${it.toSend.length} siswa` : "-"}
-                    </td>
-                    <td className="px-3 py-2 text-[11px] text-slate-600">{it.note}</td>
-                  </tr>
-                ))}
+                {batchNilaiReviewItems.map((it) => {
+                  const isChecked = it.selected && it.ready && it.toSend.length > 0;
+                  return (
+                    <tr key={it.subject.id} className="bg-white hover:bg-slate-50">
+                      <td className="px-3 py-2 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={!it.canSend || busyAction}
+                          className={`h-4 w-4 accent-[#0F766E] ${
+                            it.canSend && !busyAction ? "cursor-pointer" : "cursor-not-allowed opacity-50"
+                          }`}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setBatchNilaiReviewItems((prev) =>
+                              prev.map((row) =>
+                                row.subject.id === it.subject.id
+                                  ? withBatchItemSelection(row, {
+                                      selected: checked,
+                                      includeConflicts: checked
+                                        ? row.includeConflicts ||
+                                          (row.readyNewRows.length === 0 && row.conflictRows.length > 0)
+                                        : row.includeConflicts,
+                                    })
+                                  : row
+                              )
+                            );
+                          }}
+                        />
+                      </td>
+                      <td className="px-3 py-2 font-semibold text-wan-ink">
+                        <div>{it.subject.name}</div>
+                        {it.canSend && it.readyNewRows.length > 0 && it.conflictRows.length > 0 && (
+                          <label className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-amber-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={it.includeConflicts}
+                              disabled={busyAction}
+                              className="h-3 w-3 accent-amber-600 cursor-pointer"
+                              onChange={(e) => {
+                                const inc = e.target.checked;
+                                setBatchNilaiReviewItems((prev) =>
+                                  prev.map((row) =>
+                                    row.subject.id === it.subject.id
+                                      ? withBatchItemSelection(row, { includeConflicts: inc })
+                                      : row
+                                  )
+                                );
+                              }}
+                            />
+                            <span>Ikut timpa {it.conflictCount} konflik</span>
+                          </label>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-center font-mono text-emerald-700 font-bold">
+                        {it.readyNewCount}
+                      </td>
+                      <td className="px-3 py-2 text-center font-mono text-amber-700 font-bold">
+                        {it.conflictCount}
+                      </td>
+                      <td className="px-3 py-2 text-center font-mono text-slate-500">
+                        {it.sameCount}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono font-bold text-[#0F766E]">
+                        {it.ready && it.toSend.length > 0 ? `${it.toSend.length} siswa` : "-"}
+                      </td>
+                      <td className="px-3 py-2 text-[11px] text-slate-600">{it.note}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

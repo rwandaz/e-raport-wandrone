@@ -7417,12 +7417,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             subjectCode = "",
             dapodikCode = "",
             includeDescription: incDesc = true,
+            allowSubPageRedirect = true,
           } = args || {};
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const host = window.location.hostname || "";
+          const isRadminHost = /^26\./.test(host);
+          const isLanHost =
+            /^192\.168\./.test(host) || /^10\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+          const waitFactor = isRadminHost ? 1.7 : isLanHost ? 1.25 : 1.0;
+
           const norm = (s) =>
             String(s || "")
               .toLowerCase()
-              .replace(/[.,'`’‘-]+/g, "")
+              .replace(/[.,'`’‘-]+/g, " ")
               .replace(/[^a-z0-9\s]/g, " ")
               .replace(/\s+/g, " ")
               .trim();
@@ -7433,96 +7440,169 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return d.length <= 10 ? d.padStart(10, "0") : d;
           };
 
-          const p = window.location.pathname.toLowerCase();
-          const visiblePwd = Array.from(
-            document.querySelectorAll('input[type="password"]:not([disabled])')
-          ).find((el) => {
-            const st = window.getComputedStyle(el);
-            return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
-          });
-          const hasShell = Boolean(
-            document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
-          );
-          if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
+          const checkSessionExpired = () => {
+            const p = window.location.pathname.toLowerCase();
+            const visiblePwd = Array.from(
+              document.querySelectorAll('input[type="password"]:not([disabled])')
+            ).find((el) => {
+              const st = window.getComputedStyle(el);
+              return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+            });
+            const hasShell = Boolean(
+              document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+            );
+            return Boolean(visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell));
+          };
+
+          if (checkSessionExpired()) {
             return { ok: false, sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik habis." };
           }
 
-          const forceTriggerSelect = (sel, opt) => {
-            if (!sel || !opt) return;
-            Array.from(sel.options).forEach((o) => {
-              o.selected = o === opt;
-            });
-            sel.value = opt.value;
-            sel.dispatchEvent(new Event("input", { bubbles: true }));
-            sel.dispatchEvent(new Event("change", { bubbles: true }));
-            try {
-              const jq = window.jQuery || window.$;
-              if (typeof jq === "function") {
-                jq(sel).val(opt.value).trigger("change");
-                jq(sel).trigger("select2:select");
+          const capturedAlerts = [];
+          const origConfirm = window.confirm;
+          const origAlert = window.alert;
+          window.confirm = () => true;
+          window.alert = (m) => {
+            if (m !== undefined && m !== null) capturedAlerts.push(String(m));
+          };
+
+          try {
+            const waitForDomSettle = async (maxWaitMs = 2600) => {
+              const started = Date.now();
+              let lastSig = "";
+              let stableTicks = 0;
+              while (Date.now() - started < maxWaitMs * waitFactor) {
+                const jqActive =
+                  typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
+                    ? window.jQuery.active
+                    : 0;
+                const processing =
+                  jqActive > 0 ||
+                  Array.from(
+                    document.querySelectorAll(".dataTables_processing, .loading, .spinner-border, .loadingoverlay")
+                  ).some((el) => {
+                    const st = window.getComputedStyle(el);
+                    return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+                  });
+                const tableRows = document.querySelectorAll("table tbody tr").length;
+                const optCount = document.querySelectorAll("select option").length;
+                const sig = `${tableRows}:${optCount}:${processing ? 1 : 0}`;
+                if (!processing && sig === lastSig && (tableRows > 0 || optCount > 2)) {
+                  stableTicks++;
+                  if (stableTicks >= 2) break;
+                } else {
+                  stableTicks = 0;
+                  lastSig = sig;
+                }
+                await sleep(240);
               }
-            } catch {
-              // ignore
-            }
-          };
+            };
 
-          const fillTextControl = (el, val) => {
-            if (!el || typeof val !== "string") return false;
-            el.value = val;
-            if (el.tagName === "TEXTAREA") el.textContent = val;
-            el.dispatchEvent(new Event("input", { bubbles: true }));
-            el.dispatchEvent(new Event("change", { bubbles: true }));
-            try {
-              const jq = window.jQuery || window.$;
-              if (typeof jq === "function") jq(el).val(val).trigger("change");
-            } catch {
-              // ignore
-            }
-            return true;
-          };
+            const forceTriggerSelect = (sel, opt) => {
+              if (!sel || !opt) return false;
+              const changed = sel.value !== opt.value;
+              Array.from(sel.options).forEach((o) => {
+                o.selected = o === opt;
+              });
+              sel.value = opt.value;
+              sel.dispatchEvent(new Event("input", { bubbles: true }));
+              sel.dispatchEvent(new Event("change", { bubbles: true }));
+              try {
+                const jq = window.jQuery || window.$;
+                if (typeof jq === "function") {
+                  jq(sel).val(opt.value).trigger("change");
+                  jq(sel).trigger("select2:select");
+                }
+              } catch {
+                // ignore
+              }
+              return changed;
+            };
 
-          // 1. Pilih Kelas & paksa trigger AJAX
-          if (className) {
+            const fillTextControl = (el, val) => {
+              if (!el || typeof val !== "string") return false;
+              el.value = val;
+              if (el.tagName === "TEXTAREA") el.textContent = val;
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+              el.dispatchEvent(new Event("change", { bubbles: true }));
+              try {
+                const jq = window.jQuery || window.$;
+                if (typeof jq === "function") jq(el).val(val).trigger("change");
+              } catch {
+                // ignore
+              }
+              return true;
+            };
+
+            await waitForDomSettle(2000);
+
             const stripCls = (s) =>
               norm(s)
                 .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
                 .replace(/\s+/g, " ")
                 .trim();
-            const baseCls = stripCls(className) || norm(className);
-            let classSelectFound = false;
-            let classSelected = false;
-            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
-              const hint = `${sel.name || ""} ${sel.id || ""} ${
-                sel.closest("div, td, .form-group")?.textContent || ""
-              }`.toLowerCase();
-              if (!/kelas|rombel|rombongan/.test(hint)) continue;
-              classSelectFound = true;
-              const opt = Array.from(sel.options).find((o) => {
-                if (!o.value) return false;
-                const ob = stripCls(o.textContent || "");
-                return (
-                  ob === baseCls ||
-                  (baseCls.length === 1 && new RegExp(`(^|\\s)${escapeRe(baseCls)}([a-z]|\\s|$)`).test(ob))
-                );
-              });
-              if (opt) {
-                forceTriggerSelect(sel, opt);
-                classSelected = true;
-                await sleep(900);
-                break;
-              }
-            }
-            if (classSelectFound && !classSelected) {
-              return {
-                ok: false,
-                filledCount: 0,
-                error: `Diblokir demi keamanan: Kelas "${className}" tidak ditemukan pada dropdown halaman Input Nilai E-Raport Dapodik.`,
-              };
-            }
-          }
 
-          // 2. Pilih Mapel & paksa trigger AJAX
-          if (subjectName || subjectCode || dapodikCode) {
+            const scoreClassOption = (optText) => {
+              const normClass = norm(className);
+              if (!normClass) return 0;
+              const candRaw = norm(optText);
+              if (!candRaw || /^(?:pilih|semua|--)/i.test(candRaw)) return 0;
+              if (candRaw === normClass) return 100;
+              const baseClass = stripCls(className) || normClass;
+              const candBase = stripCls(optText) || candRaw;
+              if (candBase === baseClass) return 96;
+              const romanMap = { "1": "i", "2": "ii", "3": "iii", "4": "iv", "5": "v", "6": "vi" };
+              const reverseRoman = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
+              const expandRoman = (s) =>
+                s
+                  .split(" ")
+                  .map((t) => romanMap[t] || t)
+                  .join(" ");
+              const normalizeArabic = (s) =>
+                s
+                  .split(" ")
+                  .map((t) => reverseRoman[t] || t)
+                  .join(" ");
+              if (normalizeArabic(candBase) === normalizeArabic(baseClass)) return 94;
+              if (expandRoman(candBase) === expandRoman(baseClass)) return 92;
+              if (baseClass.length >= 2 && (candBase.includes(baseClass) || baseClass.includes(candBase))) {
+                return 85;
+              }
+              if (
+                baseClass.length === 1 &&
+                (new RegExp(`(^|\\s)${escapeRe(baseClass)}([a-z]|\\s|$)`).test(candBase) ||
+                  (romanMap[baseClass] &&
+                    new RegExp(`(^|\\s)${escapeRe(romanMap[baseClass])}([a-z]|\\s|$)`).test(candBase)))
+              ) {
+                return 82;
+              }
+              const clsTokens = normalizeArabic(baseClass).split(" ").filter((t) => t.length >= 1);
+              const candArabic = normalizeArabic(candBase);
+              let hits = 0;
+              for (const tok of clsTokens) {
+                if (new RegExp(`(^|\\s)${escapeRe(tok)}([a-z]|\\s|$)`).test(candArabic)) {
+                  hits++;
+                }
+              }
+              return clsTokens.length > 0 ? Math.round((hits / clsTokens.length) * 80) : 0;
+            };
+
+            const findNilaiInputTable = () => {
+              const sel =
+                'input[name^="nilai" i]:not([type="hidden"]), input[id^="nilai" i]:not([type="hidden"]), input[type="checkbox"][name*="_tg" i], input[type="checkbox"][basedate="tg" i], input[type="checkbox"][name*="_rd" i], input[type="checkbox"][basedate="rd" i]';
+              return (
+                Array.from(document.querySelectorAll("table")).find((t) => {
+                  const bodyTrs = t.querySelectorAll("tbody tr");
+                  if (bodyTrs.length > 0) {
+                    return Array.from(bodyTrs).some((tr) => Boolean(tr.querySelector(sel)));
+                  }
+                  return Array.from(t.querySelectorAll("tr"))
+                    .slice(1)
+                    .some((tr) => Boolean(tr.querySelector(sel)));
+                }) || null
+              );
+            };
+
             const SUBJECT_GROUPS = [
               ["pak", /\bkristen\b|\bprotestan\b|\bagama\s+kristen\b|\b100021070\b/],
               ["pakat", /\bkatolik\b|\bpakat\b|\b100031070\b/],
@@ -7560,408 +7640,603 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               if (b === "sbd" && a.startsWith("sbd_")) return true;
               return false;
             };
-
             const normSubj = norm(subjectName);
             const normCode = norm(subjectCode);
             const normDap = norm(dapodikCode);
             const targetGroup = detectGroupKey(`${normSubj} ${normCode}`) || detectGroupKey(normDap);
             const subjTokens = normSubj
               .split(" ")
-              .filter((t) => t.length >= 3 && !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan"].includes(t));
-            let subjectSelectFound = false;
-            let bestSel = null;
-            let bestOpt = null;
-            let bestSc = 0;
-            for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
-              const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
-              if (/length|entries|kelas|rombel/.test(hint)) continue;
-              if (sel.options.length > 1) subjectSelectFound = true;
-              for (const opt of Array.from(sel.options)) {
-                if (!opt.value) continue;
-                const rawOptStr = `${opt.textContent || ""} ${opt.value || ""}`;
-                const c = norm(rawOptStr);
-                if (!c || /^(?:pilih|semua)/i.test(c) || /^--/.test(String(opt.textContent || "").trim())) continue;
-                const candGroup = detectGroupKey(rawOptStr);
-                if (targetGroup && candGroup && !isCompatGroup(targetGroup, candGroup)) continue;
-                let sc = 0;
-                if (normSubj && c.includes(normSubj)) sc += 100;
-                if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
-                if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
-                if (targetGroup && candGroup) sc += targetGroup === candGroup ? 80 : 65;
-                if (subjTokens.length > 0) {
-                  sc += Math.round((subjTokens.filter((t) => c.includes(t)).length / subjTokens.length) * 60);
+              .filter(
+                (t) =>
+                  t.length >= 3 &&
+                  !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan", "umum"].includes(t)
+              );
+            const scoreSubjectText = (text) => {
+              const c = norm(text);
+              if (!c || /^(?:pilih|semua)/i.test(c) || /^--/.test(String(text || "").trim())) return 0;
+              const candGroup = detectGroupKey(text);
+              if (targetGroup && candGroup && !isCompatGroup(targetGroup, candGroup)) return 0;
+              if (normDap && normDap.length >= 7) {
+                const codesInText = c.match(/\b\d{7,10}\b/g) || [];
+                if (codesInText.length > 0 && !codesInText.includes(normDap)) {
+                  const isCompatSbdCode =
+                    (targetGroup === "sbd" || (targetGroup || "").startsWith("sbd_")) &&
+                    normDap.startsWith("843020") &&
+                    codesInText.some((cd) => cd.startsWith("843020"));
+                  if (!isCompatSbdCode) return 0;
                 }
-                if (sc > bestSc) {
-                  bestSc = sc;
-                  bestSel = sel;
-                  bestOpt = opt;
+              }
+              let sc = 0;
+              if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 120;
+              if (normSubj && c.includes(normSubj)) sc += 100;
+              if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+              if (targetGroup && candGroup) sc += targetGroup === candGroup ? 80 : 65;
+              if (subjTokens.length > 0) {
+                sc += Math.round((subjTokens.filter((t) => c.includes(t)).length / subjTokens.length) * 60);
+              }
+              return sc;
+            };
+
+            // 1. Pilih Kelas & tunggu AJAX dropdown mapel selesai
+            let selectedClassSel = null;
+            if (className) {
+              let classSelectFound = false;
+              let bestSel = null;
+              let bestOpt = null;
+              let bestSc = 0;
+              for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+                const hint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""} ${
+                  sel.closest("div, td, label, .form-group")?.textContent || ""
+                }`.toLowerCase();
+                if (/length|entries|per_page|datatable/i.test(hint)) continue;
+                const looksClassSel = /kelas|rombel|rombongan|tingkat/.test(hint);
+                if (looksClassSel && sel.options.length > 0) classSelectFound = true;
+                for (const opt of Array.from(sel.options)) {
+                  if (!opt.value) continue;
+                  const sc = scoreClassOption(opt.textContent || "") + (looksClassSel ? 20 : 0);
+                  if (sc > bestSc) {
+                    bestSc = sc;
+                    bestSel = sel;
+                    bestOpt = opt;
+                  }
+                }
+              }
+              if (bestSel && bestOpt && bestSc >= 65) {
+                selectedClassSel = bestSel;
+                const changed = forceTriggerSelect(bestSel, bestOpt);
+                if (changed || !findNilaiInputTable()) {
+                  await sleep(350);
+                  if (normSubj || normCode || normDap) {
+                    const depStart = Date.now();
+                    while (Date.now() - depStart < 3400 * waitFactor) {
+                      const hasPopulatedMapel = Array.from(document.querySelectorAll("select:not([disabled])")).some(
+                        (s) => {
+                          if (s === bestSel) return false;
+                          const h = `${s.name || ""} ${s.id || ""}`.toLowerCase();
+                          return !/length|entries|per_page|datatable/.test(h) && s.options.length > 1;
+                        }
+                      );
+                      if (hasPopulatedMapel) break;
+                      await sleep(220);
+                    }
+                  }
+                  await waitForDomSettle(2600);
+                }
+              } else if (classSelectFound) {
+                return {
+                  ok: false,
+                  filledCount: 0,
+                  error: `Diblokir demi keamanan: Kelas "${className}" tidak ditemukan pada dropdown halaman Input Nilai E-Raport Dapodik.`,
+                };
+              }
+            }
+
+            // 2. Pilih Mapel & tunggu tabel input nilai termuat
+            let subjectSelected = false;
+            if (normSubj || normCode || normDap) {
+              let subjectSelectFound = false;
+              let bestSel = null;
+              let bestOpt = null;
+              let bestSc = 0;
+              for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+                if (sel === selectedClassSel) continue;
+                const hint = `${sel.name || ""} ${sel.id || ""} ${sel.className || ""}`.toLowerCase();
+                if (/length|entries|per_page|datatable|kelas|rombel|semester|tahun/.test(hint)) continue;
+                if (sel.options.length > 1) subjectSelectFound = true;
+                for (const opt of Array.from(sel.options)) {
+                  if (!opt.value) continue;
+                  const sc = scoreSubjectText(`${opt.textContent || ""} ${opt.value || ""}`);
+                  if (sc > bestSc) {
+                    bestSc = sc;
+                    bestSel = sel;
+                    bestOpt = opt;
+                  }
+                }
+              }
+              if (bestSel && bestOpt && bestSc >= 45) {
+                const changed = forceTriggerSelect(bestSel, bestOpt);
+                subjectSelected = true;
+                if (changed || !findNilaiInputTable()) {
+                  await sleep(450);
+                  const nilaiWaitDeadline = Date.now() + 4500 * waitFactor;
+                  while (Date.now() < nilaiWaitDeadline) {
+                    if (findNilaiInputTable()) break;
+                    await sleep(240);
+                  }
+                  await waitForDomSettle(3000);
+                }
+              } else if (subjectSelectFound) {
+                return {
+                  ok: false,
+                  filledCount: 0,
+                  error: `Diblokir demi keamanan: Mata pelajaran "${subjectName || subjectCode}" tidak ditemukan pada dropdown Input Nilai E-Raport Dapodik (mencegah salah timpa mapel lain).`,
+                };
+              }
+            }
+
+            // 2b. Klik tombol Tampilkan/Filter/Proses bila ada di form <select> (non-upload) dan tabel nilai belum muncul
+            if (!findNilaiInputTable()) {
+              for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
+                const f = sel.closest("form");
+                if (!f || f.querySelector('input[type="file"]') || /multipart/i.test(f.enctype || "")) continue;
+                const filterBtn = Array.from(f.querySelectorAll('button, input[type="submit"]')).find((b) => {
+                  const lbl = (b.textContent || b.value || "").replace(/\s+/g, " ").trim();
+                  return (
+                    /^(tampilkan|cari|filter|lihat|pilih|proses|muat|load|cek|ok)$/i.test(lbl) &&
+                    !/simpan|save|upload|unggah|import|impor|hapus|delete|reset|kembali/i.test(lbl)
+                  );
+                });
+                if (filterBtn) {
+                  filterBtn.click();
+                  await sleep(450);
+                  await waitForDomSettle(2600);
+                  if (findNilaiInputTable()) break;
                 }
               }
             }
-            if (bestSel && bestOpt && bestSc >= 45) {
-              forceTriggerSelect(bestSel, bestOpt);
-              await sleep(1400);
-            } else if (subjectSelectFound) {
+
+            // 2c. Jika masih belum ada tabel, cek nav-tabs atau tautan sub-halaman mapel
+            if (!findNilaiInputTable()) {
+              const tabLinks = Array.from(
+                document.querySelectorAll('.nav-tabs a, .nav-pills a, [role="tab"], [data-toggle="tab"], [data-bs-toggle="tab"]')
+              ).filter((t) => /input|nilai|rapor/i.test((t.textContent || "").trim()));
+              for (const tl of tabLinks.slice(0, 3)) {
+                tl.click();
+                await sleep(350);
+                await waitForDomSettle(1800);
+                if (findNilaiInputTable()) break;
+              }
+            }
+
+            if (allowSubPageRedirect && !subjectSelected && !findNilaiInputTable() && (normSubj || normCode || normDap)) {
+              const origin = window.location.origin;
+              const pageLinks = Array.from(document.querySelectorAll("a[href]"))
+                .map((a) => {
+                  const href = a.getAttribute("href") || "";
+                  let absUrl = "";
+                  try {
+                    const u = new URL(href, window.location.href);
+                    if (u.origin === origin) absUrl = u.href;
+                  } catch {
+                    // ignore
+                  }
+                  const ctx = (a.closest("tr, .card, .box, li")?.textContent || a.textContent || "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+                  return {
+                    absUrl,
+                    href,
+                    text: (a.textContent || "").replace(/\s+/g, " ").trim(),
+                    sc: scoreSubjectText(`${ctx} ${href}`),
+                  };
+                })
+                .filter(
+                  (l) =>
+                    l.absUrl &&
+                    l.absUrl !== window.location.href &&
+                    l.sc >= 45 &&
+                    !/logout|keluar|login|hapus|delete/i.test(`${l.text} ${l.href}`) &&
+                    !/\.xlsx|download|export|format|template|f_tp|f_nilai/i.test(`${l.text} ${l.href}`)
+                )
+                .sort((a, b) => b.sc - a.sc);
+              if (pageLinks[0]) {
+                return { ok: true, needsNavigateUrl: pageLinks[0].absUrl, filledCount: 0 };
+              }
+            }
+
+            // 3. Tunggu tabel nilai input termuat
+            let targetTable = null;
+            const tableDeadline = Date.now() + 5000 * waitFactor;
+            while (Date.now() < tableDeadline) {
+              targetTable = findNilaiInputTable();
+              if (targetTable) break;
+              await sleep(350);
+            }
+
+            if (!targetTable) {
+              const pageHintEl = Array.from(
+                document.querySelectorAll(".alert-danger, .alert-warning, .callout-danger, .callout-warning, .swal2-popup")
+              ).find((el) => {
+                const st = window.getComputedStyle(el);
+                return st.display !== "none" && st.visibility !== "hidden" && (el.textContent || "").trim().length > 4;
+              });
+              const pageHint = pageHintEl
+                ? (pageHintEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 180)
+                : capturedAlerts[0] || "";
               return {
                 ok: false,
                 filledCount: 0,
-                error: `Diblokir demi keamanan: Mata pelajaran "${subjectName || subjectCode}" tidak ditemukan pada dropdown Input Nilai E-Raport Dapodik (mencegah salah timpa mapel lain).`,
+                error: pageHint
+                  ? `Tabel input nilai web (/input_nil_rapor) tidak muncul: ${pageHint}`
+                  : "Tabel input nilai web (/input_nil_rapor) tidak muncul di halaman E-Raport Dapodik.",
               };
             }
-          }
 
-          // 3. Tunggu tabel nilai input termuat (input[name^="nilai"])
-          let targetTable = null;
-          for (let attempt = 0; attempt < 10; attempt++) {
-            targetTable = Array.from(document.querySelectorAll("table")).find((t) =>
-              t.querySelector('tbody tr input[name^="nilai" i]:not([type="hidden"]), tbody tr input[type="checkbox"][name*="_tg" i]')
-            );
-            if (targetTable) break;
-            await sleep(400);
-          }
-
-          if (!targetTable) {
-            return {
-              ok: false,
-              filledCount: 0,
-              error: "Tabel input nilai web (/input_nil_rapor) tidak muncul di halaman E-Raport Dapodik.",
-            };
-          }
-
-          // Ekspansi DataTables & buka deskripsi inline (buka_rapor_ket) sebelum pengisian agar 1x submit atomik!
-          try {
-            const jq = window.jQuery || window.$;
-            if (typeof jq === "function" && jq.fn?.dataTable && jq.fn.dataTable.isDataTable(targetTable)) {
-              const dt = jq(targetTable).DataTable();
-              if (dt?.page && typeof dt.page.len === "function") dt.page.len(-1).draw(false);
-            }
-            for (const sel of Array.from(document.querySelectorAll('select[name$="_length"], .dataTables_length select'))) {
-              const allOpt = Array.from(sel.options).find(
-                (o) => Number(o.value) === -1 || /semua|all/i.test(o.textContent || "")
-              );
-              if (allOpt && sel.value !== allOpt.value) {
-                sel.value = allOpt.value;
-                sel.dispatchEvent(new Event("change", { bubbles: true }));
-                await sleep(220);
+            // Ekspansi DataTables & buka deskripsi inline (buka_rapor_ket) sebelum pengisian agar 1x submit atomik!
+            try {
+              const jq = window.jQuery || window.$;
+              if (typeof jq === "function" && jq.fn?.dataTable && jq.fn.dataTable.isDataTable(targetTable)) {
+                const dt = jq(targetTable).DataTable();
+                if (dt?.page && typeof dt.page.len === "function") dt.page.len(-1).draw(false);
               }
-            }
-          } catch {
-            // ignore
-          }
-
-          const editDescBtnPre = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
-            /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
-              (el.textContent || el.value || "").replace(/\s+/g, " ").trim()
-            )
-          );
-          if (incDesc && editDescBtnPre) {
-            const rawHref = editDescBtnPre.getAttribute("href") || "";
-            const isClientToggle =
-              editDescBtnPre.tagName !== "A" || !rawHref || rawHref === "#" || /^javascript:/i.test(rawHref);
-            const anyHiddenTextarea = Array.from(
-              targetTable.querySelectorAll('textarea[name^="des_tinggi" i], textarea[name^="des_rendah" i]')
-            ).some((el) => window.getComputedStyle(el).display === "none");
-            if (isClientToggle && (anyHiddenTextarea || !targetTable.querySelector('textarea[name^="des_tinggi" i]'))) {
-              try {
-                editDescBtnPre.click();
-                await sleep(300);
-              } catch {
-                // ignore
-              }
-            }
-          }
-
-          const trs = Array.from(targetTable.querySelectorAll("tbody tr"));
-          const trMetas = trs.map((r) => {
-            const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
-              (c.textContent || "").replace(/\s+/g, " ").trim()
-            );
-            const nisns = [];
-            for (const ct of cells) {
-              const matches = ct.match(/\d{8,12}/g) || [];
-              for (const d of matches) {
-                const nn = normNisn(d);
-                if (nn) nisns.push(nn);
-              }
-            }
-            return { r, cells, nisns };
-          });
-          const usedRows = new Set();
-          let filledCount = 0;
-          let inlineDescriptionFilledCount = 0;
-          const unmatchedStudents = [];
-
-          for (const item of rows) {
-            const targetNisn = normNisn(item.nisn);
-            const targetName = norm(item.name);
-            let trMeta = targetNisn
-              ? trMetas.find((m) => !usedRows.has(m.r) && m.nisns.includes(targetNisn))
-              : undefined;
-            if (!trMeta && targetName) {
-              const nameCandidates = trMetas.filter((m) => {
-                if (usedRows.has(m.r)) return false;
-                if (!m.cells.some((ct) => norm(ct) === targetName)) return false;
-                if (targetNisn && m.nisns.length > 0 && !m.nisns.includes(targetNisn)) return false;
-                return true;
-              });
-              if (nameCandidates.length === 1) trMeta = nameCandidates[0];
-            }
-            const tr = trMeta?.r;
-            if (!tr) {
-              unmatchedStudents.push(item.name || item.nisn || "Siswa");
-              continue;
-            }
-            usedRows.add(tr);
-
-            const scoreInp = tr.querySelector(
-              'input[name^="nilai" i]:not([type="hidden"]), input[id^="nilai" i]:not([type="hidden"])'
-            );
-            if (scoreInp && item.score !== undefined && item.score !== null) {
-              fillTextControl(scoreInp, String(item.score));
-            }
-
-            const tgBoxes = Array.from(
-              tr.querySelectorAll('input[type="checkbox"][name*="_tg" i], input[type="checkbox"][basedate="tg" i]')
-            );
-            const rdBoxes = Array.from(
-              tr.querySelectorAll('input[type="checkbox"][name*="_rd" i], input[type="checkbox"][basedate="rd" i]')
-            );
-            const optFlags = Array.isArray(item.tpOptimalFlags) ? item.tpOptimalFlags : [];
-            const rdFlags = Array.isArray(item.tpNeedsHelpFlags) ? item.tpNeedsHelpFlags : [];
-            const tpUuidList = Array.isArray(item.tpUuids) ? item.tpUuids : [];
-
-            const parseBoxUuid = (box) => {
-              const k = box.getAttribute("kontrol") || "";
-              const m = k.match(/_(?:tg|rd)(.+)$/i);
-              return m?.[1]?.trim() || (box.value && box.value !== "on" ? box.value.trim() : "");
-            };
-
-            const resolveIdx = (box, idx) => {
-              const u = parseBoxUuid(box);
-              if (u && tpUuidList.length > 0) {
-                const hit = tpUuidList.indexOf(u);
-                if (hit >= 0) return hit;
-              }
-              return idx;
-            };
-
-            tgBoxes.forEach((box, idx) => {
-              const effIdx = resolveIdx(box, idx);
-              if (effIdx < optFlags.length) {
-                const want = Boolean(optFlags[effIdx]);
-                if (box.disabled) box.disabled = false;
-                if (box.checked !== want) {
-                  box.checked = want;
-                  box.dispatchEvent(new Event("change", { bubbles: true }));
-                  try {
-                    const jq = window.jQuery || window.$;
-                    if (typeof jq === "function") jq(box).trigger("change");
-                  } catch {
-                    // ignore
-                  }
+              for (const sel of Array.from(document.querySelectorAll('select[name$="_length"], .dataTables_length select'))) {
+                const allOpt = Array.from(sel.options).find(
+                  (o) => Number(o.value) === -1 || /semua|all/i.test(o.textContent || "")
+                );
+                if (allOpt && sel.value !== allOpt.value) {
+                  sel.value = allOpt.value;
+                  sel.dispatchEvent(new Event("change", { bubbles: true }));
+                  await sleep(220);
                 }
               }
+            } catch {
+              // ignore
+            }
+
+            const editDescBtnPre = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
+              /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
+                (el.textContent || el.value || "").replace(/\s+/g, " ").trim()
+              )
+            );
+            if (incDesc && editDescBtnPre) {
+              const rawHref = editDescBtnPre.getAttribute("href") || "";
+              const isClientToggle =
+                editDescBtnPre.tagName !== "A" || !rawHref || rawHref === "#" || /^javascript:/i.test(rawHref);
+              const anyHiddenTextarea = Array.from(
+                targetTable.querySelectorAll('textarea[name^="des_tinggi" i], textarea[name^="des_rendah" i]')
+              ).some((el) => window.getComputedStyle(el).display === "none");
+              if (isClientToggle && (anyHiddenTextarea || !targetTable.querySelector('textarea[name^="des_tinggi" i]'))) {
+                try {
+                  editDescBtnPre.click();
+                  await sleep(300);
+                } catch {
+                  // ignore
+                }
+              }
+            }
+
+            const tbodyTrs = Array.from(targetTable.querySelectorAll("tbody tr"));
+            const trs = tbodyTrs.length > 0 ? tbodyTrs : Array.from(targetTable.querySelectorAll("tr")).slice(1);
+            const trMetas = trs.map((r) => {
+              const cells = Array.from(r.querySelectorAll("td, th")).map((c) =>
+                (c.textContent || "").replace(/\s+/g, " ").trim()
+              );
+              const nisns = [];
+              for (const ct of cells) {
+                const matches = ct.match(/\d{8,12}/g) || [];
+                for (const d of matches) {
+                  const nn = normNisn(d);
+                  if (nn) nisns.push(nn);
+                }
+              }
+              return { r, cells, nisns };
             });
-            rdBoxes.forEach((box, idx) => {
-              const effIdx = resolveIdx(box, idx);
-              if (effIdx < rdFlags.length) {
-                const want = Boolean(rdFlags[effIdx]) && !Boolean(optFlags[effIdx]);
-                // Penting e-Rapor 2025.1: rd[] di-disable saat tg[] tercentang — pastikan dilepas sebelum centang rd!
-                if (want && box.disabled) box.disabled = false;
-                if (box.checked !== want) {
-                  box.checked = want;
-                  box.dispatchEvent(new Event("change", { bubbles: true }));
-                  try {
-                    const jq = window.jQuery || window.$;
-                    if (typeof jq === "function") jq(box).trigger("change");
-                  } catch {
-                    // ignore
-                  }
-                }
+            const usedRows = new Set();
+            let filledCount = 0;
+            let inlineDescriptionFilledCount = 0;
+            const unmatchedStudents = [];
+
+            for (const item of rows) {
+              const targetNisn = normNisn(item.nisn);
+              const targetName = norm(item.name);
+              let trMeta = targetNisn
+                ? trMetas.find((m) => !usedRows.has(m.r) && m.nisns.includes(targetNisn))
+                : undefined;
+              if (!trMeta && targetName) {
+                const nameCandidates = trMetas.filter((m) => {
+                  if (usedRows.has(m.r)) return false;
+                  if (!m.cells.some((ct) => norm(ct) === targetName)) return false;
+                  if (targetNisn && m.nisns.length > 0 && !m.nisns.includes(targetNisn)) return false;
+                  return true;
+                });
+                if (nameCandidates.length === 1) trMeta = nameCandidates[0];
               }
-            });
-
-            if (incDesc) {
-              const textCtrls = Array.from(
-                tr.querySelectorAll(
-                  'textarea:not([readonly]):not([disabled]), input[type="text"]:not([readonly]):not([disabled]):not([name^="nilai" i]):not([id^="nilai" i])'
-                )
-              );
-              const highCtrl = textCtrls.find((el) =>
-                /tinggi|_tg|desk_tg|optimal|tercapai|capaian_1|desk_1/i.test(
-                  `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
-                )
-              );
-              const lowCtrl = textCtrls.find(
-                (el) =>
-                  el !== highCtrl &&
-                  /rendah|_rd|desk_rd|peningkatan|bimbingan|capaian_2|desk_2/i.test(
-                    `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
-                  )
-              );
-              const combinedCtrl = textCtrls.find(
-                (el) =>
-                  el !== highCtrl &&
-                  el !== lowCtrl &&
-                  /deskripsi|capaian|kompetensi|keterangan/i.test(
-                    `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
-                  )
-              );
-              let descHit = false;
-              if (highCtrl || lowCtrl) {
-                if (highCtrl && typeof item.highestDescription === "string") {
-                  descHit = fillTextControl(highCtrl, item.highestDescription) || descHit;
-                }
-                if (lowCtrl && typeof item.lowestDescription === "string") {
-                  descHit = fillTextControl(lowCtrl, item.lowestDescription) || descHit;
-                }
-              } else if (combinedCtrl) {
-                const fullDesc =
-                  item.finalDescription ||
-                  [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
-                if (fullDesc) descHit = fillTextControl(combinedCtrl, fullDesc) || descHit;
-              } else if (textCtrls.length >= 2) {
-                descHit =
-                  fillTextControl(textCtrls[0], item.highestDescription || item.finalDescription || "") || descHit;
-                descHit = fillTextControl(textCtrls[1], item.lowestDescription || "") || descHit;
-              } else if (textCtrls.length === 1) {
-                const fullDesc =
-                  item.finalDescription ||
-                  [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
-                if (fullDesc) descHit = fillTextControl(textCtrls[0], fullDesc) || descHit;
-              }
-              if (descHit) inlineDescriptionFilledCount++;
-            }
-
-            filledCount++;
-          }
-
-          if (filledCount === 0) {
-            return {
-              ok: false,
-              filledCount: 0,
-              error: "Tidak ada siswa yang cocok di tabel Input Nilai Rapor E-Raport Dapodik.",
-            };
-          }
-
-          const editDescBtn = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
-            /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
-              (el.textContent || el.value || "").replace(/\s+/g, " ").trim()
-            )
-          );
-          const editDescHref =
-            editDescBtn && editDescBtn.tagName === "A" && editDescBtn.getAttribute("href")
-              ? (() => {
-                  try {
-                    const h = editDescBtn.getAttribute("href") || "";
-                    if (!h || h === "#" || /^javascript:/i.test(h)) return "";
-                    return new URL(h, window.location.href).href;
-                  } catch {
-                    return "";
-                  }
-                })()
-              : "";
-
-          const form = targetTable.closest("form");
-          const submitBtn =
-            (form &&
-              Array.from(
-                form.querySelectorAll('button, input[type="submit"], button.btn-primary, button.btn-success')
-              ).find((b) => /simpan|save|kirim/i.test((b.textContent || b.value || "").trim()))) ||
-            Array.from(document.querySelectorAll('button, input[type="submit"]')).find((b) =>
-              /simpan\s*data\s*nilai|simpan\s*nilai|simpan/i.test((b.textContent || b.value || "").trim())
-            );
-
-          const waitSaveOutcome = async () => {
-            const started = Date.now();
-            const maxWait = /^26\./.test(window.location.hostname || "") ? 12000 : 8000;
-            await sleep(700);
-            while (Date.now() - started < maxWait) {
-              const jqA =
-                typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
-                  ? window.jQuery.active
-                  : 0;
-              const loadingVisible = Array.from(document.querySelectorAll(".loadingoverlay")).some(
-                (el) => window.getComputedStyle(el).display !== "none"
-              );
-              const confirmBtn = Array.from(
-                document.querySelectorAll(".swal2-confirm:not([disabled]), .sweet-alert button.confirm, .swal-button--confirm")
-              ).find((el) => el.offsetParent !== null);
-              const popupEl = Array.from(
-                document.querySelectorAll(".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .alert-success")
-              ).find((el) => window.getComputedStyle(el).display !== "none");
-              if (confirmBtn && /yakin|konfirmasi/i.test((popupEl?.textContent || "").toLowerCase())) {
-                confirmBtn.click();
-                await sleep(400);
+              const tr = trMeta?.r;
+              if (!tr) {
+                unmatchedStudents.push(item.name || item.nisn || "Siswa");
                 continue;
               }
-              if (popupEl || (jqA === 0 && !loadingVisible && Date.now() - started >= 1400)) {
-                break;
-              }
-              await sleep(250);
-            }
-            const errEl = Array.from(
-              document.querySelectorAll(".swal2-icon-error, .sweet-alert .sa-error, .lobibox-notify-error, .alert-danger")
-            ).find((el) => window.getComputedStyle(el).display !== "none");
-            const anyEl = Array.from(
-              document.querySelectorAll(".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger")
-            ).find((el) => window.getComputedStyle(el).display !== "none");
-            const msg = (anyEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300);
-            if (errEl || (/gagal|error|salah|tidak valid/i.test(msg) && !/berhasil|sukses/i.test(msg))) {
-              return { error: msg || "Server E-Raport Dapodik menolak penyimpanan nilai web." };
-            }
-            return { error: null, message: msg };
-          };
+              usedRows.add(tr);
 
-          if (submitBtn) {
-            submitBtn.click();
-            const saveOut = await waitSaveOutcome();
-            if (saveOut.error) {
+              const scoreInp =
+                tr.querySelector(
+                  'input[name^="nilai" i]:not([type="hidden"]):not([disabled]):not([readonly]), input[id^="nilai" i]:not([type="hidden"]):not([disabled]):not([readonly])'
+                ) ||
+                tr.querySelector('input[type="number"]:not([disabled]):not([readonly])');
+              if (scoreInp && item.score !== undefined && item.score !== null) {
+                fillTextControl(scoreInp, String(item.score));
+              }
+
+              const tgBoxes = Array.from(
+                tr.querySelectorAll('input[type="checkbox"][name*="_tg" i], input[type="checkbox"][basedate="tg" i]')
+              );
+              const rdBoxes = Array.from(
+                tr.querySelectorAll('input[type="checkbox"][name*="_rd" i], input[type="checkbox"][basedate="rd" i]')
+              );
+              const optFlags = Array.isArray(item.tpOptimalFlags) ? item.tpOptimalFlags : [];
+              const rdFlags = Array.isArray(item.tpNeedsHelpFlags) ? item.tpNeedsHelpFlags : [];
+              const tpUuidList = Array.isArray(item.tpUuids) ? item.tpUuids : [];
+
+              const parseBoxUuid = (box) => {
+                const k = box.getAttribute("kontrol") || "";
+                const m = k.match(/_(?:tg|rd)(.+)$/i);
+                return m?.[1]?.trim() || (box.value && box.value !== "on" ? box.value.trim() : "");
+              };
+
+              const resolveIdx = (box, idx) => {
+                const u = parseBoxUuid(box);
+                if (u && tpUuidList.length > 0) {
+                  const hit = tpUuidList.indexOf(u);
+                  if (hit >= 0) return hit;
+                }
+                return idx;
+              };
+
+              tgBoxes.forEach((box, idx) => {
+                const effIdx = resolveIdx(box, idx);
+                if (effIdx < optFlags.length) {
+                  const want = Boolean(optFlags[effIdx]);
+                  if (box.disabled) box.disabled = false;
+                  if (box.checked !== want) {
+                    box.checked = want;
+                    box.dispatchEvent(new Event("change", { bubbles: true }));
+                    try {
+                      const jq = window.jQuery || window.$;
+                      if (typeof jq === "function") jq(box).trigger("change");
+                    } catch {
+                      // ignore
+                    }
+                  }
+                }
+              });
+              rdBoxes.forEach((box, idx) => {
+                const effIdx = resolveIdx(box, idx);
+                if (effIdx < rdFlags.length) {
+                  const want = Boolean(rdFlags[effIdx]) && !Boolean(optFlags[effIdx]);
+                  // Penting e-Rapor 2025.1: rd[] di-disable saat tg[] tercentang — pastikan dilepas sebelum centang rd!
+                  if (want && box.disabled) box.disabled = false;
+                  if (box.checked !== want) {
+                    box.checked = want;
+                    box.dispatchEvent(new Event("change", { bubbles: true }));
+                    try {
+                      const jq = window.jQuery || window.$;
+                      if (typeof jq === "function") jq(box).trigger("change");
+                    } catch {
+                      // ignore
+                    }
+                  }
+                }
+              });
+
+              if (incDesc) {
+                const textCtrls = Array.from(
+                  tr.querySelectorAll(
+                    'textarea:not([readonly]):not([disabled]), input[type="text"]:not([readonly]):not([disabled]):not([name^="nilai" i]):not([id^="nilai" i])'
+                  )
+                );
+                const highCtrl = textCtrls.find((el) =>
+                  /tinggi|_tg|desk_tg|optimal|tercapai|capaian_1|desk_1/i.test(
+                    `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                  )
+                );
+                const lowCtrl = textCtrls.find(
+                  (el) =>
+                    el !== highCtrl &&
+                    /rendah|_rd|desk_rd|peningkatan|bimbingan|capaian_2|desk_2/i.test(
+                      `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                    )
+                );
+                const combinedCtrl = textCtrls.find(
+                  (el) =>
+                    el !== highCtrl &&
+                    el !== lowCtrl &&
+                    /deskripsi|capaian|kompetensi|keterangan/i.test(
+                      `${el.name || ""} ${el.id || ""} ${el.placeholder || ""} ${el.className || ""}`
+                    )
+                );
+                let descHit = false;
+                if (highCtrl || lowCtrl) {
+                  if (highCtrl && typeof item.highestDescription === "string") {
+                    descHit = fillTextControl(highCtrl, item.highestDescription) || descHit;
+                  }
+                  if (lowCtrl && typeof item.lowestDescription === "string") {
+                    descHit = fillTextControl(lowCtrl, item.lowestDescription) || descHit;
+                  }
+                } else if (combinedCtrl) {
+                  const fullDesc =
+                    item.finalDescription ||
+                    [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
+                  if (fullDesc) descHit = fillTextControl(combinedCtrl, fullDesc) || descHit;
+                } else if (textCtrls.length >= 2) {
+                  descHit =
+                    fillTextControl(textCtrls[0], item.highestDescription || item.finalDescription || "") || descHit;
+                  descHit = fillTextControl(textCtrls[1], item.lowestDescription || "") || descHit;
+                } else if (textCtrls.length === 1) {
+                  const fullDesc =
+                    item.finalDescription ||
+                    [item.highestDescription, item.lowestDescription].filter(Boolean).join(" ").trim();
+                  if (fullDesc) descHit = fillTextControl(textCtrls[0], fullDesc) || descHit;
+                }
+                if (descHit) inlineDescriptionFilledCount++;
+              }
+
+              filledCount++;
+            }
+
+            if (filledCount === 0) {
               return {
                 ok: false,
+                filledCount: 0,
+                error: "Tidak ada siswa yang cocok di tabel Input Nilai Rapor E-Raport Dapodik.",
+              };
+            }
+
+            const editDescBtn = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
+              /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
+                (el.textContent || el.value || "").replace(/\s+/g, " ").trim()
+              )
+            );
+            const editDescHref =
+              editDescBtn && editDescBtn.tagName === "A" && editDescBtn.getAttribute("href")
+                ? (() => {
+                    try {
+                      const h = editDescBtn.getAttribute("href") || "";
+                      if (!h || h === "#" || /^javascript:/i.test(h)) return "";
+                      return new URL(h, window.location.href).href;
+                    } catch {
+                      return "";
+                    }
+                  })()
+                : "";
+
+            const isSaveBtnMatch = (b) => {
+              const lbl = (b.textContent || b.value || "").replace(/\s+/g, " ").trim();
+              const oc = b.getAttribute("onclick") || "";
+              if (/batal|tutup|close|kembali|cetak|export|download|hapus|delete/i.test(`${lbl} ${oc}`)) {
+                return false;
+              }
+              return (
+                /simpan\s*data\s*nilai|simpan\s*nilai|simpan|save|kirim/i.test(lbl) ||
+                /simpan/i.test(oc)
+              );
+            };
+            const form = targetTable.closest("form");
+            const submitBtn =
+              (form &&
+                Array.from(
+                  form.querySelectorAll('button:not([disabled]), input[type="submit"]:not([disabled]), a.btn, [onclick*="simpan" i]')
+                ).find(isSaveBtnMatch)) ||
+              Array.from(
+                document.querySelectorAll('button:not([disabled]), input[type="submit"]:not([disabled]), a.btn, [onclick*="simpan" i]')
+              ).find(isSaveBtnMatch);
+
+            const waitSaveOutcome = async () => {
+              const started = Date.now();
+              const maxWait = Math.round(8000 * waitFactor);
+              await sleep(700);
+              while (Date.now() - started < maxWait) {
+                const jqA =
+                  typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
+                    ? window.jQuery.active
+                    : 0;
+                const loadingVisible = Array.from(document.querySelectorAll(".loadingoverlay")).some(
+                  (el) => window.getComputedStyle(el).display !== "none"
+                );
+                const confirmBtn = Array.from(
+                  document.querySelectorAll(".swal2-confirm:not([disabled]), .sweet-alert button.confirm, .swal-button--confirm")
+                ).find((el) => el.offsetParent !== null);
+                const popupEl = Array.from(
+                  document.querySelectorAll(
+                    ".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .alert-success, .callout-danger, .toast-error, .iziToast-color-red"
+                  )
+                ).find((el) => window.getComputedStyle(el).display !== "none");
+                if (confirmBtn && /yakin|konfirmasi/i.test((popupEl?.textContent || "").toLowerCase())) {
+                  confirmBtn.click();
+                  await sleep(400);
+                  continue;
+                }
+                if (popupEl || (jqA === 0 && !loadingVisible && Date.now() - started >= 1400)) {
+                  break;
+                }
+                await sleep(250);
+              }
+              const errEl = Array.from(
+                document.querySelectorAll(
+                  ".swal2-icon-error, .sweet-alert .sa-error, .lobibox-notify-error, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
+                )
+              ).find((el) => window.getComputedStyle(el).display !== "none");
+              const anyEl = Array.from(
+                document.querySelectorAll(
+                  ".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
+                )
+              ).find((el) => window.getComputedStyle(el).display !== "none");
+              const msg = (anyEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300);
+              const alertErr = capturedAlerts.find(
+                (a) => /gagal|error|salah|tidak valid/i.test(a) && !/berhasil|sukses/i.test(a)
+              );
+              if (
+                errEl ||
+                alertErr ||
+                (/gagal|error|salah|tidak valid/i.test(msg) && !/berhasil|sukses/i.test(msg))
+              ) {
+                return { error: alertErr || msg || "Server E-Raport Dapodik menolak penyimpanan nilai web." };
+              }
+              return { error: null, message: msg };
+            };
+
+            if (submitBtn) {
+              submitBtn.click();
+              const saveOut = await waitSaveOutcome();
+              if (saveOut.error) {
+                return {
+                  ok: false,
+                  filledCount,
+                  unmatchedStudents,
+                  error: saveOut.error,
+                };
+              }
+              return {
+                ok: true,
                 filledCount,
                 unmatchedStudents,
-                error: saveOut.error,
+                inlineDescriptionFilledCount,
+                hasEditDescTrigger: Boolean(editDescBtn),
+                editDescHref,
+                submitted: true,
+                pageUrl: window.location.href,
+              };
+            }
+            if (form) {
+              form.submit();
+              const saveOut = await waitSaveOutcome();
+              if (saveOut.error) {
+                return {
+                  ok: false,
+                  filledCount,
+                  unmatchedStudents,
+                  error: saveOut.error,
+                };
+              }
+              return {
+                ok: true,
+                filledCount,
+                unmatchedStudents,
+                inlineDescriptionFilledCount,
+                hasEditDescTrigger: Boolean(editDescBtn),
+                editDescHref,
+                submitted: true,
+                pageUrl: window.location.href,
               };
             }
             return {
-              ok: true,
+              ok: false,
               filledCount,
-              unmatchedStudents,
-              inlineDescriptionFilledCount,
-              hasEditDescTrigger: Boolean(editDescBtn),
-              editDescHref,
-              submitted: true,
-              pageUrl: window.location.href,
+              error: "Tombol Simpan Data Nilai tidak ditemukan pada halaman Input Nilai E-Raport Dapodik.",
             };
+          } finally {
+            window.confirm = origConfirm;
+            window.alert = origAlert;
           }
-          if (form) {
-            form.submit();
-            const saveOut = await waitSaveOutcome();
-            if (saveOut.error) {
-              return {
-                ok: false,
-                filledCount,
-                unmatchedStudents,
-                error: saveOut.error,
-              };
-            }
-            return {
-              ok: true,
-              filledCount,
-              unmatchedStudents,
-              inlineDescriptionFilledCount,
-              hasEditDescTrigger: Boolean(editDescBtn),
-              editDescHref,
-              submitted: true,
-              pageUrl: window.location.href,
-            };
-          }
-          return {
-            ok: false,
-            filledCount,
-            error: "Tombol Simpan Data Nilai tidak ditemukan pada halaman Input Nilai E-Raport Dapodik.",
-          };
         })();
       };
 
@@ -8049,24 +8324,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           };
 
+          const hostDesc = window.location.hostname || "";
+          const waitFactorDesc = /^26\./.test(hostDesc)
+            ? 1.7
+            : /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(hostDesc)
+            ? 1.25
+            : 1.0;
+
           if (!hasDescriptionFields() && className) {
             const stripCls = (s) =>
               norm(s)
                 .replace(/\b(kelas|kls|rombel|rombongan|belajar|tingkat)\b/g, " ")
                 .replace(/\s+/g, " ")
                 .trim();
+            const reverseRoman = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6" };
+            const normArabic = (s) =>
+              s
+                .split(" ")
+                .map((t) => reverseRoman[t] || t)
+                .join(" ");
             const baseCls = stripCls(className) || norm(className);
+            const baseArabic = normArabic(baseCls);
             for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
-              const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
-              if (!/kelas|rombel|rombongan/.test(hint)) continue;
+              const hint = `${sel.name || ""} ${sel.id || ""} ${
+                sel.closest("div, td, label, .form-group")?.textContent || ""
+              }`.toLowerCase();
+              if (!/kelas|rombel|rombongan|tingkat/.test(hint)) continue;
               const opt = Array.from(sel.options).find((o) => {
                 if (!o.value) return false;
                 const ob = stripCls(o.textContent || "");
-                return ob === baseCls;
+                const obArabic = normArabic(ob);
+                return (
+                  ob === baseCls ||
+                  obArabic === baseArabic ||
+                  (baseCls.length >= 2 && (ob.includes(baseCls) || baseCls.includes(ob))) ||
+                  (baseArabic.length === 1 &&
+                    new RegExp(`(^|\\s)${escapeRe(baseArabic)}([a-z]|\\s|$)`).test(obArabic))
+                );
               });
               if (opt && sel.value !== opt.value) {
                 forceTriggerSelect(sel, opt);
-                await sleep(800);
+                await sleep(Math.round(900 * waitFactorDesc));
                 break;
               }
             }
@@ -8076,26 +8374,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const normSubj = norm(subjectName);
             const normCode = norm(subjectCode);
             const normDap = norm(dapodikCode);
+            const subjTokens = normSubj
+              .split(" ")
+              .filter(
+                (t) =>
+                  t.length >= 3 &&
+                  !["dan", "budi", "pekerti", "mata", "pelajaran", "pendidikan", "umum"].includes(t)
+              );
             for (const sel of Array.from(document.querySelectorAll("select:not([disabled])"))) {
               const hint = `${sel.name || ""} ${sel.id || ""}`.toLowerCase();
-              if (/length|entries|kelas|rombel/.test(hint)) continue;
+              if (/length|entries|per_page|datatable|kelas|rombel|semester|tahun/.test(hint)) continue;
               let bestOpt = null;
               let bestSc = 0;
               for (const opt of Array.from(sel.options)) {
                 if (!opt.value) continue;
                 const c = norm(`${opt.textContent || ""} ${opt.value || ""}`);
                 let sc = 0;
+                if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 120;
                 if (normSubj && c.includes(normSubj)) sc += 100;
-                if (normDap && normDap.length >= 3 && c.includes(normDap)) sc += 75;
                 if (normCode && normCode.length >= 2 && new RegExp(`\\b${escapeRe(normCode)}\\b`).test(c)) sc += 65;
+                if (subjTokens.length > 0) {
+                  sc += Math.round((subjTokens.filter((t) => c.includes(t)).length / subjTokens.length) * 60);
+                }
                 if (sc > bestSc) {
                   bestSc = sc;
                   bestOpt = opt;
                 }
               }
-              if (bestOpt && bestSc >= 60 && sel.value !== bestOpt.value) {
+              if (bestOpt && bestSc >= 45 && sel.value !== bestOpt.value) {
                 forceTriggerSelect(sel, bestOpt);
-                await sleep(1100);
+                await sleep(Math.round(1200 * waitFactorDesc));
                 break;
               }
             }
@@ -8256,17 +8564,88 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         })();
       };
 
+      const inspectPostReloadStateScript = () => {
+        const p = window.location.pathname.toLowerCase();
+        const visiblePwd = Array.from(
+          document.querySelectorAll('input[type="password"]:not([disabled])')
+        ).find((el) => {
+          const st = window.getComputedStyle(el);
+          return st.display !== "none" && st.visibility !== "hidden" && el.offsetParent !== null;
+        });
+        const hasShell = Boolean(
+          document.querySelector('a[href*="logout" i], a[href*="keluar" i], .main-sidebar, .sidebar-menu')
+        );
+        if (visiblePwd && (p.includes("login") || p.includes("auth") || !hasShell)) {
+          return { sessionExpired: true, error: "Sesi login guru di E-Raport Dapodik habis." };
+        }
+        const errEl = Array.from(
+          document.querySelectorAll(
+            ".swal2-icon-error, .sweet-alert .sa-error, .lobibox-notify-error, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
+          )
+        ).find((el) => window.getComputedStyle(el).display !== "none");
+        if (errEl) {
+          return {
+            error: (errEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 260) || "Server menolak penyimpanan.",
+          };
+        }
+        const okEl = Array.from(
+          document.querySelectorAll(".swal2-icon-success, .alert-success, .lobibox-notify-success")
+        ).find((el) => window.getComputedStyle(el).display !== "none");
+        const hasInputTable = Boolean(
+          document.querySelector('table tbody tr input[name^="nilai" i]:not([type="hidden"])')
+        );
+        return {
+          hasSuccessBanner: Boolean(okEl),
+          hasInputTable,
+          pageUrl: window.location.href,
+        };
+      };
+
       const runSubmitLifecycle = async (execTabId) => {
-        const res1 = await executeScriptInTab(execTabId, submitNilaiWebScript, [
-          {
-            rows: payload.rows || [],
-            className: payload.className || "",
-            subjectName: payload.subjectName || "",
-            subjectCode: payload.subjectCode || "",
-            dapodikCode: payload.dapodikCode || "",
-            includeDescription,
-          },
-        ]);
+        const submitArgs = {
+          rows: payload.rows || [],
+          className: payload.className || "",
+          subjectName: payload.subjectName || "",
+          subjectCode: payload.subjectCode || "",
+          dapodikCode: payload.dapodikCode || "",
+          includeDescription,
+        };
+        let res1 = null;
+        try {
+          res1 = await executeScriptInTab(execTabId, submitNilaiWebScript, [submitArgs]);
+        } catch (navErr) {
+          // Kemungkinan onchange <select> atau form POST memicu full-page reload
+          await waitForTabLoad(execTabId, getAdaptiveTimeout(14000, targetUrl || sourceTab.url)).catch(() => {});
+          const postState = await executeScriptInTab(execTabId, inspectPostReloadStateScript, [], {
+            allowIsolatedFallback: true,
+          }).catch(() => null);
+          if (postState?.sessionExpired) {
+            return { ok: false, sessionExpired: true, error: postState.error };
+          }
+          if (postState?.error) {
+            return { ok: false, filledCount: 0, error: postState.error };
+          }
+          if (postState?.hasSuccessBanner) {
+            res1 = {
+              ok: true,
+              filledCount: (payload.rows || []).length,
+              unmatchedStudents: [],
+              inlineDescriptionFilledCount: 0,
+              submitted: true,
+              pageUrl: postState.pageUrl,
+            };
+          } else if (postState?.hasInputTable) {
+            res1 = await executeScriptInTab(execTabId, submitNilaiWebScript, [submitArgs]).catch(() => null);
+          } else {
+            throw navErr;
+          }
+        }
+        if (res1?.needsNavigateUrl && isSameOriginUrl(sourceTab.url, res1.needsNavigateUrl)) {
+          await navigateTabAndWait(execTabId, res1.needsNavigateUrl, getAdaptiveTimeout(15000, res1.needsNavigateUrl));
+          res1 = await executeScriptInTab(execTabId, submitNilaiWebScript, [
+            { ...submitArgs, allowSubPageRedirect: false },
+          ]);
+        }
         if (!res1 || !res1.ok || res1.sessionExpired) return res1;
 
         let descriptionFilledCount = res1.inlineDescriptionFilledCount || 0;
@@ -8327,6 +8706,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
 
+          if (descRes && descRes.ok === false) {
+            return {
+              ...res1,
+              ok: false,
+              error: descRes.error || "Nilai tersimpan, namun gagal menyimpan deskripsi capaian.",
+            };
+          }
           if (descRes?.descriptionFilledCount > 0) {
             descriptionFilledCount = descRes.descriptionFilledCount;
             descriptionMode = "edit_page";
