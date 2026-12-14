@@ -6128,6 +6128,52 @@ export function EraporLiveSyncPage({
     }
   }
 
+  async function verifySubjectNilaiReadBack(params: {
+    tabInfo: EraporTabInfo;
+    subject: Subject;
+    tpsList: TujuanPembelajaran[];
+    sentRows: PushGradeDiffRow[];
+    customUrl?: string;
+  }): Promise<PostWriteVerificationResult | null> {
+    if (!activeClass) return null;
+    try {
+      setProgressText(`Memverifikasi read-back nilai ${params.subject.name} pasca-kirim...`);
+      eraporTemplateCacheRef.current.delete(
+        `${params.tabInfo.origin || ""}::${activeClass.id}::${params.subject.id}`
+      );
+      const readBack = await loadEraporNilaiForSubject({
+        tab: params.tabInfo,
+        subject: params.subject,
+        wandroneTps: params.tpsList,
+        customUrl: params.customUrl || "",
+        allowShadow: true,
+        forceRefresh: true,
+      });
+      if (!readBack.parsed) return null;
+      const actualByNisn = new Map<string, string>();
+      const actualByName = new Map<string, string>();
+      for (const st of readBack.parsed.students) {
+        const scoreStr =
+          st.existingScore !== null && st.existingScore !== undefined ? String(st.existingScore) : "";
+        const nn = normalizeNisn(st.nisn);
+        if (nn) actualByNisn.set(nn, scoreStr);
+        const nm = normalizeStudentName(st.studentName);
+        if (nm) actualByName.set(nm, scoreStr);
+      }
+      const expected = params.sentRows.map((r) => ({
+        key: r.studentEnrollmentId || r.studentName,
+        studentName: r.studentName,
+        nisn: r.nisn,
+        expectedValue: String(r.wandroneScore ?? ""),
+      }));
+      const res = verifyPostWriteDiff(expected, actualByNisn, actualByName);
+      setPostPushVerify({ subjectName: params.subject.name, result: res });
+      return res;
+    } catch {
+      return null;
+    }
+  }
+
   async function executeBatchPushAllSubjectsNilai(confirmedItems?: BatchNilaiReviewItem[]) {
     if (!selectedTab || !activeClass || subjects.length === 0) return;
     if (!preflight.canOperate) {
@@ -6205,35 +6251,67 @@ export function EraporLiveSyncPage({
           if (!submitRes.ok) {
             items.push({ subjectName: subj.name, status: "error", note: submitRes.error || "Gagal kirim web." });
           } else {
-            setSubjectNilaiStatuses((prev) => ({ ...prev, [subj.id]: "synced" }));
-            const pts = await appendRestorePoint({
-              direction: "push",
-              dataType: "nilai",
-              title: `Batch Nilai Web ${subj.name} (${submitRes.filledCount || toSend.length} siswa)`,
-              summary: `${submitRes.filledCount || toSend.length} nilai dikirim melalui batch semua mapel.`,
-              classId: activeClass.id,
-              className: activeClass.name,
-              academicYearId,
-              academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
-              subjectId: subj.id,
-              subjectName: subj.name,
-              eraporOrigin: freshTab.origin,
-              canAutoRollback: false,
-              diffItems: toSend.map((r) => ({
-                label: r.studentName,
-                sublabel: `NISN ${r.nisn || "-"}`,
-                beforeText: r.eraporScore !== null ? String(r.eraporScore) : "(Kosong)",
-                afterText: String(r.wandroneScore ?? "-"),
-              })),
+            const batchSubjTps = allTps.filter(
+              (t) =>
+                t.subject_id === subj.id &&
+                t.grade_level_id === activeClass.grade_level_id &&
+                (!activeYear || t.target_semester === activeYear.semester)
+            );
+            const verifyRes = await verifySubjectNilaiReadBack({
+              tabInfo: freshTab,
+              subject: subj,
+              tpsList: batchSubjTps,
+              sentRows: toSend,
             });
-            setRestorePoints(pts);
-            items.push({
-              subjectName: subj.name,
-              status: "synced",
-              note: `${submitRes.filledCount || toSend.length} nilai terkirim${
-                submitRes.unmatchedStudents?.length ? ` (${submitRes.unmatchedStudents.length} tidak cocok)` : ""
-              }.`,
-            });
+            if (verifyRes && !verifyRes.passed && verifyRes.verifiedCount === 0) {
+              setSubjectNilaiStatuses((prev) => ({ ...prev, [subj.id]: "conflict" }));
+              items.push({
+                subjectName: subj.name,
+                status: "error",
+                note: `Nilai di E-Raport Dapodik belum berubah saat baca-ulang (0/${verifyRes.checkedCount} cocok).`,
+              });
+            } else {
+              const hasPartialDiff = Boolean(verifyRes && !verifyRes.passed);
+              setSubjectNilaiStatuses((prev) => ({
+                ...prev,
+                [subj.id]: hasPartialDiff || submitRes.unmatchedStudents?.length ? "conflict" : "synced",
+              }));
+              const pts = await appendRestorePoint({
+                direction: "push",
+                dataType: "nilai",
+                title: `Batch Nilai Web ${subj.name} (${submitRes.filledCount || toSend.length} siswa)`,
+                summary: hasPartialDiff
+                  ? `${verifyRes!.verifiedCount}/${verifyRes!.checkedCount} nilai terverifikasi berubah lewat batch (${verifyRes!.mismatchCount} selisih).`
+                  : `${submitRes.filledCount || toSend.length} nilai dikirim melalui batch semua mapel.`,
+                classId: activeClass.id,
+                className: activeClass.name,
+                academicYearId,
+                academicYearLabel: `${activeYear?.year_label || ""} Sem ${activeYear?.semester || ""}`,
+                subjectId: subj.id,
+                subjectName: subj.name,
+                eraporOrigin: freshTab.origin,
+                canAutoRollback: false,
+                diffItems: toSend.map((r) => ({
+                  label: r.studentName,
+                  sublabel: `NISN ${r.nisn || "-"}`,
+                  beforeText: r.eraporScore !== null ? String(r.eraporScore) : "(Kosong)",
+                  afterText: String(r.wandroneScore ?? "-"),
+                })),
+              });
+              setRestorePoints(pts);
+              const verifyTag = verifyRes
+                ? verifyRes.passed
+                  ? ` · Baca-ulang ${verifyRes.verifiedCount}/${verifyRes.checkedCount} cocok`
+                  : ` · Baca-ulang ${verifyRes.verifiedCount}/${verifyRes.checkedCount} cocok (${verifyRes.mismatchCount} selisih)`
+                : "";
+              items.push({
+                subjectName: subj.name,
+                status: hasPartialDiff ? "error" : "synced",
+                note: `${submitRes.filledCount || toSend.length} nilai diproses${
+                  submitRes.unmatchedStudents?.length ? ` (${submitRes.unmatchedStudents.length} tidak cocok)` : ""
+                }${verifyTag}.`,
+              });
+            }
           }
         } catch (subjErr) {
           const msg = subjErr instanceof Error ? subjErr.message : String(subjErr);
@@ -6492,44 +6570,17 @@ export function EraporLiveSyncPage({
     setBannerMsg(null);
     let pullBackApplied = false;
 
-    const runPostPushVerification = async (
+    const runPostPushVerification = (
       tabInfo: EraporTabInfo,
       sentRows: PushGradeDiffRow[]
-    ): Promise<PostWriteVerificationResult | null> => {
-      try {
-        setProgressText(`Memverifikasi read-back nilai ${selectedSubject.name} pasca-kirim...`);
-        eraporTemplateCacheRef.current.delete(`${tabInfo.origin || ""}::${activeClass.id}::${selectedSubject.id}`);
-        const readBack = await loadEraporNilaiForSubject({
-          tab: tabInfo,
-          subject: selectedSubject,
-          wandroneTps: subjectTps,
-          customUrl: customTemplateUrl,
-          allowShadow: true,
-          forceRefresh: true,
-        });
-        if (!readBack.parsed) return null;
-        const actualByNisn = new Map<string, string>();
-        const actualByName = new Map<string, string>();
-        for (const st of readBack.parsed.students) {
-          const scoreStr = st.existingScore !== null && st.existingScore !== undefined ? String(st.existingScore) : "";
-          const nn = normalizeNisn(st.nisn);
-          if (nn) actualByNisn.set(nn, scoreStr);
-          const nm = normalizeStudentName(st.studentName);
-          if (nm) actualByName.set(nm, scoreStr);
-        }
-        const expected = sentRows.map((r) => ({
-          key: r.studentEnrollmentId || r.studentName,
-          studentName: r.studentName,
-          nisn: r.nisn,
-          expectedValue: String(r.wandroneScore ?? ""),
-        }));
-        const res = verifyPostWriteDiff(expected, actualByNisn, actualByName);
-        setPostPushVerify({ subjectName: selectedSubject.name, result: res });
-        return res;
-      } catch {
-        return null;
-      }
-    };
+    ): Promise<PostWriteVerificationResult | null> =>
+      verifySubjectNilaiReadBack({
+        tabInfo,
+        subject: selectedSubject,
+        tpsList: subjectTps,
+        sentRows,
+        customUrl: customTemplateUrl,
+      });
 
     try {
       const freshTab = await assertTabSessionFresh();
@@ -6685,6 +6736,16 @@ export function EraporLiveSyncPage({
         const sentCount = webSubmitRes.filledCount || actionablePushRows.length;
         const sentDescCount = webSubmitRes.descriptionFilledCount || 0;
         const unmatchedList = webSubmitRes.unmatchedStudents || [];
+        const verifyRes = await runPostPushVerification(freshTab, actionablePushRows);
+
+        if (verifyRes && !verifyRes.passed && verifyRes.verifiedCount === 0) {
+          setSubjectNilaiStatuses((prev) => ({ ...prev, [selectedSubject.id]: "conflict" }));
+          throw new Error(
+            `Pengiriman diproses, namun hasil baca-ulang menunjukkan nilai di E-Raport Dapodik belum berubah (0/${verifyRes.checkedCount} cocok). Coba pilih Mode Navigasi "Buka langsung di Tab E-Raport Dapodik utama" atau periksa apakah halaman e-Rapor memerlukan konfirmasi manual.`
+          );
+        }
+
+        const hasPartialDiff = Boolean(verifyRes && !verifyRes.passed);
         const descSummaryNote =
           sentDescCount > 0
             ? ` + ${sentDescCount} deskripsi capaian (${webSubmitRes.descriptionMode === "edit_page" ? "editor deskripsi" : "form inline"})`
@@ -6695,8 +6756,12 @@ export function EraporLiveSyncPage({
         const nextPoints = await appendRestorePoint({
           direction: "push",
           dataType: "nilai",
-          title: `Kirim Nilai Web ${selectedSubject.name} (${sentCount} siswa)`,
-          summary: `${sentCount} nilai + T/R${descSummaryNote} disimpan langsung lewat Input Nilai Web E-Raport Dapodik.`,
+          title: `Kirim Nilai Web ${selectedSubject.name} (${
+            hasPartialDiff ? `${verifyRes!.verifiedCount}/${verifyRes!.checkedCount}` : sentCount
+          } siswa)`,
+          summary: hasPartialDiff
+            ? `${verifyRes!.verifiedCount}/${verifyRes!.checkedCount} nilai terverifikasi berubah (${verifyRes!.mismatchCount} selisih)${descSummaryNote}.`
+            : `${sentCount} nilai + T/R${descSummaryNote} disimpan langsung lewat Input Nilai Web E-Raport Dapodik.`,
           classId: activeClass.id,
           className: activeClass.name,
           academicYearId,
@@ -6727,15 +6792,16 @@ export function EraporLiveSyncPage({
         setRestorePoints(nextPoints);
         setSubjectNilaiStatuses((prev) => ({
           ...prev,
-          [selectedSubject.id]: unmatchedList.length > 0 ? "conflict" : "synced",
+          [selectedSubject.id]: unmatchedList.length > 0 || hasPartialDiff ? "conflict" : "synced",
         }));
-        setLastCompletedStage({
-          subjectId: selectedSubject.id,
-          subjectName: selectedSubject.name,
-          kind: "nilai",
-        });
+        if (!hasPartialDiff) {
+          setLastCompletedStage({
+            subjectId: selectedSubject.id,
+            subjectName: selectedSubject.name,
+            kind: "nilai",
+          });
+        }
         setPushAnalyzedKind(null);
-        const verifyRes = await runPostPushVerification(freshTab, actionablePushRows);
         const verifyNote = verifyRes
           ? verifyRes.passed
             ? ` · Verifikasi baca-ulang 100% cocok (${verifyRes.verifiedCount}/${verifyRes.checkedCount}).`
@@ -6753,12 +6819,11 @@ export function EraporLiveSyncPage({
           });
         } else {
           notifySyncOutcome({
-            status: verifyRes && !verifyRes.passed ? "warning" : "success",
+            status: hasPartialDiff ? "warning" : "success",
             direction: "push",
-            title:
-              verifyRes && !verifyRes.passed
-                ? `Kirim Nilai ${selectedSubject.name} Ada Selisih`
-                : `Kirim Nilai ${selectedSubject.name} Berhasil`,
+            title: hasPartialDiff
+              ? `Kirim Nilai ${selectedSubject.name} Ada Selisih`
+              : `Kirim Nilai ${selectedSubject.name} Berhasil`,
             message:
               (sentDescCount > 0
                 ? `Berhasil mengirim ${sentCount} nilai, T/R & ${sentDescCount} deskripsi capaian (${selectedSubject.name}) langsung ke E-Raport Dapodik!`

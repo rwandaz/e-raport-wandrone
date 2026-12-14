@@ -7521,13 +7521,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
             const fillTextControl = (el, val) => {
               if (!el || typeof val !== "string") return false;
+              try {
+                el.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+              } catch {
+                // ignore
+              }
               el.value = val;
               if (el.tagName === "TEXTAREA") el.textContent = val;
               el.dispatchEvent(new Event("input", { bubbles: true }));
+              try {
+                el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "0" }));
+              } catch {
+                // ignore
+              }
               el.dispatchEvent(new Event("change", { bubbles: true }));
               try {
+                el.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+              } catch {
+                // ignore
+              }
+              try {
                 const jq = window.jQuery || window.$;
-                if (typeof jq === "function") jq(el).val(val).trigger("change");
+                if (typeof jq === "function") {
+                  jq(el).val(val).trigger("input").trigger("change").trigger("blur");
+                }
               } catch {
                 // ignore
               }
@@ -7933,6 +7950,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             });
             const usedRows = new Set();
             let filledCount = 0;
+            let scoreFilledCount = 0;
+            let expectedScoreCount = 0;
             let inlineDescriptionFilledCount = 0;
             const unmatchedStudents = [];
 
@@ -7963,8 +7982,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   'input[name^="nilai" i]:not([type="hidden"]):not([disabled]):not([readonly]), input[id^="nilai" i]:not([type="hidden"]):not([disabled]):not([readonly])'
                 ) ||
                 tr.querySelector('input[type="number"]:not([disabled]):not([readonly])');
-              if (scoreInp && item.score !== undefined && item.score !== null) {
-                fillTextControl(scoreInp, String(item.score));
+              if (item.score !== undefined && item.score !== null) {
+                expectedScoreCount++;
+                if (scoreInp && fillTextControl(scoreInp, String(item.score))) {
+                  scoreFilledCount++;
+                }
               }
 
               const tgBoxes = Array.from(
@@ -8090,6 +8112,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 error: "Tidak ada siswa yang cocok di tabel Input Nilai Rapor E-Raport Dapodik.",
               };
             }
+            if (expectedScoreCount > 0 && scoreFilledCount === 0) {
+              return {
+                ok: false,
+                filledCount: 0,
+                error:
+                  "Kolom input angka nilai pada tabel E-Raport Dapodik tidak ditemukan atau terkunci (readonly/disabled).",
+              };
+            }
 
             const editDescBtn = Array.from(document.querySelectorAll('a, button, input[type="button"]')).find((el) =>
               /lihat\s*(?:&|dan)?\s*edit\s*deskripsi|edit\s*deskripsi|proses\s*deskripsi/i.test(
@@ -8109,95 +8139,161 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   })()
                 : "";
 
-            const isSaveBtnMatch = (b) => {
+            const isVisibleSaveBtn = (el) => {
+              if (!el || el.disabled) return false;
+              if (el.closest(".sidebar-menu, .main-sidebar, .sidebar-wrapper, .metismenu, nav, header, .topbar")) {
+                return false;
+              }
+              const modal = el.closest(".modal");
+              if (modal && !modal.classList.contains("show") && !modal.classList.contains("in")) {
+                return false;
+              }
+              const st = window.getComputedStyle(el);
+              if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") return false;
+              return el.offsetParent !== null || st.position === "fixed" || Boolean(modal);
+            };
+            const isSaveBtnMatch = (b, allowGenericKirim = false) => {
+              if (!isVisibleSaveBtn(b)) return false;
               const lbl = (b.textContent || b.value || "").replace(/\s+/g, " ").trim();
               const oc = b.getAttribute("onclick") || "";
-              if (/batal|tutup|close|kembali|cetak|export|download|hapus|delete/i.test(`${lbl} ${oc}`)) {
+              if (/batal|tutup|close|kembali|cetak|export|download|hapus|delete|deskripsi/i.test(`${lbl} ${oc}`)) {
                 return false;
               }
               return (
-                /simpan\s*data\s*nilai|simpan\s*nilai|simpan|save|kirim/i.test(lbl) ||
+                /simpan\s*data\s*nilai|simpan\s*nilai|simpan|save/i.test(lbl) ||
+                (allowGenericKirim && /\bkirim\b/i.test(lbl)) ||
                 /simpan/i.test(oc)
               );
             };
             const form = targetTable.closest("form");
             const submitBtn =
               (form &&
-                Array.from(
+                (Array.from(
                   form.querySelectorAll('button:not([disabled]), input[type="submit"]:not([disabled]), a.btn, [onclick*="simpan" i]')
-                ).find(isSaveBtnMatch)) ||
+                ).find((b) => isSaveBtnMatch(b, true)) ||
+                  Array.from(form.querySelectorAll('button[type="submit"]:not([disabled]), input[type="submit"]:not([disabled])')).find(
+                    isVisibleSaveBtn
+                  ))) ||
               Array.from(
                 document.querySelectorAll('button:not([disabled]), input[type="submit"]:not([disabled]), a.btn, [onclick*="simpan" i]')
-              ).find(isSaveBtnMatch);
+              ).find((b) => isSaveBtnMatch(b, false));
 
-            const waitSaveOutcome = async () => {
-              const started = Date.now();
-              const maxWait = Math.round(8000 * waitFactor);
-              await sleep(700);
-              while (Date.now() - started < maxWait) {
-                const jqA =
-                  typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
-                    ? window.jQuery.active
-                    : 0;
-                const loadingVisible = Array.from(document.querySelectorAll(".loadingoverlay")).some(
-                  (el) => window.getComputedStyle(el).display !== "none"
-                );
-                const confirmBtn = Array.from(
-                  document.querySelectorAll(".swal2-confirm:not([disabled]), .sweet-alert button.confirm, .swal-button--confirm")
-                ).find((el) => el.offsetParent !== null);
-                const popupEl = Array.from(
+            const runWithNetworkTracking = async (triggerAction) => {
+              let inFlightRequests = 0;
+              let sawAnyNetwork = false;
+              const origFetch = window.fetch;
+              const origXhrSend = window.XMLHttpRequest ? window.XMLHttpRequest.prototype.send : null;
+
+              if (typeof origFetch === "function") {
+                window.fetch = function (...fArgs) {
+                  inFlightRequests++;
+                  sawAnyNetwork = true;
+                  return Promise.resolve(origFetch.apply(this, fArgs)).finally(() => {
+                    inFlightRequests = Math.max(0, inFlightRequests - 1);
+                  });
+                };
+              }
+              if (origXhrSend) {
+                window.XMLHttpRequest.prototype.send = function (...xArgs) {
+                  inFlightRequests++;
+                  sawAnyNetwork = true;
+                  this.addEventListener(
+                    "loadend",
+                    () => {
+                      inFlightRequests = Math.max(0, inFlightRequests - 1);
+                    },
+                    { once: true }
+                  );
+                  return origXhrSend.apply(this, xArgs);
+                };
+              }
+
+              try {
+                triggerAction();
+                const started = Date.now();
+                const maxWait = Math.round(9500 * waitFactor);
+                await sleep(750);
+                while (Date.now() - started < maxWait) {
+                  const jqA =
+                    typeof window.jQuery === "function" && typeof window.jQuery.active === "number"
+                      ? window.jQuery.active
+                      : 0;
+                  if (jqA > 0) sawAnyNetwork = true;
+                  const loadingVisible = Array.from(document.querySelectorAll(".loadingoverlay")).some(
+                    (el) => window.getComputedStyle(el).display !== "none"
+                  );
+                  const confirmBtn = Array.from(
+                    document.querySelectorAll(".swal2-confirm:not([disabled]), .sweet-alert button.confirm, .swal-button--confirm")
+                  ).find((el) => el.offsetParent !== null);
+                  const errIcon = Array.from(
+                    document.querySelectorAll(".swal2-icon-error, .sweet-alert .sa-error")
+                  ).find((el) => window.getComputedStyle(el).display !== "none");
+                  const popupEl = Array.from(
+                    document.querySelectorAll(
+                      ".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .alert-success, .callout-danger, .toast-error, .iziToast-color-red"
+                    )
+                  ).find((el) => window.getComputedStyle(el).display !== "none");
+                  const popupTxt = (popupEl?.textContent || "").toLowerCase();
+                  if (
+                    confirmBtn &&
+                    !errIcon &&
+                    /yakin|konfirmasi|apakah|simpan\s*(?:data|nilai)|lanjut|proses/i.test(popupTxt)
+                  ) {
+                    confirmBtn.click();
+                    await sleep(450);
+                    continue;
+                  }
+                  const networkIdle = inFlightRequests === 0 && jqA === 0 && !loadingVisible;
+                  const minWaitMs = sawAnyNetwork ? 1200 : 2000;
+                  if (popupEl && networkIdle) {
+                    break;
+                  }
+                  if (networkIdle && Date.now() - started >= minWaitMs) {
+                    break;
+                  }
+                  await sleep(250);
+                }
+                const errEl = Array.from(
                   document.querySelectorAll(
-                    ".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .alert-success, .callout-danger, .toast-error, .iziToast-color-red"
+                    ".swal2-icon-error, .sweet-alert .sa-error, .lobibox-notify-error, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
                   )
                 ).find((el) => window.getComputedStyle(el).display !== "none");
-                if (confirmBtn && /yakin|konfirmasi/i.test((popupEl?.textContent || "").toLowerCase())) {
-                  confirmBtn.click();
-                  await sleep(400);
-                  continue;
+                const anyEl = Array.from(
+                  document.querySelectorAll(
+                    ".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
+                  )
+                ).find((el) => window.getComputedStyle(el).display !== "none");
+                const msg = (anyEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300);
+                const alertErr = capturedAlerts.find(
+                  (a) => /gagal|error|salah|tidak valid/i.test(a) && !/berhasil|sukses/i.test(a)
+                );
+                if (
+                  errEl ||
+                  alertErr ||
+                  (/gagal|error|salah|tidak valid/i.test(msg) && !/berhasil|sukses/i.test(msg))
+                ) {
+                  return { error: alertErr || msg || "Server E-Raport Dapodik menolak penyimpanan nilai web." };
                 }
-                if (popupEl || (jqA === 0 && !loadingVisible && Date.now() - started >= 1400)) {
-                  break;
-                }
-                await sleep(250);
+                return { error: null, message: msg };
+              } finally {
+                if (typeof origFetch === "function") window.fetch = origFetch;
+                if (origXhrSend) window.XMLHttpRequest.prototype.send = origXhrSend;
               }
-              const errEl = Array.from(
-                document.querySelectorAll(
-                  ".swal2-icon-error, .sweet-alert .sa-error, .lobibox-notify-error, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
-                )
-              ).find((el) => window.getComputedStyle(el).display !== "none");
-              const anyEl = Array.from(
-                document.querySelectorAll(
-                  ".swal2-popup, .sweet-alert, .swal-modal, .lobibox-notify, .alert-danger, .callout-danger, .toast-error, .iziToast-color-red"
-                )
-              ).find((el) => window.getComputedStyle(el).display !== "none");
-              const msg = (anyEl?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300);
-              const alertErr = capturedAlerts.find(
-                (a) => /gagal|error|salah|tidak valid/i.test(a) && !/berhasil|sukses/i.test(a)
-              );
-              if (
-                errEl ||
-                alertErr ||
-                (/gagal|error|salah|tidak valid/i.test(msg) && !/berhasil|sukses/i.test(msg))
-              ) {
-                return { error: alertErr || msg || "Server E-Raport Dapodik menolak penyimpanan nilai web." };
-              }
-              return { error: null, message: msg };
             };
 
             if (submitBtn) {
-              submitBtn.click();
-              const saveOut = await waitSaveOutcome();
+              const saveOut = await runWithNetworkTracking(() => submitBtn.click());
               if (saveOut.error) {
                 return {
                   ok: false,
-                  filledCount,
+                  filledCount: scoreFilledCount || filledCount,
                   unmatchedStudents,
                   error: saveOut.error,
                 };
               }
               return {
                 ok: true,
-                filledCount,
+                filledCount: scoreFilledCount || filledCount,
                 unmatchedStudents,
                 inlineDescriptionFilledCount,
                 hasEditDescTrigger: Boolean(editDescBtn),
@@ -8207,19 +8303,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               };
             }
             if (form) {
-              form.submit();
-              const saveOut = await waitSaveOutcome();
+              const saveOut = await runWithNetworkTracking(() => form.submit());
               if (saveOut.error) {
                 return {
                   ok: false,
-                  filledCount,
+                  filledCount: scoreFilledCount || filledCount,
                   unmatchedStudents,
                   error: saveOut.error,
                 };
               }
               return {
                 ok: true,
-                filledCount,
+                filledCount: scoreFilledCount || filledCount,
                 unmatchedStudents,
                 inlineDescriptionFilledCount,
                 hasEditDescTrigger: Boolean(editDescBtn),
