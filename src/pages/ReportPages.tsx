@@ -471,7 +471,28 @@ export function RaporViewPage({
           )}
         </div>
 
-        <div className="flex items-center gap-2 w-full xl:w-auto justify-end shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto justify-end shrink-0">
+          <div
+            role="group"
+            aria-label="Pilih ukuran kertas cetak"
+            className="h-8 inline-flex items-center gap-0.5 rounded-lg bg-wan-mist border border-wan-line p-0.5 shrink-0"
+          >
+            {(["A4", "F4"] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setPaperSize(sz)}
+                title={sz === "F4" ? "Ukuran F4 / Folio (215 × 330 mm)" : "Ukuran A4 (210 × 297 mm)"}
+                className={`h-full inline-flex items-center rounded-md px-2 text-[11px] font-bold transition-colors ${
+                  paperSize === sz
+                    ? "bg-[#0A0E16] text-[#2DD4BF] shadow-sm"
+                    : "text-wan-slate hover:text-wan-ink"
+                }`}
+              >
+                {sz}
+              </button>
+            ))}
+          </div>
           {docMode === "cover" ? (
             <>
               <ActionButton
@@ -481,7 +502,7 @@ export function RaporViewPage({
                 icon={<Printer className="w-3.5 h-3.5 text-[#0F766E]" />}
                 onClick={handlePrintAllCovers}
               >
-                Cetak Semua ({students.length})
+                Cetak Semua ({students.length} · {paperSize})
               </ActionButton>
               <ActionButton
                 variant="dark"
@@ -498,7 +519,7 @@ export function RaporViewPage({
                   );
                 }}
               >
-                Cetak / PDF
+                Cetak / PDF ({paperSize})
               </ActionButton>
             </>
           ) : (
@@ -560,7 +581,7 @@ export function RaporViewPage({
                     : []),
                   {
                     key: "print-all",
-                    label: `Cetak Semua Rapor (${students.length} Siswa)`,
+                    label: `Cetak Semua Rapor (${students.length} Siswa · ${paperSize})`,
                     icon: <Printer className="w-3.5 h-3.5 text-slate-700" />,
                     disabled: students.length === 0 || finalizing || loadingBatch,
                     onClick: handlePrintAllStudents,
@@ -584,7 +605,7 @@ export function RaporViewPage({
                   );
                 }}
               >
-                Cetak / PDF
+                Cetak / PDF ({paperSize})
               </ActionButton>
             </>
           )}
@@ -596,7 +617,7 @@ export function RaporViewPage({
           <span>
             Mode Cetak Massal Sampul &amp; Biodata aktif: menampilkan{" "}
             <strong>
-              {batchCoverStudents.length} siswa ({batchCoverStudents.length * 5} halaman {paperSize})
+              {batchCoverStudents.length} siswa ({batchCoverStudents.length * 3} halaman {paperSize})
             </strong>{" "}
             kelas {activeClass.name} siap cetak.
           </span>
@@ -710,7 +731,7 @@ export function RaporViewPage({
             multiPage
             paperSize={paperSize}
             onPaperSizeChange={setPaperSize}
-            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 5} Hal. · Margin 2,5 cm)`}
+            label={`Cetak Massal Sampul & Biodata · ${batchCoverStudents.length} Siswa (${batchCoverStudents.length * 3} Hal. · Margin 2,5 cm)`}
           >
             {batchCoverStudents.map((stu) => (
               <RaporCoverBiodataPages
@@ -731,7 +752,7 @@ export function RaporViewPage({
               multiPage
               paperSize={paperSize}
               onPaperSizeChange={setPaperSize}
-              label={`Sampul, Data Sekolah & Biodata · ${currentStudent.full_name} (5 Hal. · Margin 2,5 cm)`}
+              label={`Sampul, Identitas Sekolah & Biodata · ${currentStudent.full_name} (3 Hal. · Margin 2,5 cm)`}
             >
               <RaporCoverBiodataPages
                 school={resolvedSchool}

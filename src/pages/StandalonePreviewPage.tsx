@@ -147,7 +147,7 @@ export function renderPdfJobCanvas(
           forceScaleOne={forceScaleOne}
           paperSize={paperSize}
           onPaperSizeChange={onPaperSizeChange}
-          label={`Sampul, Data Sekolah & Biodata · ${job.student.full_name} (5 Hal. · Margin 2,5 cm)`}
+          label={`Sampul, Identitas Sekolah & Biodata · ${job.student.full_name} (3 Hal. · Margin 2,5 cm)`}
         >
           <RaporCoverBiodataPages
             school={job.school}
@@ -166,7 +166,7 @@ export function renderPdfJobCanvas(
           forceScaleOne={forceScaleOne}
           paperSize={paperSize}
           onPaperSizeChange={onPaperSizeChange}
-          label={`Sampul, Data Sekolah & Biodata Massal · ${job.students.length} Siswa (${job.students.length * 5} Hal.)`}
+          label={`Sampul & Biodata Massal · ${job.students.length} Siswa (${job.students.length * 3} Hal.)`}
         >
           {job.students.map((stu) => (
             <RaporCoverBiodataPages

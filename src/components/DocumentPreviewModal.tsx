@@ -524,11 +524,11 @@ export function DocumentPreviewModal({
             <button
               type="button"
               onClick={() => void triggerA4Print(preview.fileName)}
-              title="Cetak / Simpan PDF"
+              title={`Cetak / Simpan PDF (${paperSize ?? "A4"})`}
               className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#161F2E] hover:bg-slate-700 border border-[#334155] text-slate-100 text-xs font-semibold transition-colors"
             >
               <Printer className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              <span className="hidden sm:inline">Cetak</span>
+              <span className="hidden sm:inline">Cetak ({paperSize ?? "A4"})</span>
             </button>
           )}
 

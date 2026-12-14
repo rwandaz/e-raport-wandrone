@@ -258,7 +258,7 @@ export function PusatDownloadPage({
           ? `Sampul & Biodata Rapor — ${selectedStudent.full_name}`
           : "Sampul & Biodata Rapor (Per Siswa)",
         description:
-          "5 halaman (Sampul Depan, Data Sekolah, Identitas Peserta Didik, Keterangan Pindah Keluar & Masuk) margin 2,5 cm.",
+          "3 halaman (Sampul Depan, Identitas Satuan Pendidikan, dan Biodata Peserta Didik) margin 2,5 cm.",
         format: "PDF",
         fileName: buildSampulBiodataPdfFileName({
           studentName: selectedStudent?.full_name ?? "Siswa",

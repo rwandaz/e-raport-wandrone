@@ -233,6 +233,58 @@ export function ReportCardDocumentBody({
       const fitted = interpolateReportMetrics(lo, compact);
       applyMetricsToElement(pageEl, fitted);
 
+      // 2. Serap sisa ruang kosong di Halaman 1 ke line-height, padding baris & jarak antar bagian (untuk A4 maupun F4)
+      const initialSlack = maxContentPx - contentEl.offsetHeight;
+      if (initialSlack > 20) {
+        const prevLh = fitted.bodyLineHeight;
+        const targetLh = Math.min(1.5, prevLh + Math.min(0.18, initialSlack / 1100));
+        fitted.bodyLineHeight = targetLh;
+        applyMetricsToElement(pageEl, fitted);
+        if (contentEl.offsetHeight > maxContentPx) {
+          fitted.bodyLineHeight = prevLh;
+          applyMetricsToElement(pageEl, fitted);
+        }
+      }
+
+      const slack = maxContentPx - contentEl.offsetHeight;
+      if (slack > 2) {
+        const bodyRowCount = Math.max(
+          1,
+          card.subjects.length + Math.max(1, card.extracurriculars.length) + 1,
+        );
+        const padBudget = slack * 0.65;
+        const extraCellPad = Math.min(32, padBudget / (bodyRowCount * 2));
+        const prevCellPad = fitted.cellPadYPx;
+        const prevKokuPad = fitted.kokuPadYPx;
+        const prevThPad = fitted.thPadYPx;
+        const prevGap = fitted.sectionGapPx;
+
+        fitted.cellPadYPx += extraCellPad;
+        fitted.kokuPadYPx += extraCellPad;
+        fitted.thPadYPx += Math.min(7, extraCellPad * 0.45);
+        fitted.sectionGapPx += Math.min(48, (slack * 0.35) / 3);
+        applyMetricsToElement(pageEl, fitted);
+
+        let remaining = maxContentPx - contentEl.offsetHeight;
+        if (remaining > 2) {
+          fitted.sectionGapPx += remaining / 3;
+          applyMetricsToElement(pageEl, fitted);
+          remaining = maxContentPx - contentEl.offsetHeight;
+        }
+        if (remaining < 0) {
+          const minGap = (compact ? METRICS_RANGE.compact : METRICS_RANGE.normal).min.sectionGapPx;
+          fitted.sectionGapPx = Math.max(minGap, fitted.sectionGapPx + remaining / 3 - 1);
+          applyMetricsToElement(pageEl, fitted);
+          if (contentEl.offsetHeight > maxContentPx) {
+            fitted.cellPadYPx = prevCellPad;
+            fitted.kokuPadYPx = prevKokuPad;
+            fitted.thPadYPx = prevThPad;
+            fitted.sectionGapPx = prevGap;
+            applyMetricsToElement(pageEl, fitted);
+          }
+        }
+      }
+
       const nextP2 = clampPage2Metrics(fitted);
       setLayoutMetrics((prev) =>
         isSameMetrics(prev.page1, fitted) && isSameMetrics(prev.page2, nextP2)
@@ -700,9 +752,12 @@ export function ReportCardDocumentBody({
               <tbody>
                 <tr>
                   <td
-                    className={`border border-black px-2.5 ${
-                      compact ? "h-[18mm]" : "h-[20mm]"
-                    }`}
+                    className="border border-black px-2.5"
+                    style={{
+                      height: compact
+                        ? "calc(var(--paper-printable-h, 264mm) * 0.072)"
+                        : "calc(var(--paper-printable-h, 264mm) * 0.088)",
+                    }}
                   />
                 </tr>
               </tbody>
@@ -721,12 +776,12 @@ export function ReportCardDocumentBody({
                 </span>
               </div>
             )}
+          </div>
 
+          <div className={compact ? "mt-auto pt-4 space-y-4" : "mt-auto pt-6 space-y-6"}>
             {/* Tanda Tangan 3 Pihak */}
             <div
-              className={`print-avoid-break leading-[1.35] text-left ${
-                compact ? "pt-3 space-y-3" : "pt-4 space-y-4"
-              }`}
+              className="print-avoid-break leading-[1.35] text-left space-y-4 pb-2"
               style={{ fontSize: "var(--r-header-fs, 11px)" }}
             >
               <div className="flex justify-between items-start gap-6 pr-10">
@@ -761,9 +816,9 @@ export function ReportCardDocumentBody({
                 </div>
               </div>
             </div>
-          </div>
 
-          <div>{pageFooter(2)}</div>
+            <div>{pageFooter(2)}</div>
+          </div>
         </div>
       </div>
     </>
